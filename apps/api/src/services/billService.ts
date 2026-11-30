@@ -49,10 +49,11 @@ export const dueDayFields = (value: string | Date, zone: string): { dueDay: stri
     return { dueDay, anchorDay: Number(dueDay.slice(8)), dueDate: dayStart(dueDay, zone) };
 };
 
-/** What paying or skipping the current occurrence writes: the next due day on the anchor. */
+/** What paying or skipping the current occurrence writes: the next due day on the anchor,
+ *  and the occurrence it settled (`billState`). */
 export const advanceFields = (bill: { dueDay: string; anchorDay: number; frequency?: Frequency }, zone: string) => {
     const next = stepDueDay(bill.dueDay, bill.anchorDay, bill.frequency);
-    return { dueDay: next, anchorDay: bill.anchorDay, dueDate: dayStart(next, zone) };
+    return { dueDay: next, anchorDay: bill.anchorDay, dueDate: dayStart(next, zone), settledDue: bill.dueDay };
 };
 
 // Zone-local month index, counted from year 0 so two months are comparable with a
@@ -72,11 +73,30 @@ export const isFuturePeriod = (dueDate: Date, now: Date, zone: string, frequency
         ? partsInZone(dueDate, zone).year > partsInZone(now, zone).year
         : monthOrdinal(dueDate, zone) > monthOrdinal(now, zone);
 
-export type BillStateInput = Pick<IBill, "dueDate" | "lastPaidAt" | "status" | "recurring" | "frequency"> & { pausedAt?: Date | null };
+export type BillStateInput = Pick<IBill, "dueDate" | "lastPaidAt" | "status" | "recurring" | "frequency"> & {
+    pausedAt?: Date | null;
+    reminderDays?: number | null;
+    settledDue?: string | null;
+};
+
+const periodOf = (instant: Date, zone: string, frequency: Frequency): number =>
+    frequency === "yearly" ? partsInZone(instant, zone).year : monthOrdinal(instant, zone);
+
+/**
+ * The last period a recurring bill was paid or skipped for: the period of `settledDue`. A bill
+ * created from 2.8.9 starts with `null`, nothing settled. An older bill has no `settledDue`;
+ * its due date only ever moved by paying or skipping, so the period before its due date is
+ * read as settled, which is what 2.8.8 assumed.
+ */
+const settledThrough = (bill: BillStateInput, zone: string): number => {
+    if (bill.settledDue === null) return -Infinity;
+    if (typeof bill.settledDue === "string") return periodOf(dayStart(bill.settledDue, zone), zone, bill.frequency);
+    return periodOf(bill.dueDate, zone, bill.frequency) - 1;
+};
 
 export type BillState = {
-    /** Nothing to pay before the next period: a paid one-off, or a recurring bill whose due
-     *  date has rolled into a future period. */
+    /** Nothing to pay before the next period: a paid one-off, or a recurring bill already paid
+     *  or skipped for this period whose next due day is further off than its reminder lead. */
     settled: boolean;
     /** What the bills list shows. A settled recurring bill reads "paid" only in the period
      *  it was paid in; otherwise it is the next occurrence, "pending". */
@@ -89,18 +109,27 @@ export type BillState = {
 };
 
 /**
- * The one reading of a bill's state, shared by the bills list, health, reminders, highlights
- * and cash flow. A recurring bill is settled only when its due date is in a future period:
- * paying one month of a bill three months behind moves the due date one month, so it stays
- * overdue (gaps row 10). A one-off is settled once paid, in any later month too (row 9).
+ * The one reading of a bill's state, shared by the bills list, Pay and Skip, health,
+ * reminders, highlights and cash flow. A recurring bill due this period or earlier is never
+ * settled: paying one month of a bill three months behind moves the due date one month, so it
+ * stays overdue (gaps row 10). One due in a later period is settled only when this period was
+ * already paid or skipped AND it is further off than the reminder lead: a bill due on the 2nd
+ * is payable from the day its "due in 3 days" reminder goes out (gaps row 230). Paying early
+ * settles that occurrence and moves to the next one. A one-off is settled once paid, in any
+ * later month too (row 9).
+ *
+ * `userLead` is the account's bill reminder lead; a bill's own `reminderDays` wins, as in the
+ * reminder job.
  */
-export const billState = (bill: BillStateInput, now: Date, zone: string): BillState => {
+export const billState = (bill: BillStateInput, now: Date, zone: string, userLead?: number | null): BillState => {
     const daysUntil = daysUntilDue(bill.dueDate, now, zone);
     const paidThisPeriod = !!bill.lastPaidAt && isSamePeriod(bill.lastPaidAt, now, zone, bill.recurring ? bill.frequency : undefined);
     const at = { daysUntilDue: daysUntil, paused: false };
     if (bill.status === "paid") return { ...at, settled: true, status: "paid", listed: paidThisPeriod };
     if (bill.pausedAt) return { ...at, settled: true, status: "pending", listed: true, paused: true };
-    if (bill.recurring && isFuturePeriod(bill.dueDate, now, zone, bill.frequency)) {
+    const lead = bill.reminderDays ?? userLead ?? DEFAULT_BILL_LEAD;
+    if (bill.recurring && isFuturePeriod(bill.dueDate, now, zone, bill.frequency)
+        && settledThrough(bill, zone) >= periodOf(now, zone, bill.frequency) && daysUntil > lead) {
         return { ...at, settled: true, status: paidThisPeriod ? "paid" : "pending", listed: true };
     }
     return { ...at, settled: false, status: daysUntil < 0 ? "overdue" : "pending", listed: true };

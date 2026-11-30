@@ -10,8 +10,8 @@ import Account from "../models/Account";
 import Transaction from "../models/Transaction";
 import { applyEffects } from "../services/transactionService";
 import User from "../models/User";
-import { resolveZone } from "../utils/userZone";
-import { advanceFields, billState, dueDayFields, isFuturePeriod, withBillDays } from "../services/billService";
+import { normalizeZone } from "../utils/timezone";
+import { advanceFields, billState, dueDayFields, withBillDays } from "../services/billService";
 import { writtenDay } from "../utils/calendarDays";
 import type { IBill } from "../models/Bill";
 import { inTransaction } from "../utils/inTransaction";
@@ -45,6 +45,13 @@ const checkReferences = async (
     }
 };
 
+/** The account's zone and bill reminder lead, in one read: whether a bill is payable early
+ *  depends on the lead, as its reminders do (services/billService.billState). */
+const billPrefs = async (req: Request): Promise<{ zone: string; lead: number | null }> => {
+    const user = await User.findById(req.user?.userId).select("prefs.timeZone prefs.notifications.billReminderLead").lean();
+    return { zone: normalizeZone(user?.prefs?.timeZone), lead: user?.prefs?.notifications?.billReminderLead ?? null };
+};
+
 const rejectProblems = (problems: { path: string; message: string }[]): void => {
     if (problems.length) throw new AppError(400, problems[0].message, { code: "invalid_input", issues: problems });
 };
@@ -54,12 +61,12 @@ export const listBills = async (req: Request, res: Response): Promise<void> => {
 
     const stored = await Bill.find({ userId: req.user?.userId }).sort({ dueDate: 1 }).lean();
 
-    const zone = await resolveZone(req);
+    const { zone, lead } = await billPrefs(req);
     const now = new Date();
 
     const bills = stored.map((b) => withBillDays(b, zone)).sort((a, b) => a.dueDay.localeCompare(b.dueDay));
     const result = bills.flatMap((bill) => {
-        const state = billState(bill, now, zone);
+        const state = billState(bill, now, zone, lead);
         return state.listed ? [{ ...bill, status: state.status, settled: state.settled }] : [];
     });
 
@@ -69,25 +76,27 @@ export const listBills = async (req: Request, res: Response): Promise<void> => {
 }
 
 /** A written bill as replied: its days read as every reader does, and whether it is settled now. */
-const billReply = (doc: Parameters<typeof toDTO<IBill>>[0], zone: string) => {
+const billReply = (doc: Parameters<typeof toDTO<IBill>>[0], zone: string, lead: number | null) => {
     const bill = withBillDays(toDTO(doc), zone);
-    return { ...bill, settled: billState(bill, new Date(), zone).settled };
+    return { ...bill, settled: billState(bill, new Date(), zone, lead).settled };
 };
 
 export const createBill = async (req: Request, res: Response): Promise<void> => {
     const { body } = req.valid as Valid<typeof createBillSchemas>;
 
     await checkReferences(req.user!.userId, body);
-    const zone = await resolveZone(req);
+    const { zone, lead } = await billPrefs(req);
 
     // In a transaction so a sent Idempotency-Key is recorded with the bill (utils/inTransaction).
     const [bill] = await inTransaction((session) => Bill.create([{
         userId: req.user?.userId,
         ...body,
         ...dueDayFields(body.dueDate, zone),
+        // Nothing settled yet: payable from today, even when due next month (billService.billState).
+        settledDue: null,
     }], { session }));
 
-    reply.created(res, billReply(bill, zone), "Bill created");
+    reply.created(res, billReply(bill, zone, lead), "Bill created");
 }
 
 export const updateBill = async (req: Request, res: Response): Promise<void> => {
@@ -106,7 +115,7 @@ export const updateBill = async (req: Request, res: Response): Promise<void> => 
 
     // Pointing a paused SIP at a live holding (checked above), or making it a plain bill, resumes it.
     const resume = existing.pausedAt && "toInvestment" in body && String(body.toInvestment ?? "") !== String(existing.toInvestment ?? "");
-    const zone = await resolveZone(req);
+    const { zone, lead } = await billPrefs(req);
     // The sheet sends the due day back on every edit: only a different day is a new anchor, so
     // renaming a bill on the 31st that is due 28 Feb keeps it on the 31st.
     const { dueDate, ...rest } = body;
@@ -118,7 +127,7 @@ export const updateBill = async (req: Request, res: Response): Promise<void> => 
         throw AppError.notFound(notFound("bill"));
     }
 
-    reply.ok(res, billReply(bill, zone), "Bill updated");
+    reply.ok(res, billReply(bill, zone, lead), "Bill updated");
 }
 
 export const deleteBill = async (req: Request, res: Response): Promise<void> => {
@@ -167,10 +176,10 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
         throw AppError.notFound(notFound("bill"));
     }
 
-    const zone = await resolveZone(req);
+    const { zone, lead } = await billPrefs(req);
     const read = withBillDays(seen, zone);
 
-    const state = billState(read, new Date(), zone);
+    const state = billState(read, new Date(), zone, lead);
     if (state.paused) throw AppError.conflict(HOLDING_GONE);
     if (state.settled) throw AppError.conflict(ALREADY_PAID);
 
@@ -234,7 +243,7 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
         return claimed;
     });
 
-    reply.ok(res, billReply(settledBill, zone), "Bill paid");
+    reply.ok(res, billReply(settledBill, zone, lead), "Bill paid");
 }
 
 export const skipBill = async (req: Request, res: Response): Promise<void> => {
@@ -252,10 +261,10 @@ export const skipBill = async (req: Request, res: Response): Promise<void> => {
     }
     if (seen.pausedAt) throw AppError.conflict(HOLDING_GONE);
 
-    const zone = await resolveZone(req);
+    const { zone, lead } = await billPrefs(req);
     const read = withBillDays(seen, zone);
 
-    if (isFuturePeriod(read.dueDate, new Date(), zone, seen.frequency)) {
+    if (billState(read, new Date(), zone, lead).settled) {
         throw AppError.conflict(ALREADY_PAID);
     }
 
@@ -271,5 +280,5 @@ export const skipBill = async (req: Request, res: Response): Promise<void> => {
         return advanced;
     });
 
-    reply.ok(res, billReply(bill, zone), "Bill skipped");
+    reply.ok(res, billReply(bill, zone, lead), "Bill skipped");
 }

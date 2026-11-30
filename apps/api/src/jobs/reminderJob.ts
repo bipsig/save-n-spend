@@ -127,8 +127,10 @@ const remindBills = async (user: ReminderUser, zone: string, now: Date): Promise
     const bills = (await Bill.find({ userId: user._id, status: { $ne: "paid" } }).lean()).map((b) => withBillDays(b, zone));
 
     for (const bill of bills) {
-        const state = billState(bill, now, zone);
-        if (state.paused) continue;
+        const state = billState(bill, now, zone, user.prefs?.notifications?.billReminderLead);
+        // Settled means nothing is due inside the lead, so there is nothing to say; anything this
+        // sends about is payable from the bills screen (gaps row 230).
+        if (state.paused || state.settled) continue;
         const days = state.daysUntilDue;
         const amount = formatAmount(bill.amount);
         // Keyed by the DUE DATE, not by today: one nudge per occasion, and a recurring

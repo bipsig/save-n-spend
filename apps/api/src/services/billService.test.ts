@@ -54,6 +54,7 @@ describe("daysLate", () => {
 describe("billState", () => {
     const now = new Date("2026-11-22T06:00:00Z");
     const bill = (b: Partial<BillStateInput>): BillStateInput => ({ dueDate: now, lastPaidAt: null, status: "pending", recurring: false, ...b });
+    const pick = (s: { settled: boolean; status: string }) => ({ settled: s.settled, status: s.status });
 
     it("a one-off paid last month is settled, not overdue (gaps row 9), and drops off the list", () => {
         const s = billState(bill({ dueDate: new Date("2026-10-10T00:00:00Z"), lastPaidAt: new Date("2026-10-09T00:00:00Z"), status: "paid" }), now, ZONE);
@@ -92,6 +93,39 @@ describe("billState", () => {
     it("a recurring bill due later this month is pending, and due earlier this month overdue", () => {
         assert.deepEqual(billState(bill({ recurring: true, frequency: "monthly", dueDate: new Date("2026-11-27T18:30:00Z") }), now, ZONE).status, "pending");
         assert.deepEqual(billState(bill({ recurring: true, frequency: "monthly", dueDate: new Date("2026-11-04T18:30:00Z"), lastPaidAt: new Date("2026-11-03T00:00:00Z") }), now, ZONE).status, "overdue");
+    });
+
+    it("a bill due early next month is payable from the day it falls inside the reminder lead (gaps row 230)", () => {
+        // 23:00 on the last day of the month, in each zone: due on the 2nd is 2 days away.
+        for (const [zone, at, due] of [
+            ["Asia/Kolkata", "2026-11-30T17:30:00Z", "2026-12-01T18:30:00Z"],
+            ["Europe/London", "2027-02-28T23:00:00Z", "2027-03-02T00:00:00Z"],
+            ["America/Los_Angeles", "2027-01-01T07:00:00Z", "2027-01-02T08:00:00Z"],
+            ["Pacific/Auckland", "2026-12-31T10:00:00Z", "2027-01-01T11:00:00Z"],
+            ["Pacific/Kiritimati", "2027-01-31T09:00:00Z", "2027-02-01T10:00:00Z"],
+        ] as const) {
+            const now = new Date(at);
+            // Paid last on the 1st of this month (2.8.8 data: no settledDue).
+            const b = bill({ recurring: true, frequency: "monthly", dueDate: new Date(due), lastPaidAt: new Date(new Date(at).getTime() - 25 * 86_400_000), reminderDays: 3 });
+            const s = billState(b, now, zone);
+            assert.equal(s.settled, false, `${zone}: inside the lead, payable`);
+            assert.equal(s.status, "pending");
+            assert.equal(billState({ ...b, reminderDays: 0 }, now, zone).settled, true, `${zone}: no lead, not yet`);
+            // Created from 2.8.9 and never paid: payable whatever the lead.
+            assert.equal(billState({ ...b, reminderDays: 0, settledDue: null }, now, zone).settled, false, zone);
+        }
+    });
+
+    it("paying early settles that occurrence: the next one waits, through its own month, until inside the lead", () => {
+        // Paid on 30 Nov for 3 Dec; now due 3 Jan.
+        const b = bill({ recurring: true, frequency: "monthly", dueDate: new Date("2027-01-02T18:30:00Z"), settledDue: "2026-12-03", lastPaidAt: new Date("2026-11-30T12:00:00Z") });
+        assert.deepEqual(Object.values(pick(billState(b, new Date("2026-11-30T13:00:00Z"), ZONE))), [true, "paid"]);
+        assert.deepEqual(Object.values(pick(billState(b, new Date("2026-12-15T06:30:00Z"), ZONE))), [true, "pending"]);
+        assert.deepEqual(Object.values(pick(billState(b, new Date("2026-12-31T06:30:00Z"), ZONE, 3))), [false, "pending"]);
+        assert.deepEqual(Object.values(pick(billState(b, new Date("2026-12-28T06:30:00Z"), ZONE, 7))), [false, "pending"], "the account's lead when the bill has none");
+        // Skipped for this month: settled the same way.
+        const skipped = bill({ recurring: true, frequency: "monthly", dueDate: new Date("2026-12-14T18:30:00Z"), settledDue: "2026-11-15" });
+        assert.equal(billState(skipped, now, ZONE).settled, true);
     });
 
     it("a yearly bill compares years", () => {

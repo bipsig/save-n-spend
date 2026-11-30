@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ObjectId } from "mongodb";
 import { useTestApi, type TestUser } from "../harness";
 import { resetClock, setClock } from "./readHelpers";
+import { runReminders } from "../../src/jobs/reminderJob";
 
 // Contract for the date-only fields 2.8.9 stores as calendar days (gaps row 231): a bill's due
 // day, a goal's target date and a holding's start. The 2.8.8 app sends an instant (midnight in
@@ -94,6 +95,36 @@ test("bill on the 31st: paid in January, due 28 Feb; paid then, due 31 Mar (gaps
     // Renaming sends the day back unchanged: the anchor stays the 31st.
     const renamed = await me.send("PATCH", `/bills/${id}`, { name: "Flat rent", dueDate: "2027-04-30" }, await as());
     assert.deepEqual([renamed.json.data.dueDay, renamed.json.data.anchorDay], ["2027-04-30", 31]);
+});
+
+test("bill due early next month: reminded, listed and payable alike; paying early settles it (gaps row 230)", async () => {
+    // 30 Nov, 23:44 in India.
+    setClock("2026-11-30T18:14:00Z");
+    const me = await api.user("c289-early");
+    const bank = await me.account("Bank", { startingBalance: 1_000_000 });
+    const cat2 = await me.category("expense");
+    const r = await me.send("POST", "/bills", { name: "Rent", amount: 1_000, dueDate: "2026-12-03", recurring: true, frequency: "monthly", category: cat2, reminderDays: 3 });
+    assert.deepEqual([r.status, r.json.data.settled], [201, false], r.text);
+    const row = async () => ((await me.send("GET", "/bills")).json.data as Bill[]).find((b) => b._id === r.json.data._id)!;
+    assert.deepEqual([(await row()).status, (await row()).settled], ["pending", false]);
+    await runReminders(new Date());
+    const nudges = await api.ro.col("notifications").find<{ dedupeKey: string }>({ userId: new ObjectId(me.id) });
+    assert.deepEqual(nudges.map((n) => n.dedupeKey), [`bill:${r.json.data._id}:due:2026-12-03`]);
+
+    const paid = await me.send("POST", `/bills/${r.json.data._id}/pay`, { account: bank });
+    assert.deepEqual([paid.status, paid.json.data.dueDay, paid.json.data.settled], [200, "2027-01-03", true], paid.text);
+    assert.deepEqual([(await row()).status, (await row()).settled], ["paid", true]);
+    assert.equal((await me.send("POST", `/bills/${r.json.data._id}/pay`, { account: bank })).status, 409, "January's is not payable in November");
+    assert.equal((await me.send("POST", `/bills/${r.json.data._id}/skip`, {})).status, 409);
+    // December was paid for: still settled through the month, open again inside the lead.
+    setClock("2026-12-15T06:30:00Z");
+    const mid = ((await me.send("GET", "/bills", undefined, { token: (await api.send("POST", "/auth/login", { email: me.email, password: me.password })).json.data.accessToken })).json.data as Bill[])[0];
+    assert.equal(mid.settled, true);
+    setClock("2026-12-31T06:30:00Z");
+    const token = (await api.send("POST", "/auth/login", { email: me.email, password: me.password })).json.data.accessToken as string;
+    const late = ((await me.send("GET", "/bills", undefined, { token })).json.data as Bill[])[0];
+    assert.deepEqual([late.settled, late.status], [false, "pending"]);
+    assert.equal((await me.send("POST", `/bills/${r.json.data._id}/skip`, {}, { token })).status, 200);
 });
 
 test("goal: both shapes give the same target day; null clears both; a zone change keeps it", async () => {
