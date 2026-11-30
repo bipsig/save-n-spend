@@ -12,6 +12,7 @@ import { useApiQuery } from "@/lib/query/useApiQuery";
 import { appZone, calendarDate, calendarDaysBetween, calendarFromKey, calendarToday } from "@/lib/zone";
 import { chartPalette, chartOthers } from "@/theme/charts";
 import { rangeNavLabel } from "@/lib/dateRange";
+import { isTrips } from "@/lib/everydaySpend";
 
 // Each window is its own key, so stepping periods shows the skeleton (or that window's saved
 // figures), never the previous window's chart under the new label.
@@ -388,7 +389,7 @@ export type DayProjection = {
  * The Day-tab analog of `projectPeriod`, built entirely from the hour-bucketed trend
  * already fetched for the chart above it — no new API field needed.
  */
-export const projectDay = (trend: InsightsTrendPoint[]): DayProjection => {
+export const projectDay = (trend: InsightsTrendPoint[], trips = 0): DayProjection => {
   // See isHourKey above — without this, one render frame of the previous period's
   // differently-shaped trend would flash a projection computed from day totals as if
   // they were hours.
@@ -397,8 +398,23 @@ export const projectDay = (trend: InsightsTrendPoint[]): DayProjection => {
   const totalSoFar = trend.reduce((sum, p) => sum + p.amount, 0);
   const avgPerHour = Math.round(totalSoFar / hoursElapsed);
 
-  return { total: avgPerHour * 24, hoursRemaining: Math.max(24 - trend.length, 0), avgPerHour };
+  // A trip closed today is already spent, so it is added once rather than paced by the hour.
+  return { total: avgPerHour * 24 + trips, hoursRemaining: Math.max(24 - trend.length, 0), avgPerHour };
 };
+
+/**
+ * The Day view's hours without trips, and the trips closed today as one figure. A closed trip
+ * is one expense at the last moment of its close day, so in hour buckets it hid until 11 pm
+ * and then landed all at once (gaps row 236). The chart, Hourly rhythm and the hourly pace
+ * read `hours`; the Spending total still includes the trip.
+ */
+export const dayWithoutTrips = (
+  trend: InsightsTrendPoint[],
+  byCategory: Pick<InsightsCategorySlice, "categoryId" | "total">[],
+): { hours: InsightsTrendPoint[]; trips: number } => ({
+  hours: trend.map((p) => ({ ...p, amount: p.amount - (p.tripAmount ?? 0), tripAmount: 0 })),
+  trips: byCategory.find((c) => isTrips(c.categoryId))?.total ?? 0,
+});
 
 // Window labels — shared by the screen and the PDF export, so the two can never disagree
 // about what "This month" or "vs Aug" means.

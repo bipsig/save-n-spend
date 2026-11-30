@@ -46,6 +46,7 @@ import {
   compareRows,
   projectPeriod,
   projectDay,
+  dayWithoutTrips,
   seriesLabel,
   windowLabel,
   prevLabel,
@@ -206,8 +207,11 @@ const InsightsScreen = () => {
     const stats = seriesStats(data.incomeVsExpense);
     const spend = insightsSpend(data.incomeVsExpense);
     const dayTrend = data.trend;
+    // Day view: the hours without trips, and today's closed trips as one line under the chart.
+    const dayTrips = period === "day" ? dayWithoutTrips(dayTrend, data.byCategory) : null;
+    const hours = dayTrips ? dayTrips.hours : dayTrend;
     const averages = { current: data.avgDailySpendCurrent, previous: data.avgDailySpendPrevious };
-    const trend = buildTrend(dayTrend, period);
+    const trend = buildTrend(hours, period);
     // The server's shares of all spending; null on an older API, which keeps the 2.8.3 fold.
     const shares = categoryShares(data.byCategory, data.uncategorised);
     const cats = shares ? shares.list : foldCategories(data.byCategory);
@@ -227,12 +231,12 @@ const InsightsScreen = () => {
     const projection = offset === 0 && period !== "day"
       ? projectPeriod(averages.current, data.periodStart, data.periodEnd, data.timeZone)
       : null;
-    const dayProjection = offset === 0 && period === "day" ? projectDay(dayTrend) : null;
+    const dayProjection = offset === 0 && period === "day" ? projectDay(hours, dayTrips?.trips) : null;
     const prevActualExpense = spend.columns[spend.columns.length - 2]?.expense ?? 0;
     // A year's buckets are months, so a 12-cell "calendar" would just be the trend line
     // again — and a day's own hour-of-day pattern gets the strip below instead of this grid.
     const heatmap = period === "year" || period === "day" ? null : buildHeatmap(dayTrend);
-    const hourlyPattern = period === "day" ? buildHourlyPattern(dayTrend) : null;
+    const hourlyPattern = period === "day" ? buildHourlyPattern(hours) : null;
     const donutSlices = (shares ? shares.ring : cats).filter((c) => c.total > 0);
     const spendTotal = shares ? spend.current : cats.reduce((a, c) => a + c.total, 0);
     // The tapped slice's own sub-categories, listed under the ring. "Others" is a fold of
@@ -256,6 +260,12 @@ const InsightsScreen = () => {
             activeIndex={tip?.chart === "trend" ? tip.i : null}
             onScrub={(i) => setTip(i === null ? null : { chart: "trend", i })}
           />
+          {dayTrips && dayTrips.trips > 0 && (
+            <View style={styles.heroRow}>
+              <AppText size="sm" weight="semibold" color="inkSecondary">Trips</AppText>
+              <Money value={dayTrips.trips} size="sm" weight="bold" />
+            </View>
+          )}
         </GradientCard>
 
         {/* Pace — running total against the same point last period */}
