@@ -9,6 +9,16 @@ const c = require("./tripClose") as typeof import("./tripClose");
 // Udupi: trip dates 1–5 Oct, expenses 9–21 Oct, today 22 Nov.
 const RANGE = c.closeRange("2026-10-01", "2026-11-22");
 
+test("a trip's start is its own day whatever the phone's zone (gaps row 233)", () => {
+  const before = process.env.TZ;
+  for (const tz of ["America/Los_Angeles", "Pacific/Kiritimati", "Asia/Kolkata"]) {
+    process.env.TZ = tz;
+    assert.equal(c.tripDayKey("2026-10-01T00:00:00.000Z"), "2026-10-01", tz);
+    assert.equal(c.closeRange(c.tripDayKey("2026-10-01T00:00:00.000Z"), "2026-10-06").first, "2026-10-01", tz);
+  }
+  if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+});
+
 test("close range: trip start to today; a trip starting later still allows today", () => {
   assert.deepEqual(RANGE, { first: "2026-10-01", today: "2026-11-22" });
   assert.deepEqual(c.closeRange("2026-12-01", "2026-11-22"), { first: "2026-11-22", today: "2026-11-22" });

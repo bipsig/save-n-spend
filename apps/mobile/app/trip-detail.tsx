@@ -24,7 +24,7 @@ import CloseDateSheet from "@/components/sheets/CloseDateSheet";
 import { useCategoryById } from "@/lib/categories";
 import { useAccountById } from "@/lib/accounts";
 import { changeCloseDate, reopenTrip, tripDayNumber, tripDays, useTrip } from "@/lib/trips";
-import { closeRange, monthTitle } from "@/lib/tripClose";
+import { closeRange, monthTitle, tripDayKey } from "@/lib/tripClose";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
 import { count } from "@/lib/format/count";
 import { formatCalendar, formatInstant } from "@/lib/format/date";
@@ -433,7 +433,7 @@ const TripDetailScreen = () => {
           mode="change"
           tripName={trip.name}
           amount={data.totals.myShare}
-          range={closeRange(dayKey(new Date(trip.startDate), zone), dayKey(new Date(), zone))}
+          range={closeRange(tripDayKey(trip.startDate), dayKey(new Date(), zone))}
           expenseDays={data.expenses.map((e) => dayKey(new Date(e.occurredAt), zone))}
           initial={closedOn}
           onConfirm={async (day) => {

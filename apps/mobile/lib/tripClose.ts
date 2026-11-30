@@ -9,6 +9,10 @@ const MONTHS_LONG = [
 
 export type CloseRange = { first: string; today: string };
 
+/** A trip date as its calendar day. Trip dates are stored as UTC midnight, so the UTC day is
+ *  the day; read in the account zone, 1 Oct was 30 Sep west of UTC (gaps row 233). */
+export const tripDayKey = (iso: string): string => new Date(iso).toISOString().slice(0, 10);
+
 /** Pickable days: the trip's start day to today (today when the trip starts later). */
 export const closeRange = (startDay: string, today: string): CloseRange =>
   ({ first: startDay < today ? startDay : today, today });

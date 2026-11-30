@@ -26,7 +26,7 @@ import { closeTrip, tripDays, useTrip } from "@/lib/trips";
 import { holderFor } from "@/lib/idempotency";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { toast } from "@/store/toast";
-import { closeRange, defaultCloseDay } from "@/lib/tripClose";
+import { closeRange, defaultCloseDay, tripDayKey } from "@/lib/tripClose";
 import { dayKey, useAppZone } from "@/lib/zone";
 import { radius, spacing, colors, withAlpha, tripsColor } from "@/theme";
 
@@ -92,7 +92,7 @@ const TripWrapUpScreen = () => {
   const top = byCategory[0];
   const topPct = formatPct(top ? percentOf(top.total, totals.myShare) : 0);
 
-  const range = closeRange(dayKey(new Date(trip.startDate), zone), dayKey(new Date(), zone));
+  const range = closeRange(tripDayKey(trip.startDate), dayKey(new Date(), zone));
   const expenseDays = expenses.map((e) => dayKey(new Date(e.occurredAt), zone));
 
   // The sheet keeps itself open with the reason when this throws.
