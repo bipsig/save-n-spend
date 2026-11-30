@@ -1,0 +1,139 @@
+import { after, afterEach, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { ObjectId } from "mongodb";
+import { useTestApi, type TestUser } from "../harness";
+import { resetClock, setClock } from "./readHelpers";
+
+// Contract for the date-only fields 2.8.9 stores as calendar days (gaps row 231): a bill's due
+// day, a goal's target date and a holding's start. The 2.8.8 app sends an instant (midnight in
+// the account zone) and reads the old field as an instant; 2.8.9 sends `YYYY-MM-DD`. Both
+// shapes are accepted, both are answered with the old field still an instant, and changing the
+// account's zone no longer moves the day.
+
+const api = useTestApi();
+afterEach(resetClock);
+after(resetClock);
+
+const IST = "Asia/Kolkata";
+let u: TestUser;
+let cat = "";
+
+before(async () => {
+    await api.ready();
+    u = await api.user("c289-days");
+    cat = await u.category("expense");
+});
+
+const zone = async (timeZone: string) => assert.equal((await u.send("PATCH", "/users/me", { prefs: { timeZone } })).status, 200);
+type Bill = { _id: string; dueDate: string; dueDay: string; anchorDay: number; status: string; settled: boolean };
+const listed = async (id: string) => ((await u.send("GET", "/bills")).json.data as Bill[]).find((b) => b._id === id)!;
+type Goal = { _id: string; deadline: string | null; deadlineDay?: string | null };
+const goal = async (id: string) => ((await u.send("GET", "/goals")).json.data as Goal[]).find((g) => g._id === id)!;
+
+test("bill: the 2.8.8 instant and the 2.8.9 day store the same day and reply the same instant", async () => {
+    setClock("2026-11-20T06:30:00Z");
+    await zone(IST);
+    const old = await u.send("POST", "/bills", { name: "Old app", amount: 1_000, dueDate: "2026-11-30T18:30:00.000Z", recurring: true, frequency: "monthly", category: cat });
+    const now = await u.send("POST", "/bills", { name: "New app", amount: 1_000, dueDate: "2026-12-01", recurring: true, frequency: "monthly", category: cat });
+    for (const r of [old, now]) {
+        assert.equal(r.status, 201, r.text);
+        assert.deepEqual([r.json.data.dueDay, r.json.data.dueDate, r.json.data.anchorDay], ["2026-12-01", "2026-11-30T18:30:00.000Z", 1]);
+    }
+    const [stored] = await api.ro.col("bills").find<{ dueDay: string; dueDate: Date }>({ _id: new ObjectId(now.json.data._id) });
+    assert.deepEqual([stored.dueDay, stored.dueDate.toISOString()], ["2026-12-01", "2026-11-30T18:30:00.000Z"]);
+    // An edit from either app with a new day moves it; the reply is still an instant.
+    const edited = await u.send("PATCH", `/bills/${old.json.data._id}`, { dueDate: "2026-12-05" });
+    assert.deepEqual([edited.json.data.dueDay, edited.json.data.dueDate], ["2026-12-05", "2026-12-04T18:30:00.000Z"]);
+    const editedOld = await u.send("PATCH", `/bills/${now.json.data._id}`, { dueDate: "2026-12-06T18:30:00.000Z" });
+    assert.deepEqual([editedOld.json.data.dueDay, editedOld.json.data.dueDate], ["2026-12-07", "2026-12-06T18:30:00.000Z"]);
+});
+
+test("bill: moving the account to London or LA keeps the due day; a bill saved before 2.8.9 reads in the new zone", async () => {
+    setClock("2026-11-20T06:30:00Z");
+    await zone(IST);
+    const r = await u.send("POST", "/bills", { name: "Rent", amount: 1_000, dueDate: "2026-12-01", recurring: true, frequency: "monthly", category: cat });
+    // A bill as 2.8.8 stored it: only the instant, midnight in Kolkata.
+    const legacy = new ObjectId();
+    await api.db().collection("bills").insertOne({ _id: legacy, userId: new ObjectId(u.id), name: "Legacy", amount: 1_000, category: new ObjectId(cat), dueDate: new Date("2026-11-30T18:30:00Z"), lastPaidAt: null, status: "pending", recurring: true, frequency: "monthly", createdAt: new Date(), updatedAt: new Date() });
+    assert.equal((await listed(String(legacy))).dueDay, "2026-12-01");
+    for (const [z, midnight, legacyDay] of [
+        ["Europe/London", "2026-12-01T00:00:00.000Z", "2026-11-30"],
+        ["America/Los_Angeles", "2026-12-01T08:00:00.000Z", "2026-11-30"],
+        ["Pacific/Auckland", "2026-11-30T11:00:00.000Z", "2026-12-01"],
+        ["Pacific/Kiritimati", "2026-11-30T10:00:00.000Z", "2026-12-01"],
+    ] as const) {
+        await zone(z);
+        const b = await listed(r.json.data._id);
+        assert.deepEqual([b.dueDay, b.dueDate], ["2026-12-01", midnight], z);
+        // No stored day: its instant is read in the new zone, as 2.8.8 did (no migration).
+        assert.equal((await listed(String(legacy))).dueDay, legacyDay, `legacy in ${z}`);
+    }
+    await zone(IST);
+});
+
+test("bill on the 31st: paid in January, due 28 Feb; paid then, due 31 Mar (gaps row 229)", async () => {
+    setClock("2027-01-31T06:30:00Z");
+    const me = await api.user("c289-anchor");
+    const bank = await me.account("Bank", { startingBalance: 1_000_000 });
+    const r = await me.send("POST", "/bills", { name: "Rent", amount: 1_000, dueDate: "2027-01-31", recurring: true, frequency: "monthly", category: await me.category("expense") });
+    const id = r.json.data._id as string;
+    // A token lasts 7 days, so each step signs in again under the moved clock.
+    const as = async () => ({ token: (await api.send("POST", "/auth/login", { email: me.email, password: me.password })).json.data.accessToken as string });
+    const pay = async () => {
+        const p = await me.send("POST", `/bills/${id}/pay`, { account: bank }, await as());
+        assert.equal(p.status, 200, p.text);
+        return [p.json.data.dueDay, p.json.data.anchorDay];
+    };
+    assert.deepEqual(await pay(), ["2027-02-28", 31]);
+    setClock("2027-02-28T06:30:00Z");
+    assert.deepEqual(await pay(), ["2027-03-31", 31]);
+    // Skipping steps the same way.
+    setClock("2027-03-31T06:30:00Z");
+    const s = await me.send("POST", `/bills/${id}/skip`, {}, await as());
+    assert.deepEqual([s.status, s.json.data.dueDay], [200, "2027-04-30"]);
+    // Renaming sends the day back unchanged: the anchor stays the 31st.
+    const renamed = await me.send("PATCH", `/bills/${id}`, { name: "Flat rent", dueDate: "2027-04-30" }, await as());
+    assert.deepEqual([renamed.json.data.dueDay, renamed.json.data.anchorDay], ["2027-04-30", 31]);
+});
+
+test("goal: both shapes give the same target day; null clears both; a zone change keeps it", async () => {
+    setClock("2026-11-20T06:30:00Z");
+    await zone(IST);
+    const a = await u.send("POST", "/goals", { name: "Old app", target: 10_000, deadline: "2027-03-30T18:30:00.000Z" });
+    const b = await u.send("POST", "/goals", { name: "New app", target: 10_000, deadline: "2027-03-31" });
+    for (const r of [a, b]) {
+        assert.equal(r.status, 201, r.text);
+        assert.deepEqual([r.json.data.deadlineDay, r.json.data.deadline], ["2027-03-31", "2027-03-30T18:30:00.000Z"]);
+    }
+    await zone("America/Los_Angeles");
+    assert.deepEqual([(await goal(b.json.data._id)).deadlineDay, (await goal(b.json.data._id)).deadline], ["2027-03-31", "2027-03-31T07:00:00.000Z"]);
+    const cleared = await u.send("PATCH", `/goals/${b.json.data._id}`, { deadline: null });
+    assert.deepEqual([cleared.status, cleared.json.data.deadline, cleared.json.data.deadlineDay], [200, null, null]);
+    failed400(await u.send("POST", "/goals", { name: "Bad", target: 1, deadline: "2027-02-30" }), "deadline");
+    await zone(IST);
+});
+
+test("holding start: both shapes, a day after today refused, and the hub reads the day", async () => {
+    setClock("2026-11-20T06:30:00Z");
+    await zone(IST);
+    const a = await u.send("POST", "/accounts", { name: "Old app fund", type: "investment", startingBalance: 1_000, investedSince: "2026-02-28T18:30:00.000Z", investedHow: "lump" });
+    const b = await u.send("POST", "/accounts", { name: "New app fund", type: "investment", startingBalance: 1_000, investedSince: "2026-03-01", investedHow: "lump" });
+    for (const r of [a, b]) {
+        assert.equal(r.status, 201, r.text);
+        assert.deepEqual([r.json.data.investedSinceDay, r.json.data.investedSince], ["2026-03-01", "2026-02-28T18:30:00.000Z"]);
+    }
+    // Today in Kolkata is 20 Nov: the 20th is fine, the 21st is refused.
+    assert.equal((await u.send("PATCH", `/investments/${b.json.data._id}/basis`, { investedSince: "2026-11-20" })).status, 200);
+    failed400(await u.send("PATCH", `/investments/${b.json.data._id}/basis`, { investedSince: "2026-11-21" }), "investedSince");
+    await u.send("PATCH", `/investments/${b.json.data._id}/basis`, { investedSince: "2026-03-01" });
+    await zone("America/Los_Angeles");
+    const hub = (await u.send("GET", "/investments")).json.data.holdings as { accountId: string; investedSince: string }[];
+    assert.equal(hub.find((h) => h.accountId === b.json.data._id)!.investedSince, "2026-03-01T08:00:00.000Z", "still 1 Mar, now LA's midnight");
+    await zone(IST);
+});
+
+const failed400 = (r: { status: number; json: { code: string; issues?: { path: string }[] } }, path: string) => {
+    assert.equal(r.status, 400, JSON.stringify(r.json));
+    assert.equal(r.json.code, "invalid_input");
+    assert.equal(r.json.issues?.[0]?.path, path);
+};

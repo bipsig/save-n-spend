@@ -12,6 +12,7 @@ import { detachAccount } from "../services/accountDetach";
 import { inTransaction } from "../utils/inTransaction";
 import { notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
+import { startDayFields } from "../utils/calendarDays";
 
 const missing = () => AppError.notFound(notFound("holding"));
 
@@ -48,6 +49,7 @@ export const investmentHistory = async (req: Request, res: Response): Promise<vo
 export const updateInvestmentBasis = async (req: Request, res: Response): Promise<void> => {
     const { params: { id }, body } = req.valid as Valid<typeof investmentBasisRequest>;
     const userId = req.user!.userId;
+    const since = body.investedSince === undefined ? undefined : startDayFields(body.investedSince, await resolveZone(req));
 
     // In one transaction, so the transfers summed below are the ones there when it's saved.
     const account = await inTransaction(async (session) => {
@@ -66,7 +68,7 @@ export const updateInvestmentBasis = async (req: Request, res: Response): Promis
             if (opening < 0) throw AppError.badRequest("Invested can't be less than what's already been added here");
             holding.startingBalance = opening;
         }
-        if (body.investedSince !== undefined) holding.investedSince = body.investedSince;
+        if (since) Object.assign(holding, since);
         if (body.investedHow !== undefined) holding.investedHow = body.investedHow;
 
         return holding.save({ session });

@@ -2,12 +2,11 @@ import type { CashFlowDay, CashFlowItem, CashFlowPayload } from "@save-n-spend/t
 import {
     addDaysInZone,
     addMonthsInZone,
-    addYearsInZone,
     dayKeyInZone,
     startOfDayInZone,
     startOfMonthInZone,
 } from "../utils/timezone";
-import { billState } from "./billService";
+import { billState, stepDueDay, withBillDays } from "./billService";
 
 // The day-by-day projection behind the cash-flow calendar. Pure, so it can be tested:
 // the service gathers today's liquid balance, the bills, the expected income and the
@@ -23,6 +22,8 @@ export type ProjectionBill = {
     name: string;
     amount: number;
     dueDate: Date;
+    dueDay?: string | null;
+    anchorDay?: number | null;
     status: "pending" | "paid";
     recurring: boolean;
     frequency?: "monthly" | "yearly";
@@ -70,7 +71,9 @@ export const projectCashFlow = (input: {
     for (const bill of input.bills) {
         // Only a one-off is ever stored as paid; a recurring bill's due date rolls forward.
         if (bill.status === "paid") continue;
-        const state = billState({ ...bill, lastPaidAt: null }, now, zone);
+        const read = withBillDays(bill, zone);
+        const { dueDay, anchorDay } = read;
+        const state = billState({ ...read, lastPaidAt: null }, now, zone);
         if (state.paused) continue;
         const base: CashFlowItem = {
             kind: bill.toInvestment ? "sip" : "bill",
@@ -78,28 +81,21 @@ export const projectCashFlow = (input: {
             amount: bill.amount,
             billId: bill.id,
         };
-        let due = bill.dueDate;
         // Already past due and unpaid: it still has to be paid, so it lands today.
         if (state.status === "overdue") {
             place(todayKey, { ...base, overdue: true });
             if (!bill.recurring) continue;
-            due = bill.frequency === "yearly" ? addYearsInZone(due, zone, 1) : addMonthsInZone(due, zone, 1);
-            while (dayKeyInZone(due, zone) < todayKey) {
-                due = bill.frequency === "yearly" ? addYearsInZone(due, zone, 1) : addMonthsInZone(due, zone, 1);
-            }
         }
         if (!bill.recurring) {
-            place(dayKeyInZone(due, zone), base);
+            place(dueDay, base);
             continue;
         }
-        // Counted from the stored due date each time rather than stepping, so a month-end
-        // bill doesn't drift through clamped months.
-        const first = due;
-        for (let n = 0; ; n++) {
-            const at = bill.frequency === "yearly" ? addYearsInZone(first, zone, n) : addMonthsInZone(first, zone, n);
-            const key = dayKeyInZone(at, zone);
+        // Every occurrence is stepped from the anchor day, never from a clamped one, so a bill
+        // on the 31st is due 28 Feb and then 31 Mar. Overdue ones are on today already.
+        for (let n = state.status === "overdue" ? 1 : 0; ; n++) {
+            const key = stepDueDay(dueDay, anchorDay, bill.frequency, n);
             if (key > endKey) break;
-            place(key, base);
+            if (key >= todayKey) place(key, base);
         }
     }
 

@@ -5,7 +5,7 @@ import Bill from "../models/Bill";
 import Goal from "../models/Goal";
 import GoalContributionLog from "../models/GoalContributionLog";
 import HighlightLog from "../models/HighlightLog";
-import { daysLate } from "./billService";
+import { daysLate, withBillDays } from "./billService";
 import { bestWorstWeek } from "./reviewMath";
 import { getTrend } from "../controllers/insightsController";
 import { formatAmount } from "../utils/money";
@@ -52,7 +52,7 @@ export const buildTimeline = async (
             .select("title severity createdAt")
             .lean(),
         Bill.find({ userId: oid, recurring: { $ne: true }, lastPaidAt: { $gte: start, $lt: end } })
-            .select("name dueDate lastPaidAt")
+            .select("name dueDate dueDay lastPaidAt")
             .lean(),
         GoalContributionLog.find({ userId: oid, createdAt: { $gte: start, $lt: end } })
             .sort({ amount: -1 })
@@ -77,7 +77,7 @@ export const buildTimeline = async (
         });
     }
 
-    for (const bill of lateBills) {
+    for (const bill of lateBills.map((b) => withBillDays(b, zone))) {
         if (!bill.lastPaidAt) continue;
         const late = daysLate(bill.dueDate, bill.lastPaidAt, zone);
         if (late <= 0) continue;

@@ -14,6 +14,15 @@ export interface IBill extends Document {
      *  payment until the bill is pointed at another holding (gaps row 6). */
     pausedAt?: Date | null;
     dueDate: Date;
+    /** The due day as `YYYY-MM-DD`, from 2.8.9 (utils/calendarDays); `dueDate` is still written
+     *  as its midnight in the account zone, for older readers. */
+    dueDay?: string;
+    /** The day of the month a recurring bill is due on (1-31). A short month clamps the due
+     *  day, never this: a bill on the 31st is due 28 Feb, then 31 Mar. */
+    anchorDay?: number;
+    /** The due day of the occurrence last paid or skipped. `null` on a bill created from 2.8.9
+     *  that has not been settled yet; absent on older bills (billService.settledThrough). */
+    settledDue?: string | null;
     lastPaidAt: Date | null;
     status: "pending" | "paid";
     recurring: boolean;
@@ -30,6 +39,9 @@ const BillSchema = new Schema<IBill>({
     toInvestment: { type: Schema.Types.ObjectId, ref: "Account" },
     pausedAt: { type: Date, default: null },
     dueDate: { type: Date, required: true },
+    dueDay: { type: String },
+    anchorDay: { type: Number, min: 1, max: 31 },
+    settledDue: { type: String },
     lastPaidAt: { type: Date, default: null },
     status: { type: String, enum: ["pending", "paid"], default: "pending" },
     recurring: { type: Boolean, default: false },

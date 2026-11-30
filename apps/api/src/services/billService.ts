@@ -1,4 +1,5 @@
-import { addMonthsInZone, addYearsInZone, partsInZone, startOfDayInZone } from "../utils/timezone";
+import { partsInZone, startOfDayInZone } from "../utils/timezone";
+import { dayStart, storedDay, writtenDay } from "../utils/calendarDays";
 import type { IBill } from "../models/Bill";
 
 // A bill's whole life is described in calendar terms — due on the 12th, monthly, overdue since
@@ -10,9 +11,49 @@ import type { IBill } from "../models/Bill";
 
 type Frequency = "monthly" | "yearly" | undefined;
 
-/** Where a recurring bill's due date lands after this period is settled or skipped. */
-export const advanceDueDate = (dueDate: Date, zone: string, frequency: Frequency): Date =>
-    frequency === "yearly" ? addYearsInZone(dueDate, zone, 1) : addMonthsInZone(dueDate, zone, 1);
+/** The reminder lead when neither the bill nor the user set one, as the reminder job uses. */
+export const DEFAULT_BILL_LEAD = 3;
+
+const daysIn = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/**
+ * The due day `n` periods after `dueDay`, on the bill's anchor day clamped to the month's
+ * length. Stepped from the anchor, never from a clamped day: a bill on the 31st is due
+ * 28 Feb, then 31 Mar (gaps row 229).
+ */
+export const stepDueDay = (dueDay: string, anchorDay: number, frequency: Frequency, n = 1): string => {
+    const [y, m] = dueDay.split("-").map(Number);
+    const total = y * 12 + (m - 1) + (frequency === "yearly" ? 12 * n : n);
+    const year = Math.floor(total / 12);
+    const month = (total % 12) + 1;
+    const day = Math.min(anchorDay, daysIn(year, month));
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
+
+type StoredBillDays = { dueDate: Date; dueDay?: string | null; anchorDay?: number | null };
+
+/**
+ * A bill as read: its due day (stored, or the older instant read in `zone`), its anchor day
+ * (stored, or that day's day of month), and `dueDate` at that day's midnight in `zone`. Every
+ * reader goes through this, so a zone change no longer moves a bill (gaps row 231). A bill
+ * that drifted to the 28th before 2.8.9 keeps the 28th as its anchor.
+ */
+export const withBillDays = <T extends StoredBillDays>(bill: T, zone: string): T & { dueDay: string; anchorDay: number } => {
+    const dueDay = storedDay(bill.dueDay, bill.dueDate, zone)!;
+    return { ...bill, dueDay, anchorDay: bill.anchorDay ?? Number(dueDay.slice(8)), dueDate: dayStart(dueDay, zone) };
+};
+
+/** A written due day as stored: the day, its anchor (a new day is a new anchor) and its midnight. */
+export const dueDayFields = (value: string | Date, zone: string): { dueDay: string; anchorDay: number; dueDate: Date } => {
+    const dueDay = writtenDay(value, zone);
+    return { dueDay, anchorDay: Number(dueDay.slice(8)), dueDate: dayStart(dueDay, zone) };
+};
+
+/** What paying or skipping the current occurrence writes: the next due day on the anchor. */
+export const advanceFields = (bill: { dueDay: string; anchorDay: number; frequency?: Frequency }, zone: string) => {
+    const next = stepDueDay(bill.dueDay, bill.anchorDay, bill.frequency);
+    return { dueDay: next, anchorDay: bill.anchorDay, dueDate: dayStart(next, zone) };
+};
 
 // Zone-local month index, counted from year 0 so two months are comparable with a
 // single `>` regardless of the year boundary between them.

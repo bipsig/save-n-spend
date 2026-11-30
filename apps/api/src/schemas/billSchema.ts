@@ -1,5 +1,5 @@
 import { z } from "./z";
-import { lenientDate as day, name, objectId, positiveMoney } from "./fields";
+import { dayOrInstant as day, name, objectId, positiveMoney } from "./fields";
 import { BILL_FREQUENCIES } from "../constants";
 
 const frequency = z.enum(BILL_FREQUENCIES);

@@ -89,7 +89,11 @@ test("a recurring bill needs a frequency, on create and once an update is applie
 test("dates: null and unreadable text are refused for a bill, a goal deadline of null stays null", () => {
     assert.deepEqual(fails(createBillSchemas.body, { name: "Rent", amount: 1, dueDate: null }).map((i) => i.message), ["Due date can't be empty"]);
     assert.deepEqual(fails(createBillSchemas.body, { name: "Rent", amount: 1, dueDate: "soon" }).map((i) => i.message), ["Due date isn't a valid date"]);
-    assert.ok(ok(createBillSchemas.body, { name: "Rent", amount: 1, dueDate: "2026-11-20" }).dueDate instanceof Date);
+    // A bare day is the 2.8.9 calendar day, kept as text; an instant (2.8.8 and older) is a Date.
+    assert.equal(ok(createBillSchemas.body, { name: "Rent", amount: 1, dueDate: "2026-11-20" }).dueDate, "2026-11-20");
+    assert.ok(ok(createBillSchemas.body, { name: "Rent", amount: 1, dueDate: "2026-11-19T18:30:00.000Z" }).dueDate instanceof Date);
+    assert.deepEqual(fails(createBillSchemas.body, { name: "Rent", amount: 1, dueDate: "2026-02-30" }).map((i) => i.message), ["Due date isn't a valid date"]);
+    assert.equal(ok(createGoalSchemas.body, { name: "Trip", target: 1, deadline: "2027-03-31" }).deadline, "2027-03-31");
 
     assert.equal(ok(createGoalSchemas.body, { name: "Trip", target: 1, deadline: null }).deadline, null);
     assert.equal(ok(createGoalSchemas.body, { name: "Trip", target: 1, deadline: DUE }).deadline.toISOString(), DUE);

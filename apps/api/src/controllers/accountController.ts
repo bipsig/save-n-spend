@@ -10,6 +10,8 @@ import { toDTO, toDTOs } from "../utils/dto";
 import { detachAccount } from "../services/accountDetach";
 import { accountIdRequest, createAccountRequest, reorderAccountsRequest, syncAccountBalanceRequest, updateAccountRequest } from "../schemas/accountSchema";
 import { ifMatch, requireUnchanged } from "../utils/precondition";
+import { resolveZone } from "../utils/userZone";
+import { startDayFields } from "../utils/calendarDays";
 
 const missing = () => AppError.notFound(notFound("account"));
 
@@ -39,6 +41,7 @@ export const createAccount = async (req: Request, res: Response): Promise<void> 
     // is today's value; the gap is that pre-tracking gain, not a movement this month, so
     // it's stored directly rather than as a value-update.
     const investment = body.type === "investment";
+    const since = investment ? startDayFields(body.investedSince ?? null, await resolveZone(req)) : null;
     // In a transaction so a sent Idempotency-Key is recorded with the account (utils/inTransaction).
     const [savedAccount] = await inTransaction((session) => Account.create([{
         userId: req.user?.userId,
@@ -49,7 +52,7 @@ export const createAccount = async (req: Request, res: Response): Promise<void> 
         icon: body.icon,
         color: body.color,
         investmentKind: body.investmentKind,
-        ...(investment ? { investedSince: body.investedSince ?? null, investedHow: body.investedHow ?? null } : {}),
+        ...(since ? { ...since, investedHow: body.investedHow ?? null } : {}),
         order: existing
     }], { session }));
 

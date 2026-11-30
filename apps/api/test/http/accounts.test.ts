@@ -4,6 +4,8 @@ import { randomUUID } from "crypto";
 import { ObjectId } from "mongodb";
 import { useTestApi, type TestUser } from "../harness";
 import { MALFORMED, MISSING, balanceOf, daysAgo, failed, keyed, par, replayed, retriedAfterFailure, rowsOn, signedOut, statuses } from "./moneyChecks";
+import { dayKeyInZone } from "../../src/utils/timezone";
+import { dayStart } from "../../src/utils/calendarDays";
 
 // /accounts over HTTP: every type, list order, reorder, edit, balance sync and archive.
 
@@ -50,7 +52,9 @@ test("create: every type, with its balance in paise and the defaults", async () 
     assert.deepEqual([signUpCash.icon, signUpCash.color], ["payments", "info"]);
     assert.equal(fund.name, "Nifty");
     assert.deepEqual([fund.icon, fund.color, fund.investmentKind, fund.investedHow], ["chart", "violet", "Index fund", "sip"]);
-    assert.equal((fund.investedSince as Date).toISOString(), cases[5].investedSince);
+    // The instant the 2.8.8 app sends is kept as its day in the account zone (gaps row 231).
+    const sinceDay = dayKeyInZone(new Date(cases[5].investedSince as string), "Asia/Kolkata");
+    assert.deepEqual([fund.investedSinceDay, (fund.investedSince as Date).toISOString()], [sinceDay, dayStart(sinceDay, "Asia/Kolkata").toISOString()]);
     // A holding with no currentValue is worth what went in; its dates default to null.
     const plain = await u.send("POST", "/accounts", { name: "FD", type: "investment", startingBalance: 50_000 });
     assert.deepEqual([plain.json.data.balance, plain.json.data.investedSince, plain.json.data.investedHow], [50_000, null, null]);

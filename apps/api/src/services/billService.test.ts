@@ -1,8 +1,41 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { billState, daysLate, type BillStateInput } from "./billService";
+import { billState, daysLate, dueDayFields, stepDueDay, withBillDays, type BillStateInput } from "./billService";
 
 const ZONE = "Asia/Kolkata";
+
+describe("stepDueDay (gaps row 229)", () => {
+    it("keeps a monthly bill on its anchor day through short months", () => {
+        const days: string[] = ["2027-01-31"];
+        for (let i = 0; i < 5; i++) days.push(stepDueDay(days[days.length - 1], 31, "monthly"));
+        assert.deepEqual(days, ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31", "2027-06-30"]);
+        assert.equal(stepDueDay("2028-01-30", 30, "monthly"), "2028-02-29");
+        assert.equal(stepDueDay("2028-02-29", 30, "monthly"), "2028-03-30");
+        assert.equal(stepDueDay("2026-12-31", 31, "monthly"), "2027-01-31", "over the year end");
+        assert.equal(stepDueDay("2026-12-31", 31, "monthly", 2), "2027-02-28");
+    });
+
+    it("keeps a yearly bill on 29 Feb in leap years", () => {
+        assert.equal(stepDueDay("2028-02-29", 29, "yearly"), "2029-02-28");
+        assert.equal(stepDueDay("2029-02-28", 29, "yearly", 3), "2032-02-29");
+    });
+
+    it("an older bill gets its anchor from today's due day: one already at the 28th stays there", () => {
+        const legacy = withBillDays({ dueDate: new Date("2027-02-27T18:30:00Z") }, ZONE);
+        assert.deepEqual([legacy.dueDay, legacy.anchorDay], ["2027-02-28", 28]);
+        assert.equal(stepDueDay(legacy.dueDay, legacy.anchorDay, "monthly"), "2027-03-28");
+        // A day the user picks is a new anchor.
+        assert.deepEqual(dueDayFields("2027-01-31", ZONE), { dueDay: "2027-01-31", anchorDay: 31, dueDate: new Date("2027-01-30T18:30:00Z") });
+    });
+
+    it("reads a stored day the same in every zone, and an older instant in the zone it is read in", () => {
+        for (const [zone, midnight] of [["Asia/Kolkata", "2026-11-30T18:30:00.000Z"], ["Europe/London", "2026-12-01T00:00:00.000Z"], ["America/Los_Angeles", "2026-12-01T08:00:00.000Z"], ["Pacific/Auckland", "2026-11-30T11:00:00.000Z"], ["Pacific/Kiritimati", "2026-11-30T10:00:00.000Z"]] as const) {
+            const b = withBillDays({ dueDate: new Date("2026-11-30T18:30:00Z"), dueDay: "2026-12-01", anchorDay: 1 }, zone);
+            assert.deepEqual([b.dueDay, b.dueDate.toISOString()], ["2026-12-01", midnight], zone);
+        }
+        assert.equal(withBillDays({ dueDate: new Date("2026-11-30T18:30:00Z") }, "Europe/London").dueDay, "2026-11-30");
+    });
+});
 
 describe("daysLate", () => {
     it("is 0 for a bill paid exactly on its due date", () => {

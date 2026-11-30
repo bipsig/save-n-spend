@@ -4,7 +4,8 @@ import Bill, { type IBill } from "../models/Bill";
 import Category from "../models/Category";
 import Goal, { LIVE_GOAL, type IGoal } from "../models/Goal";
 import Transaction from "../models/Transaction";
-import { billState } from "./billService";
+import { billState, withBillDays } from "./billService";
+import { withDeadlineDay } from "../utils/calendarDays";
 import { liquidBalance } from "./accountGroups";
 import { goalPace } from "./goalPace";
 import { budgetProgress } from "./budgetService";
@@ -415,8 +416,8 @@ export const healthScore = async (
             { $match: { userId: oid, isArchived: false } },
             { $group: { _id: "$type", total: { $sum: "$balance" } } },
         ]),
-        Bill.find({ userId: oid }, { name: 1, dueDate: 1, lastPaidAt: 1, status: 1, recurring: 1, frequency: 1, pausedAt: 1 }).lean(),
-        Goal.find({ userId: oid, ...LIVE_GOAL }, { name: 1, target: 1, saved: 1, deadline: 1, createdAt: 1 }).lean(),
+        Bill.find({ userId: oid }, { name: 1, dueDate: 1, dueDay: 1, anchorDay: 1, lastPaidAt: 1, status: 1, recurring: 1, frequency: 1, pausedAt: 1 }).lean(),
+        Goal.find({ userId: oid, ...LIVE_GOAL }, { name: 1, target: 1, saved: 1, deadline: 1, deadlineDay: 1, createdAt: 1 }).lean(),
         budgetProgress(oid, zone),
         // Only so the budgets hint can name the category it is about.
         Category.find({ userId: oid }, { name: 1 }).lean(),
@@ -446,9 +447,9 @@ export const healthScore = async (
         // Under 2.8.6 a trip is an ordinary expense, so the hint needs no "including trips".
         savingsPillar(income, expenses, rule?.entries ? 0 : tripExpenses),
         buffer.pillar,
-        billsPillar(bills, now, zone),
+        billsPillar(bills.map((b) => withBillDays(b, zone)), now, zone),
         budgetsPillar(budgets.items, categoryNames, now, zone),
-        goalsPillar(goals, now, zone),
+        goalsPillar(goals.map((g) => withDeadlineDay(g, zone)), now, zone),
     ].filter((pillar): pillar is Pillar => pillar !== null);
 
     const scored = pillars.filter((pillar) => pillar.score !== null);

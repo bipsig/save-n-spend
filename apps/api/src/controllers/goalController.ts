@@ -10,37 +10,46 @@ import { notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
 import * as reply from "../utils/response";
 import { changedSince, ifMatch, unchangedFilter } from "../utils/precondition";
+import { resolveZone } from "../utils/userZone";
+import { deadlineFields, withDeadlineDay } from "../utils/calendarDays";
+
+/** A body with its target date as stored (utils/calendarDays). */
+const withStoredDeadline = <T extends { deadline?: string | Date | null }>(body: T, zone: string) =>
+    body.deadline === undefined ? body : { ...body, ...deadlineFields(body.deadline, zone) };
 
 export const listGoals = async (req: Request, res: Response): Promise<void> => {
     const goals = await Goal.find({ userId: req.user?.userId, ...LIVE_GOAL }).sort({ createdAt: 1 });
-    reply.ok(res, toDTOs(goals), "Goals fetched");
+    const zone = await resolveZone(req);
+    reply.ok(res, toDTOs(goals).map((g) => withDeadlineDay(g, zone)), "Goals fetched");
 }
 
 export const createGoal = async (req: Request, res: Response): Promise<void> => {
     const { body } = req.valid as Valid<typeof createGoalSchemas>;
+    const zone = await resolveZone(req);
 
     // In a transaction so a sent Idempotency-Key is recorded with the goal (utils/inTransaction).
     const [goal] = await inTransaction((session) => Goal.create([{
         userId: req.user?.userId,
-        ...body
+        ...withStoredDeadline(body, zone)
     }], { session }));
 
-    reply.created(res, toDTO(goal), "Goal created");
+    reply.created(res, withDeadlineDay(toDTO(goal), zone), "Goal created");
 }
 
 export const updateGoal = async (req: Request, res: Response): Promise<void> => {
     const { params: { id }, body } = req.valid as Valid<typeof updateGoalSchemas>;
     const since = ifMatch(req);
     const mine = { _id: id, userId: req.user?.userId, ...LIVE_GOAL };
+    const zone = await resolveZone(req);
 
-    const goal = await Goal.findOneAndUpdate({ ...mine, ...unchangedFilter(since) }, body, { new: true });
+    const goal = await Goal.findOneAndUpdate({ ...mine, ...unchangedFilter(since) }, withStoredDeadline(body, zone), { new: true });
 
     if (!goal) {
         if (since && await Goal.exists(mine)) throw changedSince();
         throw AppError.notFound(notFound("goal"));
     }
 
-    reply.ok(res, toDTO(goal), "Goal updated");
+    reply.ok(res, withDeadlineDay(toDTO(goal), zone), "Goal updated");
 }
 
 export const deleteGoal = async (req: Request, res: Response): Promise<void> => {
@@ -92,5 +101,5 @@ export const contributeGoal = async (req: Request, res: Response): Promise<void>
     // After the commit: a notification never decides whether money landed.
     await checkGoalMilestone(goal, savedBefore);
 
-    reply.ok(res, toDTO(goal), "Contribution added");
+    reply.ok(res, withDeadlineDay(toDTO(goal), await resolveZone(req)), "Contribution added");
 }

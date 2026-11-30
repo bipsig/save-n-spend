@@ -5,7 +5,8 @@ import Bill from "../models/Bill";
 import Goal, { LIVE_GOAL } from "../models/Goal";
 import Transaction from "../models/Transaction";
 import User from "../models/User";
-import { billState, daysUntilDue } from "../services/billService";
+import { billState, daysUntilDue, withBillDays } from "../services/billService";
+import { withDeadlineDay } from "../utils/calendarDays";
 import { getRecurringSuggestions, keysSignature } from "../services/recurringService";
 import { notify, wantsNotification, type NotifiableUser } from "../services/notificationService";
 import { summaryTotals, type SummaryGroup } from "../services/transactionFilter";
@@ -123,7 +124,7 @@ export const flowLine = (flows: PeriodFlows): string => {
 const remindBills = async (user: ReminderUser, zone: string, now: Date): Promise<void> => {
     // A paid one-off has nothing left to remind. A recurring bill's due date rolls forward when
     // paid, so its nudges follow the next due date, and one still in a past period is overdue.
-    const bills = await Bill.find({ userId: user._id, status: { $ne: "paid" } }).lean();
+    const bills = (await Bill.find({ userId: user._id, status: { $ne: "paid" } }).lean()).map((b) => withBillDays(b, zone));
 
     for (const bill of bills) {
         const state = billState(bill, now, zone);
@@ -175,11 +176,11 @@ const remindBills = async (user: ReminderUser, zone: string, now: Date): Promise
 const remindGoalDeadlines = async (user: ReminderUser, zone: string, now: Date): Promise<void> => {
     if (!wantsNotification(user.prefs?.notifications, "goalDeadline")) return;
 
-    const goals = await Goal.find({
+    const goals = (await Goal.find({
         userId: user._id,
         ...LIVE_GOAL,
         deadline: { $exists: true, $ne: null },
-    }).lean();
+    }).lean()).map((g) => withDeadlineDay(g, zone));
 
     for (const goal of goals) {
         // Nothing to warn about on a goal that is already funded.

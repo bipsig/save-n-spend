@@ -38,6 +38,16 @@ describe("projectCashFlow", () => {
         assert.equal(p.endBalance, 5_000_000 - 2 * 1_500_000);
     });
 
+    it("steps a month-end bill from its anchor day, never from a clamped day (gaps row 229)", () => {
+        // On 20 Jan 2028 (a leap year), a bill on the 31st is due 31 Jan, 29 Feb, then 31 Mar.
+        const at = new Date("2028-01-20T06:30:00Z");
+        const p = projectCashFlow({ now: at, zone: ZONE, startBalance: 0, dailySpend: 0, income: [], bills: [bill({ dueDate: ist(2028, 1, 31), dueDay: "2028-01-31", anchorDay: 31 })] });
+        assert.deepEqual(p.days.filter((d) => d.items.length).map((d) => d.date), ["2028-01-31", "2028-02-29"]);
+        // Overdue since 29 Feb with the anchor on the 31st: today, then 31 Mar, not 29 Mar.
+        const late = projectCashFlow({ now: new Date("2028-03-05T06:30:00Z"), zone: ZONE, startBalance: 0, dailySpend: 0, income: [], bills: [bill({ dueDate: ist(2028, 2, 29), dueDay: "2028-02-29", anchorDay: 31 })] });
+        assert.deepEqual(late.days.filter((d) => d.items.length).map((d) => d.date), ["2028-03-05", "2028-03-31", "2028-04-30"]);
+    });
+
     it("carries an overdue bill onto today, then continues monthly", () => {
         const p = run({ bills: [bill({ dueDate: ist(2026, 9, 10) })] });
         assert.equal(p.days[0].items[0].overdue, true);

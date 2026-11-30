@@ -1,5 +1,5 @@
 import { z } from "./z";
-import { money, name as nameField, objectId } from "./fields";
+import { calendarDay, money, name as nameField, objectId } from "./fields";
 
 import { ACCOUNT_TYPES, INVESTED_HOW } from "../constants";
 
@@ -7,12 +7,14 @@ import { ACCOUNT_TYPES, INVESTED_HOW } from "../constants";
 // the app's forms cap at the same number since 2.8.7.
 const name = nameField("Name");
 
-/** A day the money started going in: anything `new Date()` reads (the app sends
- *  `toISOString()`), and not in the future. */
+/** A day the money started going in: `YYYY-MM-DD` from 2.8.9, kept as text (the controller
+ *  checks it is not after today in the account's zone), or, as older apps send, anything
+ *  `new Date()` reads, not in the future. */
 const pastDate = z.string()
     .refine((v) => !Number.isNaN(new Date(v).getTime()), "Start date isn't a valid date")
-    .transform((v) => new Date(v))
-    .refine((d) => d.getTime() <= Date.now(), "The start date can't be in the future");
+    .refine((v) => !/^\d{4}-\d{2}-\d{2}$/.test(v) || calendarDay.safeParse(v).success, "Start date isn't a valid date")
+    .transform((v): string | Date => (calendarDay.safeParse(v).success ? v : new Date(v)))
+    .refine((d) => typeof d === "string" || d.getTime() <= Date.now(), "The start date can't be in the future");
 
 const investmentKind = z.string().trim().min(1).max(40);
 

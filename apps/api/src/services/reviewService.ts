@@ -8,7 +8,7 @@ import Transaction from "../models/Transaction";
 import { parsePeriod, getCategoryBreakDown } from "../controllers/insightsController";
 import { buildTimeline } from "./reviewTimelineService";
 import { netWorthAtBoundaries } from "./netWorthHistoryService";
-import { daysLate } from "./billService";
+import { daysLate, withBillDays } from "./billService";
 import { noSpendDays } from "./reviewMath";
 import { currentStreak, STREAK_LOOKBACK_DAYS } from "./streakMath";
 import { wholeDays } from "./highlightSnapshotMath";
@@ -171,7 +171,7 @@ export const buildReview = async (
             { $match: { userId: oid, createdAt: { $gte: start, $lt: end } } },
             { $group: { _id: "$goalId", total: { $sum: "$amount" } } },
         ]),
-        Bill.find({ userId: oid, lastPaidAt: { $gte: start, $lt: end } }).select("name dueDate lastPaidAt recurring").lean(),
+        Bill.find({ userId: oid, lastPaidAt: { $gte: start, $lt: end } }).select("name dueDate dueDay lastPaidAt recurring").lean(),
         Bill.find({ userId: oid, recurring: { $ne: true }, dueDate: { $gte: start, $lt: end } }).countDocuments(),
     ]);
 
@@ -184,7 +184,7 @@ export const buildReview = async (
         .map((r) => ({ goalId: String(r._id), name: goalNames.get(String(r._id)) ?? "Goal", contributed: r.total }))
         .sort((a, b) => b.contributed - a.contributed);
 
-    const late = paidBills
+    const late = paidBills.map((b) => withBillDays(b, zone))
         .filter((b) => !b.recurring && b.lastPaidAt && daysLate(b.dueDate, b.lastPaidAt, zone) > 0)
         .map((b) => ({ name: b.name, daysLate: daysLate(b.dueDate, b.lastPaidAt as Date, zone) }));
 

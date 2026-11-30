@@ -507,7 +507,9 @@ test("bills and health share one bill state: a one-off paid last month is settle
     const listed = (await u.send("GET", "/bills")).json.data as { _id: string; status: string; dueDate: string }[];
     // Insurance was paid in May: history, not "late". Rent moved one month, to 12 April.
     assert.deepEqual(listed.map((x) => [x._id, x.status]), [[rent, "overdue"]]);
-    assert.equal(listed[0].dueDate, "2026-04-12T06:30:00.000Z");
+    // Replied at midnight of the due day in the account zone, with the day beside it (gaps row 231).
+    assert.equal(listed[0].dueDate, "2026-04-11T18:30:00.000Z");
+    assert.equal((listed[0] as { dueDay?: string }).dueDay, "2026-04-12");
     const by = Object.fromEntries(((await u.send("GET", "/dashboard/health")).json.data.pillars as { key: string }[]).map((p) => [p.key, p]));
     assert.deepEqual(by.bills, { key: "bills", label: "Bills", score: 0, weight: 20, value: "1 of 1 late", verdict: "Off track",
         hint: "Rent is overdue by 69 days. This is the quickest thing on the list to fix." });

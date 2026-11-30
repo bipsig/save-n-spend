@@ -7,7 +7,9 @@ export interface IGoal extends Document {
     saved: number;
     icon?: string;
     color?: string;
-    deadline?: Date;
+    deadline?: Date | null;
+    /** The same day as `YYYY-MM-DD`, from 2.8.9 (utils/calendarDays). */
+    deadlineDay?: string | null;
     /** A deleted goal is archived, not erased, so its contribution logs keep a name (Review). */
     isArchived: boolean;
     /** Written by `timestamps: true`. Declared because the health score measures how
@@ -24,6 +26,7 @@ const GoalSchema = new Schema<IGoal>({
     icon: { type: String },
     color: { type: String },
     deadline: { type: Date },
+    deadlineDay: { type: String },
     isArchived: { type: Boolean, default: false },
 }, { timestamps: true })
 

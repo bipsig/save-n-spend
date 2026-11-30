@@ -7,7 +7,8 @@ import Goal, { LIVE_GOAL } from "../models/Goal";
 import Transaction from "../models/Transaction";
 import { budgetProgress } from "./budgetService";
 import { healthScore } from "./healthService";
-import { billState } from "./billService";
+import { billState, withBillDays } from "./billService";
+import { withDeadlineDay } from "../utils/calendarDays";
 import { goalPace } from "./goalPace";
 import { addDaysInZone } from "../utils/timezone";
 import { currentStreak, STREAK_LOOKBACK_DAYS } from "./streakMath";
@@ -97,8 +98,8 @@ export const buildSnapshot = async (
         Category.find({ userId: oid }).select("name parent").lean(),
         budgetProgress(oid, zone, label),
         budgetProgress(oid, zone, prevLabel),
-        Bill.find({ userId: oid }).select("name amount account dueDate lastPaidAt status recurring frequency pausedAt").lean(),
-        Goal.find({ userId: oid, ...LIVE_GOAL }).select("name target saved deadline createdAt").lean(),
+        Bill.find({ userId: oid }).select("name amount account dueDate dueDay anchorDay lastPaidAt status recurring frequency pausedAt").lean(),
+        Goal.find({ userId: oid, ...LIVE_GOAL }).select("name target saved deadline deadlineDay createdAt").lean(),
         healthScore(oid, zone, now, rule),
         // Four months of income/expense in one pass: month totals for the savings
         // rate, per-category spend for the pace comparisons. Transfers and
@@ -160,6 +161,7 @@ export const buildSnapshot = async (
         }));
 
     const billFacts: BillFact[] = bills
+        .map((bill) => withBillDays(bill, zone))
         .map((bill) => ({ bill, state: billState(bill, now, zone) }))
         // A paid one-off has nothing to warn about. A recurring bill always has a next due
         // date, and one left in a past period is overdue even if a later month was paid.
@@ -171,7 +173,7 @@ export const buildSnapshot = async (
             accountId: bill.account ? String(bill.account) : null,
         }));
 
-    const goalFacts: GoalFact[] = goals.map((goal) => ({
+    const goalFacts: GoalFact[] = goals.map((g) => withDeadlineDay(g, zone)).map((goal) => ({
         name: goal.name,
         target: goal.target,
         saved: goal.saved,

@@ -1,5 +1,5 @@
 import { z } from "./z";
-import { lenientDate as day, name, objectId, positiveMoney } from "./fields";
+import { dayOrInstant as day, name, objectId, positiveMoney } from "./fields";
 
 
 const fields = {

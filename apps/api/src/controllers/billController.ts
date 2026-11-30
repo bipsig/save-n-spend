@@ -11,7 +11,9 @@ import Transaction from "../models/Transaction";
 import { applyEffects } from "../services/transactionService";
 import User from "../models/User";
 import { resolveZone } from "../utils/userZone";
-import { advanceDueDate, billState, isFuturePeriod } from "../services/billService";
+import { advanceFields, billState, dueDayFields, isFuturePeriod, withBillDays } from "../services/billService";
+import { writtenDay } from "../utils/calendarDays";
+import type { IBill } from "../models/Bill";
 import { inTransaction } from "../utils/inTransaction";
 import { conflict, notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
@@ -50,14 +52,15 @@ const rejectProblems = (problems: { path: string; message: string }[]): void => 
 export const listBills = async (req: Request, res: Response): Promise<void> => {
     const { query: { status } } = req.valid as Valid<typeof listBillsSchemas>;
 
-    const bills = await Bill.find({ userId: req.user?.userId }).sort({ dueDate: 1 }).lean();
+    const stored = await Bill.find({ userId: req.user?.userId }).sort({ dueDate: 1 }).lean();
 
     const zone = await resolveZone(req);
     const now = new Date();
 
+    const bills = stored.map((b) => withBillDays(b, zone)).sort((a, b) => a.dueDay.localeCompare(b.dueDay));
     const result = bills.flatMap((bill) => {
         const state = billState(bill, now, zone);
-        return state.listed ? [{ ...bill, status: state.status }] : [];
+        return state.listed ? [{ ...bill, status: state.status, settled: state.settled }] : [];
     });
 
     // Filtered on the status shown, not the stored one: a recurring bill is never stored as
@@ -65,18 +68,26 @@ export const listBills = async (req: Request, res: Response): Promise<void> => {
     reply.ok(res, toDTOs(status ? result.filter((b) => b.status === status) : result), "Bills fetched");
 }
 
+/** A written bill as replied: its days read as every reader does, and whether it is settled now. */
+const billReply = (doc: Parameters<typeof toDTO<IBill>>[0], zone: string) => {
+    const bill = withBillDays(toDTO(doc), zone);
+    return { ...bill, settled: billState(bill, new Date(), zone).settled };
+};
+
 export const createBill = async (req: Request, res: Response): Promise<void> => {
     const { body } = req.valid as Valid<typeof createBillSchemas>;
 
     await checkReferences(req.user!.userId, body);
+    const zone = await resolveZone(req);
 
     // In a transaction so a sent Idempotency-Key is recorded with the bill (utils/inTransaction).
     const [bill] = await inTransaction((session) => Bill.create([{
         userId: req.user?.userId,
-        ...body
+        ...body,
+        ...dueDayFields(body.dueDate, zone),
     }], { session }));
 
-    reply.created(res, toDTO(bill), "Bill created");
+    reply.created(res, billReply(bill, zone), "Bill created");
 }
 
 export const updateBill = async (req: Request, res: Response): Promise<void> => {
@@ -95,14 +106,19 @@ export const updateBill = async (req: Request, res: Response): Promise<void> => 
 
     // Pointing a paused SIP at a live holding (checked above), or making it a plain bill, resumes it.
     const resume = existing.pausedAt && "toInvestment" in body && String(body.toInvestment ?? "") !== String(existing.toInvestment ?? "");
-    const bill = await Bill.findOneAndUpdate({ _id: id, userId, ...unchangedFilter(since) }, { ...body, ...(resume ? { pausedAt: null } : {}) }, { new: true });
+    const zone = await resolveZone(req);
+    // The sheet sends the due day back on every edit: only a different day is a new anchor, so
+    // renaming a bill on the 31st that is due 28 Feb keeps it on the 31st.
+    const { dueDate, ...rest } = body;
+    const days = dueDate !== undefined && writtenDay(dueDate, zone) !== withBillDays(existing, zone).dueDay ? dueDayFields(dueDate, zone) : {};
+    const bill = await Bill.findOneAndUpdate({ _id: id, userId, ...unchangedFilter(since) }, { ...rest, ...days, ...(resume ? { pausedAt: null } : {}) }, { new: true });
 
     if (!bill) {
         if (since && await Bill.exists({ _id: id, userId })) throw changedSince();
         throw AppError.notFound(notFound("bill"));
     }
 
-    reply.ok(res, toDTO(bill), "Bill updated");
+    reply.ok(res, billReply(bill, zone), "Bill updated");
 }
 
 export const deleteBill = async (req: Request, res: Response): Promise<void> => {
@@ -152,8 +168,9 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
     }
 
     const zone = await resolveZone(req);
+    const read = withBillDays(seen, zone);
 
-    const state = billState(seen, new Date(), zone);
+    const state = billState(read, new Date(), zone);
     if (state.paused) throw AppError.conflict(HOLDING_GONE);
     if (state.settled) throw AppError.conflict(ALREADY_PAID);
 
@@ -178,7 +195,7 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
         const claimed = seen.recurring
             ? await Bill.findOneAndUpdate(
                 { _id: seen._id, userId, dueDate: seen.dueDate },
-                { dueDate: advanceDueDate(seen.dueDate, zone, seen.frequency), lastPaidAt: now },
+                { ...advanceFields(read, zone), lastPaidAt: now },
                 { session, new: true },
             )
             : await Bill.findOneAndUpdate(
@@ -217,7 +234,7 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
         return claimed;
     });
 
-    reply.ok(res, toDTO(settledBill), "Bill paid");
+    reply.ok(res, billReply(settledBill, zone), "Bill paid");
 }
 
 export const skipBill = async (req: Request, res: Response): Promise<void> => {
@@ -236,8 +253,9 @@ export const skipBill = async (req: Request, res: Response): Promise<void> => {
     if (seen.pausedAt) throw AppError.conflict(HOLDING_GONE);
 
     const zone = await resolveZone(req);
+    const read = withBillDays(seen, zone);
 
-    if (isFuturePeriod(seen.dueDate, new Date(), zone, seen.frequency)) {
+    if (isFuturePeriod(read.dueDate, new Date(), zone, seen.frequency)) {
         throw AppError.conflict(ALREADY_PAID);
     }
 
@@ -246,12 +264,12 @@ export const skipBill = async (req: Request, res: Response): Promise<void> => {
     const bill = await inTransaction(async (session) => {
         const advanced = await Bill.findOneAndUpdate(
             { _id: seen._id, userId, dueDate: seen.dueDate },
-            { dueDate: advanceDueDate(seen.dueDate, zone, seen.frequency) },
+            advanceFields(read, zone),
             { new: true, session },
         );
         if (!advanced) throw AppError.conflict(ALREADY_PAID);
         return advanced;
     });
 
-    reply.ok(res, toDTO(bill), "Bill skipped");
+    reply.ok(res, billReply(bill, zone), "Bill skipped");
 }

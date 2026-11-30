@@ -39,6 +39,24 @@ export const instant = z.iso.datetime({ offset: true }).transform((s) => new Dat
  *  turned `null` into 1 January 1970). A new field takes `instant` or `calendarDay`. */
 export const lenientDate = z.preprocess((v) => (typeof v === "string" || typeof v === "number" ? new Date(v) : v), z.date());
 
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A date-only field (a bill's due day, a goal's target date, a holding's start): `YYYY-MM-DD`
+ *  from 2.8.9, kept as text, or anything `lenientDate` takes, as the 2.8.8 app and older send,
+ *  parsed to a Date. `writtenDay` turns either into the day to store. */
+export const dayOrInstant = z.unknown().transform((v, ctx): string | Date => {
+    if (typeof v === "string" && DAY_KEY.test(v)) {
+        if (calendarDay.safeParse(v).success) return v;
+        ctx.addIssue({ code: "invalid_format", format: "date", input: v });
+        return z.NEVER;
+    }
+    const parsed = lenientDate.safeParse(v);
+    if (parsed.success) return parsed.data;
+    // Re-raised without their message and path, so the error map labels them for this field.
+    for (const { message: _message, path: _path, ...issue } of parsed.error.issues) ctx.addIssue(issue as Parameters<typeof ctx.addIssue>[0]);
+    return z.NEVER;
+});
+
 /** A transaction's `occurredAt`: the same rule as `lenientDate`, kept as text (the controller
  *  makes the Date and compares the stored one). */
 export const lenientDateText = z.string().refine((v) => !Number.isNaN(new Date(v).getTime()), "Date isn't a valid date");

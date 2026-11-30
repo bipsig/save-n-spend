@@ -7,6 +7,8 @@ import { dayIn, monthIn } from "../../scripts/guards/lib";
 import { portfolioTrend, type HoldingRecords } from "../../src/services/investmentHistoryMath";
 import { annualReturnOf, holdingFlows, type Flow } from "../../src/services/investmentMath";
 import { REDEEM_TOO_MUCH } from "../../src/services/transactionService";
+import { dayKeyInZone } from "../../src/utils/timezone";
+import { dayStart } from "../../src/utils/calendarDays";
 import { MALFORMED, MISSING, balanceOf, daysAgo, failed, keyed, par, replayed, retriedAfterFailure, rowsOn, signedOut, statuses, type Row } from "./moneyChecks";
 
 // /investments over HTTP, plus investing, redeeming and value updates through /transactions and
@@ -212,7 +214,9 @@ test("yearly return: SIP spread, too early, a heavy loss, nothing to annualise",
         assert.equal(by(id).annualReturnStatus, "ok", by(id).name);
         close(by(id).annualReturn, annualReturnOf(refOf(id), new Date()).annualReturn, by(id).name);
     }
-    close(by(crash).annualReturn, -0.99, "a 99% loss over a year");
+    // The start is that day's midnight in the account zone (gaps row 231), so the year runs up
+    // to a day longer than 365 days: -0.98987 at most.
+    assert.ok(Math.abs(by(crash).annualReturn - -0.99) < 2e-4, `a 99% loss over a year: ${by(crash).annualReturn}`);
     assert.deepEqual([by(fresh).annualReturn, by(fresh).annualReturnStatus], [null, "tooEarly"]);
     assert.deepEqual([by(wiped).annualReturn, by(wiped).annualReturnStatus], [null, "unavailable"], "below what the solver brackets");
     assert.deepEqual([by(empty).annualReturn, by(empty).annualReturnStatus], [null, "unavailable"]);
@@ -272,15 +276,17 @@ test("basis: total invested restates the opening amount, never the value; refusa
     await post(u, { type: "transfer", amount: 20_000, account: fund, toAccount: bank });
     const since = daysAgo(200);
     const r = await u.send("PATCH", `/investments/${fund}/basis`, { invested: 2_00_000, investedSince: since, investedHow: "sip" });
-    assert.deepEqual([r.status, r.json.message, r.json.data.startingBalance, r.json.data.balance, r.json.data.investedHow, r.json.data.investedSince], [200, "Holding updated", 2_00_000 - 30_000, 1_80_000, "sip", since]);
+    const sinceDay = dayKeyInZone(new Date(since), "Asia/Kolkata");
+    const sinceStart = dayStart(sinceDay, "Asia/Kolkata").toISOString();
+    assert.deepEqual([r.status, r.json.message, r.json.data.startingBalance, r.json.data.balance, r.json.data.investedHow, r.json.data.investedSince, r.json.data.investedSinceDay], [200, "Holding updated", 2_00_000 - 30_000, 1_80_000, "sip", sinceStart, sinceDay]);
     const h = (await u.send("GET", "/investments")).json.data.holdings[0];
     assert.deepEqual([h.invested, h.current, h.gain], [2_00_000, 1_80_000, -20_000]);
     const cleared = await u.send("PATCH", `/investments/${fund}/basis`, { investedSince: null, investedHow: null });
-    assert.deepEqual([cleared.json.data.investedSince, cleared.json.data.investedHow, cleared.json.data.startingBalance], [null, null, 1_70_000]);
+    assert.deepEqual([cleared.json.data.investedSince, cleared.json.data.investedSinceDay, cleared.json.data.investedHow, cleared.json.data.startingBalance], [null, null, null, 1_70_000]);
     assert.equal((await u.send("PATCH", `/investments/${fund}/basis`, { invested: 30_000 })).json.data.startingBalance, 0, "exactly what was added here");
 
     failed(await u.send("PATCH", `/investments/${fund}/basis`, { invested: 29_999 }), 400, "invalid_input", { message: "Invested can't be less than what's already been added here" });
-    for (const [body, path] of [[{ invested: -1 }, "invested"], [{ invested: 1.5 }, "invested"], [{ investedSince: daysAgo(-1) }, "investedSince"], [{ investedHow: "weekly" }, "investedHow"], [{ currentValue: 1 }, ""], [{ startingBalance: 1 }, ""]] as const) {
+    for (const [body, path] of [[{ invested: -1 }, "invested"], [{ invested: 1.5 }, "invested"], [{ investedSince: daysAgo(-1) }, "investedSince"], [{ investedSince: dayIn("Asia/Kolkata", 1) }, "investedSince"], [{ investedSince: "2026-02-30" }, "investedSince"], [{ investedHow: "weekly" }, "investedHow"], [{ currentValue: 1 }, ""], [{ startingBalance: 1 }, ""]] as const) {
         failed(await u.send("PATCH", `/investments/${fund}/basis`, body), 400, "invalid_input", { path });
     }
     const archived = await holding(u, { name: "Old", startingBalance: 0 });

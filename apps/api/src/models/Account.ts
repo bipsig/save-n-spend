@@ -13,6 +13,8 @@ export interface IAccount extends Document {
     /** Investments: when the opening amount (`startingBalance`, the cost basis at creation)
      *  started going in, and whether as a lump or monthly. Dates it for the yearly return. */
     investedSince?: Date | null
+    /** The same day as `YYYY-MM-DD`, from 2.8.9 (utils/calendarDays). */
+    investedSinceDay?: string | null
     investedHow?: "sip" | "lump" | null
     isArchived: boolean
     /**
@@ -40,6 +42,7 @@ const AccountSchema = new Schema<IAccount>({
     // Only meaningful for type "investment" — the hub's grouping key (SIP / Mutual Fund / …).
     investmentKind: { type: String },
     investedSince: { type: Schema.Types.Date, default: null },
+    investedSinceDay: { type: String },
     investedHow: { type: String, enum: [...INVESTED_HOW, null], default: null },
     isArchived: { type: Boolean, default: false },
     lastSyncedAt: { type: Schema.Types.Date, default: null },

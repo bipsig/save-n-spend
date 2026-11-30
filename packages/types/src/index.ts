@@ -74,6 +74,8 @@ export interface IAccount {
   // a lump on that date or spread monthly since (a SIP). What the yearly return needs to
   // date the opening amount. Absent until set.
   investedSince?: string | null
+  /** The same day as `YYYY-MM-DD`; set on holdings saved from 2.8.9. */
+  investedSinceDay?: string | null
   investedHow?: InvestedHow | null
   isArchived: boolean
   // ISO. When the user last reconciled against their bank; absent if never.
@@ -176,7 +178,15 @@ export interface IBill {
   /** Set (2.8.6 on) when the holding a SIP pays into was archived: shown as paused, not due
    *  or payable until the bill points at another holding. */
   pausedAt?: string | null
-  dueDate: string        // ISO date string
+  /** Midnight of the due day in the account zone. */
+  dueDate: string
+  /** The due day, `YYYY-MM-DD` (2.8.9 on). */
+  dueDay?: string
+  /** The day of the month a recurring bill falls on; a short month clamps the due day only. */
+  anchorDay?: number
+  /** Nothing to pay or skip until the next period (2.8.9 on). The app offers Pay and Skip only
+   *  when this is false. */
+  settled?: boolean
   status: BillStatus
   lastPaidAt?: string | null
   recurring?: boolean
@@ -192,7 +202,10 @@ export interface IGoal {
   saved: number          // paise, clamped at target
   icon?: string
   color?: string
-  deadline?: string      // ISO date string
+  /** Midnight of the target day in the account zone. */
+  deadline?: string
+  /** The target day, `YYYY-MM-DD` (2.8.9 on). */
+  deadlineDay?: string | null
   // Already on the wire (Mongoose timestamps) — named here so a pace/ETA projection
   // (saved ÷ months since this) can be computed client-side without a new endpoint.
   createdAt: string
