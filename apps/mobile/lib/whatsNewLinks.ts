@@ -4,6 +4,7 @@
 const DESTINATIONS: Record<string, string> = {
   "/": "Home",
   "/activity": "Activity",
+  "/bills": "Bills",
   "/bills?suggestions=1": "Bills, with the recurring payments it found",
   "/cash-flow": "Cash flow",
   "/health": "your health score",

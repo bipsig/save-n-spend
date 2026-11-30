@@ -34,6 +34,43 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2.8.9",
+    build: 27,
+    date: "2026-12-01",
+    headline: "Dates stay on the day you picked",
+    notes: [
+      {
+        kind: "improved",
+        title: "Pay a bill as soon as its reminder arrives.",
+        detail: "A bill due early next month can be paid or skipped once you're reminded about it, so the reminder and the Pay button always agree.",
+        highlight: true,
+        link: "/bills",
+      },
+      {
+        kind: "improved",
+        title: "A trip closed today shows as one Trips line in the Day view.",
+        detail: "The day's chart and hourly rhythm show your everyday spending, and the projection for the day still includes the trip.",
+      },
+      {
+        kind: "fixed",
+        title: "Bills and goals keep the day you picked.",
+        detail: "Editing a bill or a goal no longer moves it back a day when your phone is in a different time zone from your account, and changing your account's time zone leaves new dates where they were. The When field shows your account's clock.",
+        highlight: true,
+      },
+      {
+        kind: "fixed",
+        title: "Monthly bills due on the 29th, 30th or 31st stay on that day.",
+        detail: "A short month moves the bill to its last day and the next month puts it back. A bill that already moved to the 28th stays there until you change its due day.",
+        highlight: true,
+      },
+      {
+        kind: "fixed",
+        title: "Dates read the same everywhere.",
+        detail: "Goal projections no longer skip a month at the end of a month, Month in review dates its moments on the right day, weekly chart labels read like the rest, times are written one way, and imported Splitwise rows and exported trips stay on their own days.",
+      },
+    ],
+  },
+  {
     version: "2.8.8",
     build: 26,
     date: "2026-11-24",
