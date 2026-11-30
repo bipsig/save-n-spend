@@ -6,6 +6,7 @@ import { type ITrip } from "../models/Trip";
 import TripExpense from "../models/TripExpense";
 import User from "../models/User";
 import { inTransaction } from "../utils/inTransaction";
+import { instantInZone } from "../utils/timezone";
 import { SplitwiseFormatError, categoryHint, classifyRow, netBalance, parseSplitwiseCsv, rowKey, type ClassifiedRow } from "./splitwiseCsv";
 import { checkExpense, claimTrip, insertInBulk, invalidInput, loadKnownRefs, loadTrip, replaceExpense, requireOpen, settlementRow, type At } from "./tripService";
 import { isReroute, memberBalances, simplifyMayMatter, type LedgerRow, type TripExpenseIn } from "./tripLedger";
@@ -234,7 +235,7 @@ const proportional = (amount: number, ratios: [string, number][]): Map<string, n
  * (each part of a lump, each of your entries a split is applied to).
  */
 export const commitImport = async (
-    userId: string, tripId: string, csv: string, mapping: NameMapping, decisions: Decision[],
+    userId: string, tripId: string, csv: string, mapping: NameMapping, decisions: Decision[], zone: string,
 ): Promise<{ added: number; applied: number; settled: number; matchSplitwise: boolean }> => {
     const table = readFile(csv);
     const me = Object.entries(mapping).find(([, v]) => v === "me")?.[0];
@@ -301,7 +302,10 @@ export const commitImport = async (
         for (const { d, i } of todo) {
             const r = byKey.get(d.key)!;
             const title = (d.title ?? r.description).trim() || r.description;
-            const occurredAt = new Date(`${r.date}T12:00:00Z`);
+            // Noon on the row's day in the account zone, as the app dates a trip expense: noon UTC is
+            // the next day from UTC+12 (gaps row 156).
+            const [y, m, day] = r.date.split("-").map(Number);
+            const occurredAt = instantInZone(zone, y, m, day, 12);
             const at = (part?: number): At => (p) => {
                 if (p === "paidFrom" || p === "account") return `decisions.${i}.account`;
                 if (p === "category") return part === undefined ? `decisions.${i}.category` : `decisions.${i}.parts.${part}.category`;

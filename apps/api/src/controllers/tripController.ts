@@ -105,5 +105,5 @@ export const importPreview = async (req: Request, res: Response) => {
 
 export const importCommit = async (req: Request, res: Response) => {
     const { params, body } = req.valid as Valid<typeof importCommitSchemas>;
-    reply.ok(res, await commitImport(uid(req), params.id, body.csv, body.mapping, body.decisions), "Import saved");
+    reply.ok(res, await commitImport(uid(req), params.id, body.csv, body.mapping, body.decisions, await resolveZone(req)), "Import saved");
 };

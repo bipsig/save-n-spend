@@ -157,6 +157,29 @@ test("trip close range starts on the trip's first day west and east of UTC (gaps
     }
 });
 
+test("Splitwise rows land at noon on their own day in the account zone (gaps row 156)", async () => {
+    setClock("2026-12-10T06:30:00Z");
+    for (const [z, day, noon] of [
+        ["Pacific/Auckland", "2026-12-05", "2026-12-04T23:00:00.000Z"],
+        ["Pacific/Kiritimati", "2026-07-05", "2026-07-04T22:00:00.000Z"],
+        ["America/Los_Angeles", "2026-12-05", "2026-12-05T20:00:00.000Z"],
+        [IST, "2026-12-05", "2026-12-05T06:30:00.000Z"],
+    ] as const) {
+        const me = await api.user("c289-import");
+        assert.equal((await me.send("PATCH", "/users/me", { prefs: { timeZone: z } })).status, 200);
+        const asha = await me.account("Asha Rao", { type: "person", startingBalance: 0 });
+        const t = await me.send("POST", "/trips", { name: "Trip", startDate: "2026-06-01", endDate: "2026-12-10", members: [asha], budget: null });
+        const csv = ["Date,Description,Category,Cost,Currency,Test Runner,Asha Rao", "", `${day},Cab,Taxi,500.00,INR,-250.00,250.00`].join("\n");
+        const mapping = { "Test Runner": "me", "Asha Rao": asha };
+        const pre = await me.send("POST", `/trips/${t.json.data._id}/import/preview`, { csv, mapping });
+        const key = (pre.json.data.rows as { key: string }[])[0].key;
+        const c = await me.send("POST", `/trips/${t.json.data._id}/import/commit`, { csv, mapping, decisions: [{ key, action: "import", category: null }] });
+        assert.equal(c.status, 200, c.text);
+        const [e] = await api.ro.col("tripexpenses").find<{ occurredAt: Date }>({ tripId: new ObjectId(t.json.data._id) });
+        assert.equal(e.occurredAt.toISOString(), noon, z);
+    }
+});
+
 test("goal: both shapes give the same target day; null clears both; a zone change keeps it", async () => {
     setClock("2026-11-20T06:30:00Z");
     await zone(IST);
