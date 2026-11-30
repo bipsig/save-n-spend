@@ -7,6 +7,7 @@ import Button from "./Button";
 import { colors, withAlpha } from "@/theme";
 import { formatCalendar, formatClock, localCalendar } from "@/lib/format/date";
 import FieldRow from "./FieldRow";
+import { instantToPicker, pickerToInstant } from "@/lib/date";
 
 type Mode = "date" | "datetime";
 
@@ -20,12 +21,15 @@ type Props = {
   /** "datetime" adds a time step, so the row shows and sets both date and time. */
   mode?: Mode;
   error?: string | null;
+  /** Given, `value`, `onChange` and the limits are real instants, shown and edited on this
+   *  zone's clock (the account's): a transaction's "When" (gaps row 58). Absent, they are the
+   *  picker's own Dates, a day picked with `dayToPicker` / `pickerToDay` (lib/date). */
+  zone?: string;
 };
 
-// Deliberately zone-less, unlike every other date label in the app: `value` is the
-// native picker's own Date, whose fields ARE what the user spun the wheels to. Reading
-// it in the account's zone would show a different day than the one just picked.
-// Crossing into the account's zone happens on the way out, in `toZonedDayISO`.
+// Zone-less: the picker's Date means its local fields, what the user spun the wheels to. With
+// `zone`, instants cross into and out of that form here, so the row and the wheels read the
+// account's clock.
 const formatDate = (d: Date): string => formatCalendar(localCalendar(d), "dayYear");
 
 const formatTime = (d: Date): string => formatClock(d.getHours(), d.getMinutes());
@@ -38,7 +42,12 @@ const withTime = (date: Date, time: Date): Date => {
   return merged;
 };
 
-const DateField = ({ label, value, onChange, minimumDate, maximumDate, mode = "date", error }: Props) => {
+const DateField = ({ label, value: valueIn, onChange: onChangeIn, minimumDate: minIn, maximumDate: maxIn, mode = "date", error, zone }: Props) => {
+  const toPicker = (d: Date) => (zone ? instantToPicker(d, zone) : d);
+  const value = toPicker(valueIn);
+  const minimumDate = minIn && toPicker(minIn);
+  const maximumDate = maxIn && toPicker(maxIn);
+  const onChange = (picked: Date) => onChangeIn(zone ? pickerToInstant(picked, zone) : picked);
   const [show, setShow] = useState(false);
   // Android has no combined datetime dialog — we chain date → time ourselves.
   const [androidStep, setAndroidStep] = useState<"date" | "time">("date");

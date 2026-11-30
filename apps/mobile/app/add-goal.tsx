@@ -20,7 +20,7 @@ import ErrorState from "@/components/states/ErrorState";
 import NotFoundState from "@/components/states/NotFoundState";
 import SkeletonState from "@/components/states/SkeletonState";
 import formatMoney, { parseMoney, usePrivacyMask } from "@/lib/money";
-import { startOfToday, toZonedDayISO } from "@/lib/date";
+import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { formatCalendar, localCalendar } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
 import { haptics } from "@/lib/haptics";
@@ -49,10 +49,11 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+// Six months on, clamped: from 31 Aug it is 28 Feb, not 3 March.
 const defaultDeadline = (): Date => {
   const d = startOfToday();
-  d.setMonth(d.getMonth() + 6);
-  return d;
+  const last = new Date(d.getFullYear(), d.getMonth() + 7, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() + 6, Math.min(d.getDate(), last));
 };
 
 // Whole calendar months from today to the deadline — the unit people actually save in.
@@ -144,7 +145,8 @@ const AddGoal = () => {
           color: goal.color ?? "accent",
         });
         setSaved(goal.saved);
-        setDeadline(goal.deadline ? new Date(goal.deadline) : null);
+        const stored = goal.deadlineDay ?? goal.deadline;
+        setDeadline(stored ? dayToPicker(stored) : null);
       }
       catch (err) {
         if (!cancelled) setLoadError(errorText(err, "Couldn't load the goal"));
@@ -208,7 +210,7 @@ const AddGoal = () => {
       icon: data.icon,
       color: data.color,
     };
-    const iso = deadline ? toZonedDayISO(deadline) : null;
+    const day = deadline ? pickerToDay(deadline) : null;
 
     setSubmitting(true);
     setSubmitError(null);
@@ -217,11 +219,11 @@ const AddGoal = () => {
       // a PATCH ignores what it isn't sent. Create has nothing to clear and rejects null.
       let undo: { saved: object | null; sent: Record<string, unknown> } | null = null;
       if (id) {
-        const sent = { ...fields, deadline: iso };
+        const sent = { ...fields, deadline: day };
         undo = { saved: await updateGoal(id, sent), sent };
       }
       else {
-        const body = { ...fields, ...(iso ? { deadline: iso } : {}) };
+        const body = { ...fields, ...(day ? { deadline: day } : {}) };
         await post("/goals", body, { idempotencyKey: idem.keyFor("POST", "/goals", body) });
       }
       idem.reset();

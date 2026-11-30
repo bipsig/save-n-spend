@@ -15,7 +15,7 @@ import IconPicker from "@/components/ui/IconPicker";
 import Input from "@/components/ui/Input";
 import DateField from "@/components/ui/DateField";
 import { createAccount, syncAccountBalance, updateAccount } from "@/lib/accounts";
-import { formatTxnDate, startOfToday } from "@/lib/date";
+import { dayToPicker, formatTxnDate, pickerToDay, startOfToday } from "@/lib/date";
 import { updateInvestmentBasis, type InvestmentBasis } from "@/lib/investments";
 import type { IconName } from "@/lib/icons";
 import formatMoney, { formatBalance, usePrivacyMask } from "@/lib/money";
@@ -129,7 +129,8 @@ const EditAccountSheet = forwardRef<BottomSheetModal, Props>(({ account, default
     setNegative((account?.balance ?? 0) < 0);
     setWorth("");
     setInvestedInput("");
-    setStartDate(account?.investedSince ? new Date(account.investedSince) : startOfToday());
+    const since = account?.investedSinceDay ?? account?.investedSince;
+    setStartDate(since ? dayToPicker(since) : startOfToday());
     setHow(account?.investedHow ?? "sip");
     setBasisTouched(false);
     clearError();
@@ -198,7 +199,7 @@ const EditAccountSheet = forwardRef<BottomSheetModal, Props>(({ account, default
           const basis: InvestmentBasis = {};
           if (investedPaise !== null) basis.invested = investedPaise;
           if (basisTouched && needsStart) {
-            basis.investedSince = startDate.toISOString();
+            basis.investedSince = pickerToDay(startDate);
             basis.investedHow = how;
           }
           if (Object.keys(basis).length > 0) {
@@ -229,7 +230,7 @@ const EditAccountSheet = forwardRef<BottomSheetModal, Props>(({ account, default
           color,
           investmentKind: kind,
           ...(isInvestment && worthPaise !== null ? { currentValue: worthPaise } : {}),
-          ...(isInvestment && startingBalance > 0 ? { investedSince: startDate.toISOString(), investedHow: how } : {}),
+          ...(isInvestment && startingBalance > 0 ? { investedSince: pickerToDay(startDate), investedHow: how } : {}),
         };
         const idem = holderFor("account:new");
         await createAccount(draft, { idempotencyKey: idem.keyFor("POST", "/accounts", draft) });
@@ -537,7 +538,7 @@ const StartFields = ({ date, how, onDate, onHow }: {
   onHow: (h: InvestedHow) => void;
 }) => (
   <View style={styles.field}>
-    <DateField label="Started" value={date} onChange={onDate} maximumDate={new Date()} />
+    <DateField label="Started" value={date} onChange={onDate} maximumDate={startOfToday()} />
     <Caps>How</Caps>
     <View style={styles.types}>
       <Chip label="Monthly SIP" selected={how === "sip"} onPress={() => onHow("sip")} />

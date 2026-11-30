@@ -12,6 +12,7 @@ import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
 import DateField from "@/components/ui/DateField";
+import { useAppZone } from "@/lib/zone";
 import Icon from "@/components/ui/Icon";
 import Input from "@/components/ui/Input";
 import { useAccountById, useDefaultAccount } from "@/lib/accounts";
@@ -77,6 +78,9 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
   const [mode, setMode] = useState<"equal" | "custom">("equal");
   const [custom, setCustom] = useState<Record<Who, string>>({});
   const [busy, setBusy] = useState(false);
+  // The day is picked on the account's clock, so another day keeps the time as it reads there
+  // and never lands a day off from the phone's hour (gaps row 228).
+  const zone = useAppZone();
   const { error, fail, clear: clearError } = useFormError();
 
   const resetForm = useCallback(() => {
@@ -213,7 +217,7 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
         <Input placeholder="What was it? e.g. Dinner at the beach" value={title} onChangeText={setTitle} InputComponent={BottomSheetTextInput} error={fieldError("title")} />
 
         <View style={styles.pair}>
-          <View style={styles.grow}><DateField label="When" value={date} onChange={setDate} maximumDate={new Date()} /></View>
+          <View style={styles.grow}><DateField label="When" value={date} onChange={setDate} maximumDate={new Date()} zone={zone} /></View>
         </View>
 
         <FieldRow

@@ -65,12 +65,6 @@ test("rolling keeps the anchor day: a bill on the 31st due 28 Feb next falls due
   assert.equal(date.rollDueDate({ dueDate: istMidnight("2026-12-01"), dueDay: "2026-12-01", anchorDay: 1, frequency: "monthly" }), "2027-01-01T08:00:00.000Z");
 });
 
-test("a picked day becomes that day's midnight in the account's zone", () => {
-  assert.equal(date.toZonedDayISO(new Date(2026, 10, 1, 15, 0)), istMidnight("2026-11-01"));
-  session.user.prefs.timeZone = "America/New_York";
-  assert.equal(date.toZonedDayISO(new Date(2026, 10, 1)), "2026-11-01T04:00:00.000Z");
-});
-
 test("Activity headers", () => {
   assert.equal(date.formatFullDate("2026-11-30T19:00:00Z"), "1 Dec 2026");
   assert.equal(date.formatFullDate("2026-09-12T06:00:00Z"), "12 Sep 2026");

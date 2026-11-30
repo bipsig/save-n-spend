@@ -24,7 +24,7 @@ import { chipTintFor } from "@/theme/gradients";
 import { haptics } from "@/lib/haptics";
 import { updateBill } from "@/lib/bills";
 import { parseMoney } from "@/lib/money";
-import { startOfToday, toZonedDayISO } from "@/lib/date";
+import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { post } from "@/lib/api";
 import { splitIssues } from "@/lib/apiError";
 import { holderFor } from "@/lib/idempotency";
@@ -115,7 +115,7 @@ const defaults = (bill: IBill | null, draft?: BillDraft | null): FormValues => {
     amount: bill ? rupees(bill.amount) : "",
     frequency: bill ? (bill.recurring ? bill.frequency ?? "monthly" : "once") : "monthly",
     category: bill?.category ?? "",
-    dueDate: bill ? new Date(bill.dueDate) : startOfToday(),
+    dueDate: bill ? dayToPicker(bill.dueDay ?? bill.dueDate) : startOfToday(),
     remind: bill ? (bill.reminderDays ?? REMIND_DAYS) > 0 : true,
     fundsInvestment: !!bill?.toInvestment,
     toInvestment: bill?.toInvestment ?? null,
@@ -174,7 +174,7 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
     const body = {
       name,
       amount: parseMoney(data.amount),
-      dueDate: toZonedDayISO(data.dueDate),
+      dueDate: pickerToDay(data.dueDate),
       recurring,
       ...(recurring ? { frequency: data.frequency as "monthly" | "yearly" } : {}),
       // Always sent, unlike a bare omission: turning the switch off has to overwrite

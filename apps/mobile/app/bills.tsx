@@ -26,7 +26,7 @@ import type { HeaderAction } from "@/lib/screenHeader";
 import { useBills, groupBills, outstandingTotal, isActionable } from "@/lib/bills";
 import { bulkConvertToInvestment, dismissRecurring, useRecurringSuggestions } from "@/lib/recurring";
 import { useAccountById } from "@/lib/accounts";
-import { startOfToday } from "@/lib/date";
+import { dayToPicker, startOfToday } from "@/lib/date";
 import { toast } from "@/store/toast";
 import { deleteTarget, deleteWithUndo, useVisible } from "@/lib/undo";
 import { holderFor } from "@/lib/idempotency";
@@ -103,7 +103,8 @@ const BillsScreen = () => {
   const addFromSuggestion = (pattern: RecurringPattern) => {
     // Next due is a month after the last payment — or today, if that's already passed and
     // this cycle hasn't been paid yet.
-    const next = new Date(pattern.nextExpectedAt);
+    // Both as picker Dates on the account-zone day (gaps row 228).
+    const next = dayToPicker(pattern.nextExpectedAt);
     const today = startOfToday();
     setDraftPattern(pattern);
     setDraft({

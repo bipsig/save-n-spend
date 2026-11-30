@@ -5,7 +5,9 @@ import {
   calendarDaysBetween,
   calendarFromKey,
   calendarToday,
+  instantInZone,
   startOfCalendarDay,
+  zonedParts,
 } from "@/lib/zone";
 import { capitalise, formatInstant } from "@/lib/format/date";
 
@@ -54,23 +56,38 @@ export const rollDueDate = (bill: { dueDate: string; dueDay?: string; anchorDay?
 // "12 Aug 2026" — full due-date display for sheets (spec: "next due rolls to …").
 export const formatFullDate = (iso: string): string => formatInstant(iso, "dayYear");
 
-/**
- * A day chosen in a picker → the instant that day starts in the user's zone. The picker
- * hands back a device-local `Date` and only its calendar fields are meant, so they are
- * re-anchored: pinning UTC midnight reads as the previous day west of Greenwich, and a bill
- * due on the 1st would arrive already overdue.
- */
-export const toZonedDayISO = (picked: Date): string => {
-  const zone = appZone();
-  const calendar = new Date(Date.UTC(picked.getFullYear(), picked.getMonth(), picked.getDate()));
-  return startOfCalendarDay(calendar, zone).toISOString();
+// Pickers. The native picker works in the phone's own zone: the Date it shows and hands back
+// means its LOCAL fields, the wheels the user spun. Everything below crosses between that and
+// the account's zone, so a picker never opens on the day before and never carries the phone's
+// hour into a day off (gaps rows 228 and 58).
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A calendar date (UTC fields) as the picker Date showing that day. */
+const calendarToPicker = (calendar: Date): Date =>
+  new Date(calendar.getUTCFullYear(), calendar.getUTCMonth(), calendar.getUTCDate());
+
+/** A stored day-only value, a `YYYY-MM-DD` key (2.8.9 on) or an instant (midnight in the
+ *  account zone, as older builds saved it), as the picker Date on that account-zone day. */
+export const dayToPicker = (value: string): Date =>
+  calendarToPicker(DAY_KEY.test(value) ? calendarFromKey(value) : calendarDate(new Date(value), appZone()));
+
+/** A picked day as the `YYYY-MM-DD` the API stores. Only the wheels' fields are read. */
+export const pickerToDay = (picked: Date): string =>
+  `${picked.getFullYear()}-${String(picked.getMonth() + 1).padStart(2, "0")}-${String(picked.getDate()).padStart(2, "0")}`;
+
+/** Today in the account's zone, as a picker Date: the floor for "today or later" pickers and
+ *  the default for a new day. */
+export const startOfToday = (): Date => calendarToPicker(calendarToday(appZone()));
+
+/** An instant as the picker Date whose local fields read the account zone's clock: the "When"
+ *  of a transaction, shown and edited where the user's money is counted. */
+export const instantToPicker = (instant: Date, zone = appZone()): Date => {
+  const p = zonedParts(instant, zone);
+  return new Date(p.year, p.month - 1, p.day, p.hour, p.minute);
 };
 
-// The floor for "today or future" pickers. Device-local on purpose — a picker compares
-// against the wheels the user is spinning.
-export const startOfToday = (): Date => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-};
+/** The inverse: the wheels' day and time, read as a clock in the account zone. */
+export const pickerToInstant = (picked: Date, zone = appZone()): Date =>
+  instantInZone(zone, picked.getFullYear(), picked.getMonth() + 1, picked.getDate(), picked.getHours(), picked.getMinutes());
 

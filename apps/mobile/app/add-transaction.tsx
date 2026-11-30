@@ -11,6 +11,7 @@ import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import CategoryName from "@/components/ui/CategoryName";
 import DateField from "@/components/ui/DateField";
+import { useAppZone } from "@/lib/zone";
 import ErrorState from "@/components/states/ErrorState";
 import NotFoundState from "@/components/states/NotFoundState";
 import SkeletonState from "@/components/states/SkeletonState";
@@ -151,6 +152,8 @@ const AddTransaction = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [occurredAt, setOccurredAt] = useState<Date>(new Date());
+  // "When" is shown and edited on the account's clock, as every row prints it (gaps row 58).
+  const zone = useAppZone();
   const [extrasOpen, setExtrasOpen] = useState(false);
   // An edit whose transaction couldn't be read: the blank form must not be saved over it.
   const [editLoad, setEditLoad] = useState<{ notFound: boolean; message: string } | null>(null);
@@ -878,7 +881,7 @@ const AddTransaction = () => {
           )}
 
           {/* Date + time row — defaults to now; tap to set when it actually happened. */}
-          <DateField label="When" mode="datetime" value={occurredAt} onChange={setOccurredAt} maximumDate={new Date()} />
+          <DateField label="When" mode="datetime" value={occurredAt} onChange={setOccurredAt} maximumDate={new Date()} zone={zone} />
 
           {/* Progressive disclosure — tap to reveal note + location fields. */}
           <FieldRow
