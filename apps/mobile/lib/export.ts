@@ -15,6 +15,7 @@ import { appZone, dayKey, zonedParts } from "@/lib/zone";
 import { htmlEscape, kpiCard, kpiRow, pdfDate, pdfDay, pdfDocument, PDF_COLORS } from "@/lib/pdfShell";
 import { count } from "@/lib/format/count";
 import { formatSpan } from "@/lib/format/period";
+import { formatInstant } from "@/lib/format/date";
 
 export { htmlEscape };
 
@@ -49,10 +50,13 @@ const pad = (n: number) => String(n).padStart(2, "0");
 // should not be stamped 31 August because the phone was in another country.
 export const dayStamp = (d: Date) => dayKey(d, appZone());
 
+// The CSV keeps a 24-hour time for spreadsheets; the PDF prints the app's own clock (gaps row 237).
 const clockStamp = (d: Date) => {
   const { hour, minute } = zonedParts(d, appZone());
   return `${pad(hour)}:${pad(minute)}`;
 };
+
+export const pdfClock = (d: Date) => formatInstant(d, "time");
 
 const TYPE_LABEL: Record<string, string> = {
   expense: "Expense",
@@ -162,7 +166,7 @@ const buildHtml = (txns: ITransaction[], range: RangeKey, offset: number): strin
       const positive = !isTransfer && signedPaise(tx) >= 0;
       // Money spent reads in ink, as on Activity; green is money in (the shell's `out`/`pos`).
       return `<tr>
-        <td class="date">${pdfDate(d)}<span class="time">${clockStamp(d)}</span></td>
+        <td class="date">${pdfDate(d)}<span class="time">${pdfClock(d)}</span></td>
         <td><div class="desc">${htmlEscape(desc)}</div><div class="sub">${htmlEscape(sub)}</div></td>
         <td class="amt ${positive ? "pos" : "out"}">${htmlEscape(amount)}</td>
       </tr>`;

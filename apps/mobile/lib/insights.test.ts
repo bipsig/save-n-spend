@@ -4,7 +4,7 @@ import { fake } from "../test/node";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/insights.test.ts
 //
-// The Day view without trips in its hours (gaps row 236).
+// The Day view without trips in its hours (gaps row 236), and one clock style in tooltips (237).
 
 fake("@/store/session", { useSession: { getState: () => ({ user: { prefs: { timeZone: "Asia/Kolkata" } } }) } });
 fake("@/lib/query/useApiQuery", { useApiQuery: () => ({}) });
@@ -34,4 +34,10 @@ test("Projected today is the everyday pace plus today's trips, once", () => {
   const twelve = hours(Array.from({ length: 12 }, () => [100, 0] as [number, number]));
   assert.deepEqual(ins.projectDay(twelve), { total: 2_400, hoursRemaining: 12, avgPerHour: 100 });
   assert.deepEqual(ins.projectDay(twelve, 30_000), { total: 32_400, hoursRemaining: 12, avgPerHour: 100 });
+});
+
+test("tooltips print the clock the rows print (gaps row 237); the axis stays compact", () => {
+  assert.deepEqual([0, 9, 12, 15, 23].map(ins.hourFull), ["12:00 am", "9:00 am", "12:00 pm", "3:00 pm", "11:00 pm"]);
+  assert.deepEqual(ins.buildTrend(hours([[1], [2]]), "day").tipLabels, ["12:00 am", "1:00 am"]);
+  assert.equal(ins.hourAbbr(15), "3p");
 });

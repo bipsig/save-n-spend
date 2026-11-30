@@ -25,3 +25,10 @@ test("a trip's span is its own days in every zone (gaps row 234)", () => {
   }
   assert.equal(ex.tripNote({ startDate: undefined, endDate: undefined }), "your share");
 });
+
+test("the PDF prints the app's clock in the account zone (gaps row 237)", () => {
+  session.user.prefs.timeZone = "America/Los_Angeles";
+  assert.equal(ex.pdfClock(new Date("2026-11-20T22:05:00Z")), "2:05 pm");
+  session.user.prefs.timeZone = "Asia/Kolkata";
+  assert.equal(ex.pdfClock(new Date("2026-11-20T18:35:00Z")), "12:05 am");
+});

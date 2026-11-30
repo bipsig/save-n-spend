@@ -12,6 +12,7 @@ import { useApiQuery } from "@/lib/query/useApiQuery";
 import { appZone, calendarDate, calendarDaysBetween, calendarFromKey, calendarToday } from "@/lib/zone";
 import { chartPalette, chartOthers } from "@/theme/charts";
 import { rangeNavLabel } from "@/lib/dateRange";
+import { formatClock } from "@/lib/format/date";
 import { isTrips } from "@/lib/everydaySpend";
 
 // Each window is its own key, so stepping periods shows the skeleton (or that window's saved
@@ -109,9 +110,9 @@ const hourOfKey = (key: string): number => Number(key.slice(11, 13));
 export const hourAbbr = (hour: number): string =>
   hour === 0 ? "12a" : hour < 12 ? `${hour}a` : hour === 12 ? "12p" : `${hour - 12}p`;
 
-/** "12 AM"/"3 PM" — the fuller form, for a tooltip rather than an axis. */
-export const hourFull = (hour: number): string =>
-  hour === 0 ? "12 AM" : hour < 12 ? `${hour} AM` : hour === 12 ? "12 PM" : `${hour - 12} PM`;
+/** "12:00 am"/"3:00 pm", the clock every row and file prints, for a tooltip rather than an
+ *  axis (gaps row 237). */
+export const hourFull = (hour: number): string => formatClock(hour, 0);
 
 // Everything the area chart needs from one pass over the server's buckets: the
 // amounts, the sampled x-axis labels, and the full tooltip labels.
