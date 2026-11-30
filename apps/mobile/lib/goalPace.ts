@@ -1,5 +1,5 @@
 import type { IGoal } from "@save-n-spend/types";
-import { calendarDate, calendarDaysBetween } from "./zone";
+import { calendarDate, calendarDaysBetween, instantInZone, zonedParts } from "./zone";
 
 /** An average calendar month in days, as the API's services/goalPace counts it. */
 const MONTH_DAYS = 365.25 / 12;
@@ -9,6 +9,16 @@ export type GoalPace = {
    *  since zero would read as "any day now". */
   monthsNeeded: number | null;
   projectedDate: string | null; // ISO
+};
+
+/** `months` on from `now` on the same zone-local clock, the day clamped to the month: on 30 Jan,
+ *  one month on is 28 Feb, not 2 March (gaps row 232). The API's addMonthsInZone. */
+export const addMonthsClamped = (now: Date, zone: string, months: number): Date => {
+  const p = zonedParts(now, zone);
+  const total = p.year * 12 + (p.month - 1) + months;
+  const [year, month] = [Math.floor(total / 12), (total % 12) + 1];
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return instantInZone(zone, year, month, Math.min(p.day, last), p.hour, p.minute);
 };
 
 /**
@@ -26,7 +36,5 @@ export const goalPace = (goal: Pick<IGoal, "target" | "saved" | "createdAt">, no
   if (rate <= 0) return { monthsNeeded: null, projectedDate: null };
 
   const monthsNeeded = Math.ceil(remaining / rate);
-  const projected = new Date(now);
-  projected.setUTCMonth(projected.getUTCMonth() + monthsNeeded);
-  return { monthsNeeded, projectedDate: projected.toISOString() };
+  return { monthsNeeded, projectedDate: addMonthsClamped(now, zone, monthsNeeded).toISOString() };
 };
