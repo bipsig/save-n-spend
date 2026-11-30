@@ -53,10 +53,13 @@ export const AGREED = {
         [/^GET \/trips(\/[a-f0-9]{24})? data\.(trips\.\d+|trip)\.closedOn$/, "2.8.6: a closed trip's close day (derived from closedAt when not stored)"],
         [/^GET \/goals data\.\d+\.isArchived$/, "2.8.7 row 159: a deleted goal is archived; live goals say false"],
         [/^GET \/reviews\?.* data\.other$/, "2.8.8 row 209: categories past the fifth as one Other share"],
+        [/^GET \/bills data\.\d+\.(dueDay|anchorDay|settled)$/, "2.8.9 rows 229-231: a bill's day, anchor day and whether it is settled"],
+        [/^GET \/goals data\.\d+\.deadlineDay$/, "2.8.9 row 231: a goal's target day"],
     ] as [RegExp, string][],
     /** Values a later release changes on purpose, with the reason. The first match wins; an
      *  entry with a third element applies only when it accepts the two values. */
     changed: [
+        [/^GET \/reviews\?.* data\.timeline\.\d+\.date$/, "2.8.9 row 235: week moments at the zone's midnight, the close at the period's last instant"],
         [/^GET \/dashboard\/summary(\?.*)? data\.netWorthTrend\.\d+\.total$/, "2.8.4 D24: history counts today's accounts"],
         [/^GET \/reviews\?period=month.* data\.netWorth\.(total|previousTotal)$/, "2.8.4 D24: history counts today's accounts"],
         [/^GET \/reviews\?.* data\.verdict\.(headline|detail)$/, "2.8.4 Q3: exact paise, one decimal"],

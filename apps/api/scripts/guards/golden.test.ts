@@ -102,6 +102,24 @@ test("2.8.6 row 26: the dashboard's net worth month labels may move; other label
     assert.deepEqual(allowed("GET /investments/trend"), [["data.netWorthTrend.0.label", false]]);
 });
 
+test("2.8.9: bill and goal days and the review's moment dates are allowed; a bill's due date is not", () => {
+    const a = snap({
+        "GET /bills": ok([{ _id: "1", dueDate: "2026-12-02T18:30:00.000Z" }]),
+        "GET /goals": ok([{ _id: "g" }]),
+        "GET /reviews?period=month&offset=-1": ok({ timeline: [{ date: "2026-11-30T18:30:00.000Z", text: "Period closes" }] }),
+    });
+    const b = snap({
+        "GET /bills": ok([{ _id: "1", dueDate: "2026-12-02T18:30:00.000Z", dueDay: "2026-12-03", anchorDay: 3, settled: false }]),
+        "GET /goals": ok([{ _id: "g", deadlineDay: "2027-01-10" }]),
+        "GET /reviews?period=month&offset=-1": ok({ timeline: [{ date: "2026-11-30T18:29:59.999Z", text: "Period closes" }] }),
+    });
+    const diffs = compareSnapshots(a, b);
+    assert.equal(diffs.length, 5);
+    assert.ok(diffs.every((d) => d.allowed?.startsWith("2.8.9")), JSON.stringify(diffs));
+    const moved = snap({ "GET /bills": ok([{ _id: "1", dueDate: "2026-12-03T18:30:00.000Z", dueDay: "2026-12-03", anchorDay: 3, settled: false }]) });
+    assert.deepEqual(compareSnapshots(snap({ "GET /bills": b.responses["GET /bills"] }), moved).map((d) => [d.path, d.allowed]), [["data.0.dueDate", null]]);
+});
+
 test("health hints: the goal-pace and overdue wordings have their own lines, ahead of 2.8.4's", () => {
     const hint = (h: string) => snap({ "GET /dashboard/health": ok({ pillars: [{ hint: h }], focus: { hint: h } }) });
     const reasons = (a: string, b: string) => compareSnapshots(hint(a), hint(b)).map((d) => d.allowed);
