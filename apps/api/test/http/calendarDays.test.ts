@@ -127,6 +127,22 @@ test("bill due early next month: reminded, listed and payable alike; paying earl
     assert.equal((await me.send("POST", `/bills/${r.json.data._id}/skip`, {}, { token })).status, 200);
 });
 
+test("Goal watch: a month on from 30 Jan or 31 Oct is the end of the next month (gaps row 232)", async () => {
+    for (const [created, at, projected] of [
+        ["2027-01-10T06:30:00Z", "2027-01-30T06:30:00Z", "2027-02-28T06:30:00.000Z"],
+        ["2026-10-20T06:30:00Z", "2026-10-31T06:30:00Z", "2026-11-30T06:30:00.000Z"],
+    ] as const) {
+        setClock(created);
+        const me = await api.user("c289-goalwatch");
+        const g = await me.send("POST", "/goals", { name: "Laptop", target: 200_000 });
+        await me.send("POST", `/goals/${g.json.data._id}/contribute`, { amount: 100_000 });
+        setClock(at);
+        const token = (await api.send("POST", "/auth/login", { email: me.email, password: me.password })).json.data.accessToken as string;
+        const watch = (await me.send("GET", "/dashboard/insights", undefined, { token })).json.data.forYou.goalWatch;
+        assert.deepEqual([watch.monthsNeeded, watch.projectedDate], [1, projected], at);
+    }
+});
+
 test("goal: both shapes give the same target day; null clears both; a zone change keeps it", async () => {
     setClock("2026-11-20T06:30:00Z");
     await zone(IST);

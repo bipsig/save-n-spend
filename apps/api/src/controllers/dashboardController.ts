@@ -237,8 +237,8 @@ export const getDashboardInsights = async (req: Request, res: Response): Promise
     if (done || monthsNeeded === null) continue;
     if (monthsNeeded < bestMonthsNeeded) {
       bestMonthsNeeded = monthsNeeded;
-      const projected = new Date(now);
-      projected.setUTCMonth(projected.getUTCMonth() + monthsNeeded);
+      // Clamped: on 30 Jan, one month on is 28 Feb, not 2 March (gaps row 232).
+      const projected = addMonthsInZone(now, zone, monthsNeeded);
       goalWatch = {
         goalName: goal.name,
         monthsNeeded,
