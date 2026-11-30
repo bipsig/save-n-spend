@@ -436,7 +436,9 @@ export const reopenTrip = async (userId: string, tripId: string) => {
 /** The days a trip may be closed on: its start day to today, in the user's zone. */
 export const closeRange = (trip: { startDate: Date }, now: Date, zone: string) => {
     const today = dayKeyInZone(now, zone);
-    const first = dayKeyInZone(new Date(trip.startDate), zone);
+    // A trip date is a calendar day stored as UTC midnight, so its day is its UTC day: read in
+    // the zone, 1 Oct is 30 Sep west of UTC (gaps row 233).
+    const first = new Date(trip.startDate).toISOString().slice(0, 10);
     return { first: first < today ? first : today, today };
 };
 

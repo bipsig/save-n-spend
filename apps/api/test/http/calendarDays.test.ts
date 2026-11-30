@@ -143,6 +143,20 @@ test("Goal watch: a month on from 30 Jan or 31 Oct is the end of the next month 
     }
 });
 
+test("trip close range starts on the trip's first day west and east of UTC (gaps row 233)", async () => {
+    setClock("2026-10-06T20:00:00Z");
+    const me = await api.user("c289-trip-close");
+    const friend = await me.account("Ravi", { type: "person", startingBalance: 0 });
+    for (const z of ["America/Los_Angeles", "Pacific/Kiritimati", IST]) {
+        assert.equal((await me.send("PATCH", "/users/me", { prefs: { timeZone: z } })).status, 200);
+        const t = await me.send("POST", "/trips", { name: "Goa", startDate: "2026-10-01", endDate: "2026-10-05", members: [friend], budget: null });
+        const close = (closedOn: string) => me.send("POST", `/trips/${t.json.data._id}/close`, { letGo: [], closedOn });
+        const early = await close("2026-09-30");
+        assert.deepEqual([early.status, early.json.issues?.[0]?.path], [400, "closedOn"], `${z}: the day before the trip`);
+        assert.equal((await close("2026-10-01")).status, 200, z);
+    }
+});
+
 test("goal: both shapes give the same target day; null clears both; a zone change keeps it", async () => {
     setClock("2026-11-20T06:30:00Z");
     await zone(IST);
