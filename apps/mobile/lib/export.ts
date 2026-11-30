@@ -85,9 +85,10 @@ const catPath = (id: string | null) => (id ? categoryLabel(id).path : "");
 // account, its whole share.
 const isTripRow = (tx: ITransaction) => tx.kind === "trip";
 const tripDay = (tx: ITransaction) => tx.closedOn ?? dayStamp(new Date(tx.occurredAt));
-const tripNote = (tx: ITransaction) => {
-  const zone = appZone();
-  const span = tx.startDate && tx.endDate ? formatSpan(dayKey(new Date(tx.startDate), zone), dayKey(new Date(tx.endDate), zone), { year: "always" }) : null;
+// Trip dates are calendar days stored as UTC midnight, so their UTC fields are the days: read in
+// the account zone, 1 Oct was 30 Sep west of UTC (gaps row 234).
+export const tripNote = (tx: Pick<ITransaction, "startDate" | "endDate">) => {
+  const span = tx.startDate && tx.endDate ? formatSpan(new Date(tx.startDate), new Date(tx.endDate), { year: "always" }) : null;
   return `${span ? `Trip ${span} · ` : ""}your share`;
 };
 
