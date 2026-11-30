@@ -9,6 +9,7 @@ import { daysLate, withBillDays } from "./billService";
 import { bestWorstWeek } from "./reviewMath";
 import { getTrend } from "../controllers/insightsController";
 import { formatAmount } from "../utils/money";
+import { dayBoundsFromKeyInZone } from "../utils/timezone";
 import type { ReviewMoment } from "@save-n-spend/types";
 import { everydayMatch, rowsFor, type TripRule } from "./tripEntries";
 
@@ -107,7 +108,9 @@ export const buildTimeline = async (
         const standout = bestWorstWeek(daily);
         if (standout) {
             moments.push({
-                date: new Date(standout.startDate).toISOString(),
+                // The week's first day is a day key: its midnight in the zone, not UTC midnight,
+                // which is the day before west of UTC (gaps row 235).
+                date: dayBoundsFromKeyInZone(standout.startDate, zone).start.toISOString(),
                 kind: standout.kind === "low" ? "win" : "warn",
                 text: standout.kind === "low"
                     ? `Your lightest week this period — ${formatAmount(standout.total)} spent`
@@ -117,7 +120,8 @@ export const buildTimeline = async (
     }
 
     moments.push({
-        date: end.toISOString(),
+        // `end` is the next period's first instant: the last one of this period is the day it closes.
+        date: new Date(end.getTime() - 1).toISOString(),
         kind: saved >= 0 ? "win" : "neutral",
         text: `Period closes: ${formatAmount(saved)} saved`,
     });

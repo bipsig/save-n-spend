@@ -109,13 +109,14 @@ test("month: the timeline is dated and sorted; its biggest expense is the everyd
         // Everyday weeks from the 1st: 100,000, 76,000, 7,500 (the trip's 150,000 left out), then
         // nothing: the first is heaviest at 100,000 against a 45,875 average. With the trip, as
         // up to 2.8.3, the standout was the empty fourth week ("lightest … ₹0 spent").
-        { date: "2026-03-01T00:00:00.000Z", kind: "warn", text: "Your heaviest week this period — ₹1,000.00 spent" },
+        // Dated at midnight on 1 March in India, and the close on 31 March (gaps row 235).
+        { date: "2026-02-28T18:30:00.000Z", kind: "warn", text: "Your heaviest week this period — ₹1,000.00 spent" },
         // The groceries, as `biggestExpense` says; 2.8.1 named the bigger trip share (1,500) here.
         { date: "2026-03-03T06:30:00.000Z", kind: "neutral", text: "Biggest expense of the period: Groceries, ₹1,000.00" },
         { date: "2026-03-08T06:30:00.000Z", kind: "warn", text: "Water was paid 3 days late" },
         { date: "2026-03-12T06:30:00.000Z", kind: "win", text: "₹500.00 added to Holiday" },
         { date: "2026-03-16T06:30:00.000Z", kind: "win", text: "3 days in a row logging transactions" },
-        { date: "2026-03-31T18:30:00.000Z", kind: "win", text: "Period closes: ₹8,655.00 saved" },
+        { date: "2026-03-31T18:29:59.999Z", kind: "win", text: "Period closes: ₹8,655.00 saved" },
     ]);
 });
 
@@ -129,7 +130,7 @@ test("week: last week and the week across the month end; no net worth for a week
     assert.deepEqual([last.netWorth, last.biggestExpense, last.categories, last.goals], [null, null, [], []]);
     assert.deepEqual(last.habits, { streakAtEnd: 0, activeDays: 0, totalDays: 7, noSpendDays: 7 });
     assert.deepEqual(last.investments, { contributed: 0, portfolioChange: 0, biggestGainer: null });
-    assert.deepEqual(last.timeline, [{ date: "2026-04-12T18:30:00.000Z", kind: "win", text: "Period closes: ₹0.00 saved" }]);
+    assert.deepEqual(last.timeline, [{ date: "2026-04-12T18:29:59.999Z", kind: "win", text: "Period closes: ₹0.00 saved" }]);
     assert.deepEqual([last.tripExpenses, last.uncategorised], [0, { total: 0, share: 0 }]);
 
     const across = (await me.send("GET", "/reviews?period=week&offset=-2")).json.data;
@@ -151,7 +152,7 @@ test("month: a new user's review has nothing to compare and no history", async (
     assert.deepEqual(empty.verdict, { headline: "₹0.00 saved this period", detail: "No prior period with any saving to compare against yet." });
     assert.deepEqual([empty.netWorth, empty.investments, empty.biggestExpense, empty.goals], [null, null, null, []]);
     assert.deepEqual(empty.bills, { paidCount: 0, dueCount: 0, late: [] });
-    assert.deepEqual(empty.timeline, [{ date: "2026-03-31T18:30:00.000Z", kind: "win", text: "Period closes: ₹0.00 saved" }]);
+    assert.deepEqual(empty.timeline, [{ date: "2026-03-31T18:29:59.999Z", kind: "win", text: "Period closes: ₹0.00 saved" }]);
     // An account that starts after the month it is asked about: no net worth for it.
     const b = await u.account("Bank", { startingBalance: 100_000 });
     await txn(u, "expense", 1_000, b, "2026-04-02T06:30:00Z");
