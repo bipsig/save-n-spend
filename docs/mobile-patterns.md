@@ -777,6 +777,14 @@ anything: `getUTCDate()` and `Date.UTC` arithmetic on it are exact, and its `get
 moment. `calendarDate()` is the only crossing from one to the other. Never use
 `new Date().getUTCDate()` for "today": in India it is already tomorrow after 6:30 pm.
 
+**Pickers** are a third kind: the native picker's `Date` means its *local* fields, the phone's
+zone, which need not be the account's. Cross with `lib/date.ts` only:
+`dayToPicker(dayOrInstant)` / `pickerToDay(picked)` for a day (send the `YYYY-MM-DD` it gives),
+`startOfToday()` for the account's today as a floor, and `DateField zone={useAppZone()}` for
+an instant such as a transaction's "When", which then shows and edits the account's clock.
+Never `new Date(stored)` into a picker: west of the account's zone it opens on the day before.
+Trip dates keep `tripDayToPicker` / `pickerToTripDay` (UTC days).
+
 **How long ago.** `relativeTime(instant, { style })` (`lib/format/date.ts`) is the one label for
 "when", in the account zone. `style: "time"` (feeds and logs: Notifications, Diagnostics) says
 "Just now", "12m ago", "3h ago", then "Yesterday", "3 days ago", then "12 Mar". `style: "day"`

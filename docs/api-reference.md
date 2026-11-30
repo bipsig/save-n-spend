@@ -461,7 +461,7 @@ The body is `.strict()`.
 | `color` | string | Optional. Color token. See [Design system](design-system.md). Defaults to `success`. |
 | `investmentKind` | string | Optional. 1–40 characters, trimmed. **`investment` only.** The Investments hub's grouping key (SIP, Mutual Fund, ...). A free string, not an enum. |
 | `currentValue` | integer | Optional. Paise, 0 or more. **`investment` only.** What the holding is worth today. Omitted means it is worth exactly `startingBalance`. |
-| `investedSince` | date | Optional. Coerced from an ISO string; a date in the future is rejected with `The start date can't be in the future`. **`investment` only.** When the opening amount started going in. Stored as `null` if omitted. |
+| `investedSince` | date | Optional. `YYYY-MM-DD` (2.8.9 on) or an ISO instant, kept as a day in the account's zone (`investedSinceDay`); a day after today there is rejected with `The start date can't be in the future`. **`investment` only.** When the opening amount started going in. Stored as `null` if omitted. |
 | `investedHow` | enum | Optional. `sip` \| `lump`. **`investment` only.** Stored as `null` if omitted. |
 
 `investmentKind`, `currentValue`, `investedSince` and `investedHow` on any
@@ -1207,13 +1207,22 @@ paid. Its evidence of being settled is `lastPaidAt` in the current period, which
 is what makes it read `paid` here. A one-off bill disappears from the list
 entirely once the period it was paid in has ended.
 
+From 2.8.9 every bill reply (this list, create, update, pay, skip) also carries:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `dueDay` | `YYYY-MM-DD` | The due day. Stored as a calendar day, so changing the account's zone does not move it. A bill saved before 2.8.9 has none stored: its instant is read as a day in the current zone. |
+| `dueDate` | ISO instant | Midnight of `dueDay` in the account's current zone, for the 2.8.8 app. |
+| `anchorDay` | 1–31 | The day of the month the bill falls on. A short month clamps the due day, never the anchor: a bill on the 31st is due 28 Feb, then 31 Mar. Older bills take it from today's due day, so one that already drifted to the 28th stays there. |
+| `settled` | boolean | Nothing to pay or skip yet: Pay and Skip answer `409`. A recurring bill due in a later period is settled only when this period was already paid or skipped **and** it is further off than its reminder lead (`reminderDays`, else the account's `billReminderLead`, else 3). So a bill due on the 2nd is payable from the day its reminder goes out. A bill created from 2.8.9 is payable from the start; paying early settles that occurrence and moves to the next. |
+
 ### POST /bills
 
 | Field | Type | Constraints |
 |---|---|---|
 | `name` | string | Required, non-empty. |
 | `amount` | integer | Required. Positive paise. |
-| `dueDate` | date | Required. Coerced from an ISO string. |
+| `dueDate` | date | Required. `YYYY-MM-DD` (2.8.9 on), or an instant as older apps send it, read as a day in the account's zone. Stored as `dueDay`; a new day is also the new `anchorDay`. |
 | `category` | string \| null | Optional. If set, must be the caller's non-archived category (`400` `invalid_reference`). |
 | `account` | string | Optional. Which account it is normally paid from. Must be the caller's and not archived (`400` `invalid_reference`). |
 | `recurring` | boolean | Optional. Defaults to `false`. |
@@ -1262,7 +1271,7 @@ What gets written, in one MongoDB transaction:
 | Bill | Money movement | Bill document afterwards |
 |---|---|---|
 | One-off, not a SIP | An `expense` of `bill.amount`, `title` = bill name, `category` = bill category, `occurredAt` = now. | `status: "paid"`, `lastPaidAt` = now. |
-| Recurring, not a SIP | The same `expense`. | `dueDate` advanced one `frequency` step (`yearly` adds a year; anything else adds a month), `lastPaidAt` = now. `status` stays `pending`. |
+| Recurring, not a SIP | The same `expense`. | `dueDay` advanced one `frequency` step on `anchorDay` (`yearly` adds a year; anything else adds a month), `lastPaidAt` = now, `settledDue` = the day just paid. `status` stays `pending`. |
 | SIP (`toInvestment` set) | A `transfer` from the charged account to the investment, no `title`, no `category`, `occurredAt` = now. It never reaches the spending charts. | Same as the matching row above. |
 
 Balances move through `applyEffects`, like any other transaction. The bill is
@@ -1277,7 +1286,7 @@ derived `paid` that `GET /bills` would show.
 
 | Status | Message | Cause |
 |---|---|---|
-| 409 `conflict` | `This bill is already paid for this period` | Stored status is `paid`, or a recurring bill's `dueDate` is already in a later period than now. |
+| 409 `conflict` | `This bill is already paid for this period` | Stored status is `paid`, or the bill is `settled` (see `GET /bills`). |
 | 409 `conflict` | `This bill's holding isn't there any more. Edit the bill to pick another` | The SIP target was archived or deleted since creation. |
 | 404 `not_found` | `That bill doesn't exist any more` | Malformed, missing or not the caller's. |
 
@@ -1297,7 +1306,7 @@ does **not** set `lastPaidAt`.
 | Status | Message | Cause |
 |---|---|---|
 | 409 `conflict` | `Only recurring bills can be skipped` | `recurring` is false. |
-| 409 `conflict` | `This bill is already paid for this period` | `dueDate` is already in a later period than now. |
+| 409 `conflict` | `This bill is already paid for this period` | The bill is `settled` (see `GET /bills`). |
 | 404 `not_found` | `That bill doesn't exist any more` | Malformed, missing or not the caller's. |
 
 Returns `200` with the updated bill (`Bill skipped`).
@@ -1330,7 +1339,7 @@ Goals are returned as stored: `IGoal` in `packages/types/src/index.ts`
 | `target` | integer | Required. Positive paise. |
 | `icon` | string | Optional. |
 | `color` | string | Optional. |
-| `deadline` | date | Optional. Coerced from an ISO string. |
+| `deadline` | date | Optional. `YYYY-MM-DD` (2.8.9 on), or an instant, read as a day in the account's zone. Stored as `deadlineDay`; replies carry `deadline` at that day's midnight in the current zone and `deadlineDay`. |
 
 The body is `.strict()`; `saved` cannot be set. Returns `201` (`Goal created`).
 

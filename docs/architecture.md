@@ -397,6 +397,13 @@ exists to prevent:
 | **Instant** | when a transaction happened | A real UTC timestamp. |
 | **Calendar date** | which day a bill is due, which month a budget covers | A day, in the user's zone. |
 
+From 2.8.9 a bill's due day, a goal's target date and a holding's start are stored as
+`YYYY-MM-DD` (`dueDay`, `deadlineDay`, `investedSinceDay`, like a trip's `closedOn`) beside
+the instant older builds wrote, which replies still carry at that day's midnight in the
+current zone. Records saved earlier have only the instant and are read as a day in the
+current zone (`utils/calendarDays.ts`; no migration). A monthly bill also keeps its
+`anchorDay`, so a bill on the 31st is due 28 Feb and then 31 Mar.
+
 An instant is absolute. A calendar date only means something once you say whose
 zone it is in — "September" starts five and a half hours earlier for a user in
 `Asia/Kolkata` than for one in `Europe/London`, and a receipt entered at
