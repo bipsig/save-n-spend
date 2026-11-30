@@ -12,7 +12,7 @@ import { useApiQuery } from "@/lib/query/useApiQuery";
 import { appZone, calendarDate, calendarDaysBetween, calendarFromKey, calendarToday } from "@/lib/zone";
 import { chartPalette, chartOthers } from "@/theme/charts";
 import { rangeNavLabel } from "@/lib/dateRange";
-import { formatClock } from "@/lib/format/date";
+import { formatCalendar, formatClock } from "@/lib/format/date";
 import { isTrips } from "@/lib/everydaySpend";
 
 // Each window is its own key, so stepping periods shows the skeleton (or that window's saved
@@ -451,5 +451,5 @@ export const seriesLabel = (key: string, period: InsightsPeriod): string => {
   if (period === "year") return `${d.getUTCFullYear()}`;
   if (period === "month") return MONTH_ABBR[d.getUTCMonth()];
   if (period === "day") return WEEKDAYS[d.getUTCDay()];
-  return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`; // week
+  return formatCalendar(key, "day"); // week: "2 Nov", as every other label (gaps row 238)
 };

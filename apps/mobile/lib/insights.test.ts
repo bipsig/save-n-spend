@@ -4,7 +4,8 @@ import { fake } from "../test/node";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/insights.test.ts
 //
-// The Day view without trips in its hours (gaps row 236), and one clock style in tooltips (237).
+// The Day view without trips in its hours (gaps row 236), one clock style in tooltips (237) and
+// "2 Nov" week labels (238).
 
 fake("@/store/session", { useSession: { getState: () => ({ user: { prefs: { timeZone: "Asia/Kolkata" } } }) } });
 fake("@/lib/query/useApiQuery", { useApiQuery: () => ({}) });
@@ -40,4 +41,10 @@ test("tooltips print the clock the rows print (gaps row 237); the axis stays com
   assert.deepEqual([0, 9, 12, 15, 23].map(ins.hourFull), ["12:00 am", "9:00 am", "12:00 pm", "3:00 pm", "11:00 pm"]);
   assert.deepEqual(ins.buildTrend(hours([[1], [2]]), "day").tipLabels, ["12:00 am", "1:00 am"]);
   assert.equal(ins.hourAbbr(15), "3p");
+});
+
+test("week series labels say 2 Nov, as every other label (gaps row 238)", () => {
+  assert.equal(ins.seriesLabel("2026-11-02", "week"), "2 Nov");
+  assert.equal(ins.seriesLabel("2025-12-29", "week"), "29 Dec 2025");
+  assert.equal(ins.seriesLabel("2026-11-01", "month"), "Nov");
 });
