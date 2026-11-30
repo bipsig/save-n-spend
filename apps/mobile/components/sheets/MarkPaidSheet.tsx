@@ -150,7 +150,7 @@ const MarkPaidSheet = forwardRef<BottomSheetModal, Props>(({ bill, onChanged }, 
               <Effect icon="clock" color="info">
                 {bill.frequency === "monthly" ? "Monthly" : "Yearly"} — next due rolls to{" "}
                 <AppText size="sm" weight="bold" color="ink">
-                  {formatFullDate(rollDueDate(bill.dueDate, bill.frequency))}
+                  {formatFullDate(rollDueDate(bill))}
                 </AppText>
               </Effect>
             )}

@@ -3,6 +3,7 @@ import {
   appZone,
   calendarDate,
   calendarDaysBetween,
+  calendarFromKey,
   calendarToday,
   startOfCalendarDay,
 } from "@/lib/zone";
@@ -34,17 +35,19 @@ export const formatDueLabel = (dueDate: string, status: BillStatus, paidAt?: str
 };
 
 // Roll a recurring bill's due date forward one cycle — the client's rehearsal of what the
-// server does on payment, so the day is clamped the same way: 31 Jan + 1 month is 28 Feb.
-export const rollDueDate = (dueDate: string, frequency: BillFrequency): string => {
+// server does on payment: the bill's anchor day, clamped to the month, so a bill on the 31st
+// is due 28 Feb and then 31 Mar (gaps row 229). A 2.8.8 API sends no anchor: today's day.
+export const rollDueDate = (bill: { dueDate: string; dueDay?: string; anchorDay?: number; frequency?: BillFrequency }): string => {
   const zone = appZone();
-  const day = calendarDate(new Date(dueDate), zone);
+  const day = bill.dueDay ? calendarFromKey(bill.dueDay) : calendarDate(new Date(bill.dueDate), zone);
+  const anchor = bill.anchorDay ?? day.getUTCDate();
 
-  const year = day.getUTCFullYear() + (frequency === "yearly" ? 1 : 0);
-  const month = day.getUTCMonth() + (frequency === "yearly" ? 0 : 1);
+  const year = day.getUTCFullYear() + (bill.frequency === "yearly" ? 1 : 0);
+  const month = day.getUTCMonth() + (bill.frequency === "yearly" ? 0 : 1);
   // Day 0 of the following month is the last day of this one.
   const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 
-  const rolled = new Date(Date.UTC(year, month, Math.min(day.getUTCDate(), lastDay)));
+  const rolled = new Date(Date.UTC(year, month, Math.min(anchor, lastDay)));
   return startOfCalendarDay(rolled, zone).toISOString();
 };
 

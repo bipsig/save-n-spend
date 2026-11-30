@@ -49,10 +49,20 @@ test("due labels count whole days in the account's zone", () => {
 });
 
 test("rolling a due date clamps to the month's last day, in the account's zone", () => {
-  assert.equal(date.rollDueDate(istMidnight("2026-01-31"), "monthly"), istMidnight("2026-02-28"));
-  assert.equal(date.rollDueDate(istMidnight("2028-01-31"), "monthly"), istMidnight("2028-02-29"));
-  assert.equal(date.rollDueDate(istMidnight("2026-12-15"), "monthly"), istMidnight("2027-01-15"));
-  assert.equal(date.rollDueDate(istMidnight("2028-02-29"), "yearly"), istMidnight("2029-02-28"));
+  const roll = (dueDate: string, frequency: "monthly" | "yearly") => date.rollDueDate({ dueDate, frequency });
+  assert.equal(roll(istMidnight("2026-01-31"), "monthly"), istMidnight("2026-02-28"));
+  assert.equal(roll(istMidnight("2028-01-31"), "monthly"), istMidnight("2028-02-29"));
+  assert.equal(roll(istMidnight("2026-12-15"), "monthly"), istMidnight("2027-01-15"));
+  assert.equal(roll(istMidnight("2028-02-29"), "yearly"), istMidnight("2029-02-28"));
+});
+
+test("rolling keeps the anchor day: a bill on the 31st due 28 Feb next falls due 31 Mar (gaps row 229)", () => {
+  assert.equal(date.rollDueDate({ dueDate: istMidnight("2027-02-28"), dueDay: "2027-02-28", anchorDay: 31, frequency: "monthly" }), istMidnight("2027-03-31"));
+  assert.equal(date.rollDueDate({ dueDate: istMidnight("2027-04-30"), dueDay: "2027-04-30", anchorDay: 31, frequency: "monthly" }), istMidnight("2027-05-31"));
+  assert.equal(date.rollDueDate({ dueDate: istMidnight("2029-02-28"), dueDay: "2029-02-28", anchorDay: 29, frequency: "yearly" }), istMidnight("2030-02-28"));
+  // The stored day wins over the instant, which a zone change would move.
+  session.user.prefs.timeZone = "America/Los_Angeles";
+  assert.equal(date.rollDueDate({ dueDate: istMidnight("2026-12-01"), dueDay: "2026-12-01", anchorDay: 1, frequency: "monthly" }), "2027-01-01T08:00:00.000Z");
 });
 
 test("a picked day becomes that day's midnight in the account's zone", () => {

@@ -18,11 +18,13 @@ const isFuturePeriod = (dueDate: string, frequency?: BillFrequency): boolean => 
   return due.getUTCFullYear() * 12 + due.getUTCMonth() > today.getUTCFullYear() * 12 + today.getUTCMonth();
 };
 
-// A recurring bill can be paid or skipped only when its due date is in the
-// current period or overdue — never once it has been pushed into a future
-// period (which is exactly what paying or skipping does).
+// Whether the row offers Pay and Skip. The server says (`settled`, 2.8.9 on): a bill due early
+// next month is payable once it is inside its reminder lead, so Pay, the dimmed "scheduled"
+// row and the reminders agree (gaps row 230). An older API sends no `settled`; then a
+// recurring bill pushed into a future period is not actionable, as before.
 export const isActionable = (bill: IBill): boolean => {
   if (bill.status === "paid" || bill.pausedAt) return false;
+  if (typeof bill.settled === "boolean") return !bill.settled;
   if (bill.recurring && isFuturePeriod(bill.dueDate, bill.frequency)) return false;
   return true;
 };
