@@ -91,6 +91,11 @@ const deliver = (identifier: string, notice: Notice, data: Record<string, unknow
     trigger,
   });
 
+/** One re-plan's banners by identifier, handed to the OS together once every scheduler is
+ *  done (`commit`). `sent` is the reminder key and fire time to remember once handed over. */
+type Planned = { notice: Notice; data: Record<string, unknown>; trigger: Trigger | null; sent?: { key: string; firesAt: number } };
+type Plan = Map<string, Planned>;
+
 /** How long a person account's balance has to sit unchanged before the digest mentions it —
  *  long enough that it reads as "it's been a couple of weeks", not as nagging about a dinner
  *  split yesterday. */
@@ -169,6 +174,7 @@ const wantsInvestmentReminder = (prefs: INotificationPrefs | undefined): boolean
  * moving. Returns the instant it was scheduled for, or null if there was nothing to schedule.
  */
 const scheduleDailySummary = async (
+  plan: Plan,
   prefs: INotificationPrefs | undefined,
   zone: string,
   accounts: IAccount[],
@@ -201,7 +207,7 @@ const scheduleDailySummary = async (
   // Read by useNotificationBridge in lib/push.ts, which routes the tap and reloads the feed.
   // Insights has nothing to show on a flow-less night, so a nudge-only banner goes to the
   // accounts screen instead — see routeFor in lib/notifications.ts.
-  await deliver(DAILY_ID, notice, { link: { screen: hadFlow ? "insights" : "accounts" } }, at(fireAt));
+  plan.set(DAILY_ID, { notice, data: { link: { screen: hadFlow ? "insights" : "accounts" } }, trigger: at(fireAt) });
 
   return fireAt;
 };
@@ -211,6 +217,7 @@ const scheduleDailySummary = async (
  * `weekday === 1` gate, since the content isn't final on any other day.
  */
 const scheduleWeeklySummary = async (
+  plan: Plan,
   prefs: INotificationPrefs | undefined,
   zone: string,
 ): Promise<void> => {
@@ -232,7 +239,7 @@ const scheduleWeeklySummary = async (
   const summary = await get<Summary>(`/transactions/summary?startDate=${startKey}&endDate=${endKey}&trips=entries`);
   if (summary.income === 0 && summary.expenses === 0) return;
 
-  await deliver(WEEKLY_ID, weeklyNotice(dateLabel(weekStart), dateLabel(weekEnd), summary), { link: { screen: "insights" } }, at(fireAt));
+  plan.set(WEEKLY_ID, { notice: weeklyNotice(dateLabel(weekStart), dateLabel(weekEnd), summary), data: { link: { screen: "insights" } }, trigger: at(fireAt) });
 };
 
 const lastMonthTop = async (): Promise<TopCategory | null> =>
@@ -242,6 +249,7 @@ const lastMonthTop = async (): Promise<TopCategory | null> =>
  * Last month's digest, sent only on the 1st — mirrors the server's own `day === 1` gate.
  */
 const scheduleMonthlySummary = async (
+  plan: Plan,
   prefs: INotificationPrefs | undefined,
   zone: string,
 ): Promise<void> => {
@@ -263,7 +271,7 @@ const scheduleMonthlySummary = async (
   if (summary.income === 0 && summary.expenses === 0) return;
   const top = await lastMonthTop().catch(() => null);
 
-  await deliver(MONTHLY_ID, monthlyNotice(monthLabel(lastMonthStart), summary, top), { link: { screen: "insights" } }, at(fireAt));
+  plan.set(MONTHLY_ID, { notice: monthlyNotice(monthLabel(lastMonthStart), summary, top), data: { link: { screen: "insights" } }, trigger: at(fireAt) });
 };
 
 /**
@@ -273,6 +281,7 @@ const scheduleMonthlySummary = async (
  * just needs the right day and hour.
  */
 const scheduleInvestmentReminder = async (
+  plan: Plan,
   prefs: INotificationPrefs | undefined,
   zone: string,
   accounts: IAccount[],
@@ -289,7 +298,7 @@ const scheduleInvestmentReminder = async (
   if (fireAt.getTime() <= Date.now()) return;
 
   // `id: "revalue"` mirrors the server nudge — routeFor opens the hub's revalue sheet.
-  await deliver(INVESTMENT_ID, investmentNotice(holdings.length), { link: { screen: "investments", id: "revalue" } }, at(fireAt));
+  plan.set(INVESTMENT_ID, { notice: investmentNotice(holdings.length), data: { link: { screen: "investments", id: "revalue" } }, trigger: at(fireAt) });
 };
 
 /**
@@ -338,12 +347,11 @@ export const reminderFireTime = (now: Date, zone: string): Date => {
   return sendHour.getTime() > now.getTime() ? sendHour : now;
 };
 
-/** Hands a reminder to the OS for its fire time and remembers it under its key. */
-const deliverReminder = async (key: string, notice: Notice, data: Record<string, unknown>, zone: string): Promise<void> => {
+/** Plans a reminder for its fire time, to be remembered under its key once handed over. */
+const planReminder = (plan: Plan, key: string, notice: Notice, data: Record<string, unknown>, zone: string): void => {
   const now = new Date();
   const fireAt = reminderFireTime(now, zone);
-  await deliver(key, notice, data, fireAt.getTime() > now.getTime() ? at(fireAt) : null);
-  await markNotified(key, fireAt.getTime());
+  plan.set(key, { notice, data, trigger: fireAt.getTime() > now.getTime() ? at(fireAt) : null, sent: { key, firesAt: fireAt.getTime() } });
 };
 
 /**
@@ -352,6 +360,7 @@ const deliverReminder = async (key: string, notice: Notice, data: Record<string,
  * re-plans everything (app/_layout.tsx), and its banner goes with the cancel.
  */
 const scheduleBillReminders = async (
+  plan: Plan,
   prefs: INotificationPrefs | undefined,
   zone: string,
 ): Promise<void> => {
@@ -390,7 +399,7 @@ const scheduleBillReminders = async (
     const key = `bill:${bill._id}:${notice.when}:${dayKey(due, zone)}`;
     if (await alreadyNotified(key)) continue;
 
-    await deliverReminder(key, notice, { link: { screen: "bills", id: bill._id } }, zone);
+    planReminder(plan, key, notice, { link: { screen: "bills", id: bill._id } }, zone);
   }
 };
 
@@ -399,6 +408,7 @@ const scheduleBillReminders = async (
  * shape as the reminder job's remindGoalDeadlines.
  */
 const scheduleGoalDeadlines = async (
+  plan: Plan,
   prefs: INotificationPrefs | undefined,
   zone: string,
 ): Promise<void> => {
@@ -424,7 +434,7 @@ const scheduleGoalDeadlines = async (
     if (await alreadyNotified(key)) continue;
 
     const notice = goalDeadlineNotice(goal.name, days, Math.max(goal.target - goal.saved, 0));
-    await deliverReminder(key, notice, { link: { screen: "goals", id: goal._id } }, zone);
+    planReminder(plan, key, notice, { link: { screen: "goals", id: goal._id } }, zone);
   }
 };
 
@@ -441,7 +451,7 @@ export const keysSignature = (keys: string[]): string => {
   return (h >>> 0).toString(36);
 };
 
-const scheduleRecurringFound = async (prefs: INotificationPrefs | undefined, zone: string): Promise<void> => {
+const scheduleRecurringFound = async (plan: Plan, prefs: INotificationPrefs | undefined, zone: string): Promise<void> => {
   if (prefs?.enabled === false) return;
 
   let expenses: RecurringSuggestionsPayload["expenses"];
@@ -456,7 +466,7 @@ const scheduleRecurringFound = async (prefs: INotificationPrefs | undefined, zon
   const key = `recurring:${keysSignature(expenses.map((p) => p.key))}`;
   if (await alreadyNotified(key)) return;
 
-  await deliverReminder(key, recurringNotice(expenses.map((p) => p.title)), { link: { screen: "bills", id: "suggestions" } }, zone);
+  planReminder(plan, key, recurringNotice(expenses.map((p) => p.title)), { link: { screen: "bills", id: "suggestions" } }, zone);
 };
 
 /** The 25/50/75/100% crossings a goal can hit, word for word the API's `checkGoalMilestone`. */
@@ -505,7 +515,7 @@ export const fireGoalMilestone = async (
   }
 };
 
-type RescheduleInputs = {
+export type RescheduleInputs = {
   notificationPrefs: INotificationPrefs | undefined;
   zone: string;
   accounts: IAccount[];
@@ -515,34 +525,53 @@ type RescheduleInputs = {
  *  layout passing anything. Null while signed out, which keeps a toggle there a no-op. */
 let lastInputs: RescheduleInputs | null = null;
 
+/** What a plan reads from the inputs: the prefs, the zone, people's balances and since when
+ *  (the owed nudge) and the holdings. Every balance is in it, so paying a bill still re-plans
+ *  and its banner goes; a reload that changed nothing does not (gaps row 85). */
+export const planInputsKey = ({ notificationPrefs, zone, accounts }: RescheduleInputs): string =>
+  JSON.stringify([notificationPrefs ?? null, zone, accounts.map((a) => [a._id, a.type, a.balance, a.updatedAt ?? null, !!a.isArchived])]);
+
 /**
- * Re-plans every local banner this app owns. Safe and expected on each launch: the old ones
- * are cancelled first, so re-running cannot double up, and a preference turned off in Settings
- * takes effect on the next call rather than lingering as an already-queued notification.
- *
- * Never throws — a failed schedule must not break launch, and the bell has the same content
- * either way.
+ * Hands a finished plan to the OS: cancels only what is queued and no longer planned, then
+ * schedules each planned banner, which replaces one queued under the same identifier. Nothing
+ * re-planned is cancelled, so a cancel that lands late can't take a banner just added (gaps
+ * row 199).
  */
-export const rescheduleLocalNotifications = async (inputs: RescheduleInputs): Promise<void> => {
-  lastInputs = inputs;
-  const { notificationPrefs, zone, accounts } = inputs;
+const commit = async (plan: Plan): Promise<void> => {
+  let queued: string[] | null = null;
+  try {
+    queued = (await Notifications.getAllScheduledNotificationsAsync()).map((r) => r.identifier);
+  }
+  catch {
+    // Can't list what's queued: clear it all, as before 2.9.0.
+  }
+  if (queued === null) await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+  else for (const id of queued) if (!plan.has(id)) await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+
+  for (const [identifier, { notice, data, trigger, sent }] of plan) {
+    try {
+      await deliver(identifier, notice, data, trigger);
+      if (sent) await markNotified(sent.key, sent.firesAt);
+    }
+    catch (err) {
+      console.warn(`[local] ${identifier} failed to schedule`, err);
+    }
+  }
+};
+
+/** Bumped by sign-out, so a plan still running for the account that left is dropped. */
+let epoch = 0;
+
+const planOnce = async ({ notificationPrefs, zone, accounts }: RescheduleInputs): Promise<void> => {
+  const started = epoch;
   try {
     const { granted } = await Notifications.getPermissionsAsync();
     // registerForPush asks on every authed launch; if the answer was no there is nothing to
     // schedule into.
     if (!granted) return;
 
-    // This app owns its whole local-notification namespace, so a full cancel-and-reschedule
-    // is simpler and more correct than tracking a growing set of per-bill/per-goal ids to
-    // selectively cancel — a deleted or rescheduled bill just stops having a pending banner.
-    await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {
-      // Nothing queued yet — the ordinary case on a first launch.
-    });
-
-    // Each scheduler is isolated: several hit the network (the digests fetch /summary, bills
-    // and goals fetch their lists), and a single failure must not abort the ones after it.
-    // Before, one rejected fetch here silently dropped every later digest/reminder — so a
-    // flaky daily-summary call took the weekly, monthly, bill and goal banners down with it.
+    // Each scheduler is isolated: several hit the network, and one failure must not drop the
+    // banners of the others.
     const safe = async (label: string, fn: () => Promise<unknown>): Promise<void> => {
       try {
         await fn();
@@ -552,24 +581,71 @@ export const rescheduleLocalNotifications = async (inputs: RescheduleInputs): Pr
       }
     };
 
+    const plan: Plan = new Map();
     await Promise.all([
-      safe("daily", () => scheduleDailySummary(notificationPrefs, zone, accounts)),
-      safe("weekly", () => scheduleWeeklySummary(notificationPrefs, zone)),
-      safe("monthly", () => scheduleMonthlySummary(notificationPrefs, zone)),
-      safe("bills", () => scheduleBillReminders(notificationPrefs, zone)),
-      safe("goals", () => scheduleGoalDeadlines(notificationPrefs, zone)),
-      safe("investment", () => scheduleInvestmentReminder(notificationPrefs, zone, accounts)),
-      safe("recurring", () => scheduleRecurringFound(notificationPrefs, zone)),
+      safe("daily", () => scheduleDailySummary(plan, notificationPrefs, zone, accounts)),
+      safe("weekly", () => scheduleWeeklySummary(plan, notificationPrefs, zone)),
+      safe("monthly", () => scheduleMonthlySummary(plan, notificationPrefs, zone)),
+      safe("bills", () => scheduleBillReminders(plan, notificationPrefs, zone)),
+      safe("goals", () => scheduleGoalDeadlines(plan, notificationPrefs, zone)),
+      safe("investment", () => scheduleInvestmentReminder(plan, notificationPrefs, zone, accounts)),
+      safe("recurring", () => scheduleRecurringFound(plan, notificationPrefs, zone)),
     ]);
+    if (started === epoch) await commit(plan);
   }
   catch (err) {
     console.warn("[local] could not reschedule", err);
   }
 };
 
+let running: Promise<void> | null = null;
+let pending: RescheduleInputs | null = null;
+
+/**
+ * Re-plans every local banner this app owns. Single-flight: a call while one runs waits for
+ * it, then one more run plans from the latest inputs, so two plans never interleave (gaps
+ * rows 85 and 199). A preference turned off in Settings takes effect on the next run.
+ *
+ * Never throws: a failed schedule must not break launch, and the bell has the same content
+ * either way.
+ */
+export const rescheduleLocalNotifications = (inputs: RescheduleInputs): Promise<void> => {
+  lastInputs = inputs;
+  pending = inputs;
+  running ??= (async () => {
+    while (pending) {
+      const take = pending;
+      pending = null;
+      await planOnce(take);
+    }
+    running = null;
+  })();
+  return running;
+};
+
+/** How long the account list has to settle before a re-plan: revaluing several holdings
+ *  reloads it once per save. */
+export const REPLAN_WAIT_MS = 1_500;
+
+let debounce: ReturnType<typeof setTimeout> | null = null;
+
+/** A re-plan once the inputs stop moving, for the layout's trigger. */
+export const requestReschedule = (inputs: RescheduleInputs): void => {
+  lastInputs = inputs;
+  if (debounce) clearTimeout(debounce);
+  debounce = setTimeout(() => {
+    debounce = null;
+    void rescheduleLocalNotifications(inputs);
+  }, REPLAN_WAIT_MS);
+};
+
 /** Drops everything queued, for sign-out — the next account's evening is not this one's. */
 export const clearLocalNotifications = async (): Promise<void> => {
   lastInputs = null;
+  pending = null;
+  epoch += 1;
+  if (debounce) clearTimeout(debounce);
+  debounce = null;
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
   }

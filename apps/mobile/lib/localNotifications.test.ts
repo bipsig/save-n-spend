@@ -29,14 +29,29 @@ const world = (summary: Record<string, number> = { income: 0, expenses: 6_350_00
     { _id: "g1", name: "Goa trip", saved: 10_000_00, target: 30_000_00, deadline: "2026-11-19T06:30:00.000Z" },
   ];
 
+  // What iOS holds queued. A cancel resolves at once but lands on a later turn, as a cancel
+  // racing an add can on a device (gaps row 199).
+  const queue = new Map<string, Request>();
+  const late = (fn: () => void) => setImmediate(fn);
+  let plans = 0;
   fake("expo-notifications", {
     SchedulableTriggerInputTypes: { DATE: "date" },
-    getPermissionsAsync: async () => ({ granted: true }),
+    getPermissionsAsync: async () => {
+      plans++;
+      return { granted: true };
+    },
+    getAllScheduledNotificationsAsync: async () => [...queue.values()],
     cancelAllScheduledNotificationsAsync: async () => {
       cancels++;
+      late(() => queue.clear());
+    },
+    cancelScheduledNotificationAsync: async (id: string) => {
+      cancels++;
+      late(() => queue.delete(id));
     },
     scheduleNotificationAsync: async (request: Request) => {
       scheduled.push(request);
+      if (request.trigger) queue.set(request.identifier, request);
       return request.identifier;
     },
   });
@@ -66,7 +81,7 @@ const world = (summary: Record<string, number> = { income: 0, expenses: 6_350_00
 
   const local = require("./localNotifications") as typeof import("./localNotifications");
   const { formatMoneyExact } = require("./money") as typeof import("./money");
-  return { local, settings, scheduled, cancels: () => cancels, rs: formatMoneyExact };
+  return { local, settings, scheduled, queue, cancels: () => cancels, plans: () => plans, rs: formatMoneyExact };
 };
 
 const prefs: INotificationPrefs = { enabled: true, dailySummary: true, weeklySummary: true } as INotificationPrefs;
@@ -131,12 +146,12 @@ test("switching privacy on and off re-plans the queued digests, once each way", 
   relaunch();
   const w = world();
   await w.local.rescheduleLocalNotifications(inputs);
-  const before = w.cancels();
+  const before = w.plans();
   const firstRun = w.scheduled.length;
 
   w.settings.setState({ privacyMode: true });
   await settle();
-  assert.equal(w.cancels(), before + 1);
+  assert.equal(w.plans(), before + 1);
   assert.equal(last(w.scheduled, "local:dailySummary")?.content.body, "Your daily summary is ready.");
   assert.equal(last(w.scheduled, "local:weeklySummary")?.content.body, "Your weekly summary is ready.");
   // At 10:30 the bill and goal banners still wait for the send hour, so the re-plan queues
@@ -149,11 +164,11 @@ test("switching privacy on and off re-plans the queued digests, once each way", 
   w.settings.setState({ peeking: true });
   w.settings.setState({ peeking: false });
   await settle();
-  assert.equal(w.cancels(), before + 1);
+  assert.equal(w.plans(), before + 1);
 
   w.settings.setState({ privacyMode: false });
   await settle();
-  assert.equal(w.cancels(), before + 2);
+  assert.equal(w.plans(), before + 2);
   assert.ok(hasAmount(last(w.scheduled, "local:dailySummary")));
 });
 
@@ -225,4 +240,63 @@ test("the repeating-payment key is the reminder job's", async () => {
   const w = world();
   const { keysSignature } = require("../../api/src/services/recurringService") as { keysSignature: (k: string[]) => string };
   for (const keys of [["netflix|64900"], ["b|2", "a|1"], []]) assert.equal(w.local.keysSignature(keys), keysSignature(keys));
+});
+
+// On the 16th, the account's revalue day: the one banner planned with no fetch before it.
+const revalue = {
+  ...inputs,
+  notificationPrefs: { ...prefs, investmentReminder: true, investmentReminderDay: 16 } as INotificationPrefs,
+  accounts: [...accounts, { _id: "h1", type: "investment", name: "Fund", balance: 1_000_00, isArchived: false, updatedAt: "2026-11-01T06:00:00.000Z" }] as unknown as IAccount[],
+};
+
+test("privacy toggled on and off quickly keeps the revalue banner queued, though cancels land late (gaps row 199)", async () => {
+  relaunch();
+  const w = world();
+  await w.local.rescheduleLocalNotifications(revalue);
+  await settle();
+  assert.ok(w.queue.has("local:revalueInvestments"));
+  for (const privacyMode of [true, false, true, false, true]) w.settings.setState({ privacyMode });
+  await settle();
+  assert.ok(w.queue.has("local:revalueInvestments"), "still queued after the last toggle");
+  assert.ok(w.queue.has("local:dailySummary"));
+  assert.equal(w.queue.get("local:dailySummary")?.content.body, "Your daily summary is ready.", "planned with the switch as it ends");
+});
+
+test("plans run one at a time, and a banner no longer planned is cancelled (gaps rows 85 and 199)", async () => {
+  relaunch();
+  const w = world();
+  const runs = [w.local.rescheduleLocalNotifications(revalue), w.local.rescheduleLocalNotifications(revalue), w.local.rescheduleLocalNotifications(inputs)];
+  await Promise.all(runs);
+  await settle();
+  assert.equal(w.plans(), 2, "the first, then one more from the latest inputs");
+  assert.equal(w.queue.has("local:revalueInvestments"), false, "the last inputs have no holding");
+  assert.ok(w.queue.has("local:dailySummary"));
+});
+
+test("the plan key ignores a reload that changed nothing and follows any balance (gaps row 85)", () => {
+  relaunch();
+  const w = world();
+  const key = w.local.planInputsKey(inputs);
+  assert.equal(w.local.planInputsKey({ ...inputs, accounts: accounts.map((a) => ({ ...a })) }), key);
+  assert.notEqual(w.local.planInputsKey({ ...inputs, accounts: [{ ...accounts[0], balance: 1 }] }), key);
+  assert.notEqual(w.local.planInputsKey({ ...inputs, zone: "Europe/London" }), key);
+});
+
+test("saves in a row cost one re-plan once they settle (gaps row 85)", async () => {
+  relaunch();
+  const w = world();
+  mock.timers.reset();
+  mock.timers.enable({ apis: ["Date", "setTimeout"], now: NOW });
+  try {
+    for (let i = 0; i < 5; i++) w.local.requestReschedule(inputs);
+    mock.timers.tick(w.local.REPLAN_WAIT_MS - 1);
+    assert.equal(w.plans(), 0);
+    mock.timers.tick(1);
+  }
+  finally {
+    mock.timers.reset();
+    mock.timers.enable({ apis: ["Date"], now: NOW });
+  }
+  await settle();
+  assert.equal(w.plans(), 1);
 });

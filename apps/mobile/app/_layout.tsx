@@ -11,7 +11,7 @@ import type { IUser } from "@save-n-spend/types";
 import { queryClient } from "@/lib/queryClient";
 import { ApiError, get } from "@/lib/api";
 import { registerForPush, useNotificationBridge } from "@/lib/push";
-import { clearLocalNotifications, rescheduleLocalNotifications } from "@/lib/localNotifications";
+import { clearLocalNotifications, planInputsKey, requestReschedule } from "@/lib/localNotifications";
 import { useAppZone } from "@/lib/zone";
 import AppLockGate from "@/components/shell/AppLockGate";
 import PeekBar from "@/components/shell/PeekBar";
@@ -230,10 +230,14 @@ const RootLayout = () => {
   // owed-money nudge). `registerForPush` is what asks permission, and it runs in the effect
   // above — so on a first launch this may find none granted yet and do nothing. The prefs
   // arriving a moment later run it again, by which time there is an answer.
+  // Keyed on what the plan reads and debounced, so an account reload that changed nothing,
+  // or several saves in a row, cost one re-plan (gaps row 85).
+  const planKey = planInputsKey({ notificationPrefs, zone, accounts: accountsForDigest });
   useEffect(() => {
-    if (status === "authed") void rescheduleLocalNotifications({ notificationPrefs, zone, accounts: accountsForDigest });
+    if (status === "authed") requestReschedule({ notificationPrefs, zone, accounts: accountsForDigest });
     else if (status === "guest") void clearLocalNotifications();
-  }, [status, notificationPrefs, zone, accountsForDigest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- planKey stands for the three inputs
+  }, [status, planKey]);
 
   // Mounted for as long as the session lasts. Gated on `authed` because every route they
   // can open is behind the gate.
