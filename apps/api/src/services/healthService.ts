@@ -416,8 +416,8 @@ export const healthScore = async (
             { $match: { userId: oid, isArchived: false } },
             { $group: { _id: "$type", total: { $sum: "$balance" } } },
         ]),
-        Bill.find({ userId: oid }, { name: 1, dueDate: 1, dueDay: 1, anchorDay: 1, lastPaidAt: 1, status: 1, recurring: 1, frequency: 1, pausedAt: 1 }).lean(),
-        Goal.find({ userId: oid, ...LIVE_GOAL }, { name: 1, target: 1, saved: 1, deadline: 1, deadlineDay: 1, createdAt: 1 }).lean(),
+        Bill.find({ userId: oid }, { name: 1, dueDate: 1, dueDay: 1, dueDayAt: 1, anchorDay: 1, lastPaidAt: 1, status: 1, recurring: 1, frequency: 1, pausedAt: 1 }).lean(),
+        Goal.find({ userId: oid, ...LIVE_GOAL }, { name: 1, target: 1, saved: 1, deadline: 1, deadlineDay: 1, deadlineDayAt: 1, createdAt: 1 }).lean(),
         budgetProgress(oid, zone),
         // Only so the budgets hint can name the category it is about.
         Category.find({ userId: oid }, { name: 1 }).lean(),

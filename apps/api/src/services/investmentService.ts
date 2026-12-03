@@ -5,7 +5,8 @@ import { monthRange } from "../utils/monthRange";
 import type { InvestmentsPayload, InvestmentHolding, InvestmentReport, PortfolioTrend } from "@save-n-spend/types";
 import { holdingLedger, portfolioTrend, type HoldingRecords } from "./investmentHistoryMath";
 import { annualReturnOf, holdingFlows, type Flow } from "./investmentMath";
-import { dayStart, storedDay } from "../utils/calendarDays";
+import { START_DAY, dayStart, recordDay } from "../utils/calendarDays";
+import { storeMissingDays } from "./storedDays";
 
 // Everything the Investments hub needs, in one place. An investment is an account of type
 // "investment"; funding it is a transfer IN, redeeming is a transfer OUT, and a revaluation
@@ -20,6 +21,7 @@ export const getInvestments = async (userId: string, zone: string): Promise<Inve
     const accounts = await Account.find({ userId: oid, type: "investment", isArchived: false })
         .sort({ order: 1, createdAt: 1 })
         .lean();
+    await storeMissingDays(Account, START_DAY, accounts, zone);
 
     if (accounts.length === 0) {
         return {
@@ -89,7 +91,7 @@ export const getInvestments = async (userId: string, zone: string): Promise<Inve
         const invested = a.startingBalance + sum(contributions) - sum(redemptions);
         const current = a.balance;
         const last = lastBy.get(key);
-        const sinceDay = storedDay(a.investedSinceDay, a.investedSince, zone);
+        const sinceDay = recordDay(a, START_DAY, zone);
         const investedSince = sinceDay ? dayStart(sinceDay, zone) : null;
         const flows = holdingFlows({
             startingBalance: a.startingBalance,

@@ -17,6 +17,8 @@ export interface IBill extends Document {
     /** The due day as `YYYY-MM-DD`, from 2.8.9 (utils/calendarDays); `dueDate` is still written
      *  as its midnight in the account zone, for older readers. */
     dueDay?: string;
+    /** `dueDate` as written with `dueDay`, from 2.9.0: the day holds while they match (utils/calendarDays). */
+    dueDayAt?: Date;
     /** The day of the month a recurring bill is due on (1-31). A short month clamps the due
      *  day, never this: a bill on the 31st is due 28 Feb, then 31 Mar. */
     anchorDay?: number;
@@ -40,6 +42,7 @@ const BillSchema = new Schema<IBill>({
     pausedAt: { type: Date, default: null },
     dueDate: { type: Date, required: true },
     dueDay: { type: String },
+    dueDayAt: { type: Date },
     anchorDay: { type: Number, min: 1, max: 31 },
     settledDue: { type: String },
     lastPaidAt: { type: Date, default: null },

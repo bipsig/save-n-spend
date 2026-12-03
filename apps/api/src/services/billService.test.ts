@@ -25,15 +25,33 @@ describe("stepDueDay (gaps row 229)", () => {
         assert.deepEqual([legacy.dueDay, legacy.anchorDay], ["2027-02-28", 28]);
         assert.equal(stepDueDay(legacy.dueDay, legacy.anchorDay, "monthly"), "2027-03-28");
         // A day the user picks is a new anchor.
-        assert.deepEqual(dueDayFields("2027-01-31", ZONE), { dueDay: "2027-01-31", anchorDay: 31, dueDate: new Date("2027-01-30T18:30:00Z") });
+        assert.deepEqual(dueDayFields("2027-01-31", ZONE), { dueDay: "2027-01-31", anchorDay: 31, dueDate: new Date("2027-01-30T18:30:00Z"), dueDayAt: new Date("2027-01-30T18:30:00Z") });
     });
 
-    it("reads a stored day the same in every zone, and an older instant in the zone it is read in", () => {
+    it("reads a stored day the same in every zone while its due date is the one written with it, and an older instant in the zone it is read in", () => {
+        const at = new Date("2026-11-30T18:30:00Z");
         for (const [zone, midnight] of [["Asia/Kolkata", "2026-11-30T18:30:00.000Z"], ["Europe/London", "2026-12-01T00:00:00.000Z"], ["America/Los_Angeles", "2026-12-01T08:00:00.000Z"], ["Pacific/Auckland", "2026-11-30T11:00:00.000Z"], ["Pacific/Kiritimati", "2026-11-30T10:00:00.000Z"]] as const) {
-            const b = withBillDays({ dueDate: new Date("2026-11-30T18:30:00Z"), dueDay: "2026-12-01", anchorDay: 1 }, zone);
-            assert.deepEqual([b.dueDay, b.dueDate.toISOString()], ["2026-12-01", midnight], zone);
+            const b = withBillDays({ dueDate: at, dueDay: "2026-12-01", dueDayAt: at, anchorDay: 1 }, zone);
+            assert.deepEqual([b.dueDay, b.dueDate.toISOString(), "dueDayAt" in b], ["2026-12-01", midnight, false], zone);
         }
-        assert.equal(withBillDays({ dueDate: new Date("2026-11-30T18:30:00Z") }, "Europe/London").dueDay, "2026-11-30");
+        assert.equal(withBillDays({ dueDate: at }, "Europe/London").dueDay, "2026-11-30");
+        // A 2.8.9 record has no `dueDayAt`: its day holds while the due date is its midnight here.
+        assert.equal(withBillDays({ dueDate: at, dueDay: "2026-12-01" }, "Asia/Kolkata").dueDay, "2026-12-01");
+        assert.equal(withBillDays({ dueDate: at, dueDay: "2026-12-01" }, "Europe/London").dueDay, "2026-11-30");
+    });
+
+    it("reads the due date when an older API moved it after the day was written (gaps row 240)", () => {
+        const at = new Date("2026-12-30T18:30:00Z");
+        // 2.8.8 paid the 31 Dec occurrence: due date 31 Jan, day and settledDue left behind.
+        const paid = withBillDays({ dueDate: new Date("2027-01-30T18:30:00Z"), dueDay: "2026-12-31", dueDayAt: at, anchorDay: 31, settledDue: "2026-11-30", recurring: true, frequency: "monthly" as const }, ZONE);
+        assert.deepEqual([paid.dueDay, paid.anchorDay, "settledDue" in paid], ["2027-01-31", 31, false]);
+        // 2.8.8 stepped 31 Jan to 28 Feb: still the anchor, clamped.
+        assert.equal(withBillDays({ dueDate: new Date("2027-02-27T18:30:00Z"), dueDay: "2027-01-31", dueDayAt: new Date("2027-01-30T18:30:00Z"), anchorDay: 31 }, ZONE).anchorDay, 31);
+        // 2.8.8 edited the day to the 15th: a new anchor.
+        assert.equal(withBillDays({ dueDate: new Date("2027-01-14T18:30:00Z"), dueDay: "2027-01-31", dueDayAt: new Date("2027-01-30T18:30:00Z"), anchorDay: 31 }, ZONE).anchorDay, 15);
+        // Untouched since: the day and settledDue hold.
+        const kept = withBillDays({ dueDate: at, dueDay: "2026-12-31", dueDayAt: at, anchorDay: 31, settledDue: "2026-11-30" }, ZONE);
+        assert.deepEqual([kept.dueDay, kept.settledDue], ["2026-12-31", "2026-11-30"]);
     });
 });
 

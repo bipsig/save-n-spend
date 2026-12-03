@@ -23,6 +23,7 @@ export type ProjectionBill = {
     amount: number;
     dueDate: Date;
     dueDay?: string | null;
+    dueDayAt?: Date | null;
     anchorDay?: number | null;
     status: "pending" | "paid";
     recurring: boolean;

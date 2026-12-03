@@ -11,8 +11,9 @@ import Transaction from "../models/Transaction";
 import { applyEffects } from "../services/transactionService";
 import User from "../models/User";
 import { normalizeZone } from "../utils/timezone";
-import { advanceFields, billState, dueDayFields, withBillDays } from "../services/billService";
-import { writtenDay } from "../utils/calendarDays";
+import { advanceFields, billDayUpdate, billState, dueDayFields, withBillDays } from "../services/billService";
+import { storeMissingDays } from "../services/storedDays";
+import { BILL_DAY, writtenDay } from "../utils/calendarDays";
 import type { IBill } from "../models/Bill";
 import { inTransaction } from "../utils/inTransaction";
 import { conflict, notFound } from "../utils/messages";
@@ -63,6 +64,7 @@ export const listBills = async (req: Request, res: Response): Promise<void> => {
 
     const { zone, lead } = await billPrefs(req);
     const now = new Date();
+    await storeMissingDays(Bill, BILL_DAY, stored, zone);
 
     const bills = stored.map((b) => withBillDays(b, zone)).sort((a, b) => a.dueDay.localeCompare(b.dueDay));
     const result = bills.flatMap((bill) => {
@@ -76,9 +78,9 @@ export const listBills = async (req: Request, res: Response): Promise<void> => {
 }
 
 /** A written bill as replied: its days read as every reader does, and whether it is settled now. */
-const billReply = (doc: Parameters<typeof toDTO<IBill>>[0], zone: string, lead: number | null) => {
-    const bill = withBillDays(toDTO(doc), zone);
-    return { ...bill, settled: billState(bill, new Date(), zone, lead).settled };
+const billReply = (doc: IBill, zone: string, lead: number | null) => {
+    const bill = withBillDays(doc.toObject(), zone);
+    return toDTO({ ...bill, settled: billState(bill, new Date(), zone, lead).settled });
 };
 
 export const createBill = async (req: Request, res: Response): Promise<void> => {
@@ -117,10 +119,17 @@ export const updateBill = async (req: Request, res: Response): Promise<void> => 
     const resume = existing.pausedAt && "toInvestment" in body && String(body.toInvestment ?? "") !== String(existing.toInvestment ?? "");
     const { zone, lead } = await billPrefs(req);
     // The sheet sends the due day back on every edit: only a different day is a new anchor, so
-    // renaming a bill on the 31st that is due 28 Feb keeps it on the 31st.
+    // renaming a bill on the 31st that is due 28 Feb keeps it on the 31st. The day is written
+    // on every edit, the same one included (gaps row 231).
     const { dueDate, ...rest } = body;
-    const days = dueDate !== undefined && writtenDay(dueDate, zone) !== withBillDays(existing, zone).dueDay ? dueDayFields(dueDate, zone) : {};
-    const bill = await Bill.findOneAndUpdate({ _id: id, userId, ...unchangedFilter(since) }, { ...rest, ...days, ...(resume ? { pausedAt: null } : {}) }, { new: true });
+    const read = withBillDays(existing, zone);
+    const moved = dueDate !== undefined && writtenDay(dueDate, zone) !== read.dueDay;
+    const days = billDayUpdate(existing, moved ? { ...read, ...dueDayFields(dueDate!, zone) } : read, zone);
+    const bill = await Bill.findOneAndUpdate(
+        { _id: id, userId, ...unchangedFilter(since) },
+        { ...days, $set: { ...rest, ...days.$set, ...(resume ? { pausedAt: null } : {}) } },
+        { new: true },
+    );
 
     if (!bill) {
         if (since && await Bill.exists({ _id: id, userId })) throw changedSince();

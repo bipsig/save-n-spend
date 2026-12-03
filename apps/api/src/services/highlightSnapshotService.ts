@@ -98,8 +98,8 @@ export const buildSnapshot = async (
         Category.find({ userId: oid }).select("name parent").lean(),
         budgetProgress(oid, zone, label),
         budgetProgress(oid, zone, prevLabel),
-        Bill.find({ userId: oid }).select("name amount account dueDate dueDay anchorDay lastPaidAt status recurring frequency pausedAt").lean(),
-        Goal.find({ userId: oid, ...LIVE_GOAL }).select("name target saved deadline deadlineDay createdAt").lean(),
+        Bill.find({ userId: oid }).select("name amount account dueDate dueDay dueDayAt anchorDay lastPaidAt status recurring frequency pausedAt").lean(),
+        Goal.find({ userId: oid, ...LIVE_GOAL }).select("name target saved deadline deadlineDay deadlineDayAt createdAt").lean(),
         healthScore(oid, zone, now, rule),
         // Four months of income/expense in one pass: month totals for the savings
         // rate, per-category spend for the pace comparisons. Transfers and

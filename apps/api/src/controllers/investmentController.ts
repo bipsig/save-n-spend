@@ -13,6 +13,7 @@ import { inTransaction } from "../utils/inTransaction";
 import { notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
 import { startDayFields } from "../utils/calendarDays";
+import { withStartDays } from "../services/storedDays";
 
 const missing = () => AppError.notFound(notFound("holding"));
 
@@ -49,7 +50,8 @@ export const investmentHistory = async (req: Request, res: Response): Promise<vo
 export const updateInvestmentBasis = async (req: Request, res: Response): Promise<void> => {
     const { params: { id }, body } = req.valid as Valid<typeof investmentBasisRequest>;
     const userId = req.user!.userId;
-    const since = body.investedSince === undefined ? undefined : startDayFields(body.investedSince, await resolveZone(req));
+    const zone = await resolveZone(req);
+    const since = body.investedSince === undefined ? undefined : startDayFields(body.investedSince, zone);
 
     // In one transaction, so the transfers summed below are the ones there when it's saved.
     const account = await inTransaction(async (session) => {
@@ -73,7 +75,7 @@ export const updateInvestmentBasis = async (req: Request, res: Response): Promis
 
         return holding.save({ session });
     });
-    reply.ok(res, toDTO(account), "Holding updated");
+    reply.ok(res, toDTO((await withStartDays([account.toObject()], async () => zone))[0]), "Holding updated");
 };
 
 /**

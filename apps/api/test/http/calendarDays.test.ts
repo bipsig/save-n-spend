@@ -49,7 +49,7 @@ test("bill: the 2.8.8 instant and the 2.8.9 day store the same day and reply the
     assert.deepEqual([editedOld.json.data.dueDay, editedOld.json.data.dueDate], ["2026-12-07", "2026-12-06T18:30:00.000Z"]);
 });
 
-test("bill: moving the account to London or LA keeps the due day; a bill saved before 2.8.9 reads in the new zone", async () => {
+test("bill: moving the account to London or LA keeps the due day, a bill saved before 2.8.9 included (gaps row 231)", async () => {
     setClock("2026-11-20T06:30:00Z");
     await zone(IST);
     const r = await u.send("POST", "/bills", { name: "Rent", amount: 1_000, dueDate: "2026-12-01", recurring: true, frequency: "monthly", category: cat });
@@ -57,17 +57,18 @@ test("bill: moving the account to London or LA keeps the due day; a bill saved b
     const legacy = new ObjectId();
     await api.db().collection("bills").insertOne({ _id: legacy, userId: new ObjectId(u.id), name: "Legacy", amount: 1_000, category: new ObjectId(cat), dueDate: new Date("2026-11-30T18:30:00Z"), lastPaidAt: null, status: "pending", recurring: true, frequency: "monthly", createdAt: new Date(), updatedAt: new Date() });
     assert.equal((await listed(String(legacy))).dueDay, "2026-12-01");
-    for (const [z, midnight, legacyDay] of [
-        ["Europe/London", "2026-12-01T00:00:00.000Z", "2026-11-30"],
-        ["America/Los_Angeles", "2026-12-01T08:00:00.000Z", "2026-11-30"],
-        ["Pacific/Auckland", "2026-11-30T11:00:00.000Z", "2026-12-01"],
-        ["Pacific/Kiritimati", "2026-11-30T10:00:00.000Z", "2026-12-01"],
+    for (const [z, midnight] of [
+        ["Europe/London", "2026-12-01T00:00:00.000Z"],
+        ["America/Los_Angeles", "2026-12-01T08:00:00.000Z"],
+        ["Pacific/Auckland", "2026-11-30T11:00:00.000Z"],
+        ["Pacific/Kiritimati", "2026-11-30T10:00:00.000Z"],
     ] as const) {
         await zone(z);
         const b = await listed(r.json.data._id);
         assert.deepEqual([b.dueDay, b.dueDate], ["2026-12-01", midnight], z);
-        // No stored day: its instant is read in the new zone, as 2.8.8 did (no migration).
-        assert.equal((await listed(String(legacy))).dueDay, legacyDay, `legacy in ${z}`);
+        // Given its day on the first read in Kolkata, and re-anchored with every zone change.
+        const l = await listed(String(legacy));
+        assert.deepEqual([l.dueDay, l.dueDate], ["2026-12-01", midnight], `legacy in ${z}`);
     }
     await zone(IST);
 });
@@ -214,6 +215,88 @@ test("holding start: both shapes, a day after today refused, and the hub reads t
     const hub = (await u.send("GET", "/investments")).json.data.holdings as { accountId: string; investedSince: string }[];
     assert.equal(hub.find((h) => h.accountId === b.json.data._id)!.investedSince, "2026-03-01T08:00:00.000Z", "still 1 Mar, now LA's midnight");
     await zone(IST);
+});
+
+test("records saved before 2.8.9 keep their day through a zone change they were never read before (gaps row 231)", async () => {
+    setClock("2026-11-20T06:30:00Z");
+    const me = await api.user("c290-legacy");
+    const oid = new ObjectId(me.id);
+    const [bill, goalId, fund] = [new ObjectId(), new ObjectId(), new ObjectId()];
+    // As 2.8.8 stored them in Kolkata: only the instants, each midnight there.
+    await api.db().collection("bills").insertOne({ _id: bill, userId: oid, name: "Legacy", amount: 1_000, category: new ObjectId(await me.category("expense")), dueDate: new Date("2026-11-30T18:30:00Z"), lastPaidAt: null, status: "pending", recurring: true, frequency: "monthly", createdAt: new Date(), updatedAt: new Date() });
+    await api.db().collection("goals").insertOne({ _id: goalId, userId: oid, name: "Legacy goal", target: 10_000, saved: 0, deadline: new Date("2027-01-09T18:30:00Z"), isArchived: false, createdAt: new Date(), updatedAt: new Date() });
+    await api.db().collection("accounts").insertOne({ _id: fund, userId: oid, name: "Legacy fund", type: "investment", balance: 1_000, startingBalance: 1_000, investedSince: new Date("2026-06-25T18:30:00Z"), investedHow: "lump", isArchived: false, order: 9, createdAt: new Date(), updatedAt: new Date() });
+    const updatedAt = (await api.ro.col("bills").find<{ updatedAt: Date }>({ _id: bill }))[0].updatedAt;
+
+    assert.equal((await me.send("PATCH", "/users/me", { prefs: { timeZone: "America/Los_Angeles" } })).status, 200);
+    const b = ((await me.send("GET", "/bills")).json.data as Bill[]).find((x) => x._id === String(bill))!;
+    assert.deepEqual([b.dueDay, b.dueDate], ["2026-12-01", "2026-12-01T08:00:00.000Z"]);
+    const g = ((await me.send("GET", "/goals")).json.data as Goal[]).find((x) => x._id === String(goalId))!;
+    assert.deepEqual([g.deadlineDay, g.deadline], ["2027-01-10", "2027-01-10T08:00:00.000Z"]);
+    const acct = ((await me.send("GET", "/accounts")).json.data as { _id: string; investedSince: string; investedSinceDay: string }[]).find((x) => x._id === String(fund))!;
+    assert.deepEqual([acct.investedSinceDay, acct.investedSince, "investedSinceDayAt" in acct], ["2026-06-26", "2026-06-26T07:00:00.000Z", false]);
+    const hub = (await me.send("GET", "/investments")).json.data.holdings as { accountId: string; investedSince: string }[];
+    assert.equal(hub.find((h) => h.accountId === String(fund))!.investedSince, "2026-06-26T07:00:00.000Z");
+
+    // Stored, with the instant rewritten for the 2.8.8 API, and without moving updatedAt.
+    const [stored] = await api.ro.col("bills").find<{ dueDay: string; dueDate: Date; dueDayAt: Date; updatedAt: Date }>({ _id: bill });
+    assert.deepEqual([stored.dueDay, stored.dueDate.toISOString(), stored.dueDayAt.toISOString()], ["2026-12-01", "2026-12-01T08:00:00.000Z", "2026-12-01T08:00:00.000Z"]);
+    assert.equal(stored.updatedAt.getTime(), updatedAt.getTime());
+});
+
+test("bill: saving the same day stores the day and the instant written with it (gaps row 231)", async () => {
+    setClock("2026-11-20T06:30:00Z");
+    const me = await api.user("c290-sameday");
+    const id = new ObjectId();
+    await api.db().collection("bills").insertOne({ _id: id, userId: new ObjectId(me.id), name: "Legacy", amount: 1_000, category: new ObjectId(await me.category("expense")), dueDate: new Date("2026-12-14T18:30:00Z"), lastPaidAt: null, status: "pending", recurring: true, frequency: "monthly", createdAt: new Date(), updatedAt: new Date() });
+    const r = await me.send("PATCH", `/bills/${id}`, { name: "Renamed", dueDate: "2026-12-15" });
+    assert.deepEqual([r.status, r.json.data.dueDay, r.json.data.anchorDay, "dueDayAt" in r.json.data], [200, "2026-12-15", 15, false], r.text);
+    const [stored] = await api.ro.col("bills").find<{ dueDay: string; dueDayAt: Date }>({ _id: id });
+    assert.deepEqual([stored.dueDay, stored.dueDayAt?.toISOString()], ["2026-12-15", "2026-12-14T18:30:00.000Z"]);
+});
+
+test("rolling forward after a rollback to 2.8.8 keeps 2.8.8's edits and pays nothing twice (gaps row 240)", async () => {
+    // 1 Dec in Kolkata, as verify-2.8.9 R1 ran it.
+    setClock("2026-12-01T06:30:00Z");
+    const me = await api.user("c290-rollback");
+    const bank = await me.account("Bank", { startingBalance: 10_000_000 });
+    const c = await me.category("expense");
+    const mk = async (b: object) => (await me.send("POST", "/bills", { amount: 1_000, category: c, account: bank, reminderDays: 3, ...b })).json.data._id as string;
+    const A = await mk({ name: "A monthly 31st", dueDate: "2026-12-31", recurring: true, frequency: "monthly" });
+    const E = await mk({ name: "E edited", dueDate: "2026-12-14", recurring: true, frequency: "monthly" });
+    const G = (await me.send("POST", "/goals", { name: "Goal", target: 100_000, deadline: "2027-03-31" })).json.data._id as string;
+    const H = (await me.send("POST", "/accounts", { name: "Fund", type: "investment", startingBalance: 50_000, investedSince: "2026-03-01", investedHow: "sip" })).json.data._id as string;
+
+    // What the 2.8.8 API writes, which knows only the instants: it pays A (31 Dec -> 31 Jan,
+    // one expense), edits E to 20 Dec, the goal to 31 May and the holding start to 1 Jun.
+    const db = api.db();
+    await db.collection("bills").updateOne({ _id: new ObjectId(A) }, { $set: { dueDate: new Date("2027-01-30T18:30:00Z"), lastPaidAt: new Date() } });
+    await db.collection("transactions").insertOne({ userId: new ObjectId(me.id), type: "expense", amount: 1_000, account: new ObjectId(bank), category: new ObjectId(c), title: "A monthly 31st", occurredAt: new Date(), createdAt: new Date(), updatedAt: new Date() });
+    await db.collection("accounts").updateOne({ _id: new ObjectId(bank) }, { $inc: { balance: -1_000 } });
+    await db.collection("bills").updateOne({ _id: new ObjectId(E) }, { $set: { dueDate: new Date("2026-12-19T18:30:00Z") } });
+    await db.collection("goals").updateOne({ _id: new ObjectId(G) }, { $set: { deadline: new Date("2027-05-30T18:30:00Z") } });
+    await db.collection("accounts").updateOne({ _id: new ObjectId(H) }, { $set: { investedSince: new Date("2026-05-31T18:30:00Z") } });
+
+    // Back on this API.
+    const bills = (await me.send("GET", "/bills")).json.data as Bill[];
+    const a = bills.find((b) => b._id === A)!;
+    assert.deepEqual([a.dueDay, a.anchorDay, a.settled], ["2027-01-31", 31, true], "A is January's now, and December's is paid");
+    assert.equal(bills.find((b) => b._id === E)!.dueDay, "2026-12-20");
+    assert.equal(((await me.send("GET", "/goals")).json.data as Goal[]).find((g) => g._id === G)!.deadlineDay, "2027-05-31");
+    const accts = (await me.send("GET", "/accounts")).json.data as { _id: string; investedSinceDay: string }[];
+    assert.equal(accts.find((x) => x._id === H)!.investedSinceDay, "2026-06-01");
+    const hub = (await me.send("GET", "/investments")).json.data.holdings as { accountId: string; investedSince: string }[];
+    assert.equal(hub.find((h) => h.accountId === H)!.investedSince, "2026-05-31T18:30:00.000Z", "/accounts and /investments agree");
+
+    assert.equal((await me.send("POST", `/bills/${A}/pay`, { account: bank })).status, 409, "December's is not paid again");
+    const spent = await api.ro.col("transactions").find({ userId: new ObjectId(me.id), title: "A monthly 31st" });
+    assert.equal(spent.length, 1);
+    // January's opens inside its lead and is paid once, then moves to February on the anchor.
+    setClock("2027-01-29T06:30:00Z");
+    const token = (await api.send("POST", "/auth/login", { email: me.email, password: me.password })).json.data.accessToken as string;
+    const jan = await me.send("POST", `/bills/${A}/pay`, { account: bank }, { token });
+    assert.deepEqual([jan.status, jan.json.data.dueDay], [200, "2027-02-28"], jan.text);
+    assert.equal((await me.send("POST", `/bills/${A}/pay`, { account: bank }, { token })).status, 409);
 });
 
 const failed400 = (r: { status: number; json: { code: string; issues?: { path: string }[] } }, path: string) => {

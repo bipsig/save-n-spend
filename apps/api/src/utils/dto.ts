@@ -1,7 +1,8 @@
 // What a response may carry of a stored document. The apps read none of these fields (checked
 // in .audit/api-consistency-audit.md → "Fields the app never reads"), so dropping them is safe
-// for 2.6.0 onwards; nothing else about the document changes.
-export const INTERNAL_FIELDS = ["__v", "userId", "pushToken", "googleId", "totpEnabled", "authProvider", "deactivatedAt"] as const;
+// for 2.6.0 onwards; nothing else about the document changes. The `...DayAt` fields (2.9.0) are
+// only for telling whether a stored day still holds (utils/calendarDays).
+export const INTERNAL_FIELDS = ["__v", "userId", "pushToken", "googleId", "totpEnabled", "authProvider", "deactivatedAt", "dueDayAt", "deadlineDayAt", "investedSinceDayAt"] as const;
 export type InternalField = (typeof INTERNAL_FIELDS)[number];
 
 type JsonDoc<T> = { toJSON(): T };

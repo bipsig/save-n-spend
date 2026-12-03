@@ -12,6 +12,13 @@ import { accountIdRequest, createAccountRequest, reorderAccountsRequest, syncAcc
 import { ifMatch, requireUnchanged } from "../utils/precondition";
 import { resolveZone } from "../utils/userZone";
 import { startDayFields } from "../utils/calendarDays";
+import { withStartDays } from "../services/storedDays";
+import type { IAccount } from "../models/Account";
+
+/** Accounts as replied, a holding's start as every reader reads it (services/storedDays). */
+const accountReplies = async (req: Request, docs: IAccount[]) =>
+    toDTOs(await withStartDays(docs.map((d) => d.toObject()), () => resolveZone(req)));
+const accountReply = async (req: Request, doc: IAccount) => (await accountReplies(req, [doc]))[0];
 
 const missing = () => AppError.notFound(notFound("account"));
 
@@ -23,7 +30,7 @@ export const listAccounts = async (req: Request, res: Response): Promise<void> =
         isArchived: false
     }).sort({ order: 1, createdAt: 1 });
 
-    reply.ok(res, toDTOs(accounts), "Accounts fetched");
+    reply.ok(res, await accountReplies(req, accounts), "Accounts fetched");
 }
 
 export const createAccount = async (req: Request, res: Response): Promise<void> => {
@@ -56,7 +63,7 @@ export const createAccount = async (req: Request, res: Response): Promise<void> 
         order: existing
     }], { session }));
 
-    reply.created(res, toDTO(savedAccount), "Account created");
+    reply.created(res, await accountReply(req, savedAccount), "Account created");
 }
 
 /**
@@ -103,7 +110,7 @@ export const getAccount = async (req: Request, res: Response): Promise<void> => 
 
     if (!account) throw missing();
 
-    reply.ok(res, toDTO(account), "Account fetched");
+    reply.ok(res, await accountReply(req, account), "Account fetched");
 }
 
 export const updateAccount = async (req: Request, res: Response): Promise<void> => {
@@ -141,7 +148,7 @@ export const updateAccount = async (req: Request, res: Response): Promise<void> 
 
     const updatedAccount = await account.save();
 
-    reply.ok(res, toDTO(updatedAccount), "Account updated");
+    reply.ok(res, await accountReply(req, updatedAccount), "Account updated");
 }
 
 // Reconcile an account against the balance the bank actually reports.
@@ -195,7 +202,7 @@ export const syncAccountBalance = async (req: Request, res: Response): Promise<v
         return { account: synced, matched: delta === 0 };
     });
 
-    reply.ok(res, toDTO(account), matched ? "Balance confirmed" : "Balance updated");
+    reply.ok(res, await accountReply(req, account), matched ? "Balance confirmed" : "Balance updated");
 }
 
 // Allowed with money still in it (decision 3a, 22 Nov): the app's confirm names the amount.

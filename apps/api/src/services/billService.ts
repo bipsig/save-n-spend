@@ -1,5 +1,5 @@
 import { partsInZone, startOfDayInZone } from "../utils/timezone";
-import { dayStart, storedDay, writtenDay } from "../utils/calendarDays";
+import { BILL_DAY, dayHolds, dayStart, dayWrite, storedDay, writtenDay } from "../utils/calendarDays";
 import type { IBill } from "../models/Bill";
 
 // A bill's whole life is described in calendar terms — due on the 12th, monthly, overdue since
@@ -30,30 +30,66 @@ export const stepDueDay = (dueDay: string, anchorDay: number, frequency: Frequen
     return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 };
 
-type StoredBillDays = { dueDate: Date; dueDay?: string | null; anchorDay?: number | null };
+type StoredBillDays = { dueDate: Date; dueDay?: string | null; dueDayAt?: Date | null; anchorDay?: number | null; settledDue?: string | null };
+
+const dayOfMonth = (day: string): number => Number(day.slice(8));
+
+/** The anchor of a day an older API wrote: the stored anchor while the day is that anchor
+ *  clamped to its month (a payment stepped it), else the day itself (an edit moved it). */
+const anchorAfterOlderWrite = (day: string, anchorDay: number | null | undefined): number => {
+    const [y, m] = day.split("-").map(Number);
+    return anchorDay && dayOfMonth(day) === Math.min(anchorDay, daysIn(y, m)) ? anchorDay : dayOfMonth(day);
+};
 
 /**
- * A bill as read: its due day (stored, or the older instant read in `zone`), its anchor day
- * (stored, or that day's day of month), and `dueDate` at that day's midnight in `zone`. Every
- * reader goes through this, so a zone change no longer moves a bill (gaps row 231). A bill
- * that drifted to the 28th before 2.8.9 keeps the 28th as its anchor.
+ * A bill as read: its due day, its anchor day, and `dueDate` at that day's midnight in
+ * `zone`. Every reader goes through this, so a zone change no longer moves a bill (gaps row
+ * 231). A bill that drifted to the 28th before 2.8.9 keeps the 28th as its anchor.
+ *
+ * When an older API has moved the due date since the day was written (utils/calendarDays),
+ * the day is read from the due date, and `settledDue` is dropped with it: it named an
+ * occurrence that API has since paid or moved, so the bill is read as 2.8.8 read it
+ * (`settledThrough`) and a payment made there is not taken again (gaps row 240).
  */
 export const withBillDays = <T extends StoredBillDays>(bill: T, zone: string): T & { dueDay: string; anchorDay: number } => {
-    const dueDay = storedDay(bill.dueDay, bill.dueDate, zone)!;
-    return { ...bill, dueDay, anchorDay: bill.anchorDay ?? Number(dueDay.slice(8)), dueDate: dayStart(dueDay, zone) };
+    const { dueDayAt: _at, settledDue, ...rest } = bill;
+    const holds = dayHolds(bill.dueDay, bill.dueDayAt, bill.dueDate, zone);
+    const dueDay = storedDay(bill.dueDay, bill.dueDayAt, bill.dueDate, zone)!;
+    const anchorDay = holds ? bill.anchorDay ?? dayOfMonth(dueDay) : anchorAfterOlderWrite(dueDay, bill.anchorDay);
+    return {
+        ...rest,
+        ...(holds && settledDue !== undefined ? { settledDue } : {}),
+        dueDay,
+        anchorDay,
+        dueDate: dayStart(dueDay, zone),
+    } as T & { dueDay: string; anchorDay: number };
 };
 
-/** A written due day as stored: the day, its anchor (a new day is a new anchor) and its midnight. */
-export const dueDayFields = (value: string | Date, zone: string): { dueDay: string; anchorDay: number; dueDate: Date } => {
+/** A written due day as stored: the day, its anchor (a new day is a new anchor), its midnight
+ *  and that midnight as written with the day. */
+export const dueDayFields = (value: string | Date, zone: string) => {
     const dueDay = writtenDay(value, zone);
-    return { dueDay, anchorDay: Number(dueDay.slice(8)), dueDate: dayStart(dueDay, zone) };
+    return { ...billDays(dueDay, zone), anchorDay: dayOfMonth(dueDay) };
 };
+
+const billDays = (dueDay: string, zone: string) =>
+    dayWrite(BILL_DAY, dueDay, zone) as { dueDay: string; dueDate: Date; dueDayAt: Date };
+
+/**
+ * The update that stores a bill's day as `read` (withBillDays) has it: the day fields, its
+ * anchor, and `settledDue` removed when the read dropped it. Every write that keeps or moves
+ * the day goes through this, so a stored day is never left behind an older API's due date.
+ */
+export const billDayUpdate = (stored: { settledDue?: string | null }, read: { dueDay: string; anchorDay: number; settledDue?: string | null }, zone: string) => ({
+    $set: { ...billDays(read.dueDay, zone), anchorDay: read.anchorDay },
+    ...(read.settledDue === undefined && stored.settledDue !== undefined ? { $unset: { settledDue: 1 as const } } : {}),
+});
 
 /** What paying or skipping the current occurrence writes: the next due day on the anchor,
  *  and the occurrence it settled (`billState`). */
 export const advanceFields = (bill: { dueDay: string; anchorDay: number; frequency?: Frequency }, zone: string) => {
     const next = stepDueDay(bill.dueDay, bill.anchorDay, bill.frequency);
-    return { dueDay: next, anchorDay: bill.anchorDay, dueDate: dayStart(next, zone), settledDue: bill.dueDay };
+    return { ...billDays(next, zone), anchorDay: bill.anchorDay, settledDue: bill.dueDay };
 };
 
 // Zone-local month index, counted from year 0 so two months are comparable with a

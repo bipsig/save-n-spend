@@ -171,7 +171,7 @@ export const buildReview = async (
             { $match: { userId: oid, createdAt: { $gte: start, $lt: end } } },
             { $group: { _id: "$goalId", total: { $sum: "$amount" } } },
         ]),
-        Bill.find({ userId: oid, lastPaidAt: { $gte: start, $lt: end } }).select("name dueDate dueDay lastPaidAt recurring").lean(),
+        Bill.find({ userId: oid, lastPaidAt: { $gte: start, $lt: end } }).select("name dueDate dueDay dueDayAt lastPaidAt recurring").lean(),
         Bill.find({ userId: oid, recurring: { $ne: true }, dueDate: { $gte: start, $lt: end } }).countDocuments(),
     ]);
 

@@ -15,6 +15,8 @@ export interface IAccount extends Document {
     investedSince?: Date | null
     /** The same day as `YYYY-MM-DD`, from 2.8.9 (utils/calendarDays). */
     investedSinceDay?: string | null
+    /** `investedSince` as written with `investedSinceDay`, from 2.9.0 (utils/calendarDays). */
+    investedSinceDayAt?: Date | null
     investedHow?: "sip" | "lump" | null
     isArchived: boolean
     /**
@@ -43,6 +45,7 @@ const AccountSchema = new Schema<IAccount>({
     investmentKind: { type: String },
     investedSince: { type: Schema.Types.Date, default: null },
     investedSinceDay: { type: String },
+    investedSinceDayAt: { type: Schema.Types.Date },
     investedHow: { type: String, enum: [...INVESTED_HOW, null], default: null },
     isArchived: { type: Boolean, default: false },
     lastSyncedAt: { type: Schema.Types.Date, default: null },

@@ -13,7 +13,7 @@ export const getCashFlow = async (userId: string, zone: string, now: Date = new 
 
     const [accounts, bills, { patterns, billFacts }] = await Promise.all([
         Account.find({ userId: oid, isArchived: false }).select("type balance").lean(),
-        Bill.find({ userId: oid }).select("name amount dueDate dueDay anchorDay status recurring frequency toInvestment pausedAt").lean(),
+        Bill.find({ userId: oid }).select("name amount dueDate dueDay dueDayAt anchorDay status recurring frequency toInvestment pausedAt").lean(),
         loadRecurringPatterns(oid, zone, now),
     ]);
 
@@ -34,6 +34,7 @@ export const getCashFlow = async (userId: string, zone: string, now: Date = new 
             amount: b.amount,
             dueDate: new Date(b.dueDate),
             dueDay: b.dueDay,
+            dueDayAt: b.dueDayAt ?? null,
             anchorDay: b.anchorDay,
             status: b.status,
             recurring: b.recurring,

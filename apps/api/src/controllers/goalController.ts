@@ -11,16 +11,21 @@ import { toDTO, toDTOs } from "../utils/dto";
 import * as reply from "../utils/response";
 import { changedSince, ifMatch, unchangedFilter } from "../utils/precondition";
 import { resolveZone } from "../utils/userZone";
-import { deadlineFields, withDeadlineDay } from "../utils/calendarDays";
+import { GOAL_DAY, deadlineFields, withDeadlineDay } from "../utils/calendarDays";
+import { storeMissingDays } from "../services/storedDays";
+import type { IGoal } from "../models/Goal";
 
 /** A body with its target date as stored (utils/calendarDays). */
 const withStoredDeadline = <T extends { deadline?: string | Date | null }>(body: T, zone: string) =>
     body.deadline === undefined ? body : { ...body, ...deadlineFields(body.deadline, zone) };
 
+const goalReply = (goal: IGoal, zone: string) => toDTO(withDeadlineDay(goal.toObject(), zone));
+
 export const listGoals = async (req: Request, res: Response): Promise<void> => {
-    const goals = await Goal.find({ userId: req.user?.userId, ...LIVE_GOAL }).sort({ createdAt: 1 });
+    const goals = (await Goal.find({ userId: req.user?.userId, ...LIVE_GOAL }).sort({ createdAt: 1 })).map((g) => g.toObject());
     const zone = await resolveZone(req);
-    reply.ok(res, toDTOs(goals).map((g) => withDeadlineDay(g, zone)), "Goals fetched");
+    await storeMissingDays(Goal, GOAL_DAY, goals, zone);
+    reply.ok(res, toDTOs(goals.map((g) => withDeadlineDay(g, zone))), "Goals fetched");
 }
 
 export const createGoal = async (req: Request, res: Response): Promise<void> => {
@@ -33,7 +38,7 @@ export const createGoal = async (req: Request, res: Response): Promise<void> => 
         ...withStoredDeadline(body, zone)
     }], { session }));
 
-    reply.created(res, withDeadlineDay(toDTO(goal), zone), "Goal created");
+    reply.created(res, goalReply(goal, zone), "Goal created");
 }
 
 export const updateGoal = async (req: Request, res: Response): Promise<void> => {
@@ -49,7 +54,7 @@ export const updateGoal = async (req: Request, res: Response): Promise<void> => 
         throw AppError.notFound(notFound("goal"));
     }
 
-    reply.ok(res, withDeadlineDay(toDTO(goal), zone), "Goal updated");
+    reply.ok(res, goalReply(goal, zone), "Goal updated");
 }
 
 export const deleteGoal = async (req: Request, res: Response): Promise<void> => {
@@ -101,5 +106,5 @@ export const contributeGoal = async (req: Request, res: Response): Promise<void>
     // After the commit: a notification never decides whether money landed.
     await checkGoalMilestone(goal, savedBefore);
 
-    reply.ok(res, withDeadlineDay(toDTO(goal), await resolveZone(req)), "Contribution added");
+    reply.ok(res, goalReply(goal, await resolveZone(req)), "Contribution added");
 }

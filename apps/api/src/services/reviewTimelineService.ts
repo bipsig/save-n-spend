@@ -53,7 +53,7 @@ export const buildTimeline = async (
             .select("title severity createdAt")
             .lean(),
         Bill.find({ userId: oid, recurring: { $ne: true }, lastPaidAt: { $gte: start, $lt: end } })
-            .select("name dueDate dueDay lastPaidAt")
+            .select("name dueDate dueDay dueDayAt lastPaidAt")
             .lean(),
         GoalContributionLog.find({ userId: oid, createdAt: { $gte: start, $lt: end } })
             .sort({ amount: -1 })

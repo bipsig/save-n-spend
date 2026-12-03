@@ -7,6 +7,9 @@ import User from "../models/User";
 import Account from "../models/Account";
 import { AppError } from "../utils/AppError";
 import { toDTO } from "../utils/dto";
+import { inTransaction } from "../utils/inTransaction";
+import { normalizeZone } from "../utils/timezone";
+import { reanchorDays } from "../services/storedDays";
 
 // `protect` has already checked the user exists and isn't closed; this covers the moment
 // between that check and the handler.
@@ -68,9 +71,20 @@ export const updateMe = async (req: Request, res: Response): Promise<void> => {
   }
 
   const update = profileUpdate(body);
-  const user = Object.keys(update).length
-    ? await User.findByIdAndUpdate(userId, update, { new: true, runValidators: true })
-    : await User.findById(userId);
+  const timeZone = body.prefs?.timeZone;
+  // A new zone re-anchors bills, goals and holdings in the same transaction, so each keeps the
+  // day it named in the old zone (gaps row 231).
+  const user = timeZone !== undefined
+    ? await inTransaction(async (session) => {
+      const before = await User.findById(userId).select("prefs.timeZone").session(session).lean();
+      const updated = await User.findByIdAndUpdate(userId, update, { new: true, runValidators: true, session });
+      const from = normalizeZone(before?.prefs?.timeZone);
+      if (updated && from !== normalizeZone(timeZone)) await reanchorDays(userId, from, normalizeZone(timeZone), session);
+      return updated;
+    })
+    : Object.keys(update).length
+      ? await User.findByIdAndUpdate(userId, update, { new: true, runValidators: true })
+      : await User.findById(userId);
 
   if (!user) {
     throw signInAgain();
