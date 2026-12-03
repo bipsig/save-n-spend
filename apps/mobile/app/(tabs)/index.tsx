@@ -51,7 +51,7 @@ import type { OnboardingStep } from "@/lib/onboarding";
 import { useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useAccountStore } from "@/store/accounts";
-import { useOutbox } from "@/store/outbox";
+import { usePendingRows } from "@/store/outbox";
 import { useLastOpened } from "@/store/lastOpened";
 import { useSeen } from "@/store/seen";
 import EmergencyFundCard from "@/components/data/EmergencyFundCard";
@@ -137,12 +137,11 @@ const HomeScreen = () => {
   // Queued transactions waiting on this phone — a stable selector (the raw items array),
   // mapped to displayable rows in a memo rather than in the selector itself, so this
   // doesn't re-render on every unrelated store change.
-  const pendingItems = useOutbox((s) => s.items);
-  const pendingTransactions = useMemo(
-    () => pendingItems.map((item) => ({ ...item.payload, _id: item.clientId, clientId: item.clientId }) as unknown as ITransaction),
-    [pendingItems]
-  );
-  const pendingClientIds = useMemo(() => new Set(pendingItems.map((item) => item.clientId)), [pendingItems]);
+  // Queued transactions waiting on this phone, as Activity shows them: one whose server row is
+  // listed drops out, and a failed one reads as failed (gaps row 94).
+  const pending = usePendingRows(transactionsQuery.items);
+  const pendingTransactions = useMemo(() => pending.map((p) => p.tx), [pending]);
+  const pendingState = useMemo(() => new Map(pending.map((p) => [p.tx._id, p.failed])), [pending]);
 
   const cashFlowQuery = useCashFlow();
   const cashFlow = cashFlowQuery.data;
@@ -578,7 +577,8 @@ const HomeScreen = () => {
             <TransactionRow
               key={transaction._id}
               transaction={transaction}
-              pending={!!transaction.clientId && pendingClientIds.has(transaction.clientId)}
+              pending={pendingState.get(transaction._id) === false}
+              failed={pendingState.get(transaction._id) === true}
               onPress={() => router.push("/activity")}
             />
           ))}

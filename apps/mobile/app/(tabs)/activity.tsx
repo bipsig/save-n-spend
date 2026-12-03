@@ -30,7 +30,7 @@ import { useTransactionFeed, useTransactionSummary } from "@/lib/transactions";
 import { RANGES, rangeBounds, rangeLabel, rangeNavLabel, isRangeKey, type RangeKey } from "@/lib/dateRange";
 import { dayHeaderLabel, monthHeaderLabel } from "@/lib/activityHeaders";
 import { dayKey, monthKeyOf, useAppZone } from "@/lib/zone";
-import { useOutbox } from "@/store/outbox";
+import { useOutbox, usePendingRows } from "@/store/outbox";
 import { useVisible } from "@/lib/undo";
 import { colors, radius, spacing, withAlpha } from "@/theme";
 import { signTone } from "@/lib/signTone";
@@ -226,24 +226,14 @@ const ActivityScreen = () => {
 
   // Queued transactions waiting on this phone — merged into the rows below rather than
   // shown separately, so a quiet Tuesday with one offline entry still reads as one list.
-  const pendingItems = useOutbox((s) => s.items);
-  const pendingByClientId = useMemo(
-    () => new Map(pendingItems.map((item) => [item.clientId, item])),
-    [pendingItems]
-  );
-  // Once a queued item's real transaction has landed from the server, its clientId shows
-  // up here too — dropping the synthetic row at that point is what stops a drain from
-  // showing the same transaction twice.
-  const syncedClientIds = useMemo(
-    () => new Set(feed.items.map((tx) => tx.clientId).filter((cid): cid is string => !!cid)),
-    [feed.items]
-  );
-  const pendingTransactions = useMemo(() => pendingItems
-    .filter((item) => !syncedClientIds.has(item.clientId))
+  // One whose server row is listed drops out (lib/pendingRows), as on Home.
+  const pending = usePendingRows(feed.items);
+  const pendingByClientId = useMemo(() => new Map(pending.map((p) => [p.tx._id, p])), [pending]);
+  const pendingTransactions = useMemo(() => pending
     // Same criteria the server-side feed already applies, so a queued transaction only
     // shows up where its synced twin eventually will.
-    .filter((item) => {
-      const p = item.payload;
+    .filter(({ tx }) => {
+      const p = tx as unknown as Record<string, unknown>;
       if (activeType !== "all" && p.type !== activeType) return false;
       if (!matchesCategoryFilter(p.category as string | undefined)) return false;
       // A transfer's destination is `toAccount`, not `account` — same both-sides match
@@ -265,13 +255,13 @@ const ActivityScreen = () => {
       }
       return true;
     })
-    .map((item) => ({ ...item.payload, _id: item.clientId, clientId: item.clientId }) as unknown as ITransaction),
-  [pendingItems, syncedClientIds, activeType, activeCategory, activeSubCategories, categories, activeAccounts, bounds, zone, debouncedQuery]);
+    .map(({ tx }) => tx),
+  [pending, activeType, activeCategory, activeSubCategories, categories, activeAccounts, bounds, zone, debouncedQuery]);
 
   // Hidden the instant delete is confirmed — the real DELETE only fires if the undo
-  // grace window elapses undisturbed (see store/pendingDeletes.ts). `syncedClientIds`
-  // above deliberately still reads the unfiltered `feed.items` — outbox dedup and delete
-  // state are unrelated, so a deleted-but-not-yet-committed row still counts as "synced".
+  // grace window elapses undisturbed (see store/pendingDeletes.ts). The pending rows above
+  // deliberately still read the unfiltered `feed.items` — outbox dedup and delete state are
+  // unrelated, so a deleted-but-not-yet-committed row still counts as synced.
   const visibleFeedItems = useVisible("transaction", feed.items);
   const mergedTransactions = useMemo(() => {
     return pendingTransactions.length === 0
@@ -333,8 +323,8 @@ const ActivityScreen = () => {
         kind: "txn",
         key: tx._id,
         tx,
-        pending: outboxEntry?.status === "queued",
-        failed: outboxEntry?.status === "failed",
+        pending: !!outboxEntry && !outboxEntry.failed,
+        failed: !!outboxEntry?.failed,
       });
     }
     return rows;

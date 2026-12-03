@@ -6,8 +6,9 @@
 //
 // Kept free of any import from lib/offlineCache.ts: that cache is wiped on every sign-out,
 // this queue deliberately is not (see lib/outbox.ts's own doc comment).
+import { useMemo } from "react";
 import { create } from "zustand";
-import type { ITransaction } from "@save-n-spend/types";
+import { pendingRows, type PendingRow } from "@/lib/pendingRows";
 import { post } from "@/lib/api";
 import { afterWrite } from "@/lib/query/invalidate";
 import { readOutbox, writeOutbox, type OutboxItem } from "@/lib/outbox";
@@ -29,7 +30,6 @@ interface OutboxState {
   retry: (clientId: string) => void;
   discard: (clientId: string) => void;
   drain: () => Promise<void>;
-  asPendingTransactions: () => ITransaction[];
 }
 
 // Module-level, not state anything renders — mirrors store/wake.ts's `inFlight`. A
@@ -151,14 +151,12 @@ export const useOutbox = create<OutboxState>((set, get) => {
     },
 
     drain,
-
-    // Synthetic rows for the feed/dashboard to merge in — shaped like the real thing
-    // (the server returns) so TransactionRow needs no special case, only the two new
-    // `pending`/`failed` props.
-    asPendingTransactions: () => get().items.map((item) => ({
-      _id: item.clientId,
-      clientId: item.clientId,
-      ...item.payload,
-    } as unknown as ITransaction)),
   };
 });
+
+/** The queued rows a list merges in beside `serverRows`, for Home and Activity alike (gaps
+ *  row 94, lib/pendingRows). */
+export const usePendingRows = (serverRows: { clientId?: string | null }[]): PendingRow[] => {
+  const items = useOutbox((s) => s.items);
+  return useMemo(() => pendingRows(items, serverRows), [items, serverRows]);
+};
