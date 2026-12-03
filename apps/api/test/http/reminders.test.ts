@@ -4,7 +4,8 @@ import { randomBytes } from "crypto";
 import { ObjectId } from "mongodb";
 import { useTestApi, sentPushes, type TestUser } from "../harness";
 import { resetClock, setClock, tripWithExpense, txn } from "./readHelpers";
-import { flowLine, runReminders, topCategoryLine, topSpendCategory } from "../../src/jobs/reminderJob";
+import { runReminders, topSpendCategory } from "../../src/jobs/reminderJob";
+import { flowLine, topCategoryLine } from "../../src/utils/notificationCopy";
 
 // The hourly reminder job's logic, run directly with `runReminders(now)` (no cron, no timers)
 // over this file's own users. Monday 1 June 2026 in Kolkata: a bill day, a Monday and the 1st.
@@ -89,7 +90,7 @@ test("18:15: bills, goal deadlines, recurring and yesterday's digest; not yet th
     assert.equal(by["SIP · due tomorrow"].body, "₹200.00 to invest on 2 Jun.");
     assert.deepEqual([by["Car is due in 4 days"].type, by["Car is due in 4 days"].body, by["Car is due in 4 days"].dedupeKey], ["goalDeadline", "₹4,000.00 still to go.", `goal:${ids.Car}:deadline:2026-06-05`]);
     assert.equal(by["Netflix looks like a monthly payment"].body, "Turn it into a bill to get reminded before it's due.");
-    assert.deepEqual([by["31 May in review"].body, by["31 May in review"].dedupeKey], ["Spent ₹100.00, earned ₹50.00 — ₹50.00 more than you earned. 2 transactions.", "daily:2026-05-31"]);
+    assert.deepEqual([by["31 May in review"].body, by["31 May in review"].dedupeKey], ["Spent ₹100.00, earned ₹50.00 — ₹50.00 more than you earned.", "daily:2026-05-31"]);
     assert.ok(rows.every((r) => r.pushedAt instanceof Date), "every one pushed");
     assert.deepEqual(sentPushes.filter((p) => p.to === token).slice(-rows.length).map((p) => p.title).sort(), rows.map((r) => r.title).sort());
 });
@@ -98,12 +99,12 @@ test("19:15 adds the weekly digest, 20:30 the monthly and the revalue nudge; a r
     const before = (await feed(me)).length;
     await runReminders(AT_1915);
     const weekly = (await feed(me)).slice(before);
-    assert.deepEqual(weekly.map((r) => [r.title, r.body, r.dedupeKey]), [["Your week in review", "Spent ₹300.00, earned ₹50.00 — ₹250.00 more than you earned.", "weekly:2026-06-01"]]);
+    assert.deepEqual(weekly.map((r) => [r.title, r.body, r.dedupeKey]), [["25 May–31 May in review", "Spent ₹300.00, earned ₹50.00 — ₹250.00 more than you earned.", "weekly:2026-06-01"]]);
 
     await runReminders(AT_2030);
     const late = (await feed(me)).slice(before + 1);
     assert.deepEqual(late.map((r) => [r.type, r.title, r.body, r.dedupeKey]), [
-        ["monthlySummary", "May in review", "Spent ₹1,949.00, earned ₹2,050.00 — ₹101.00 put aside. Most went to Shopping — ₹1,000.00.", "monthly:2026-05"],
+        ["monthlySummary", "May 2026 in review", "Spent ₹1,949.00, earned ₹2,050.00 — ₹101.00 put aside. Most went to Shopping — ₹1,000.00.", "monthly:2026-05"],
         ["revalueInvestments", "Time to update your investments", "Update what your 1 investment is worth today to keep your net worth and returns accurate.", "revalue:2026-06"],
     ]);
 
@@ -158,11 +159,11 @@ test("a recurring bill paid once while three months behind is still nudged as ov
 
 test("the flow line: spending includes trips, with no trips clause", () => {
     assert.equal(
-        flowLine({ income: 1_20_000_00, expense: 86_090_20, tripExpense: 6_450_00, count: 3 }),
+        flowLine({ income: 1_20_000_00, expenses: 86_090_20 }),
         "Spent ₹86,090.20, earned ₹1,20,000.00 — ₹33,909.80 put aside.",
     );
     assert.equal(
-        flowLine({ income: 0, expense: 6_450_00, tripExpense: 6_450_00, count: 1 }),
+        flowLine({ income: 0, expenses: 6_450_00 }),
         "Spent ₹6,450.00, earned ₹0.00 — ₹6,450.00 more than you earned.",
     );
 });
@@ -191,8 +192,8 @@ test("digests count a closed trip as one expense on its close day, and an open t
 
     await runReminders(AT_1815);
     const digest = async (u: TestUser) => (await feed(u)).find((r) => r.type === "dailySummary")?.body;
-    assert.equal(await digest(mixed.u), "Spent ₹86,090.20, earned ₹1,20,000.00 — ₹33,909.80 put aside. 3 transactions.");
-    assert.equal(await digest(tripOnly.u), "Spent ₹6,450.00, earned ₹0.00 — ₹6,450.00 more than you earned. 1 transaction.");
+    assert.equal(await digest(mixed.u), "Spent ₹86,090.20, earned ₹1,20,000.00 — ₹33,909.80 put aside.");
+    assert.equal(await digest(tripOnly.u), "Spent ₹6,450.00, earned ₹0.00 — ₹6,450.00 more than you earned.");
     assert.equal(await digest(openTrip.u), undefined);
 });
 

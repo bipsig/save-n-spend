@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import User from "../models/User";
 import { notify, type NotifiableUser } from "./notificationService";
-import { formatAmount } from "../utils/money";
+import { goalMilestoneNotice } from "../utils/notificationCopy";
 
 // The other event-driven alert: a milestone is worth celebrating at the moment it is
 // crossed, while the user is still looking at the goal they just paid into.
@@ -35,14 +35,12 @@ export const checkGoalMilestone = async (
             .lean();
         if (!user) return;
 
-        const done = crossed === 100;
+        const { title, body } = goalMilestoneNotice(goal.name, crossed, goal.saved, goal.target);
 
         await notify(user as NotifiableUser, {
             type: "goalMilestone",
-            title: done ? `${goal.name} is fully funded 🎉` : `${goal.name} is ${crossed}% there`,
-            body: done
-                ? `You've saved the whole ${formatAmount(goal.target)}.`
-                : `${formatAmount(goal.saved)} of ${formatAmount(goal.target)} saved.`,
+            title,
+            body,
             dedupeKey: `goal:${String(goal._id)}:milestone:${crossed}`,
             link: { screen: "goals", id: String(goal._id) },
         });

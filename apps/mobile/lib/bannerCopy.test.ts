@@ -76,11 +76,11 @@ test("banners say when a bill is due in the bell's words (gaps row 153)", async 
 test("goal milestone keeps the percentage and drops the amounts", () => {
   const half = copy.goalMilestoneNotice("Emergency fund", 50, 50_000_00, 1_00_000_00);
   assert.deepEqual(compose(half, open), {
-    title: "Emergency fund hit 50%",
+    title: "Emergency fund is 50% there",
     body: `${rs(50_000_00)} of ${rs(1_00_000_00)} saved.`,
   });
-  assert.deepEqual(compose(half, hidden), { title: "Emergency fund hit 50%" });
-  assert.deepEqual(compose(copy.goalMilestoneNotice("Bike", 100, 9, 9), hidden), { title: "Bike is fully funded" });
+  assert.deepEqual(compose(half, hidden), { title: "Emergency fund is 50% there" });
+  assert.deepEqual(compose(copy.goalMilestoneNotice("Bike", 100, 9, 9), hidden), { title: "Bike is fully funded 🎉" });
 });
 
 test("daily digest: flow, owed nudge, both, or nothing", () => {
@@ -90,10 +90,10 @@ test("daily digest: flow, owed nudge, both, or nothing", () => {
 
   const flow = { income: 0, expenses: 6_350_00 };
   const both = copy.dailyNotice("14 Nov", flow, owed)!;
-  assert.deepEqual(compose(both, open), { title: "14 Nov in review", body: `${copy.flowLine(0, 6_350_00)} · ${owed}` });
+  assert.deepEqual(compose(both, open), { title: "14 Nov in review", body: `${copy.flowLine({ income: 0, expenses: 6_350_00 })} · ${owed}` });
   assert.deepEqual(compose(both, hidden), { title: "14 Nov in review", body: "Your daily summary is ready." });
 
-  assert.equal(compose(copy.dailyNotice("14 Nov", flow, null)!, open).body, copy.flowLine(0, 6_350_00));
+  assert.equal(compose(copy.dailyNotice("14 Nov", flow, null)!, open).body, copy.flowLine({ income: 0, expenses: 6_350_00 }));
   const nudgeOnly = copy.dailyNotice("14 Nov", null, owed)!;
   assert.equal(compose(nudgeOnly, open).body, owed);
   assert.equal(compose(nudgeOnly, hidden).body, "Your daily summary is ready.");
@@ -102,26 +102,26 @@ test("daily digest: flow, owed nudge, both, or nothing", () => {
 });
 
 test("the flow line says what was put aside or overspent", () => {
-  assert.equal(copy.flowLine(10_000_00, 4_000_00), `Spent ${rs(4_000_00)}, earned ${rs(10_000_00)} — ${rs(6_000_00)} put aside.`);
-  assert.equal(copy.flowLine(1_000_00, 4_000_00), `Spent ${rs(4_000_00)}, earned ${rs(1_000_00)} — ${rs(3_000_00)} more than you earned.`);
+  assert.equal(copy.flowLine({ income: 10_000_00, expenses: 4_000_00 }), `Spent ${rs(4_000_00)}, earned ${rs(10_000_00)} — ${rs(6_000_00)} put aside.`);
+  assert.equal(copy.flowLine({ income: 1_000_00, expenses: 4_000_00 }), `Spent ${rs(4_000_00)}, earned ${rs(1_000_00)} — ${rs(3_000_00)} more than you earned.`);
 });
 
 test("the flow line counts each closed trip as one expense, with no trips clause", () => {
   // November so far with Udupi closed 12 Nov: ₹1,15,731.77 spent, Trips included.
   assert.equal(
-    copy.flowLine(0, 1_15_731_77),
+    copy.flowLine({ income: 0, expenses: 1_15_731_77 }),
     `Spent ${rs(1_15_731_77)}, earned ${rs(0)} — ${rs(1_15_731_77)} more than you earned.`,
   );
-  assert.equal(copy.flowLine(1_20_000_00, 86_090_20), `Spent ${rs(86_090_20)}, earned ${rs(1_20_000_00)} — ${rs(33_909_80)} put aside.`);
+  assert.equal(copy.flowLine({ income: 1_20_000_00, expenses: 86_090_20 }), `Spent ${rs(86_090_20)}, earned ${rs(1_20_000_00)} — ${rs(33_909_80)} put aside.`);
 });
 
 test("digests carry the flow line with privacy off and only 'ready' with it on", () => {
   const flow = { income: 1_20_000_00, expenses: 86_090_20 };
-  const line = copy.flowLine(flow.income, flow.expenses);
+  const line = copy.flowLine({ income: flow.income, expenses: flow.expenses });
   assert.equal(line.includes("on trips"), false);
   const day = copy.dailyNotice("14 Nov", flow, null)!;
   const week = copy.weeklyNotice("9 Nov", "15 Nov", flow);
-  const month = copy.monthlyNotice("October 2026", flow);
+  const month = copy.monthlyNotice("October 2026", flow, null);
   assert.deepEqual([compose(day, open).body, compose(week, open).body, compose(month, open).body], [line, line, line]);
   assert.deepEqual(
     [compose(day, hidden).body, compose(week, hidden).body, compose(month, hidden).body],
@@ -132,18 +132,18 @@ test("digests carry the flow line with privacy off and only 'ready' with it on",
 test("weekly and monthly digests say only that they're ready with privacy on", () => {
   const flow = { income: 1_20_000_00, expenses: 79_640_20 };
   const week = copy.weeklyNotice("9 Nov", "15 Nov", flow);
-  assert.deepEqual(compose(week, open), { title: "9 Nov–15 Nov in review", body: copy.flowLine(flow.income, flow.expenses) });
+  assert.deepEqual(compose(week, open), { title: "9 Nov–15 Nov in review", body: copy.flowLine({ income: flow.income, expenses: flow.expenses }) });
   assert.deepEqual(compose(week, hidden), { title: "9 Nov–15 Nov in review", body: "Your weekly summary is ready." });
-  const month = copy.monthlyNotice("October 2026", flow);
+  const month = copy.monthlyNotice("October 2026", flow, null);
   assert.deepEqual(compose(month, hidden), { title: "October 2026 in review", body: "Your monthly summary is ready." });
-  assert.equal(compose(month, open).body, copy.flowLine(flow.income, flow.expenses));
+  assert.equal(compose(month, open).body, copy.flowLine({ income: flow.income, expenses: flow.expenses }));
 });
 
 test("investment and repeat-payment banners carry no amounts, so privacy leaves them alone", () => {
   for (const n of [copy.investmentNotice(1), copy.investmentNotice(3), copy.recurringNotice(["Netflix"]), copy.recurringNotice(["A", "B"])]) {
     assert.deepEqual(compose(n, hidden), compose(n, open));
   }
-  assert.equal(copy.investmentNotice(1).body, "Update what your 1 investment is worth today to keep your net worth accurate.");
+  assert.equal(copy.investmentNotice(1).body, "Update what your 1 investment is worth today to keep your net worth and returns accurate.");
   assert.equal(copy.recurringNotice(["Netflix"]).title, "Netflix looks like a monthly payment");
   assert.equal(copy.recurringNotice(["A", "B"]).title, "2 payments look like they repeat");
 });
@@ -156,7 +156,7 @@ test("no banner kind shows a rupee sign or an empty body with privacy on", () =>
     copy.goalMilestoneNotice("G", 25, 1_00, 4_00), copy.goalMilestoneNotice("G", 100, 4_00, 4_00),
     copy.dailyNotice("1 Nov", { income: 1, expenses: 2 }, copy.owedLine("R", 5_00, "1 Oct"))!,
     copy.weeklyNotice("a", "b", { income: 1, expenses: 0 }),
-    copy.monthlyNotice("m", { income: 0, expenses: 1 }),
+    copy.monthlyNotice("m", { income: 0, expenses: 1 }, { name: "Food", total: 1, mostly: "Groceries" }),
     copy.investmentNotice(2), copy.recurringNotice(["X"]),
   ];
   for (const n of all) {
@@ -165,4 +165,15 @@ test("no banner kind shows a rupee sign or an empty body with privacy on", () =>
     assert.ok(!("body" in c) || c.body!.length > 0, `${c.title} has an empty body`);
     assert.ok(compose(n, open).body!.length > 0, `${n.title} has no unmasked body`);
   }
+});
+
+test("the monthly digest names the top slice with privacy off, and nothing with it on (gaps row 84)", () => {
+  const top = { name: "Bills & Utilities", total: 33_250_00, mostly: "Rent" };
+  const month = copy.monthlyNotice("November 2026", { income: 0, expenses: 33_250_00 }, top);
+  assert.ok(compose(month, open).body!.endsWith(` Most went to Bills & Utilities — ${rs(33_250_00)}, mostly Rent.`));
+  assert.equal(compose(month, hidden).body, "Your monthly summary is ready.");
+  const { topOf } = copy;
+  assert.deepEqual(topOf([{ categoryId: "trips", name: "Trips", total: 5, children: [{ categoryId: "t1", name: "Goa", total: 5 }] }]), { name: "Trips", total: 5, mostly: null });
+  assert.deepEqual(topOf([{ categoryId: "c1", name: "Food", total: 9, children: [{ categoryId: "c2", name: "Groceries", total: 6 }] }]), { name: "Food", total: 9, mostly: "Groceries" });
+  assert.equal(topOf([]), null);
 });

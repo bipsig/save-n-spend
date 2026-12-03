@@ -12,7 +12,6 @@ import { notify, wantsNotification, type NotifiableUser } from "../services/noti
 import { summaryTotals, type SummaryGroup } from "../services/transactionFilter";
 import { entryStages, tripRule, TRIPS_CATEGORY } from "../services/tripEntries";
 import { categoryBreakdown } from "../controllers/insightsController";
-import { formatAmount } from "../utils/money";
 import { log } from "../utils/logger";
 import {
     addDaysInZone,
@@ -25,8 +24,11 @@ import {
     startOfMonthInZone,
     startOfWeekInZone,
 } from "../utils/timezone";
-import { shortDay } from "../utils/dateLabel";
-import { duePhrase } from "../utils/duePhrase";
+import { MONTHS_LONG, shortDay } from "../utils/dateLabel";
+import {
+    billNotice, dailyNotice, goalDeadlineNotice, investmentNotice, monthlyNotice, recurringNotice, weeklyNotice,
+    type Notice, type TopCategory,
+} from "../utils/notificationCopy";
 
 // The scheduled half of notifications: the nudges nobody's action triggers — a bill due on
 // Friday, a goal deadline next week, yesterday's spending, last month's wrap-up.
@@ -59,9 +61,6 @@ const REVALUE_HOUR = 20;
 
 /** How far ahead a goal deadline starts being mentioned. */
 const DEADLINE_WINDOW_DAYS = 7;
-
-const plural = (count: number, word: string): string =>
-    `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** "12 Sep", read in the user's zone — the date they'd see on the bill itself. */
 const dateLabel = shortDay;
@@ -111,15 +110,8 @@ export const flowsBetween = async (
     };
 };
 
-/** The one sentence all three digests end with, so they read consistently. "Spent" includes
- *  each closed trip as one expense, as every total does. */
-export const flowLine = (flows: PeriodFlows): string => {
-    const net = flows.income - flows.expense;
-    return `Spent ${formatAmount(flows.expense)}, earned ${formatAmount(flows.income)}`
-        + (net >= 0
-            ? ` — ${formatAmount(net)} put aside.`
-            : ` — ${formatAmount(-net)} more than you earned.`);
-};
+/** A notice as the bell stores it: amounts in, as the in-app feed masks them itself. */
+const said = (notice: Notice): { title: string; body: string } => ({ title: notice.title, body: notice.body });
 
 const remindBills = async (user: ReminderUser, zone: string, now: Date): Promise<void> => {
     // A paid one-off has nothing left to remind. A recurring bill's due date rolls forward when
@@ -131,47 +123,26 @@ const remindBills = async (user: ReminderUser, zone: string, now: Date): Promise
         // Settled means nothing is due inside the lead, so there is nothing to say; anything this
         // sends about is payable from the bills screen (gaps row 230).
         if (state.paused || state.settled) continue;
-        const days = state.daysUntilDue;
-        const amount = formatAmount(bill.amount);
         // Keyed by the DUE DATE, not by today: one nudge per occasion, and a recurring
         // bill's next period is a new key without any state to reset.
         const due = dayKeyInZone(bill.dueDate, zone);
         const lead = bill.reminderDays ?? user.prefs?.notifications?.billReminderLead ?? 3;
-        // A SIP bill funds an investment — the nudge reads as investing, not paying a bill.
-        const sip = !!bill.toInvestment;
-
-        if (days < 0) {
-            await notify(user as NotifiableUser, {
-                type: "billOverdue",
-                title: sip ? `${bill.name} — SIP overdue` : `${bill.name} is overdue`,
-                body: sip ? `${amount} to invest, ${duePhrase(days)}.` : `${amount}, ${duePhrase(days)}.`,
-                dedupeKey: `bill:${String(bill._id)}:overdue:${due}`,
-                link: { screen: "bills", id: String(bill._id) },
-            });
-            continue;
-        }
-
-        if (days === 0) {
-            // Its own key, so someone reminded three days early still hears about it on the day.
-            await notify(user as NotifiableUser, {
-                type: "billReminder",
-                title: sip ? `Time to invest — ${bill.name}` : `${bill.name} is due today`,
-                body: sip ? `${amount} to invest today.` : `${amount} due today.`,
-                dedupeKey: `bill:${String(bill._id)}:today:${due}`,
-                link: { screen: "bills", id: String(bill._id) },
-            });
-            continue;
-        }
-
-        if (days <= lead) {
-            await notify(user as NotifiableUser, {
-                type: "billReminder",
-                title: sip ? `${bill.name} · ${duePhrase(days)}` : `${bill.name} ${duePhrase(days)}`,
-                body: sip ? `${amount} to invest on ${dateLabel(bill.dueDate, zone)}.` : `${amount} due on ${dateLabel(bill.dueDate, zone)}.`,
-                dedupeKey: `bill:${String(bill._id)}:due:${due}`,
-                link: { screen: "bills", id: String(bill._id) },
-            });
-        }
+        // Its own key per stage, so someone reminded three days early still hears on the day.
+        const notice = billNotice({
+            name: bill.name,
+            amount: bill.amount,
+            sip: !!bill.toInvestment,
+            days: state.daysUntilDue,
+            lead,
+            on: dateLabel(bill.dueDate, zone),
+        });
+        if (!notice) continue;
+        await notify(user as NotifiableUser, {
+            type: notice.when === "overdue" ? "billOverdue" : "billReminder",
+            ...said(notice),
+            dedupeKey: `bill:${String(bill._id)}:${notice.when}:${due}`,
+            link: { screen: "bills", id: String(bill._id) },
+        });
     }
 };
 
@@ -191,12 +162,9 @@ const remindGoalDeadlines = async (user: ReminderUser, zone: string, now: Date):
         const days = daysUntilDue(goal.deadline, now, zone);
         if (days < 0 || days > DEADLINE_WINDOW_DAYS) continue;
 
-        const short = formatAmount(goal.target - goal.saved);
-
         await notify(user as NotifiableUser, {
             type: "goalDeadline",
-            title: `${goal.name} is ${duePhrase(days)}`,
-            body: `${short} still to go.`,
+            ...said(goalDeadlineNotice(goal.name, days, goal.target - goal.saved)),
             dedupeKey: `goal:${String(goal._id)}:deadline:${dayKeyInZone(goal.deadline, zone)}`,
             link: { screen: "goals", id: String(goal._id) },
         });
@@ -219,8 +187,7 @@ const sendDailySummary = async (user: ReminderUser, zone: string, now: Date): Pr
     await notify(user as NotifiableUser, {
         type: "dailySummary",
         // The date, not "Yesterday", which stops being true if the push is read late.
-        title: `${dateLabel(start, zone)} in review`,
-        body: `${flowLine(flows)} ${plural(flows.count, "transaction")}.`,
+        ...said(dailyNotice(dateLabel(start, zone), { income: flows.income, expenses: flows.expense })!),
         // Keyed by the day COVERED, not today, so a re-run lands on the same key.
         dedupeKey: `daily:${dayKeyInZone(start, zone)}`,
         link: { screen: "insights" },
@@ -240,8 +207,7 @@ const sendWeeklySummary = async (user: ReminderUser, zone: string, now: Date): P
 
     await notify(user as NotifiableUser, {
         type: "weeklySummary",
-        title: "Your week in review",
-        body: flowLine(flows),
+        ...said(weeklyNotice(dateLabel(start, zone), dateLabel(addDaysInZone(end, zone, -1), zone), { income: flows.income, expenses: flows.expense })),
         dedupeKey: `weekly:${dayKeyInZone(end, zone)}`,
         link: { screen: "insights" },
     });
@@ -254,7 +220,7 @@ export const topSpendCategory = async (
     start: Date,
     end: Date,
     zone: string,
-): Promise<{ name: string; total: number; mostly: string | null } | null> => {
+): Promise<TopCategory | null> => {
     const { slices } = await categoryBreakdown(userId, start, end, tripRule("entries", zone));
     const top = slices[0];
     if (!top) return null;
@@ -262,10 +228,6 @@ export const topSpendCategory = async (
     const child = top.categoryId === TRIPS_CATEGORY ? undefined : top.children?.[0];
     return { name: top.name, total: top.total, mostly: child?.name ?? null };
 };
-
-/** " Most went to Bills & Utilities — ₹33,250.00, mostly Rent." */
-export const topCategoryLine = (top: { name: string; total: number; mostly: string | null } | null): string =>
-    top ? ` Most went to ${top.name} — ${formatAmount(top.total)}${top.mostly ? `, mostly ${top.mostly}` : ""}.` : "";
 
 const sendMonthlySummary = async (user: ReminderUser, zone: string, now: Date): Promise<void> => {
     if (!wantsNotification(user.prefs?.notifications, "monthlySummary")) return;
@@ -281,12 +243,11 @@ const sendMonthlySummary = async (user: ReminderUser, zone: string, now: Date): 
 
     if (flows.count === 0) return;
 
-    const monthName = new Intl.DateTimeFormat("en-IN", { timeZone: zone, month: "long" }).format(start);
+    const { year, month } = partsInZone(start, zone);
 
     await notify(user as NotifiableUser, {
         type: "monthlySummary",
-        title: `${monthName} in review`,
-        body: flowLine(flows) + topCategoryLine(top),
+        ...said(monthlyNotice(`${MONTHS_LONG[month - 1]} ${year}`, { income: flows.income, expenses: flows.expense }, top)),
         // The label carries the year, so this cannot collide with the same month next year.
         dedupeKey: `monthly:${monthLabelInZone(start, zone)}`,
         link: { screen: "insights" },
@@ -303,8 +264,7 @@ const sendRevalueReminder = async (user: ReminderUser, zone: string, now: Date):
 
     await notify(user as NotifiableUser, {
         type: "revalueInvestments",
-        title: "Time to update your investments",
-        body: `Update what your ${plural(count, "investment")} ${count === 1 ? "is" : "are"} worth today to keep your net worth and returns accurate.`,
+        ...said(investmentNotice(count)),
         // Month-scoped, so it fires at most once in a given month however many ticks run.
         dedupeKey: `revalue:${monthLabelInZone(now, zone)}`,
         // `id: "revalue"` is the sentinel routeFor reads to open the hub with its revalue
@@ -322,13 +282,9 @@ const remindRecurring = async (user: ReminderUser, zone: string, now: Date): Pro
     const { expenses } = await getRecurringSuggestions(user._id, zone, now);
     if (expenses.length === 0) return;
 
-    const top = expenses[0];
     await notify(user as NotifiableUser, {
         type: "recurringFound",
-        title: expenses.length === 1
-            ? `${top.title} looks like a monthly payment`
-            : `${plural(expenses.length, "payment")} look like they repeat`,
-        body: `Turn ${expenses.length === 1 ? "it" : "them"} into ${expenses.length === 1 ? "a bill" : "bills"} to get reminded before ${expenses.length === 1 ? "it's" : "they're"} due.`,
+        ...said(recurringNotice(expenses.map((p) => p.title))),
         dedupeKey: `recurring:${keysSignature(expenses.map((p) => p.key))}`,
         link: { screen: "bills", id: "suggestions" },
     });

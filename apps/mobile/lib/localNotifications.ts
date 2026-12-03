@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import type { IAccount, IBill, IGoal, INotificationPrefs, RecurringSuggestionsPayload } from "@save-n-spend/types";
+import type { IAccount, IBill, IGoal, INotificationPrefs, InsightsSummary, RecurringSuggestionsPayload } from "@save-n-spend/types";
 import { get } from "@/lib/api";
 import {
   billNotice,
@@ -12,8 +12,10 @@ import {
   monthlyNotice,
   owedLine,
   recurringNotice,
+  topOf,
   weeklyNotice,
   type Notice,
+  type TopCategory,
 } from "@/lib/bannerCopy";
 import { useSettings } from "@/store/settings";
 import { calendarDate, calendarDaysBetween, dayKey, instantInZone, zonedParts } from "@/lib/zone";
@@ -233,6 +235,9 @@ const scheduleWeeklySummary = async (
   await deliver(WEEKLY_ID, weeklyNotice(dateLabel(weekStart), dateLabel(weekEnd), summary), { link: { screen: "insights" } }, at(fireAt));
 };
 
+const lastMonthTop = async (): Promise<TopCategory | null> =>
+  topOf((await get<InsightsSummary>("/insights?period=month&offset=-1&trips=entries")).byCategory);
+
 /**
  * Last month's digest, sent only on the 1st — mirrors the server's own `day === 1` gate.
  */
@@ -256,8 +261,9 @@ const scheduleMonthlySummary = async (
 
   const summary = await get<Summary>(`/transactions/summary?startDate=${startKey}&endDate=${endKey}&trips=entries`);
   if (summary.income === 0 && summary.expenses === 0) return;
+  const top = await lastMonthTop().catch(() => null);
 
-  await deliver(MONTHLY_ID, monthlyNotice(monthLabel(lastMonthStart), summary), { link: { screen: "insights" } }, at(fireAt));
+  await deliver(MONTHLY_ID, monthlyNotice(monthLabel(lastMonthStart), summary, top), { link: { screen: "insights" } }, at(fireAt));
 };
 
 /**

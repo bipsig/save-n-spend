@@ -193,7 +193,7 @@ test("privacy on: bill and goal banners leave the amount out, title-only where n
 
   await w.local.fireGoalMilestone({ _id: "g1", name: "Goa trip", saved: 10_000_00, target: 30_000_00 }, 5_000_00, prefs);
   assert.deepEqual(last(w.scheduled, "local:goal:g1:milestone:50")?.content, {
-    title: "Goa trip hit 50%",
+    title: "Goa trip is 50% there",
     data: { link: { screen: "goals", id: "g1" } },
   });
 
