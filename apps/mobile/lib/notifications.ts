@@ -1,4 +1,4 @@
-import type { NotificationLink, NotificationType } from "@save-n-spend/types";
+import type { INotification, NotificationLink, NotificationType } from "@save-n-spend/types";
 import type { IconName } from "@/lib/icons";
 import type { ChipTint } from "@/theme/gradients";
 
@@ -29,6 +29,19 @@ export const LOOK: Record<NotificationType, Look> = {
   revalueInvestments: { icon: "investments", tint: "teal" },
   recurringFound: { icon: "repeat", tint: "blue" },
 };
+
+/** Server kinds with no scheduled local twin: they follow an expense, so the phone turns the
+ *  bell row into its banner when it arrives (gaps row 87). */
+export const BANNER_ON_ARRIVAL: readonly NotificationType[] = ["budgetWarning", "budgetExceeded"];
+
+/** Rows of `items` to banner now: unread, of a kind above, and not in the feed as last loaded.
+ *  Nothing on the first load of a session (`known` null), which only records what is there. */
+export const freshAlerts = (known: ReadonlySet<string> | null, items: INotification[]): INotification[] =>
+  known ? items.filter((n) => !known.has(n._id) && !n.readAt && BANNER_ON_ARRIVAL.includes(n.type)) : [];
+
+/** Writes after which the server may have written a bell row: a spend, a paid bill, a goal
+ *  contribution (gaps row 86). */
+export const writeMayNotify = (path: string): boolean => /^\/(transactions|bills|goals)(\/|\?|$)/.test(path);
 
 /**
  * Where tapping a notification goes.

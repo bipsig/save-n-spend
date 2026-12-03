@@ -47,6 +47,16 @@ export const invalidateReads = (reads: "all" | string[]): Promise<void> => {
   });
 };
 
+const writeListeners = new Set<(path: string) => void>();
+
+/** Called with the path of every write `afterWrite` sees, for state held outside the queries
+ *  (the bell, store/notifications). Returns the unsubscribe. */
+export const onWrite = (listener: (path: string) => void): (() => void) => {
+  writeListeners.add(listener);
+  return () => writeListeners.delete(listener);
+};
+
 export const afterWrite = (path: string, body?: unknown): void => {
   void invalidateReads(readsChangedBy(path, body)).catch(() => {});
+  for (const listener of writeListeners) listener(path);
 };

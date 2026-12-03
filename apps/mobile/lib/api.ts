@@ -87,9 +87,10 @@ export type RequestOptions = {
   ifMatch?: string;
 };
 
-/** What a read returns with its data: when that data was fetched. A saved copy carries the
- *  time it was saved, not the time it was read back. */
-export type Fetched<T> = { data: T; fetchedAt: number };
+/** What a read returns with its data: when that data was fetched, and whether it is the saved
+ *  copy rather than the server's answer. A saved copy carries the time it was saved, not the
+ *  time it was read back. */
+export type Fetched<T> = { data: T; fetchedAt: number; fromCache: boolean };
 
 const request = async <T>(method: Method, path: string, body?: unknown, opts: RequestOptions = {}): Promise<Fetched<T>> => {
   const token = useSession.getState().token; // ← the RN swap for localStorage.getItem
@@ -123,7 +124,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
     // this exactly as if the request had succeeded — no per-hook offline handling.
     if (cacheable) {
       const cached = await offlineCache.read<T>(offlinePath(path), owner);
-      if (cached) return cached;
+      if (cached) return { ...cached, fromCache: true };
     }
     throw offlineError(requestId);
   };
@@ -157,7 +158,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
     record(res.status);
     if (cacheable) void offlineCache.write(offlinePath(path), offlineData(path, parsed.data), owner);
     if (method !== "GET" && opts.invalidate !== false) afterWrite(path, body);
-    return { data: parsed.data as T, fetchedAt: Date.now() }; // unwrap the { success, message, data } envelope
+    return { data: parsed.data as T, fetchedAt: Date.now(), fromCache: false }; // unwrap the { success, message, data } envelope
   }
 
   // Any answer at all — even a rejection — proves the server is reachable.
@@ -178,7 +179,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
     if (cached) {
       setWaking(true);
       void retryUntilAwake();
-      return cached;
+      return { ...cached, fromCache: true };
     }
   }
   throw err;

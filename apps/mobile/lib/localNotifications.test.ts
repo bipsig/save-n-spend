@@ -300,3 +300,20 @@ test("saves in a row cost one re-plan once they settle (gaps row 85)", async () 
   await settle();
   assert.equal(w.plans(), 1);
 });
+
+test("a budget alert from the bell reaches the lock screen in its own words, title-only with privacy on (gaps row 87)", async () => {
+  relaunch();
+  const w = world();
+  const alert = { _id: "n1", userId: "u", type: "budgetExceeded", title: "Bills & Utilities is over budget", body: `${w.rs(1_150_00)} spent against a ${w.rs(1_000_00)} limit.`, link: { screen: "budget", id: "b9" }, readAt: null, createdAt: "2026-11-16T05:00:00.000Z" } as const;
+  await w.local.fireServerAlert(alert, prefs);
+  assert.deepEqual(last(w.scheduled, "local:alert:n1")?.content, { title: alert.title, body: alert.body, data: { link: alert.link } });
+  assert.equal(last(w.scheduled, "local:alert:n1")?.trigger, null, "at once");
+
+  w.settings.setState({ privacyMode: true });
+  await w.local.fireServerAlert({ ...alert, _id: "n2" }, prefs);
+  assert.deepEqual(last(w.scheduled, "local:alert:n2")?.content, { title: alert.title, data: { link: alert.link } });
+
+  await w.local.fireServerAlert({ ...alert, _id: "n3" }, { ...prefs, enabled: false });
+  assert.equal(last(w.scheduled, "local:alert:n3"), undefined, "the primary switch silences banners");
+  await settle();
+});

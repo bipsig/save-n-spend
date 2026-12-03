@@ -122,7 +122,7 @@ export const useApiPages = <Item,>(
         // A later page with no signal and nothing saved ends the list quietly rather than
         // blanking the rows already shown; the next refresh asks again.
         if (pageParam > 1 && err instanceof ApiError && err.status === 0) {
-          return { data: { items: [], page: pageParam, limit: 0, hasNextPage: false, total: 0 }, fetchedAt: Date.now() };
+          return { data: { items: [], page: pageParam, limit: 0, hasNextPage: false, total: 0 }, fetchedAt: Date.now(), fromCache: false };
         }
         throw err;
       }

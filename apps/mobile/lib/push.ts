@@ -1,12 +1,14 @@
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import type { NotificationLink } from "@save-n-spend/types";
 import { patch } from "@/lib/api";
+import { fireServerAlert } from "@/lib/localNotifications";
 import { routeFor } from "@/lib/notifications";
-import { useNotifications } from "@/store/notifications";
+import { setFreshAlertHandler, useNotifications } from "@/store/notifications";
+import { useSession } from "@/store/session";
 import { colors } from "@/theme";
 
 // The device half of notifications: permission, the token the server pushes to, and what
@@ -137,9 +139,23 @@ export const useNotificationBridge = (enabled: boolean): void => {
       if (response) openFromLink(response.notification.request.content.data);
     });
 
+    // No push lands on this build, so coming back to the app is when the bell catches up
+    // with what the server wrote meanwhile (gaps row 86).
+    const foreground = AppState.addEventListener("change", (state) => {
+      if (state === "active") void useNotifications.getState().load();
+    });
+
+    // A budget alert has no scheduled twin: its banner is the bell row itself (gaps row 87).
+    setFreshAlertHandler((rows) => {
+      const prefs = useSession.getState().user?.prefs?.notifications;
+      for (const row of rows) void fireServerAlert(row, prefs);
+    });
+
     return () => {
       received.remove();
       tapped.remove();
+      foreground.remove();
+      setFreshAlertHandler(null);
     };
   }, [enabled]);
 

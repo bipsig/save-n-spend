@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import type { IAccount, IBill, IGoal, INotificationPrefs, InsightsSummary, RecurringSuggestionsPayload } from "@save-n-spend/types";
+import type { IAccount, IBill, IGoal, INotification, INotificationPrefs, InsightsSummary, RecurringSuggestionsPayload } from "@save-n-spend/types";
 import { get } from "@/lib/api";
 import {
   billNotice,
@@ -512,6 +512,24 @@ export const fireGoalMilestone = async (
   }
   catch (err) {
     console.warn("[local] could not fire goal milestone", err);
+  }
+};
+
+/**
+ * The lock-screen twin of a budget alert the server just wrote to the bell (gaps row 87): its
+ * own words, title-only with privacy on (the title names a percentage, never an amount). The
+ * server already checked the Budget alerts switch; the primary switch silences banners here
+ * as it silences push. Never throws.
+ */
+export const fireServerAlert = async (row: INotification, prefs: INotificationPrefs | undefined): Promise<void> => {
+  if (prefs?.enabled === false) return;
+  try {
+    const { granted } = await Notifications.getPermissionsAsync();
+    if (!granted) return;
+    await deliver(`local:alert:${row._id}`, { title: row.title, body: row.body, privateBody: null }, { link: row.link ?? null }, null);
+  }
+  catch (err) {
+    console.warn("[local] could not fire an alert", err);
   }
 };
 

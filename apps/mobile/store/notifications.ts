@@ -2,6 +2,8 @@ import { create } from "zustand";
 import type { INotification, Paginated } from "@save-n-spend/types";
 import { get, getFetched, patch, post } from "@/lib/api";
 import { errorText } from "@/lib/apiError";
+import { freshAlerts, writeMayNotify } from "@/lib/notifications";
+import { onWrite } from "@/lib/query/invalidate";
 
 /** A page of the feed, plus the badge count over the whole collection. */
 type NotificationFeed = Paginated<INotification> & { unread: number };
@@ -30,6 +32,15 @@ interface NotificationState {
 
 const PAGE_SIZE = 20;
 
+/** The feed's ids as last loaded this session, null before the first load (`freshAlerts`). */
+let known: Set<string> | null = null;
+let onFresh: ((rows: INotification[]) => void) | null = null;
+
+/** Who turns a fresh budget alert into a banner (lib/push's bridge, gaps row 87). */
+export const setFreshAlertHandler = (handler: ((rows: INotification[]) => void) | null): void => {
+  onFresh = handler;
+};
+
 export const useNotifications = create<NotificationState>((set, getState) => ({
   items: [],
   unread: 0,
@@ -46,7 +57,12 @@ export const useNotifications = create<NotificationState>((set, getState) => ({
     // moment of slightly stale copy.
     set({ loading: getState().items.length === 0, error: null });
     try {
-      const { data: feed, fetchedAt } = await getFetched<NotificationFeed>(`/notifications?page=1&limit=${PAGE_SIZE}`);
+      const { data: feed, fetchedAt, fromCache } = await getFetched<NotificationFeed>(`/notifications?page=1&limit=${PAGE_SIZE}`);
+      if (!fromCache) {
+        const fresh = freshAlerts(known, feed.items);
+        known = new Set([...(known ?? []), ...feed.items.map((n) => n._id)]);
+        if (fresh.length) onFresh?.(fresh);
+      }
       set({
         items: feed.items,
         unread: feed.unread,
@@ -139,14 +155,23 @@ export const useNotifications = create<NotificationState>((set, getState) => ({
 
   // On sign-out. One user's notifications must never be on screen under another's
   // session — the next user's first load fills this again.
-  reset: () => set({
-    items: [],
-    unread: 0,
-    page: 1,
-    hasNextPage: false,
-    loading: false,
-    loadingMore: false,
-    error: null,
-    fetchedAt: null,
-  }),
+  reset: () => {
+    known = null;
+    set({
+      items: [],
+      unread: 0,
+      page: 1,
+      hasNextPage: false,
+      loading: false,
+      loadingMore: false,
+      error: null,
+      fetchedAt: null,
+    });
+  },
 }));
+
+// A write that may have made the server write a bell row reloads the feed, so the header's
+// count and the budget banner follow an expense at once (gaps rows 86 and 87).
+onWrite((path) => {
+  if (writeMayNotify(path) && known) void useNotifications.getState().load();
+});

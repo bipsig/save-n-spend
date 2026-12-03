@@ -377,17 +377,17 @@ test("every request the export files make opts out of the cache", () => {
 test("a read says when its data was fetched; a saved copy, when it was saved", async () => {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
   answer = json(200, { success: true, data: ["fresh"] });
-  assert.deepEqual(await api.getFetched("/budgets"), { data: ["fresh"], fetchedAt: 1_000_000 });
+  assert.deepEqual(await api.getFetched("/budgets"), { data: ["fresh"], fetchedAt: 1_000_000, fromCache: false });
   await flush();
 
   mock.timers.tick(3_600_000);
   answer = noSignal;
-  assert.deepEqual(await api.getFetched("/budgets"), { data: ["fresh"], fetchedAt: 1_000_000 });
+  assert.deepEqual(await api.getFetched("/budgets"), { data: ["fresh"], fetchedAt: 1_000_000, fromCache: true });
 
   // D19: a waking server's 502 or gateway page serves the same saved copy and its time.
   for (const waking of [reply(502, "<html>Bad Gateway</html>"), reply(500, "<!doctype html><title>Starting</title>")]) {
     answer = waking;
-    assert.deepEqual(await api.getFetched("/budgets"), { data: ["fresh"], fetchedAt: 1_000_000 });
+    assert.deepEqual(await api.getFetched("/budgets"), { data: ["fresh"], fetchedAt: 1_000_000, fromCache: true });
     assert.equal(api.useServerWaking.getState().waking, true);
   }
   await settle();
