@@ -175,9 +175,9 @@ transaction entered without it. Four pieces cooperate.
 
 | Piece | File | What it does |
 |---|---|---|
-| Read cache | `lib/offlineCache.ts`, used by `lib/api.ts` | Every successful `GET` is written to a JSON file under `documentDirectory/offline-cache/`, keyed by a hash of the path. When a `GET` gets no answer at all, `api.ts` returns the cached copy as if the request had succeeded, so no hook needs offline handling of its own. A write with no answer throws `Couldn't reach the server, so check your connection and try again` (status 0). Cleared on sign-out. |
+| Read cache | `lib/offlineCache.ts`, used by `lib/api.ts` | Every successful `GET` is written to a JSON file under `documentDirectory/offline-cache/`, keyed by a hash of the path. When a `GET` gets no answer at all, `api.ts` returns the cached copy as if the request had succeeded (`{ data, fetchedAt, fromCache: true }`), so no hook needs offline handling of its own. A path relative to today ("this month", `offset=-1`) is saved under the window it covered (`lib/offlineSlot.windowOf`), so a new month offline finds no copy rather than last month's. Copies untouched for 14 days are pruned on each signed-in launch (the session never is). A write with no answer throws `Couldn't reach the server, so check your connection and try again` (status 0). Cleared on sign-out. |
 | Connectivity | `store/connectivity.ts` | `offline` flips from `lib/api.ts` itself: any answer, even a rejection, reports online; no answer reports offline. While offline it pings `/health` every 30 s and on returning to the foreground. |
-| `OfflineBanner` | `components/shell/OfflineBanner.tsx` | "Offline · showing what was saved today at 10:52 am" / "yesterday at 9:15 pm" / "on 12 Nov": the age of **this screen's** data, from the `fetchedAt` the screen passes in `ScreenScaffold`'s `states` (D18 A). A screen that passes none keeps the 2.8.2 line, "Offline — showing data from 3:42 pm" (the last time the app was online). Drawn by `ScreenStrip` under every scaffold header. |
+| `OfflineBanner` | `components/shell/OfflineBanner.tsx` | "Offline · showing what was saved today at 10:52 am" / "yesterday at 9:15 pm" / "on 12 Nov": the age of **this screen's** data, from the `fetchedAt` the screen passes in `ScreenScaffold`'s `states` (D18 A). A screen with no saved data of its own (Settings, Trip import) says "Offline · last online yesterday at 3:42 pm". Drawn by `ScreenStrip` under every scaffold header. |
 | Outbox | `store/outbox.ts`, `lib/outbox.ts`, `lib/outboxDrain.ts`, `lib/outboxPolicy.ts` | A new transaction captured offline is queued with its `clientId` and `Idempotency-Key` (the same value) and replayed FIFO on reconnect and on launch, sending the same key every time. What happens next is decided by the error's `code` (table below). An item queued by 2.6.0 has no key; it is given one, saved to the file, before its first send. The outbox file deliberately survives sign-out. |
 
 | Answer | Outbox does |
@@ -505,13 +505,25 @@ Three reports can leave the app, and they share one frame.
 | Insights | `ExportSheet` with `kind="insights"` | `exportInsightsWindow` in `lib/insightsExport.ts` | PDF only |
 | Investments | `InvestmentsExportSheet` | `exportInvestments` in `lib/investmentsExport.ts` | PDF with chosen sections, or the ledger as CSV |
 
+**One shell (2.9.0).** Both sheets render `ReportExportSheet` with a descriptor (`title`,
+`blurb`, `formats`; the first format is where every opening starts) and their own controls.
+The shell owns the `{ present, dismiss }` handle, the reset on every opening, the offline
+refusal, the button and its states, the message above it, the empty nudge and the toast;
+`useExportRun` and `lib/exportRun.settleExport` are the run. A report's `build` returns
+`{ shared, count, done, empty }`. Files are named by `lib/exportFileName.exportFileName`
+for the period they cover (`save-n-spend-transactions-2026-10.csv`), and every file,
+the backup included, goes out through `shareFile` in `lib/export.ts`.
+
 **`ExportSheet`** serves Activity, Insights and Settings. It opens on the page's own
 range and offset (`defaultRange`, `defaultOffset`), so the span exported is the span
-being looked at. `kind="insights"` drops the **All** range, shows the CSV card as
-unavailable (the value of that report is its charts, which a spreadsheet cannot hold),
-and takes `insightsData` so the summary already on screen is reused when the picked
-span is the one in view. An empty span is a warning in the sheet, not an error: the fix
-is the chips directly above it.
+being looked at. From Activity it also gets `filters` (the list's filters and search, and
+how they read) and shows them with an **Only what's filtered** switch, on by default; the
+export pages then use Activity's own query. `kind="insights"` drops the **All** range,
+shows the CSV card as unavailable (the value of that report is its charts, which a
+spreadsheet cannot hold), and takes `insightsData` so the summary already on screen is
+reused when the picked span is the one in view and it was fetched live
+(`insightsFromCache` false). An empty span is a warning in the sheet, not an error: the
+fix is the chips directly above it.
 
 **`InvestmentsExportSheet`** adds four things. A **Period** row of chips: `6M`, `1Y`,
 `All time`, and one chip per **financial year** the history touches (`FY 2025–26`, April
@@ -554,9 +566,8 @@ hides the sections: a ledger is always the contents.
 2. **Entry point.** Return an `ExportResult` (`{ shared, count }`) so the sheet can tell
    "nothing in range" from success.
 3. **Sheet.** If it is another window over transactions or insights, extend
-   `ExportSheet`'s `kind`. If it has its own options, copy `InvestmentsExportSheet`:
-   `AppSheet` with `scrollable` and a `footer` CTA, the `useConnectivity` offline guard,
-   `FormatCards` for the format, and `Chip` rows for the choices.
+   `ExportSheet`'s `kind`. Otherwise render `ReportExportSheet` with your descriptor,
+   `build`, `blocked` and `Chip` rows for the choices, as `InvestmentsExportSheet` does.
 4. **Entry button.** Add an export action to the screen header, disabled when there is no
    data, as Insights and Investments do.
 

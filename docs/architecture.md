@@ -400,9 +400,23 @@ exists to prevent:
 From 2.8.9 a bill's due day, a goal's target date and a holding's start are stored as
 `YYYY-MM-DD` (`dueDay`, `deadlineDay`, `investedSinceDay`, like a trip's `closedOn`) beside
 the instant older builds wrote, which replies still carry at that day's midnight in the
-current zone. Records saved earlier have only the instant and are read as a day in the
-current zone (`utils/calendarDays.ts`; no migration). A monthly bill also keeps its
-`anchorDay`, so a bill on the 31st is due 28 Feb and then 31 Mar.
+current zone. A monthly bill also keeps its `anchorDay`, so a bill on the 31st is due
+28 Feb and then 31 Mar.
+
+From 2.9.0 (`utils/calendarDays.ts`, `services/storedDays.ts`):
+
+- Every write that stores the day also stores the instant written with it (`dueDayAt`,
+  `deadlineDayAt`, `investedSinceDayAt`; internal, never in a reply). The day is trusted only
+  while the instant still equals that one. If an older API (2.8.8 after a Render rollback)
+  moved the instant, the day is read from the instant, a bill's `settledDue` is ignored with
+  it, and its anchor is kept only if the new day is that anchor clamped to the month. So a
+  2.8.8 edit is kept and a bill paid there is not paid again.
+- A record with no day yet (saved before 2.8.9) gets one the first time `GET /bills`,
+  `/goals`, `/accounts` or `/investments` reads it, in the account's zone. These writes match
+  the instant they read and leave `updatedAt` alone.
+- Changing `prefs.timeZone` re-anchors every bill, goal and holding in the same transaction:
+  each keeps the day it named in the old zone, written as midnight in the new one.
+- A bill edit that sends back the same day stores it too.
 
 An instant is absolute. A calendar date only means something once you say whose
 zone it is in — "September" starts five and a half hours earlier for a user in
@@ -484,6 +498,18 @@ the design:
 **Important**
 `notify` never throws. Its callers include a `POST` that has already committed
 money, and a failed nudge must not turn a successful write into a 500.
+
+**One copy of the words (2.9.0).** Every title and body the reminder job, the goal
+milestone alert and the phone's local banners write comes from
+`packages/types/src/notificationCopy.ts`. The API can't load that package at run time
+(Render runs `node dist/`), so `utils/notificationCopy.ts` is the same file byte for byte,
+and `notificationCopy.test.ts` fails if they differ: edit the package's file and copy it
+over. Every write that commits an expense (a transaction created or edited, a bill paid)
+calls `afterExpenseCommitted`, which checks budget alerts. Budget alerts have no scheduled
+twin on the phone: the bell reloads after a spend, a bill payment or a goal contribution and
+on returning to the app, and a new budget alert row becomes a local banner in its own
+words, title-only with privacy on. Local banners are planned one run at a time; a run
+replaces what it plans and cancels only what it no longer plans.
 
 ### The in-app feed is the source of truth
 

@@ -1908,7 +1908,7 @@ from the user document (default `INR`).
 | `other` | `{ total, share, count } \| null` | 2.8.8. Every slice after the fifth as one row: their total, their `share` summed, and how many. With it and `uncategorised` the shares add up to 100.0. `null` with five slices or fewer. |
 | `biggestExpense` | object \| null | `{ title, amount, occurredAt }`, everyday spending only (`tripId` empty). |
 | `timeline` | `ReviewMoment[]` | Dated, sorted ascending, short on purpose. See below. |
-| `habits` | object | `streakAtEnd` (streak ending on the period's last day), `activeDays` (days with any non-adjustment transaction), `totalDays`, `noSpendDays` (`totalDays - activeDays`). |
+| `habits` | object | `streakAtEnd` (streak ending on the period's last day), `activeDays` (days with any non-adjustment transaction), `totalDays`, `noSpendDays` (days with no `expense`, from 2.9.0; before, `totalDays - activeDays`). |
 | `netWorth` | object \| null | `{ total, previousTotal }` at the period's two boundaries. Month only; `null` for a week, or when history does not reach back. Counts the same accounts as today's net worth from 2.8.4 ([Net-worth history](#net-worth-history)). |
 | `goals` | `ReviewGoalContribution[]` | Goals with a logged contribution in the period, biggest first. Name falls back to `Goal` for a deleted goal. |
 | `bills` | `ReviewBillSummary` | `paidCount` (bills with `lastPaidAt` in the period, recurring included), `dueCount` and `late` (one-off bills only; a recurring bill's past due dates are not recoverable). |
@@ -1940,9 +1940,9 @@ Rows already stored (notifications, highlight history) keep the text they were
 written with.
 
 **Important**
-`habits.noSpendDays` means "days with no transaction of any non-adjustment kind".
-The dashboard's `forYou.noSpendDays` means "days with no expense". The two
-differ for a day that has only income or a transfer.
+From 2.9.0 `habits.noSpendDays` and the dashboard's `forYou.noSpendDays` mean the same:
+days with no expense (`services/figures.ts`). A day with only income or a transfer is a
+no-spend day, and still an `activeDays` day.
 
 ## Cash flow
 
@@ -3059,7 +3059,7 @@ These are verified against the code and have **not** been fixed. They are listed
 9. **Archiving an account does not clear `prefs.defaultAccount`** in `archiveAccount`. The mobile app clears it with a separate `PATCH /users/me`.
 10. **Fixed in 2.8.0: `POST /accounts` refuses `investmentKind`, `currentValue`, `investedSince` and `investedHow` on any other `type`** (`400`, `… is only for investments`).
 11. **Bulk convert skips ineligible IDs silently** and returns only a count, so a caller cannot tell which IDs were skipped.
-12. **`GET /transactions` cannot return adjustments.** `type` allows only `expense`, `income` and `transfer`, yet the old reference said to pass `type` to see them, and the controller comment says exports still carry them. The mobile export omits them too, so a CSV or PDF ledger does not add up to account balances after a sync.
+12. **`GET /transactions` cannot return adjustments.** `type` allows only `expense`, `income` and `transfer`. As decided (decision 2), exports keep Activity's rows and leave corrections out; from 2.9.0 the app's export no longer carries dead adjustment labels. A CSV or PDF still does not add up to account balances after a sync.
 13. **Fixed in 2.8.7: `PATCH /categories/reorder` names `ids` on a foreign or missing id**, as accounts' reorder does.
 
 ### Planning, insights and operations
@@ -3118,8 +3118,8 @@ excluded from every income, expense and spend figure here (they match
 `services/reviewService.ts:42`, `:56`). They do move `netWorth` and the
 reconstructed `netWorthTrend` (`services/netWorthHistoryService.ts:63`). Transfers
 are the odd one: they count as a logged day for the streak and `activeDays`, but
-not for the dashboard's `noSpendDays`, so the two no-spend definitions differ
-(`controllers/dashboardController.ts:194` against `services/reviewMath.ts:8`).
+not as a spend day; since 2.9.0 both `noSpendDays` count spend days only
+(`services/figures.ts`).
 
 **4. Fixed in 2.8.0: `GET /bills` filters on the status it shows.**
 `?status=paid` includes a recurring bill paid this period, and `?status=overdue`
