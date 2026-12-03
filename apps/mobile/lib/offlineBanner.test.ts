@@ -46,8 +46,10 @@ test("a saved time ahead of the phone's clock still reads today", () => {
   assert.equal(savedWhen(Date.parse("2026-11-17T06:30:00Z"), IST), "today at 12:00 pm");
 });
 
-test("without fetchedAt the 2.8.2 line stays", () => {
+test("without fetchedAt the line says when the app was last online, with the day (gaps row 90)", () => {
   now("2026-11-16T06:30:00Z");
-  assert.equal(offlineBannerText(undefined, Date.parse("2026-11-15T15:45:00Z"), IST), "Offline — showing data from 9:15 pm");
-  assert.equal(offlineBannerText(null, null, IST), "Offline — showing saved data");
+  assert.equal(offlineBannerText(undefined, Date.parse("2026-11-15T15:45:00Z"), IST), "Offline · last online yesterday at 9:15 pm");
+  assert.equal(offlineBannerText(undefined, Date.parse("2026-11-16T05:22:00Z"), IST), "Offline · last online today at 10:52 am");
+  assert.equal(offlineBannerText(undefined, Date.parse("2026-11-12T04:00:00Z"), IST), "Offline · last online on 12 Nov");
+  assert.equal(offlineBannerText(null, null, IST), "Offline · showing what was saved");
 });

@@ -11,10 +11,10 @@ export const savedWhen = (fetchedAt: number, zone: string): string => {
   return `on ${formatInstant(fetchedAt, "day", zone)}`;
 };
 
-/** D18 A: the age of what this screen shows. A screen that doesn't pass its `fetchedAt` keeps
- *  the 2.8.2 line, which is the last time the app was online. */
+/** D18 A: the age of what this screen shows. A screen with no saved data of its own (Settings,
+ *  Trip import) says when the app was last online, with the day (gaps row 90). */
 export const offlineBannerText = (fetchedAt: number | null | undefined, lastOnlineAt: number | null, zone: string): string => {
   if (typeof fetchedAt === "number") return `Offline · showing what was saved ${savedWhen(fetchedAt, zone)}`;
-  if (lastOnlineAt) return `Offline — showing data from ${formatInstant(lastOnlineAt, "time", zone)}`;
-  return "Offline — showing saved data";
+  if (lastOnlineAt) return `Offline · last online ${savedWhen(lastOnlineAt, zone)}`;
+  return "Offline · showing what was saved";
 };
