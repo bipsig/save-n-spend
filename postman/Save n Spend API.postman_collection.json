@@ -879,7 +879,7 @@
     },
     {
       "name": "Budgets",
-      "description": "Monthly limits per category. `month` is `YYYY-MM`. `limit` is integer paise.",
+      "description": "Limits per category: one month, or repeating from a month (2.9.0). `month` is `YYYY-MM`. `limit` is integer paise.",
       "item": [
         {
           "name": "List budgets",
@@ -945,7 +945,81 @@
             "method": "DELETE",
             "header": [],
             "url": { "raw": "{{BASE_URL}}/budgets/{{budgetId}}", "host": ["{{BASE_URL}}"], "path": ["budgets", "{{budgetId}}"] },
-            "description": "Removes the budget for that category and month."
+            "description": "No query: a one-month budget is deleted; a repeating one that started before this month stops from this month (2.8.9 and older send this)."
+          },
+          "response": []
+        },
+        {
+          "name": "Create repeating budget",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 201 && json?.data?._id) pm.collectionVariables.set('budgetId', json.data._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"category\": \"{{categoryId}}\",\n  \"month\": \"2026-11\",\n  \"limit\": 1000000,\n  \"repeat\": true\n}" },
+            "url": { "raw": "{{BASE_URL}}/budgets", "host": ["{{BASE_URL}}"], "path": ["budgets"] },
+            "description": "2.9.0. `repeat: true` covers `month` and every later month until stopped. 409 `duplicate` if a budget already governs the category in `month`."
+          },
+          "response": []
+        },
+        {
+          "name": "Update budget for one month",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"limit\": 1500000,\n  \"scope\": \"month\",\n  \"month\": \"2026-12\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/budgets/{{budgetId}}", "host": ["{{BASE_URL}}"], "path": ["budgets", "{{budgetId}}"] },
+            "description": "2.9.0. Writes December's own limit (an override over a repeating budget). Other months keep theirs. Returns the override."
+          },
+          "response": []
+        },
+        {
+          "name": "Update budget from a month on",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"limit\": 1200000,\n  \"scope\": \"onward\",\n  \"month\": \"2027-01\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/budgets/{{budgetId}}", "host": ["{{BASE_URL}}"], "path": ["budgets", "{{budgetId}}"] },
+            "description": "2.9.0. From January on the limit is ₹12,000.00; December and earlier keep the old limit in a row of their own. The repeating row keeps its id."
+          },
+          "response": []
+        },
+        {
+          "name": "Stop budget from a month",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{BASE_URL}}/budgets/{{budgetId}}?scope=onward&month=2027-01",
+              "host": ["{{BASE_URL}}"],
+              "path": ["budgets", "{{budgetId}}"],
+              "query": [
+                { "key": "scope", "value": "onward" },
+                { "key": "month", "value": "2027-01" }
+              ]
+            },
+            "description": "2.9.0. No budget for the category from January on; earlier months keep theirs."
           },
           "response": []
         }

@@ -16,6 +16,7 @@ For tokens and components, see [Design system](design-system.md).
 - [Add a full-screen form](#add-a-full-screen-form)
 - [Add a bottom sheet](#add-a-bottom-sheet)
 - [Export a report](#export-a-report)
+- [Repeating budgets](#repeating-budgets)
 - [Investments screens](#investments-screens)
 - [Charts](#charts)
 - [Add a period selector](#add-a-period-selector)
@@ -570,6 +571,26 @@ hides the sections: a ledger is always the contents.
    `build`, `blocked` and `Chip` rows for the choices, as `InvestmentsExportSheet` does.
 4. **Entry button.** Add an export action to the screen header, disabled when there is no
    data, as Insights and Investments do.
+
+## Repeating budgets
+
+2.9.0. The rule for which budget governs a month is the API's (`services/budgetMath.ts`); the
+phone only says what it got and what each choice sends. `lib/budgetScope.ts` holds both, pure
+and tested:
+
+- **Row line** (`sourceLine`): "Every month since Nov", "December only · usually ₹10,000.00"
+  (an override; the usual limit goes through `formatMoney`, so the mask applies), "September
+  only". An older API sends no `kind`; every row is then a one-month budget.
+- **"Use … for"** in `BudgetLimitSheet` (`asksScope`, `defaultScope`): shown in the current
+  month for a new budget, and for an edit once the limit changed. New and repeating budgets
+  start on "December on" (decision 4.1); one-month budgets and overrides on "December only".
+  A past month is always edited for that month alone (an override), so history can be
+  corrected without touching later months.
+- **Footer**: "Stop this budget" on a repeating budget or an override in the current month
+  (confirm, then the usual delete hold with `deleteTarget.budgetStop`), "Use the usual …" on an
+  override, "Remove from budget" on a one-month budget.
+- **Undo** (`undoFor`): the old limit with the same scope; an edit that made an override is
+  undone by deleting it (`undoByDelete`). Making a one-month budget repeat has no Undo.
 
 ## Investments screens
 

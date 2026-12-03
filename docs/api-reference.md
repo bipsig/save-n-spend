@@ -107,7 +107,8 @@ without the header.
 `PUT /trips/{id}/plan`, `DELETE /trips/{id}/plan`, `POST /trips/{id}/close`,
 `POST /trips/{id}/import/commit`. Creates and the due-date move:
 `POST /categories`, `POST /budgets`, `POST /bills`, `POST /bills/{id}/skip`,
-`POST /goals`, `POST /trips`. Any other route ignores the header. Each of these
+`POST /goals`, `POST /trips`. Since 2.9.0, also `PATCH /budgets/{id}` and
+`DELETE /budgets/{id}` (a repeating budget's change can write two rows). Any other route ignores the header. Each of these
 writes inside a transaction, so its record is marked committed in the same commit.
 
 ## If-Match
@@ -1087,16 +1088,25 @@ not say which IDs were skipped.
 
 ## Budgets
 
-A budget is a spending limit for one category in one month.
+A budget is a spending limit for one category. Since 2.9.0 (decision 4 a) it either covers
+one month, or **repeats** every month from a start month until it is stopped. A one-month
+budget in a month a repeating one also covers is an **override**: it wins in that month only.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/budgets` | Lists budgets for a month with spend-to-date. |
-| `POST` | `/budgets` | Creates a budget. |
-| `PATCH` | `/budgets/{id}` | Changes the limit. |
-| `DELETE` | `/budgets/{id}` | Deletes the budget. |
+| `GET` | `/budgets` | Lists the budgets that govern a month, with spend-to-date. |
+| `POST` | `/budgets` | Creates a one-month or repeating budget. |
+| `PATCH` | `/budgets/{id}` | Changes the limit for one month or from a month on. |
+| `DELETE` | `/budgets/{id}` | Removes a one-month budget, or stops a repeating one from a month. |
 
-All four require a bearer token.
+All four require a bearer token. `PATCH` and `DELETE` take `Idempotency-Key` (2.9.0).
+
+**Which budget governs a month** (`services/budgetMath.resolveBudgets`, the one rule every
+reader goes through: this list, budget alerts, Health, highlights, Safe to spend): per
+category, a one-month row for that month; otherwise the repeating row with the latest start
+at or before the month whose `endMonth` is empty or not before it. Past months never change
+by accident: a change "from December on" ends the old row in November and starts the new
+limit in December.
 
 ### GET /budgets
 
@@ -1104,13 +1114,15 @@ All four require a bearer token.
 |---|---|---|---|
 | `month` | `YYYY-MM` | The current month **in the caller's zone** | Which month's budgets to return. Must match `^\d{4}-(0[1-9]\|1[0-2])$`. |
 
-`data` is an array of `{ budget, spent }`. It is `[]` when the month has no
-budgets.
+`data` is an array of `{ budget, spent, kind, usualLimit? }`. It is `[]` when nothing
+governs the month.
 
 | Field | Type | Description |
 |---|---|---|
-| `budget` | object | The stored budget: `_id`, `userId`, `category` (category ID, not populated), `month`, `limit`, `createdAt`, `updatedAt`. |
+| `budget` | object | The governing row: `_id`, `category` (category ID, not populated), `month` (a repeating budget's first month), `limit`, `repeat`, `endMonth` (`YYYY-MM` or `null`), `createdAt`, `updatedAt`. |
 | `spent` | integer | Paise spent against this budget's category in that month. |
+| `kind` | string | 2.9.0. `month` (one-month), `repeating`, or `override` (one-month over a repeating one). |
+| `usualLimit` | integer | 2.9.0, on `override` only: the repeating budget's limit. |
 
 `spent` is the sum of `expense` transactions in the zone-local month whose
 `tripId` is empty, grouped by category, with the category's sub-categories added
@@ -1137,34 +1149,69 @@ health score's budgets pillar, so the three never disagree about `spent`.
 
 | Field | Type | Constraints |
 |---|---|---|
-| `category` | string | Required. Category ID. Must be the caller's and not archived, or the request fails with `400` `invalid_reference`, `Category isn't one of your categories any more. Pick another`. |
-| `month` | string | Required. `YYYY-MM`, same pattern as above. |
+| `category` | string | Required. Category ID. Must be the caller's, an expense category and not archived, or the request fails with `400` `invalid_reference`, `Category isn't one of your categories any more. Pick another`. |
+| `month` | string | Required. `YYYY-MM`, same pattern as above. For a repeating budget, its first month. |
 | `limit` | integer | Required. Positive paise. |
+| `repeat` | boolean | 2.9.0. Optional, default `false`: a one-month budget, as every older app makes. `true` repeats it from `month`. |
 
-Returns `201` with the created budget, message `Budget created`. There is a
-unique index on `(userId, category, month)`, so a second budget for the same
-category and month is a `409` `duplicate`, `You already have a budget for this
-category this month`.
+Returns `201` with the created budget, message `Budget created`. If a budget already
+governs that category in `month` (a one-month one, or a repeating one that covers it), the
+request is a `409` `duplicate`, `You already have a budget for this category this month`.
+The unique index is `(userId, category, month, repeat)` (`budget_month_repeat_unique`), so a
+repeating budget and an override can share a start month.
 
 **Note**
-The server does not check the category's `kind` or whether its parent or a child
-already carries a budget. Both rules are enforced only by the mobile picker.
+The server does not check whether the category's parent or a child already carries a
+budget. That rule is enforced only by the mobile picker.
 
 ### PATCH /budgets/{id}
 
 | Field | Type | Constraints |
 |---|---|---|
 | `limit` | integer | Required. Positive paise. |
+| `scope` | string | 2.9.0. Optional, with `month`. `month`: that month only. `onward`: that month and every later one. |
+| `month` | string | 2.9.0. Optional, with `scope`. `YYYY-MM`. |
 
-`limit` is the only field. To move a budget to another category or month, delete
-it and create a new one. Returns `200` with the updated budget (`Budget
-updated`), or `404` `not_found`, `That budget doesn't exist any more`. Changing
-a limit does not raise or retract a budget notification; alerts are evaluated
-only when an expense is written.
+`scope` and `month` come together, or the request is `400` `invalid_input`. What each does to
+the category of budget `{id}`:
+
+| Request | Effect |
+|---|---|
+| `scope: "month"` | Writes the one-month row for `month` (an override if a repeating budget covers it). Other months are untouched. |
+| `scope: "onward"` | From `month` on, the limit is `limit`. The repeating row covering `month` keeps its `_id` and now starts at `month`; a copy with the old limit ends the month before. An override in `month` gives way. A one-month budget in its own month becomes repeating, keeping its `_id`. |
+| No `scope` (2.8.9 and older), one-month row | Changes its limit, as before. |
+| No `scope`, repeating row covering this month (caller's zone) | Same as `scope: "onward"` from this month: past months keep their limit. |
+| No `scope`, repeating row that ended or starts later | Changes that row's limit in place (it covers only its own months). |
+
+Returns `200` with the row that now governs (`Budget updated`), or `404` `not_found`, `That
+budget doesn't exist any more`. With `If-Match`, the check is on row `{id}`. Changing a limit
+does not raise or retract a budget notification; alerts are evaluated only when an expense is
+written. To move a budget to another category, stop it and create a new one.
 
 ### DELETE /budgets/{id}
 
-Returns `200` with `data: null` (`Budget deleted`), or `404` `not_found`.
+| Query | Effect |
+|---|---|
+| none, one-month row | Deletes it (an override's repeating budget then governs that month again). |
+| none, repeating row that started before this month (caller's zone) and still covers it | Stops it from this month: `endMonth` becomes last month. |
+| none, any other repeating row | Deletes it. |
+| `scope=onward&month=YYYY-MM` (2.9.0) | No budget for the category from `month` on: rows starting at or after it go, a repeating row covering it ends the month before. Earlier months keep theirs. |
+
+`scope` must be `onward` and come with `month`, or `400` `invalid_input`. Returns `200` with
+`data: null` (`Budget deleted`), or `404` `not_found`.
+
+### Index migration and the 4.2 move
+
+At boot (`server.ts` → `services/budgetIndex.migrateBudgetIndex`, after the database
+connects) the API sets `repeat: false, endMonth: null` on rows saved before 2.9.0, builds
+`budget_month_repeat_unique`, and only then drops the old `userId_1_category_1_month_1`.
+Every step is safe to repeat; a failure is logged and the API carries on.
+
+`scripts/repeatLatestBudgets.ts` (decision 4.2 a) makes each category's latest budget repeat
+from its month when that month is last month or this month in the user's zone. It sets
+`repeat: true, endMonth: null` on at most one row per category, never on a category that
+already repeats, and changes no limit, month or timestamp. Dry run by default; `--apply`
+writes; prod needs `--db save-n-spend-prod --prod-approved`; it refuses `NODE_ENV=production`.
 
 ## Bills
 

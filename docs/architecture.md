@@ -16,6 +16,7 @@ every change must preserve.
 - [Time zones](#time-zones)
 - [Notifications](#notifications)
 - [Health score](#health-score)
+- [Budgets](#budgets)
 - [Trips](#trips)
 - [Investments](#investments)
 - [Exports](#exports)
@@ -739,6 +740,29 @@ judgements, and the client's job is to not disagree with the server.
 > the user they are fine while the number says they are not, and colour is what
 > people read before text. Pillar rows are coloured by their **own** score, not
 > the total, so one weak pillar under a healthy total is findable at a glance.
+
+## Budgets
+
+2.9.0 (decision 4 a). A `Budget` row is either one month (`repeat: false`) or repeating
+(`repeat: true`, from `month` until `endMonth`, `null` while it runs on). Nothing is written on
+the 1st: a repeating budget simply covers the new month, so Safe to spend, budget alerts,
+Health and highlights keep working whether or not the app is opened.
+
+- **One reader.** `budgetService.budgetProgress` reads the rows that could govern a month
+  (`budgetMath.monthFilter`) and resolves them per category (`resolveBudgets`): a one-month row
+  for the month wins (an override if a repeating row also covers it), else the repeating row
+  with the latest start that hasn't ended. Every budget figure goes through it.
+- **Writes** (`services/budgetWrites.ts`, inside one transaction): `applyMonth` writes the
+  one-month row; `applyOnward` splits the covering repeating row so the months before keep
+  their limit in a copy, while the original keeps its `_id` (an older app's Undo PATCHes that
+  id again); `stopFrom` deletes rows from the month on and ends the one covering it.
+- **Index.** Unique `(userId, category, month, repeat)`. `budgetIndex.migrateBudgetIndex` runs
+  after connect: backfill `repeat: false`, build the new index, then drop the old
+  `(userId, category, month)` one.
+- **Rollback to 2.8.9.** Its API reads only `{ userId, month }`, so a repeating budget shows in
+  its start month only, and a month with both an override and a repeating start shows two
+  rows. Its model asks for the old unique index, which fails to build once such a pair exists
+  (logged; the API runs on).
 
 ## Trips
 
