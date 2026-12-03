@@ -89,6 +89,25 @@ test("prune deletes the unowned copies at once, old owned ones by age, and keeps
   assert.deepEqual(await outbox.readOutbox(U1), [legacyItem]);
 });
 
+test("a signed-in launch prunes copies untouched for 14 days (gaps row 93)", async () => {
+  const fs = oldAppDisk();
+  const { cache } = launch(fs);
+  const day = 86_400_000;
+  assert.equal(cache.PRUNE_AFTER_MS, 14 * day);
+  for (const [path, age] of [["/transactions?search=old", 15 * day], ["/transactions?search=recent", 13 * day]] as const) {
+    await cache.write(path, path, U1);
+    const file = [...fs.files.keys()].find((f) => fs.files.get(f)!.includes(`"${path}"`))!;
+    fs.files.set(file, JSON.stringify({ ...JSON.parse(fs.files.get(file)!), fetchedAt: Date.now() - age }));
+  }
+  await cache.write("/auth/me", { _id: U1 }, U1);
+  const me = [...fs.files.keys()].find((f) => fs.files.get(f)!.includes(`"owner":"${U1}"`) && fs.files.get(f)!.includes(`"/auth/me"`))!;
+  fs.files.set(me, JSON.stringify({ ...JSON.parse(fs.files.get(me)!), fetchedAt: Date.now() - 60 * day }));
+  await cache.prune(cache.PRUNE_AFTER_MS);
+  assert.deepEqual((await cache.read("/auth/me", U1))?.data, { _id: U1 }, "the session is never pruned by age");
+  assert.equal(await cache.read("/transactions?search=old", U1), null);
+  assert.equal((await cache.read("/transactions?search=recent", U1))?.data, "/transactions?search=recent");
+});
+
 test("the first launch at a new epoch clears old responses once and keeps the signed-in user and the queue", async () => {
   const fs = oldAppDisk(null);
   const { cache, outbox } = launch(fs);

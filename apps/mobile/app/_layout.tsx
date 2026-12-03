@@ -187,6 +187,8 @@ const RootLayout = () => {
       // Catches up on anything left queued from a prior session — an app killed mid-drain
       // just replays from here; the clientId dedupe on the server makes that safe.
       const userId = useSession.getState().user?._id;
+      // Every search, filter and page saves a copy; the ones not read again in two weeks go.
+      void offlineCache.prune(offlineCache.PRUNE_AFTER_MS);
       if (userId) {
         void useOutbox.getState().load(userId).then(() => useOutbox.getState().drain());
         void useLastOpened.getState().hydrate(userId);

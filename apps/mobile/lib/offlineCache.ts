@@ -144,6 +144,10 @@ export const clearAll = async (): Promise<void> => {
   }
 };
 
+/** How long a saved copy nobody has refreshed is kept: each signed-in launch prunes older ones
+ *  (app/_layout.tsx, gaps row 93). */
+export const PRUNE_AFTER_MS = 14 * 86_400_000;
+
 /** Garbage-collects the long tail of one-off keys (every debounced search term makes
  *  one) rather than special-casing them — anything untouched past `maxAgeMs` goes. */
 export const prune = async (maxAgeMs: number): Promise<void> => {
@@ -160,8 +164,10 @@ export const prune = async (maxAgeMs: number): Promise<void> => {
         const entry = JSON.parse(raw) as Entry<unknown>;
         // An entry with no owner (2.8.5 and earlier) is never served again, whatever its age;
         // the saved `/auth/me` is spared while its read can still adopt it.
+        // The session never ages out: an offline launch weeks later still needs it.
         const unowned = !entry.owner && entry.path !== "/auth/me";
-        if (unowned || entry.fetchedAt < cutoff) await FileSystem.deleteAsync(file, { idempotent: true });
+        const stale = entry.fetchedAt < cutoff && entry.path !== "/auth/me";
+        if (unowned || stale) await FileSystem.deleteAsync(file, { idempotent: true });
       }
       catch {
         // An unreadable entry is exactly the kind of thing pruning should remove.
