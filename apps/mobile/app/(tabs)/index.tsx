@@ -40,6 +40,7 @@ import { useHighlights } from "@/lib/highlights";
 import { useBudgets, budgetTotals, currentMonth } from "@/lib/budgets";
 import { mergeScreenStates } from "@/lib/screenStates";
 import { projectSafeToSpend } from "@/lib/forecast";
+import { paceToSave } from "@/lib/paceToSave";
 import { milestoneCrossed } from "@/lib/netWorthMilestone";
 import NetWorthMilestoneBanner from "@/components/data/NetWorthMilestoneBanner";
 import { currentPeriodKey } from "@/lib/reviews";
@@ -236,15 +237,11 @@ const HomeScreen = () => {
   // Null when there isn't enough of the month yet, or it's already closed — the card
   // and the week pulse below both fall back to stating today's figure alone.
   const forecast = projectSafeToSpend(budgets, bills, categories, month);
-  // This MONTH's income-so-far against expenses-so-far plus the forecast's own daily
-  // rate projected across the days left — not the week's figures, which the pulse row
-  // states on their own. Income is never projected forward (see lib/forecast) — it's
-  // typically lumpy, so income-to-date only ever understates likely savings, the safer
-  // direction to be wrong in.
-  // This month's own figures close the flow series whatever the tiles' period is.
+  // This month's own figures close the flow series whatever the tiles' period is. Shown when
+  // the forecast is, which is when enough of the month has gone to measure a rate.
   const thisMonth = dashboardSummary?.flowTrend.at(-1);
   const savingsPace = forecast && thisMonth
-    ? thisMonth.income - (thisMonth.expense + forecast.dailyBurnRate * budgetTotalsThisMonth.daysLeft)
+    ? paceToSave(thisMonth.income, thisMonth.expense, budgetTotalsThisMonth.daysElapsed, budgetTotalsThisMonth.daysLeft)
     : undefined;
 
   // Null with fewer than 2 trend points — nothing to compare against yet, same as the
