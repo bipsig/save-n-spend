@@ -161,8 +161,19 @@ export interface IBudget {
   _id: string
   userId: string
   category: string       // Category._id
-  month: string          // 'YYYY-MM'
+  month: string          // 'YYYY-MM'; a repeating budget's first month
   limit: number          // paise cap for the month (spent is computed, not stored)
+  repeat?: boolean       // 2.9.0: covers every month from `month` to `endMonth`
+  endMonth?: string | null
+  updatedAt?: string
+}
+
+/** One row of GET /budgets. `kind` and `usualLimit` arrive from the 2.9.0 API. */
+export interface IBudgetSummary {
+  budget: IBudget
+  spent: number
+  kind?: 'month' | 'repeating' | 'override'
+  usualLimit?: number
 }
 
 export interface IBill {

@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import app from './app';
 import connectDB from './config/db';
 import { startReminderJob } from './jobs/reminderJob';
+import { migrateBudgetIndexQuietly } from './services/budgetIndex';
 
 dotenv.config();
 
@@ -27,7 +28,7 @@ const start = (): void => {
 
   // Not awaited, and it never rejects — it retries until Atlas answers. The reminder job
   // is scheduled only once that lands, because its first act is a query.
-  void connectDB({ retryForever: true }).then(startReminderJob);
+  void connectDB({ retryForever: true }).then(migrateBudgetIndexQuietly).then(startReminderJob);
 };
 
 start();

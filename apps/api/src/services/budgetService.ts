@@ -3,6 +3,7 @@ import Budget, { type IBudget } from "../models/Budget";
 import Category from "../models/Category";
 import Transaction from "../models/Transaction";
 import { monthRange } from "../utils/monthRange";
+import { monthFilter, resolveBudgets, type BudgetKind } from "./budgetMath";
 
 // "What has been spent against each budget this month" — asked by the budgets screen,
 // by the alert that fires when a transaction crosses a limit, and by the weekly digest.
@@ -11,9 +12,12 @@ import { monthRange } from "../utils/monthRange";
 // the screen the notification opens.
 
 export type BudgetProgress = {
+    /** The row that governs this month (budgetMath.resolveBudgets). */
     budget: IBudget;
     /** Paise spent in this budget's category, its children rolled in. */
     spent: number;
+    kind: BudgetKind;
+    usualLimit?: number;
 };
 
 /**
@@ -30,7 +34,7 @@ export const budgetProgress = async (
 ): Promise<{ label: string; items: BudgetProgress[] }> => {
     const { start, next, label } = monthRange(zone, month);
 
-    const budgets = await Budget.find({ userId, month: label });
+    const budgets = resolveBudgets(await Budget.find({ userId, ...monthFilter(label) }).sort({ createdAt: 1, _id: 1 }), label);
 
     // Most users have no budgets, and the alert path runs on every expense — so the
     // aggregation and the category scan are worth skipping outright.
@@ -70,13 +74,13 @@ export const budgetProgress = async (
         }
     }
 
-    const items = budgets.map((budget) => {
+    const items = budgets.map(({ row: budget, kind, usualLimit }) => {
         const categoryId = String(budget.category);
         const childIds = childrenByParent.get(categoryId) ?? [];
         const spent = (spentMap.get(categoryId) ?? 0)
             + childIds.reduce((sum, childId) => sum + (spentMap.get(childId) ?? 0), 0);
 
-        return { budget, spent };
+        return { budget, spent, kind, ...(usualLimit !== undefined ? { usualLimit } : {}) };
     });
 
     return { label, items };

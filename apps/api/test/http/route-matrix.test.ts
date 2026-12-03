@@ -220,8 +220,21 @@ const SPECS: Record<string, Spec> = {
             return { path: "/budgets", body: { category, month: thisMonth(), limit: 1_000 }, other: { body: { category, month: thisMonth(), limit: 2_000 } } };
         },
     },
-    "PATCH /api/v1/budgets/:id": { body: () => ({ limit: 2_000 }) },
-    "DELETE /api/v1/budgets/:id": {},
+    "PATCH /api/v1/budgets/:id": {
+        body: () => ({ limit: 2_000 }),
+        keyed: async (c) => {
+            const category = await created(c.user, "/categories", { name: `Keyed budget edit ${randomBytes(2).toString("hex")}`, kind: "expense" });
+            const id = await created(c.user, "/budgets", { category, month: thisMonth(), limit: 1_000, repeat: true });
+            return { path: `/budgets/${id}`, body: { limit: 3_000 }, other: { body: { limit: 4_000 } } };
+        },
+    },
+    "DELETE /api/v1/budgets/:id": {
+        keyed: async (c) => {
+            const category = await created(c.user, "/categories", { name: `Keyed budget stop ${randomBytes(2).toString("hex")}`, kind: "expense" });
+            const id = await created(c.user, "/budgets", { category, month: thisMonth(), limit: 1_000, repeat: true });
+            return { path: `/budgets/${id}`, other: { path: `/budgets/${MISSING}` } };
+        },
+    },
 
     "GET /api/v1/bills": {},
     "POST /api/v1/bills": {
