@@ -16,6 +16,7 @@ import { htmlEscape, kpiCard, kpiRow, pdfDate, pdfDay, pdfDocument, PDF_COLORS }
 import { count } from "@/lib/format/count";
 import { formatSpan } from "@/lib/format/period";
 import { formatInstant } from "@/lib/format/date";
+import { exportFileName } from "@/lib/exportFileName";
 
 export { htmlEscape };
 
@@ -233,10 +234,11 @@ export const exportTransactions = async (
   range: RangeKey,
   offset = 0,
 ): Promise<ExportResult> => {
-  const txns = await fetchAllInRange(rangeBounds(range, offset));
+  const bounds = rangeBounds(range, offset);
+  const txns = await fetchAllInRange(bounds);
   if (txns.length === 0) return { shared: false, count: 0 };
 
-  const base = `save-n-spend-${range}-${dayStamp(new Date())}`;
+  const base = exportFileName("transactions", bounds.startDate, bounds.endDate, dayStamp(new Date()));
   const content = format === "csv" ? buildCsv(txns) : buildHtml(txns, range, offset);
   await deliver(format, base, content);
   return { shared: true, count: txns.length };

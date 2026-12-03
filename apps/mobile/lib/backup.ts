@@ -6,6 +6,7 @@ import * as Sharing from "expo-sharing";
 import type { IUser } from "@save-n-spend/types";
 import { get, post } from "@/lib/api";
 import { dayStamp } from "@/lib/export";
+import { exportFileName } from "@/lib/exportFileName";
 
 // The six collections a backup carries — HighlightLog and Notification are excluded
 // server-side, since both regenerate from this same data rather than being entered by
@@ -30,7 +31,8 @@ export type RestoreResult = { counts: BackupCounts; user: IUser };
 // everything since. No answer, or a waking server, fails instead.
 export const exportBackup = async (): Promise<void> => {
   const backup = await get<BackupPayload>("/backup", { cache: false });
-  const uri = `${FileSystem.cacheDirectory}save-n-spend-backup-${dayStamp(new Date())}.json`;
+  const today = dayStamp(new Date());
+  const uri = `${FileSystem.cacheDirectory}${exportFileName("backup", today, today, today)}.json`;
   await FileSystem.writeAsStringAsync(uri, JSON.stringify(backup), {
     encoding: FileSystem.EncodingType.UTF8,
   });

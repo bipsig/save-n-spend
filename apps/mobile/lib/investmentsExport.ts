@@ -1,6 +1,7 @@
 import type { GrowthPoint, HoldingTrend, InvestmentReport, LedgerEntry, MonthPoint, PortfolioGrowth, PortfolioPoint } from "@save-n-spend/types";
 import { get } from "@/lib/api";
 import { deliver, dayStamp, type ExportFormat, type ExportResult } from "@/lib/export";
+import { exportFileName } from "@/lib/exportFileName";
 import { amountTone, htmlEscape, kpiCard, kpiRow, pdfDate, pdfDocument, PDF_CHART, PDF_COLORS } from "@/lib/pdfShell";
 import { formatCompactExact } from "@/lib/format/compact";
 import { formatPct } from "@/lib/format/pct";
@@ -226,9 +227,7 @@ export const exportInvestments = async (report: InvestmentReport, opts: Investme
     bounds,
     monthOf,
   );
-  const stamp = dayStamp(new Date());
-  const scopeName = holding ? holding.name.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase() : "portfolio";
-  const base = `save-n-spend-investments-${scopeName}-${stamp}`;
+  const base = exportFileName(`investments ${holding ? holding.name : "portfolio"}`, bounds.from, bounds.to, dayStamp(new Date()));
 
   if (opts.format === "csv") {
     if (ledger.length === 0) return { shared: false, count: 0 };

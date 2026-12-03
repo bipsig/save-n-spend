@@ -16,7 +16,8 @@ import {
   seriesLabel,
   prevLabel,
 } from "@/lib/insights";
-import { rangeNavLabel } from "@/lib/dateRange";
+import { rangeBounds, rangeNavLabel } from "@/lib/dateRange";
+import { exportFileName } from "@/lib/exportFileName";
 import { formatCompactExact } from "@/lib/format/compact";
 import { formatPct, percentOf } from "@/lib/format/pct";
 import { count } from "@/lib/format/count";
@@ -433,7 +434,8 @@ export const exportInsights = async (
   period: InsightsPeriod,
   offset: number,
 ): Promise<void> => {
-  const base = `save-n-spend-insights-${period}-${dayStamp(new Date())}`;
+  const { startDate, endDate } = rangeBounds(period, offset);
+  const base = exportFileName("insights", startDate, endDate, dayStamp(new Date()));
   await deliver("pdf", base, buildHtml(data, period, offset));
 };
 
