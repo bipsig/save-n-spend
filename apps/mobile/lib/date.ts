@@ -91,3 +91,19 @@ export const instantToPicker = (instant: Date, zone = appZone()): Date => {
 export const pickerToInstant = (picked: Date, zone = appZone()): Date =>
   instantInZone(zone, picked.getFullYear(), picked.getMonth() + 1, picked.getDate(), picked.getHours(), picked.getMinutes());
 
+const minuteOf = (d: Date): number => Math.floor(d.getTime() / 60_000);
+
+/**
+ * A pick on wheels opened at `opened` (an instant), back as an instant. When the time on the
+ * wheels was left as it opened, the account's own time of day is kept: an account time inside
+ * the phone's spring-forward gap (01:30 in London on 28 Mar) has no picker Date, so the wheels
+ * show it an hour on, and only a time the user spun is read off them (gaps row 241).
+ */
+export const pickedToInstant = (picked: Date, opened: Date, zone = appZone()): Date => {
+  const shown = instantToPicker(opened, zone);
+  const sameTime = new Date(picked.getFullYear(), picked.getMonth(), picked.getDate(), shown.getHours(), shown.getMinutes());
+  if (minuteOf(sameTime) !== minuteOf(picked)) return pickerToInstant(picked, zone);
+  const p = zonedParts(opened, zone);
+  return instantInZone(zone, picked.getFullYear(), picked.getMonth() + 1, picked.getDate(), p.hour, p.minute);
+};
+

@@ -113,3 +113,35 @@ test("When: an instant is shown and edited on the account's clock (gaps row 58)"
     }
   }
 });
+
+test("When: an account time in the phone's spring-forward gap keeps its time when the day changes (gaps row 241)", () => {
+  // 01:30 on 28 Mar 2027 in Kolkata has no London clock time: London jumps 01:00 -> 02:00.
+  process.env.TZ = "Europe/London";
+  const IST = "Asia/Kolkata";
+  const { instantInZone, zonedParts } = require("./zone") as typeof import("./zone");
+  const at = instantInZone(IST, 2027, 3, 28, 1, 30);
+  const shown = date.instantToPicker(at, IST);
+  assert.equal(shown.getHours(), 2, "the wheels can only show it an hour on");
+  const clock = (d: Date) => { const p = zonedParts(d, IST); return [p.year, p.month, p.day, p.hour, p.minute]; };
+
+  assert.deepEqual(clock(date.pickedToInstant(shown, at, IST)), [2027, 3, 28, 1, 30], "unchanged pick");
+  const nextDay = new Date(2027, 2, 29, shown.getHours(), shown.getMinutes());
+  assert.deepEqual(clock(date.pickedToInstant(nextDay, at, IST)), [2027, 3, 29, 1, 30], "another day keeps 01:30");
+  // Into the gap from the day before: the wheels hand back 02:30, still the same time.
+  const before = instantInZone(IST, 2027, 3, 27, 1, 30);
+  const intoGap = new Date(2027, 2, 28, 1, 30);
+  assert.deepEqual(clock(date.pickedToInstant(intoGap, before, IST)), [2027, 3, 28, 1, 30]);
+  // A time the user spun is taken as spun.
+  const spun = new Date(2027, 2, 29, 9, 15);
+  assert.deepEqual(clock(date.pickedToInstant(spun, at, IST)), [2027, 3, 29, 9, 15]);
+  // Outside a gap it is pickerToInstant, in every phone and account zone.
+  const normal = new Date("2026-12-31T16:45:00Z");
+  for (const phone of PHONES) {
+    process.env.TZ = phone;
+    for (const account of ACCOUNTS) {
+      const s = date.instantToPicker(normal, account);
+      const moved = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 1, s.getHours(), s.getMinutes());
+      assert.equal(date.pickedToInstant(moved, normal, account).toISOString(), date.pickerToInstant(moved, account).toISOString(), `${phone} / ${account}`);
+    }
+  }
+});

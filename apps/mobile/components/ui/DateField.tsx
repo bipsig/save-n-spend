@@ -7,7 +7,8 @@ import Button from "./Button";
 import { colors, withAlpha } from "@/theme";
 import { formatCalendar, formatClock, localCalendar } from "@/lib/format/date";
 import FieldRow from "./FieldRow";
-import { instantToPicker, pickerToInstant } from "@/lib/date";
+import { instantToPicker, pickedToInstant } from "@/lib/date";
+import { calendarDate, zonedParts } from "@/lib/zone";
 
 type Mode = "date" | "datetime";
 
@@ -47,7 +48,7 @@ const DateField = ({ label, value: valueIn, onChange: onChangeIn, minimumDate: m
   const value = toPicker(valueIn);
   const minimumDate = minIn && toPicker(minIn);
   const maximumDate = maxIn && toPicker(maxIn);
-  const onChange = (picked: Date) => onChangeIn(zone ? pickerToInstant(picked, zone) : picked);
+  const onChange = (picked: Date) => onChangeIn(zone ? pickedToInstant(picked, valueIn, zone) : picked);
   const [show, setShow] = useState(false);
   // Android has no combined datetime dialog — we chain date → time ourselves.
   const [androidStep, setAndroidStep] = useState<"date" | "time">("date");
@@ -82,7 +83,12 @@ const DateField = ({ label, value: valueIn, onChange: onChangeIn, minimumDate: m
     if (selected) onChange(selected);
   };
 
-  const display = mode === "datetime" ? `${formatDate(value)} · ${formatTime(value)}` : formatDate(value);
+  // With a zone, the row reads the instant itself: the wheels can't show a time in the phone's
+  // spring-forward gap (gaps row 241).
+  const clock = zone ? zonedParts(valueIn, zone) : null;
+  const shownDate = zone ? formatCalendar(calendarDate(valueIn, zone), "dayYear") : formatDate(value);
+  const shownTime = clock ? formatClock(clock.hour, clock.minute) : formatTime(value);
+  const display = mode === "datetime" ? `${shownDate} · ${shownTime}` : shownDate;
 
   return (
     <>
