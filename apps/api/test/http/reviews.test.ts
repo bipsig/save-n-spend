@@ -102,6 +102,15 @@ test("month: March's figures, habits, net worth, goals, bills and investments", 
     });
 });
 
+test("a review is built from a user id and a zone, with no request, the same as GET /reviews (gaps row 115)", async () => {
+    setClock(NOW);
+    const { buildReview } = await import("../../src/services/reviewService");
+    const { tripRule } = await import("../../src/services/tripEntries");
+    const viaHttp = (await me.send("GET", "/reviews?period=month&offset=-1&trips=entries")).json.data;
+    const direct = JSON.parse(JSON.stringify(await buildReview(me.id, "Asia/Kolkata", "month", -1, tripRule("entries", "Asia/Kolkata"))));
+    assert.deepEqual(direct, viaHttp);
+});
+
 test("month: the timeline is dated and sorted; its biggest expense is the everyday one", async () => {
     setClock(NOW);
     const { timeline } = (await me.send("GET", "/reviews?period=month&offset=-1")).json.data;

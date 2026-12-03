@@ -11,7 +11,7 @@ import { getRecurringSuggestions, keysSignature } from "../services/recurringSer
 import { notify, wantsNotification, type NotifiableUser } from "../services/notificationService";
 import { summaryTotals, type SummaryGroup } from "../services/transactionFilter";
 import { entryStages, tripRule, TRIPS_CATEGORY } from "../services/tripEntries";
-import { categoryBreakdown } from "../controllers/insightsController";
+import { categoryBreakdown } from "../services/insightsService";
 import { log } from "../utils/logger";
 import {
     addDaysInZone,

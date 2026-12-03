@@ -1,4 +1,3 @@
-import { Request } from "express";
 import mongoose from "mongoose";
 import Transaction from "../models/Transaction";
 import Bill from "../models/Bill";
@@ -7,7 +6,7 @@ import GoalContributionLog from "../models/GoalContributionLog";
 import HighlightLog from "../models/HighlightLog";
 import { daysLate, withBillDays } from "./billService";
 import { bestWorstWeek } from "./reviewMath";
-import { getTrend } from "../controllers/insightsController";
+import { getTrend } from "./insightsService";
 import { formatAmount } from "../utils/money";
 import { dayBoundsFromKeyInZone } from "../utils/timezone";
 import type { ReviewMoment } from "@save-n-spend/types";
@@ -32,7 +31,6 @@ export const buildTimeline = async (
     start: Date,
     end: Date,
     saved: number,
-    req: Request,
     rule?: TripRule,
 ): Promise<ReviewMoment[]> => {
     const oid = new mongoose.Types.ObjectId(userId);
@@ -104,7 +102,7 @@ export const buildTimeline = async (
     // everyday spending only: "₹X spent" means spending without trips (D21). Not run for a
     // week: there's nothing to sub-divide a single week into.
     if (period === "month") {
-        const daily = await getTrend(start, end, "month", zone, req, { everyday: true, rule });
+        const daily = await getTrend(start, end, "month", zone, userId, { everyday: true, rule });
         const standout = bestWorstWeek(daily);
         if (standout) {
             moments.push({

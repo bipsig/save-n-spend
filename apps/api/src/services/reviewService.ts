@@ -1,11 +1,10 @@
-import { Request } from "express";
 import mongoose from "mongoose";
 import Account from "../models/Account";
 import Bill from "../models/Bill";
 import Goal from "../models/Goal";
 import GoalContributionLog from "../models/GoalContributionLog";
 import Transaction from "../models/Transaction";
-import { parsePeriod, getCategoryBreakDown } from "../controllers/insightsController";
+import { categoryBreakdown, parsePeriod } from "./insightsService";
 import { buildTimeline } from "./reviewTimelineService";
 import { netWorthAtBoundaries } from "./netWorthHistoryService";
 import { daysLate, withBillDays } from "./billService";
@@ -95,7 +94,6 @@ export const buildReview = async (
     zone: string,
     period: "week" | "month",
     offset: number,
-    req: Request,
     rule?: TripRule,
 ): Promise<ReviewPayload> => {
     const oid = new mongoose.Types.ObjectId(userId);
@@ -104,7 +102,7 @@ export const buildReview = async (
     const [current, previous, breakdown, biggestExpenseRows, firstTxn, accountsTotal, activeDays, streakAtEnd] = await Promise.all([
         flowTotals(oid, start, end, rule),
         flowTotals(oid, previousStartDate, previousEndDate, rule),
-        getCategoryBreakDown(start, end, req, rule),
+        categoryBreakdown(userId, start, end, rule),
         Transaction.aggregate([
             // Everyday spending only: a trip is one Trips line in the review's categories, and
             // its AirBnB isn't the period's biggest purchase in the sense this answers. Under
@@ -213,7 +211,7 @@ export const buildReview = async (
         };
     }
 
-    const timeline = await buildTimeline(userId, zone, period, start, end, saved, req, rule);
+    const timeline = await buildTimeline(userId, zone, period, start, end, saved, rule);
 
     return {
         period,
