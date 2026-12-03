@@ -9,8 +9,8 @@ import { billState, daysUntilDue, withBillDays } from "../services/billService";
 import { withDeadlineDay } from "../utils/calendarDays";
 import { getRecurringSuggestions, keysSignature } from "../services/recurringService";
 import { notify, wantsNotification, type NotifiableUser } from "../services/notificationService";
-import { summaryTotals, type SummaryGroup } from "../services/transactionFilter";
-import { entryStages, tripRule, TRIPS_CATEGORY } from "../services/tripEntries";
+import { tripRule, TRIPS_CATEGORY } from "../services/tripEntries";
+import { flowTotals } from "../services/figures";
 import { categoryBreakdown } from "../services/insightsService";
 import { log } from "../utils/logger";
 import {
@@ -95,20 +95,7 @@ export const flowsBetween = async (
     start: Date,
     end: Date,
     zone: string,
-): Promise<PeriodFlows> => {
-    const rows = await Transaction.aggregate<SummaryGroup & { count: number }>([
-        ...entryStages({ userId, type: { $in: ["income", "expense"] }, occurredAt: { $gte: start, $lt: end } }, zone),
-        { $group: { _id: { type: "$type", trip: { $gt: ["$tripId", null] } }, total: { $sum: "$amount" }, count: { $sum: 1 } } },
-    ]);
-    const totals = summaryTotals(rows, undefined);
-
-    return {
-        income: totals.income,
-        expense: totals.expenses,
-        tripExpense: totals.tripExpenses,
-        count: rows.reduce((sum, row) => sum + row.count, 0),
-    };
-};
+): Promise<PeriodFlows> => flowTotals(userId, { start, end }, tripRule("entries", zone));
 
 /** A notice as the bell stores it: amounts in, as the in-app feed masks them itself. */
 const said = (notice: Notice): { title: string; body: string } => ({ title: notice.title, body: notice.body });

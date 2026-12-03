@@ -10,6 +10,7 @@ import { liquidBalance } from "./accountGroups";
 import { goalPace } from "./goalPace";
 import { budgetProgress } from "./budgetService";
 import { rowsFor, type TripRule } from "./tripEntries";
+import { flowTotals } from "./figures";
 import { formatAmount, formatPercent } from "../utils/money";
 import { duePhrase } from "../utils/duePhrase";
 import { partsInZone, startOfDayInZone, startOfMonthInZone, addMonthsInZone, addDaysInZone } from "../utils/timezone";
@@ -402,16 +403,10 @@ export const healthScore = async (
         // move `Account.balance`, so they reach the buffer pillar.
         // Under `trips=entries` a closed trip is one expense on its close day, which sits at
         // that day's end, so the window runs to the end of today; open trips count nowhere.
-        Transaction.aggregate<{ _id: string; total: number; trips: number }>([
-            ...rowsFor(rule, {
-                userId: oid,
-                type: { $in: ["income", "expense"] },
-                occurredAt: rule?.entries
-                    ? { $gte: windowStart, $lt: addDaysInZone(startOfDayInZone(now, zone), zone, 1) }
-                    : { $gte: windowStart, $lte: now },
-            }),
-            { $group: { _id: "$type", total: { $sum: "$amount" }, trips: { $sum: { $cond: [{ $gt: ["$tripId", null] }, "$amount", 0] } } } },
-        ]),
+        flowTotals(oid, {
+            start: windowStart,
+            end: rule?.entries ? addDaysInZone(startOfDayInZone(now, zone), zone, 1) : new Date(now.getTime() + 1),
+        }, rule),
         Account.aggregate<{ _id: string; total: number }>([
             { $match: { userId: oid, isArchived: false } },
             { $group: { _id: "$type", total: { $sum: "$balance" } } },
@@ -423,9 +418,7 @@ export const healthScore = async (
         Category.find({ userId: oid }, { name: 1 }).lean(),
     ]);
 
-    const income = flows.find((row) => row._id === "income")?.total ?? 0;
-    const expenses = flows.find((row) => row._id === "expense")?.total ?? 0;
-    const tripExpenses = flows.find((row) => row._id === "expense")?.trips ?? 0;
+    const { income, expense: expenses, tripExpense: tripExpenses } = flows;
 
     const balanceOf = (type: string): number => balances.find((row) => row._id === type)?.total ?? 0;
     const liquid = liquidBalance(balances.map((row) => ({ type: row._id, balance: row.total })));

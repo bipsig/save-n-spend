@@ -2,11 +2,11 @@
 // reviewTimelineService so it can be tested without a database, same convention as
 // highlightSnapshotMath.ts.
 
-/** Days in the period with nothing logged. A closed period is always complete, so unlike
- *  the dashboard's own no-spend-days (which floors at day 5 of a still-running month)
- *  there's no "too early to tell" case here — the period already ended. */
-export const noSpendDays = (totalDays: number, activeDays: number): number =>
-    Math.max(0, totalDays - activeDays);
+/** Days in the period with no spending (`figures.spendDayKeys`), as the dashboard counts them
+ *  (gaps row 111). A closed period is always complete, so unlike the dashboard's (which waits
+ *  for day 5 of a running month) there's no "too early to tell" case here. */
+export const noSpendDays = (totalDays: number, spendDays: number): number =>
+    Math.max(0, totalDays - spendDays);
 
 export type WeekStandout = {
     /** The bucket key (from `getTrend`) the standout week starts on. */

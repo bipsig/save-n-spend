@@ -18,6 +18,7 @@ import {
     startOfYearInZone,
 } from "../utils/timezone";
 import { oneDecimalShares } from "./shareMath";
+import { spendRate } from "./figures";
 import { rowsFor, TRIPS_CATEGORY, TRIPS_NAME, type TripRule } from "./tripEntries";
 
 // The figures behind GET /insights and the reviews, for a user id and a zone, so a review or the
@@ -306,41 +307,13 @@ export const getAccountBreakDown = async (startTime: Date, endTime: Date, userId
     return result.sort((a, b) => b.total - a.total);
 }
 
-// Whole calendar days between two instants. Both ends floored to local midnight first, so
-// this counts date boundaries crossed rather than 24-hour spans — what "average per day"
-// means to a person. `Math.round` absorbs the 23- and 25-hour DST days.
-const daysBetweenInZone = (from: Date, to: Date, zone: string): number => {
-    const a = startOfDayInZone(from, zone).getTime();
-    const b = startOfDayInZone(to, zone).getTime();
-    return Math.round((b - a) / 86_400_000);
-}
-
 export const getAverageSpend = async (startTime: Date, endTime: Date, zone: string, userId: string, rule?: TripRule) => {
-    const totalSpend = await Transaction.aggregate([
-        ...rowsFor(rule, {
-            userId: new mongoose.Types.ObjectId(userId),
-            type: "expense",
-            occurredAt: { $gte: startTime, $lt: endTime }
-        }),
-        {
-            $group: {
-                _id: null,
-                total: { $sum: "$amount" },
-                everyday: { $sum: { $cond: [{ $gt: ["$tripId", null] }, 0, "$amount"] } }
-            }
-        },
+    const window = { start: startTime, end: endTime };
+    const [all, everyday] = await Promise.all([
+        spendRate(userId, window, zone, "all", rule),
+        spendRate(userId, window, zone, "everyday", rule),
     ]);
-
-    // Current (partial) period → divide by days elapsed incl. today; a completed
-    // period → its full length.
-    const now = new Date();
-    const numberOfDays = endTime > now
-        ? daysBetweenInZone(startTime, now, zone) + 1
-        : daysBetweenInZone(startTime, endTime, zone);
-
-    const perDay = (paise: number) => Math.round(paise / Math.max(1, numberOfDays));
-
-    return { all: perDay(totalSpend[0]?.total ?? 0), everyday: perDay(totalSpend[0]?.everyday ?? 0) };
+    return { all, everyday };
 }
 
 export const getTopCategory = (byCategory: { name?: string; total: number }[]) => {

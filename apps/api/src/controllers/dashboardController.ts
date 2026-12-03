@@ -12,7 +12,7 @@ import { startOfWeekInZone, addDaysInZone, addMonthsInZone, startOfMonthInZone, 
 import { monthOrdinal, wholeDays, AVERAGE_MONTHS } from "../services/highlightSnapshotMath";
 import { healthScore } from "../services/healthService";
 import { goalPace } from "../services/goalPace";
-import { computeCurrentStreak } from "../services/highlightSnapshotService";
+import { flowTotals, loggingStreak, netWorth, spendByDay, spendDayKeys } from "../services/figures";
 import { netWorthTrend } from "../services/netWorthHistoryService";
 import { averageByDayOfMonth } from "../services/paceMath";
 import { netWorthAtBoundaries } from "../services/netWorthHistoryService";
@@ -22,13 +22,8 @@ import { addYearsInZone, startOfYearInZone, startOfDayInZone } from "../utils/ti
 /** Income and spending between two instants (either open-ended when null); `tripExpenses` is
  *  the trip part of `expenses`. */
 const flowSums = async (rule: TripRule, userId: mongoose.Types.ObjectId, from: Date | null, to: Date | null) => {
-  const occurredAt = { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) };
-  const rows = await Transaction.aggregate<{ _id: string; total: number; trips: number }>([
-    ...rowsFor(rule, { userId, type: { $in: ["income", "expense"] }, ...(from || to ? { occurredAt } : {}) }),
-    { $group: { _id: "$type", total: { $sum: "$amount" }, trips: { $sum: { $cond: [{ $gt: ["$tripId", null] }, "$amount", 0] } } } },
-  ]);
-  const expense = rows.find((r) => r._id === "expense");
-  return { income: rows.find((r) => r._id === "income")?.total ?? 0, expenses: expense?.total ?? 0, tripExpenses: expense?.trips ?? 0 };
+  const { income, expense, tripExpense } = await flowTotals(userId, { start: from, end: to }, rule);
+  return { income, expenses: expense, tripExpenses: tripExpense };
 };
 
 const expenseRow = (row: { title?: unknown; amount?: unknown; occurredAt?: unknown } | undefined) =>
@@ -56,22 +51,13 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
   // spending with a "Plus ₹X on trips" line while `total` keeps its 2.8.1 meaning.
   const flowGroup = { _id: "$type", total: { $sum: "$amount" }, trips: { $sum: { $cond: [{ $gt: ["$tripId", null] }, "$amount", 0] } } };
 
-  const [currentStreak, monthlySums, netWorth, weekSums, biggestExpense, biggestEverydayExpense, sinceLastOpened, first] = await Promise.all([
-    computeCurrentStreak(req.user!.userId, zone, now),
-    Transaction.aggregate([
-      ...rowsFor(rule, { userId, type: { $in: ["income", "expense"] }, occurredAt: { $gte: start, $lt: next } }),
-      { $group: flowGroup }
-    ]),
-    Account.aggregate([
-      { $match: { userId, isArchived: false } },
-      { $group: { _id: null, total: { $sum: "$balance" } } }
-    ]),
+  const [currentStreak, monthlySums, currentNetWorth, weekSums, biggestExpense, biggestEverydayExpense, sinceLastOpened, first] = await Promise.all([
+    loggingStreak(userId, zone, now),
+    flowSums(rule, userId, start, next),
+    netWorth(userId),
     // This week, not this month — a tighter feedback loop than the monthly figures
     // above, which barely move day to day.
-    Transaction.aggregate([
-      ...rowsFor(rule, { userId, type: { $in: ["income", "expense"] }, occurredAt: { $gte: weekStart, $lt: weekEnd } }),
-      { $group: flowGroup }
-    ]),
+    flowSums(rule, userId, weekStart, weekEnd),
     // Symmetric with `monthlySums` above — same match, sorted and capped at one instead
     // of grouped, so the single expense that moved the month's number most can be named.
     Transaction.aggregate([
@@ -97,13 +83,8 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
     Transaction.findOne({ userId }).sort({ occurredAt: 1 }).select("occurredAt").lean()
   ]);
 
-  const income = monthlySums.find((res) => res._id === "income")?.total ?? 0;
-  const expenses = monthlySums.find((res) => res._id === "expense")?.total ?? 0;
-  const tripExpenses = monthlySums.find((res) => res._id === "expense")?.trips ?? 0;
-  const weekIncome = weekSums.find((res) => res._id === "income")?.total ?? 0;
-  const weekExpense = weekSums.find((res) => res._id === "expense")?.total ?? 0;
-  const weekTripExpense = weekSums.find((res) => res._id === "expense")?.trips ?? 0;
-  const currentNetWorth = netWorth[0]?.total ?? 0;
+  const { income, expenses, tripExpenses } = monthlySums;
+  const { income: weekIncome, expenses: weekExpense, tripExpenses: weekTripExpense } = weekSums;
 
   // Home's Month / Year / All time switch (2.8.6), only when asked for: without `period` the
   // body is the 2.8.5 one. The four tiles' figures cover the period; the rest stays on this month.
@@ -217,10 +198,7 @@ export const getDashboardInsights = async (req: Request, res: Response): Promise
     // Also carries `total` per day — feeds both the no-spend-day count and the
     // pace-vs-average chart's current-month series below, one query for both. `everyday` is
     // the same sum without trip spending, for the `everyday` twins below.
-    Transaction.aggregate<DaySums<string>>([
-      ...rowsFor(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: next } }),
-      { $group: { _id: { $dateToString: { date: "$occurredAt", format: "%Y-%m-%d", timezone: zone } }, total: { $sum: "$amount" }, everyday: { $sum: { $cond: [{ $gt: ["$tripId", null] }, 0, "$amount"] } } } }
-    ]),
+    spendByDay(userId, { start, end: next }, zone, rule),
     Transaction.aggregate<DaySums<number>>([
       ...rowsFor(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: next } }),
       { $group: { _id: { $dayOfWeek: { date: "$occurredAt", timezone: zone } }, total: { $sum: "$amount" }, everyday: { $sum: { $cond: [{ $gt: ["$tripId", null] }, 0, "$amount"] } } } }
@@ -252,7 +230,7 @@ export const getDashboardInsights = async (req: Request, res: Response): Promise
   // Too little of the month has happened yet for "days without spending" to mean
   // anything — the same kind of floor budget_pace's own MIN_PACE_DAYS applies.
   const noSpendDaysOf = (pick: Pick): number | null =>
-    daysElapsed >= 5 ? daysElapsed - expenseDays.filter((row) => pick(row) > 0).length : null;
+    daysElapsed >= 5 ? daysElapsed - spendDayKeys(expenseDays, pick).size : null;
 
   // Two full weeks is the floor for "you spend most on Fridays" to be a pattern
   // rather than one loud Tuesday.

@@ -93,7 +93,9 @@ test("month: March's figures, habits, net worth, goals, bills and investments", 
         other: null,
         biggestExpense: { title: "Groceries", amount: 100_000, occurredAt: "2026-03-03T06:30:00.000Z" },
         // Days with a row: 1, 3, 8, 9, 10, 13, 14, 15, 18, 20, 31. The 25th and 26th are adjustments only.
-        habits: { streakAtEnd: 1, activeDays: 11, totalDays: 31, noSpendDays: 20 },
+        // 11 days logged anything; 10 had spending (1 Mar is the salary alone), so 21 no-spend
+        // days, as the dashboard counts them (gaps row 111).
+        habits: { streakAtEnd: 1, activeDays: 11, totalDays: 31, noSpendDays: 21 },
         // 4,300,000 on 1 March; +890,500 over March (adjustments included).
         netWorth: { total: 5_190_500, previousTotal: 4_300_000 },
         goals: [{ goalId: d.goals[0].goalId, name: "Holiday", contributed: 50_000 }, { goalId: d.goals[1].goalId, name: "Bike", contributed: 20_000 }],

@@ -13,6 +13,7 @@ import { inTransaction } from "../utils/inTransaction";
 import { notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
 import { startDayFields } from "../utils/calendarDays";
+import { netTransferred } from "../services/investmentMath";
 import { withStartDays } from "../services/storedDays";
 
 const missing = () => AppError.notFound(notFound("holding"));
@@ -64,7 +65,7 @@ export const updateInvestmentBasis = async (req: Request, res: Response): Promis
                 type: "transfer",
                 $or: [{ toAccount: holding._id }, { account: holding._id }],
             }).select("amount account toAccount").session(session).lean();
-            const net = transfers.reduce((sum, t) => sum + (String(t.toAccount) === String(holding._id) ? t.amount : -t.amount), 0);
+            const net = netTransferred(String(holding._id), transfers);
             const opening = body.invested - net;
             // No amount in the sentence: the app shows it as-is, privacy mode or not.
             if (opening < 0) throw AppError.badRequest("Invested can't be less than what's already been added here");

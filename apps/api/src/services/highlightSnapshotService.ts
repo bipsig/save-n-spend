@@ -11,7 +11,7 @@ import { billState, withBillDays } from "./billService";
 import { withDeadlineDay } from "../utils/calendarDays";
 import { goalPace } from "./goalPace";
 import { addDaysInZone } from "../utils/timezone";
-import { currentStreak, STREAK_LOOKBACK_DAYS } from "./streakMath";
+import { loggingStreak } from "./figures";
 import { getRecurringSuggestions, keysSignature } from "./recurringService";
 import {
     categoryRoller,
@@ -52,25 +52,7 @@ export const computeCurrentStreak = async (
     userId: string | mongoose.Types.ObjectId,
     zone: string,
     now: Date,
-): Promise<number> => {
-    const oid = new mongoose.Types.ObjectId(String(userId));
-    const since = addDaysInZone(now, zone, -STREAK_LOOKBACK_DAYS);
-
-    const dayRows = await Transaction.aggregate<{ _id: string }>([
-        {
-            $match: {
-                userId: oid,
-                // Same exclusion filterTransactions uses for "what the user actually did
-                // with their money" — a balance correction isn't a logged entry.
-                type: { $nin: ["positiveAdjustment", "negativeAdjustment"] },
-                occurredAt: { $gte: since },
-            },
-        },
-        { $group: { _id: { $dateToString: { date: "$occurredAt", format: "%Y-%m-%d", timezone: zone } } } },
-    ]);
-
-    return currentStreak(new Set(dayRows.map((r) => r._id)), now, zone);
-};
+): Promise<number> => loggingStreak(userId, zone, now);
 
 /**
  * One user's money, as of `now`, cut in their zone. `firstTxnAt` and `streakDays` are

@@ -4,7 +4,7 @@ import Transaction from "../models/Transaction";
 import { monthRange } from "../utils/monthRange";
 import type { InvestmentsPayload, InvestmentHolding, InvestmentReport, PortfolioTrend } from "@save-n-spend/types";
 import { holdingLedger, portfolioTrend, type HoldingRecords } from "./investmentHistoryMath";
-import { annualReturnOf, holdingFlows, type Flow } from "./investmentMath";
+import { annualReturnOf, holdingFlows, netTransferred, type Flow } from "./investmentMath";
 import { START_DAY, dayStart, recordDay } from "../utils/calendarDays";
 import { storeMissingDays } from "./storedDays";
 
@@ -15,12 +15,31 @@ import { storeMissingDays } from "./storedDays";
 //   current  = the account's stored balance
 //   gain     = current − invested                 (= Σ of its adjustments)
 // Nothing here needs market data — every figure is user-entered.
-export const getInvestments = async (userId: string, zone: string): Promise<InvestmentsPayload> => {
+/**
+ * Every live holding and every record on one: transfers in and out, and value updates. One load
+ * the hub's totals, the month-end history and the statement all work from (gaps row 116).
+ */
+const loadHoldings = async (userId: string) => {
     const oid = new mongoose.Types.ObjectId(userId);
-
     const accounts = await Account.find({ userId: oid, type: "investment", isArchived: false })
         .sort({ order: 1, createdAt: 1 })
         .lean();
+    const ids = accounts.map((a) => a._id);
+    const txns = accounts.length === 0 ? [] : await Transaction.find({
+        userId: oid,
+        $or: [
+            { type: "transfer", $or: [{ toAccount: { $in: ids } }, { account: { $in: ids } }] },
+            { type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: { $in: ids } },
+        ],
+    }).select("type amount account toAccount occurredAt").lean();
+    return { accounts, txns };
+};
+type Holdings = Awaited<ReturnType<typeof loadHoldings>>;
+
+export const getInvestments = async (userId: string, zone: string, loaded?: Holdings): Promise<InvestmentsPayload> => {
+    const oid = new mongoose.Types.ObjectId(userId);
+
+    const { accounts, txns } = loaded ?? await loadHoldings(userId);
     await storeMissingDays(Account, START_DAY, accounts, zone);
 
     if (accounts.length === 0) {
@@ -32,34 +51,32 @@ export const getInvestments = async (userId: string, zone: string): Promise<Inve
         };
     }
 
-    const ids = accounts.map((a) => a._id);
+    const ids = new Set(accounts.map((a) => String(a._id)));
     const { start, next } = monthRange(zone);
+    const inMonth = (at: Date) => at >= start && at < next;
 
-    const [transfers, adjRows, monthIn, monthAdj, monthIncome] = await Promise.all([
-        // Dated, not summed: the yearly return needs when each contribution and redemption
-        // happened, not just how much.
-        Transaction.find({ userId: oid, type: "transfer", $or: [{ toAccount: { $in: ids } }, { account: { $in: ids } }] })
-            .select("amount account toAccount occurredAt")
-            .lean(),
-        Transaction.aggregate<{ _id: mongoose.Types.ObjectId; last: Date }>([
-            { $match: { userId: oid, type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: { $in: ids } } },
-            { $group: { _id: "$account", last: { $max: "$occurredAt" } } },
-        ]),
-        Transaction.aggregate<{ _id: null; total: number }>([
-            { $match: { userId: oid, type: "transfer", toAccount: { $in: ids }, occurredAt: { $gte: start, $lt: next } } },
-            { $group: { _id: null, total: { $sum: "$amount" } } },
-        ]),
-        Transaction.aggregate<{ _id: null; total: number }>([
-            { $match: { userId: oid, type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: { $in: ids }, occurredAt: { $gte: start, $lt: next } } },
-            { $group: { _id: null, total: { $sum: { $cond: [{ $eq: ["$type", "positiveAdjustment"] }, "$amount", { $multiply: ["$amount", -1] }] } } } },
-        ]),
-        // Income logged this month — the denominator for "what share did I invest". Not
-        // scoped to the investment accounts: it's income into any account.
-        Transaction.aggregate<{ _id: null; total: number }>([
-            { $match: { userId: oid, type: "income", occurredAt: { $gte: start, $lt: next } } },
-            { $group: { _id: null, total: { $sum: "$amount" } } },
-        ]),
+    // Income logged this month — the denominator for "what share did I invest". Not scoped to
+    // the investment accounts: it's income into any account.
+    const monthIncome = await Transaction.aggregate<{ _id: null; total: number }>([
+        { $match: { userId: oid, type: "income", occurredAt: { $gte: start, $lt: next } } },
+        { $group: { _id: null, total: { $sum: "$amount" } } },
     ]);
+
+    // Dated, not summed: the yearly return needs when each contribution and redemption happened.
+    const transfers = txns.filter((t) => t.type === "transfer");
+    const updates = txns.filter((t) => t.type !== "transfer");
+    const lastBy = new Map<string, Date>();
+    for (const u of updates) {
+        const key = String(u.account);
+        const at = new Date(u.occurredAt);
+        if (!lastBy.has(key) || at > lastBy.get(key)!) lastBy.set(key, at);
+    }
+    const monthIn = transfers
+        .filter((t) => t.toAccount && ids.has(String(t.toAccount)) && inMonth(new Date(t.occurredAt)))
+        .reduce((s, t) => s + t.amount, 0);
+    const monthAdj = updates
+        .filter((u) => inMonth(new Date(u.occurredAt)))
+        .reduce((s, u) => s + (u.type === "positiveAdjustment" ? u.amount : -u.amount), 0);
 
     const inBy = new Map<string, Flow[]>();
     const outBy = new Map<string, Flow[]>();
@@ -79,7 +96,6 @@ export const getInvestments = async (userId: string, zone: string): Promise<Inve
     // date for its opening amount makes the combined figure unknowable, not just smaller.
     const portfolioFlows: Flow[] = [];
     let portfolioComplete = true;
-    const lastBy = new Map(adjRows.map((r) => [String(r._id), r.last]));
 
     const holdings: InvestmentHolding[] = accounts.map((a) => {
         const key = String(a._id);
@@ -88,7 +104,7 @@ export const getInvestments = async (userId: string, zone: string): Promise<Inve
         // alongside later contributions, minus anything redeemed.
         const contributions = inBy.get(key) ?? [];
         const redemptions = outBy.get(key) ?? [];
-        const invested = a.startingBalance + sum(contributions) - sum(redemptions);
+        const invested = a.startingBalance + netTransferred(key, transfers);
         const current = a.balance;
         const last = lastBy.get(key);
         const sinceDay = recordDay(a, START_DAY, zone);
@@ -134,8 +150,8 @@ export const getInvestments = async (userId: string, zone: string): Promise<Inve
         .sort((a, b) => b.current - a.current);
 
     const thisMonth = {
-        contributed: monthIn[0]?.total ?? 0,
-        portfolioChange: monthAdj[0]?.total ?? 0,
+        contributed: monthIn,
+        portfolioChange: monthAdj,
         income: monthIncome[0]?.total ?? 0,
     };
 
@@ -156,22 +172,8 @@ export const getInvestmentHistory = async (userId: string, accountId: string) =>
 };
 
 // What the history maths reads: each holding with its dated money moves and value updates.
-const loadHoldingRecords = async (userId: string): Promise<HoldingRecords[]> => {
-    const oid = new mongoose.Types.ObjectId(userId);
-    const accounts = await Account.find({ userId: oid, type: "investment", isArchived: false })
-        .sort({ order: 1, createdAt: 1 })
-        .lean();
+const holdingRecords = ({ accounts, txns }: Holdings): HoldingRecords[] => {
     if (accounts.length === 0) return [];
-
-    const ids = accounts.map((a) => a._id);
-    const txns = await Transaction.find({
-        userId: oid,
-        $or: [
-            { type: "transfer", $or: [{ toAccount: { $in: ids } }, { account: { $in: ids } }] },
-            { type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: { $in: ids } },
-        ],
-    }).select("type amount account toAccount occurredAt").lean();
-
     const records = new Map<string, HoldingRecords>(accounts.map((a) => [String(a._id), {
         id: String(a._id),
         name: a.name,
@@ -198,12 +200,14 @@ const loadHoldingRecords = async (userId: string): Promise<HoldingRecords[]> => 
 // Month-end history of every holding, worked out on read from the transfers and value updates
 // already stored — nothing is saved for it.
 export const getInvestmentTrend = async (userId: string, zone: string): Promise<PortfolioTrend> =>
-    portfolioTrend(await loadHoldingRecords(userId), zone, new Date());
+    portfolioTrend(holdingRecords(await loadHoldings(userId)), zone, new Date());
 
 // The exported statement's data in one read: the hub's figures, the month-end history, and every
 // entry on every holding. The app picks the scope and period; it never needs a second request.
 export const getInvestmentReport = async (userId: string, zone: string): Promise<InvestmentReport> => {
-    const [summary, records] = await Promise.all([getInvestments(userId, zone), loadHoldingRecords(userId)]);
+    const loaded = await loadHoldings(userId);
+    const summary = await getInvestments(userId, zone, loaded);
+    const records = holdingRecords(loaded);
     return {
         asOf: new Date().toISOString(),
         holdings: summary.holdings,

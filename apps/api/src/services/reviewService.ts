@@ -9,7 +9,7 @@ import { buildTimeline } from "./reviewTimelineService";
 import { netWorthAtBoundaries } from "./netWorthHistoryService";
 import { daysLate, withBillDays } from "./billService";
 import { noSpendDays } from "./reviewMath";
-import { currentStreak, STREAK_LOOKBACK_DAYS } from "./streakMath";
+import { flowTotals, loggingStreak, netWorth as netWorthNow, spendByDay, spendDayKeys } from "./figures";
 import { wholeDays } from "./highlightSnapshotMath";
 import { addDaysInZone, partsInZone } from "../utils/timezone";
 import { formatAmount, formatPercent } from "../utils/money";
@@ -17,40 +17,8 @@ import type { ReviewPayload } from "@save-n-spend/types";
 import { everydayMatch, rowsFor, TRIPS_CATEGORY, type TripRule } from "./tripEntries";
 import { shortDay } from "../utils/dateLabel";
 
-const FLOW_TYPES = ["income", "expense"];
-
-const flowTotals = async (oid: mongoose.Types.ObjectId, start: Date, end: Date, rule?: TripRule) => {
-    const rows = await Transaction.aggregate<{ _id: string; total: number; trips: number }>([
-        ...rowsFor(rule, { userId: oid, type: { $in: FLOW_TYPES }, occurredAt: { $gte: start, $lt: end } }),
-        { $group: { _id: "$type", total: { $sum: "$amount" }, trips: { $sum: { $cond: [{ $gt: ["$tripId", null] }, "$amount", 0] } } } },
-    ]);
-    const income = rows.find((r) => r._id === "income")?.total ?? 0;
-    const expense = rows.find((r) => r._id === "expense")?.total ?? 0;
-    const tripExpense = rows.find((r) => r._id === "expense")?.trips ?? 0;
-    return { income, expense, tripExpense };
-};
-
-/** Consecutive zone-local days with at least one logged transaction, ending at the LAST
- *  day of the reviewed period — not "today". Deliberately doesn't reuse
- *  highlightSnapshotService's `computeCurrentStreak`: that function's query has no upper
- *  bound on `occurredAt` (fine when `now` really is today; wrong here, where it would pull
- *  in every day AFTER the reviewed period too). */
-const streakAsOf = async (oid: mongoose.Types.ObjectId, zone: string, periodEnd: Date): Promise<number> => {
-    const since = addDaysInZone(periodEnd, zone, -STREAK_LOOKBACK_DAYS);
-    const dayRows = await Transaction.aggregate<{ _id: string }>([
-        {
-            $match: {
-                userId: oid,
-                type: { $nin: ["positiveAdjustment", "negativeAdjustment"] },
-                occurredAt: { $gte: since, $lt: periodEnd },
-            },
-        },
-        { $group: { _id: { $dateToString: { date: "$occurredAt", format: "%Y-%m-%d", timezone: zone } } } },
-    ]);
-    return currentStreak(new Set(dayRows.map((r) => r._id)), new Date(periodEnd.getTime() - 1), zone);
-};
-
-/** Under 2.8.6 a trip's own days don't count; its close day does, as one expense. */
+/** Days with anything logged (not a balance correction): "active days". Under 2.8.6 a trip's
+ *  own days don't count; its close day does, as one expense. */
 const activeDayCount = async (oid: mongoose.Types.ObjectId, zone: string, start: Date, end: Date, rule?: TripRule): Promise<number> => {
     const rows = await Transaction.aggregate<{ _id: string }>([
         ...rowsFor(rule, {
@@ -99,9 +67,9 @@ export const buildReview = async (
     const oid = new mongoose.Types.ObjectId(userId);
     const { currentStartDate: start, currentEndDate: end, previousStartDate, previousEndDate } = parsePeriod(period, offset, zone);
 
-    const [current, previous, breakdown, biggestExpenseRows, firstTxn, accountsTotal, activeDays, streakAtEnd] = await Promise.all([
-        flowTotals(oid, start, end, rule),
-        flowTotals(oid, previousStartDate, previousEndDate, rule),
+    const [current, previous, breakdown, biggestExpenseRows, firstTxn, currentNetWorth, activeDays, spendDays, streakAtEnd] = await Promise.all([
+        flowTotals(oid, { start, end }, rule),
+        flowTotals(oid, { start: previousStartDate, end: previousEndDate }, rule),
         categoryBreakdown(userId, start, end, rule),
         Transaction.aggregate([
             // Everyday spending only: a trip is one Trips line in the review's categories, and
@@ -113,9 +81,10 @@ export const buildReview = async (
             { $project: { title: 1, amount: 1, occurredAt: 1 } },
         ]),
         Transaction.findOne({ userId: oid }).sort({ occurredAt: 1 }).select("occurredAt").lean(),
-        Account.aggregate([{ $match: { userId: oid, isArchived: false } }, { $group: { _id: null, total: { $sum: "$balance" } } }]),
+        netWorthNow(oid),
         activeDayCount(oid, zone, start, end, rule),
-        streakAsOf(oid, zone, end),
+        spendByDay(oid, { start, end }, zone, rule),
+        loggingStreak(oid, zone, new Date(end.getTime() - 1)),
     ]);
 
     const income = current.income;
@@ -155,7 +124,6 @@ export const buildReview = async (
     // reconstruction to draw on.
     let netWorth: ReviewPayload["netWorth"] = null;
     if (period === "month") {
-        const currentNetWorth = accountsTotal[0]?.total ?? 0;
         if (firstTxn) {
             const [previousTotal, total] = await netWorthAtBoundaries(oid, zone, currentNetWorth, firstTxn.occurredAt, [start, end]);
             if (previousTotal !== null && total !== null) {
@@ -235,7 +203,7 @@ export const buildReview = async (
         other,
         biggestExpense,
         timeline,
-        habits: { streakAtEnd, activeDays, totalDays, noSpendDays: noSpendDays(totalDays, activeDays) },
+        habits: { streakAtEnd, activeDays, totalDays, noSpendDays: noSpendDays(totalDays, spendDayKeys(spendDays).size) },
         netWorth,
         goals,
         bills: { paidCount: paidBills.length, dueCount: dueBills, late },
