@@ -11,6 +11,7 @@ import TransactionDetailSheet from "@/components/sheets/TransactionDetailSheet";
 import FailedTransactionSheet from "@/components/sheets/FailedTransactionSheet";
 import ActivityFiltersSheet, { TYPES, type TypeKey } from "@/components/sheets/ActivityFiltersSheet";
 import ExportSheet from "@/components/sheets/ExportSheet";
+import type { ExportSheetHandle } from "@/components/sheets/ReportExportSheet";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
 import Search from "@/components/ui/Search";
@@ -27,6 +28,8 @@ import { usePrivacyMask } from "@/lib/money";
 import { screenTitles } from "@/data/menu";
 import { useCategories } from "@/lib/categories";
 import { useTransactionFeed, useTransactionSummary } from "@/lib/transactions";
+import { filterSummary } from "@/lib/transactionQuery";
+import { useAccountStore } from "@/store/accounts";
 import { RANGES, rangeBounds, rangeLabel, rangeNavLabel, isRangeKey, type RangeKey } from "@/lib/dateRange";
 import { dayHeaderLabel, monthHeaderLabel } from "@/lib/activityHeaders";
 import { dayKey, monthKeyOf, useAppZone } from "@/lib/zone";
@@ -218,8 +221,15 @@ const ActivityScreen = () => {
   const feed = useTransactionFeed(feedParams);
   const summary = useTransactionSummary(feedParams);
 
+  // The same filters for the export, with a switch there to drop them (gaps row 72).
+  const accountList = useAccountStore((s) => s.list);
+  const { startDate: _start, endDate: _end, ...exportParams } = feedParams;
+  const exportLabel = filterSummary(exportParams, (id) =>
+    categories.find((c) => c._id === id)?.name ?? accountList.find((a) => a._id === id)?.name);
+  const exportFilters = exportLabel ? { params: exportParams, label: exportLabel } : null;
+
   const detailRef = useRef<BottomSheetModal>(null);
-  const exportRef = useRef<BottomSheetModal>(null);
+  const exportRef = useRef<ExportSheetHandle>(null);
   const failedRef = useRef<BottomSheetModal>(null);
   const [activeTransaction, setActiveTransaction] = useState<ITransaction | null>(null);
   const [activeFailed, setActiveFailed] = useState<{ clientId: string; error: string | null } | null>(null);
@@ -463,7 +473,7 @@ const ActivityScreen = () => {
         onEdit={() => activeFailed && router.push({ pathname: "/add-transaction", params: { draftFrom: activeFailed.clientId } })}
         onDiscard={() => activeFailed && useOutbox.getState().discard(activeFailed.clientId)}
       />
-      <ExportSheet ref={exportRef} defaultRange={range} defaultOffset={offset} />
+      <ExportSheet ref={exportRef} defaultRange={range} defaultOffset={offset} filters={exportFilters} />
       <ActivityFiltersSheet
         ref={filtersRef}
         activeType={activeType}

@@ -35,6 +35,22 @@ export const feedFilters = (params: FeedParams): Record<string, string | undefin
   trips: "entries",
 });
 
+const TYPE_WORD: Record<FeedType, string> = { income: "Income", expense: "Expenses", transfer: "Transfers" };
+
+/** Activity's filters in words for the export sheet and file: "Expenses · Food, Travel · HDFC
+ *  · “rent”". Null when nothing narrows the list. `names` turns a category or account id into
+ *  its name. */
+export const filterSummary = (params: Omit<FeedParams, "startDate" | "endDate">, names: (id: string) => string | undefined): string | null => {
+  const named = (ids?: string[]) => (ids?.length ? ids.map((id) => names(id) ?? "Unknown").join(", ") : null);
+  const parts = [
+    params.type ? TYPE_WORD[params.type] : null,
+    named(params.category),
+    named(params.account),
+    params.search ? `“${params.search}”` : null,
+  ].filter((p): p is string => !!p);
+  return parts.length ? parts.join(" · ") : null;
+};
+
 /** The summary card's request. The path is also its offline-cache key (lib/api.ts), so each
  *  filter combination keeps its own last-known totals. */
 export const summaryPath = (params: FeedParams): string => `/transactions/summary${buildQuery(feedFilters(params))}`;

@@ -15,7 +15,7 @@ fake("@/lib/api", {
   },
   post: async () => null,
 });
-fake("@/lib/export", { dayStamp: () => "2026-11-22" });
+fake("@/lib/export", { dayStamp: () => "2026-11-22", shareFile: async (uri: string) => { shared.push(uri); } });
 fake("expo-document-picker", {});
 fake("expo-file-system/legacy", { cacheDirectory: "file:///cache/", EncodingType: { UTF8: "utf8" }, writeAsStringAsync: async () => {} });
 fake("expo-sharing", { isAvailableAsync: async () => true, shareAsync: async (uri: string) => { shared.push(uri); } });

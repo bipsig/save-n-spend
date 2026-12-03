@@ -10,6 +10,7 @@ import ChangePasswordSheet from "@/components/sheets/ChangePasswordSheet";
 import ConfirmSheet from "@/components/sheets/ConfirmSheet";
 import EditProfileSheet from "@/components/sheets/EditProfileSheet";
 import ExportSheet from "@/components/sheets/ExportSheet";
+import type { ExportSheetHandle } from "@/components/sheets/ReportExportSheet";
 import OptionSheet, { type Option } from "@/components/sheets/OptionSheet";
 import DayOfMonthSheet from "@/components/sheets/DayOfMonthSheet";
 import TimeZoneSheet from "@/components/sheets/TimeZoneSheet";
@@ -82,7 +83,7 @@ const SettingsScreen = () => {
   const investmentDayRef = useRef<BottomSheetModal>(null);
   const autoLockRef = useRef<BottomSheetModal>(null);
   const passwordRef = useRef<BottomSheetModal>(null);
-  const exportRef = useRef<BottomSheetModal>(null);
+  const exportRef = useRef<ExportSheetHandle>(null);
   const logoutRef = useRef<BottomSheetModal>(null);
   const deleteRef = useRef<BottomSheetModal>(null);
   const restoreRef = useRef<BottomSheetModal>(null);

@@ -1,13 +1,9 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { InvestmentReport } from "@save-n-spend/types";
-import AppSheet from "@/components/sheets/AppSheet";
-import FormatCards from "@/components/sheets/FormatCards";
-import Button from "@/components/ui/Button";
+import ReportExportSheet, { type ExportSheetHandle } from "@/components/sheets/ReportExportSheet";
 import Caps from "@/components/ui/Caps";
 import Chip from "@/components/ui/Chip";
-import Icon from "@/components/ui/Icon";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import Toggle from "@/components/ui/Toggle";
 import { AppText } from "@/components/ui/AppText";
@@ -17,16 +13,13 @@ import {
   PRESETS, SECTIONS, availableFys, estimatePages, fyLabel, ledgerInPeriod, matchPreset,
   periodBounds, periodLabel, presetSections, type Period, type PresetKey, type SectionKey,
 } from "@/lib/investmentsReportMath";
-import { haptics } from "@/lib/haptics";
 import { appZone, monthKeyOf } from "@/lib/zone";
 import { formatCalendar } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
-import { toast } from "@/store/toast";
-import { useConnectivity } from "@/store/connectivity";
 import { colors, spacing } from "@/theme";
 import { errorText } from "@/lib/apiError";
 
-export type InvestmentsExportHandle = { present: () => void; dismiss: () => void };
+export type InvestmentsExportHandle = ExportSheetHandle;
 
 type Props = {
   /** A holding's id when opened from its own page; null for the whole portfolio. */
@@ -35,44 +28,43 @@ type Props = {
 
 const monthOf = (iso: string) => monthKeyOf(new Date(iso), appZone());
 
+const DESCRIPTOR = {
+  title: "Export investments",
+  blurb: "Build a statement as a PDF, or the ledger as a spreadsheet.",
+  formats: ["pdf", "csv"] as ExportFormat[],
+};
+
 const InvestmentsExportSheet = forwardRef<InvestmentsExportHandle, Props>(({ holdingId = null }, ref) => {
-  const innerRef = useRef<BottomSheetModal>(null);
-  const offline = useConnectivity((s) => s.offline);
   const scope = holdingId ? "holding" : "all";
 
   const [report, setReport] = useState<InvestmentReport | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>({ kind: "all" });
-  const [format, setFormat] = useState<ExportFormat>("pdf");
+  const [format, setFormat] = useState<ExportFormat>(DESCRIPTOR.formats[0]);
   const [sections, setSections] = useState<SectionKey[]>(() => presetSections("full", scope));
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; tone: "warning" | "danger" } | null>(null);
 
   const load = async () => {
     setLoading(true);
-    setMessage(null);
+    setLoadError(null);
     try {
       setReport(await fetchInvestmentReport());
     }
     catch (err) {
-      setMessage({ text: errorText(err, "Couldn't load your investments."), tone: "danger" });
+      setLoadError(errorText(err, "Couldn't load your investments."));
     }
     finally {
       setLoading(false);
     }
   };
 
-  useImperativeHandle(ref, () => ({
-    present: () => {
-      // Every opening starts from the full statement over all time, on fresh figures.
-      setPeriod({ kind: "all" });
-      setFormat("pdf");
-      setSections(presetSections("full", scope));
-      void load();
-      innerRef.current?.present();
-    },
-    dismiss: () => innerRef.current?.dismiss(),
-  }), [scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every opening starts from the full statement over all time, on fresh figures.
+  const onOpen = () => {
+    setPeriod({ kind: "all" });
+    setFormat(DESCRIPTOR.formats[0]);
+    setSections(presetSections("full", scope));
+    void load();
+  };
 
   const holding = holdingId && report ? report.trend.holdings.find((h) => h.id === holdingId) ?? null : null;
   const series = holding ?? report?.trend ?? null;
@@ -100,36 +92,18 @@ const InvestmentsExportSheet = forwardRef<InvestmentsExportHandle, Props>(({ hol
   const csv = format === "csv";
   const nothing = !csv && sections.length === 0;
 
-  const label = offline ? "Needs a connection"
-    : loading ? "Loading…"
-      : noHoldings ? "No investments yet"
-        : emptyPeriod ? `Nothing in ${periodLabel(period, null)}`
-          : nothing ? "Pick at least one section"
-            : busy ? "Preparing…" : `Export ${format.toUpperCase()}`;
-  const blocked = offline || loading || !report || noHoldings || emptyPeriod || nothing;
+  const blocked = loading ? "Loading…"
+    : loadError ? "Couldn't load"
+      : !report ? "Loading…"
+        : noHoldings ? "No investments yet"
+          : emptyPeriod ? `Nothing in ${periodLabel(period, null)}`
+            : nothing ? "Pick at least one section"
+              : null;
 
-  const run = async () => {
-    if (!report) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const res = await exportInvestments(report, { holdingId, period, sections: csv ? ["ledger"] : sections, format });
-      if (!res.shared) {
-        haptics.warning();
-        setMessage({ text: "There's nothing to export for that choice — try a wider period.", tone: "warning" });
-        return;
-      }
-      innerRef.current?.dismiss();
-      const what = holding ? holding.name : csv ? "Investments ledger" : "Investments statement";
-      toast.success(`${what} exported as ${format.toUpperCase()}`);
-    }
-    catch (err) {
-      haptics.error();
-      setMessage({ text: errorText(err, "Couldn't export. Try again."), tone: "danger" });
-    }
-    finally {
-      setBusy(false);
-    }
+  const build = async () => {
+    const res = await exportInvestments(report!, { holdingId, period, sections: csv ? ["ledger"] : sections, format });
+    const what = holding ? holding.name : csv ? "Investments ledger" : "Investments statement";
+    return { ...res, done: `${what} exported as ${format.toUpperCase()}`, empty: "There's nothing to export for that choice — try a wider period." };
   };
 
   const chips: { key: string; label: string; period: Period }[] = [
@@ -141,58 +115,18 @@ const InvestmentsExportSheet = forwardRef<InvestmentsExportHandle, Props>(({ hol
   const isOn = (p: Period) => p.kind === period.kind && (p.kind !== "fy" || (period.kind === "fy" && p.start === period.start));
 
   return (
-    <AppSheet
-      ref={innerRef}
+    <ReportExportSheet
+      ref={ref}
+      descriptor={holding ? { ...DESCRIPTOR, title: `Export ${holding.name}` } : DESCRIPTOR}
+      format={format}
+      onFormat={setFormat}
+      onOpen={onOpen}
+      build={build}
+      blocked={blocked}
+      loading={loading}
+      note={csv ? null : `${sections.length} of ${count(total, "section")} · about ${count(pages, "page")}`}
       scrollable
-      onDismiss={() => { setBusy(false); setMessage(null); }}
-      footer={
-        <View style={styles.footer}>
-          {!csv && !blocked && (
-            <AppText size="xs" color="inkDim" style={styles.center}>
-              {`${sections.length} of ${count(total, "section")} · about ${count(pages, "page")}`}
-            </AppText>
-          )}
-          {message && <AppText size="sm" color={message.tone} style={styles.center}>{message.text}</AppText>}
-          <Button label={label} icon={blocked || busy ? undefined : "download"} loading={busy || loading} disabled={blocked} onPress={run} />
-        </View>
-      }
-    >
-      <View style={styles.identity}>
-        <Icon name="download" container="square" gradient="accent" size={24} containerSize={52} />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">{holding ? `Export ${holding.name}` : "Export investments"}</AppText>
-          <AppText size="sm" color="inkDim">
-            {offline
-              ? "You're offline — a statement built from what's cached could miss recent changes, so this waits for a connection."
-              : "Build a statement as a PDF, or the ledger as a spreadsheet."}
-          </AppText>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Caps>Scope</Caps>
-        <View style={styles.chips}>
-          <Chip label={holding ? holding.name : report ? `All holdings · ${report.trend.holdings.length}` : "All holdings"} selected />
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Caps>Period</Caps>
-        <View style={styles.chips}>
-          {chips.map((c) => (
-            <Chip key={c.key} label={c.label} selected={isOn(c.period)} onPress={() => setPeriod(c.period)} />
-          ))}
-        </View>
-        {dates && <AppText size="xs" color="inkDim">{dates}</AppText>}
-        {emptyPeriod && <AppText size="xs" color="warning">{`Your history starts ${formatCalendar(months[0], "month")}.`}</AppText>}
-      </View>
-
-      <View style={styles.section}>
-        <Caps>Format</Caps>
-        <FormatCards value={format} onChange={setFormat} />
-      </View>
-
-      {csv ? (
+      after={csv ? (
         <View style={styles.section}>
           <Caps>Contents</Caps>
           <AppText size="sm" color="inkDim">
@@ -225,21 +159,37 @@ const InvestmentsExportSheet = forwardRef<InvestmentsExportHandle, Props>(({ hol
           ))}
         </>
       )}
-    </AppSheet>
+    >
+      {loadError && <AppText size="sm" color="danger">{loadError}</AppText>}
+
+      <View style={styles.section}>
+        <Caps>Scope</Caps>
+        <View style={styles.chips}>
+          <Chip label={holding ? holding.name : report ? `All holdings · ${report.trend.holdings.length}` : "All holdings"} selected />
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Caps>Period</Caps>
+        <View style={styles.chips}>
+          {chips.map((c) => (
+            <Chip key={c.key} label={c.label} selected={isOn(c.period)} onPress={() => setPeriod(c.period)} />
+          ))}
+        </View>
+        {dates && <AppText size="xs" color="inkDim">{dates}</AppText>}
+        {emptyPeriod && <AppText size="xs" color="warning">{`Your history starts ${formatCalendar(months[0], "month")}.`}</AppText>}
+      </View>
+    </ReportExportSheet>
   );
 });
 
 InvestmentsExportSheet.displayName = "InvestmentsExportSheet";
 
 const styles = StyleSheet.create({
-  identity: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  identityText: { flex: 1, gap: 3 },
   section: { gap: spacing.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.lineSoft },
   rowText: { flex: 1, gap: 2 },
-  footer: { gap: spacing.sm },
-  center: { textAlign: "center" },
 });
 
 export default InvestmentsExportSheet;

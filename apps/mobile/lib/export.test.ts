@@ -46,3 +46,16 @@ test("the CSV holds Activity's three kinds, signed, and no balance correction la
   const src = require("fs").readFileSync(require("path").join(__dirname, "export.ts"), "utf8") as string;
   assert.doesNotMatch(src, /Adjustment/);
 });
+
+test("a filtered export asks for exactly the rows the filtered list shows (gaps row 72)", () => {
+  const bounds = { startDate: "2026-10-01", endDate: "2026-10-31" };
+  assert.equal(ex.exportPagePath(2, bounds), "/transactions?page=2&limit=100&startDate=2026-10-01&endDate=2026-10-31&trips=entries");
+  assert.equal(
+    ex.exportPagePath(1, bounds, { type: "expense", category: ["c1", "c2"], account: ["a1"], search: "rent & co" }),
+    "/transactions?page=1&limit=100&startDate=2026-10-01&endDate=2026-10-31&category=c1%2Cc2&account=a1&type=expense&search=rent%20%26%20co&trips=entries",
+  );
+  const { filterSummary } = require("./transactionQuery") as typeof import("./transactionQuery");
+  const names: Record<string, string> = { c1: "Food", c2: "Travel", a1: "HDFC" };
+  assert.equal(filterSummary({ type: "expense", category: ["c1", "c2"], account: ["a1"], search: "rent" }, (id) => names[id]), "Expenses · Food, Travel · HDFC · “rent”");
+  assert.equal(filterSummary({ account: [] }, (id) => names[id]), null, "nothing narrows the list");
+});

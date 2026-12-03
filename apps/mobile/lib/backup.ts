@@ -2,10 +2,9 @@ import * as DocumentPicker from "expo-document-picker";
 // SDK 54 ships a new file API by default; the classic string helpers we need
 // (writeAsStringAsync / readAsStringAsync / cacheDirectory) live under /legacy.
 import * as FileSystem from "expo-file-system/legacy";
-import * as Sharing from "expo-sharing";
 import type { IUser } from "@save-n-spend/types";
 import { get, post } from "@/lib/api";
-import { dayStamp } from "@/lib/export";
+import { dayStamp, shareFile } from "@/lib/export";
 import { exportFileName } from "@/lib/exportFileName";
 
 // The six collections a backup carries — HighlightLog and Notification are excluded
@@ -37,10 +36,7 @@ export const exportBackup = async (): Promise<void> => {
     encoding: FileSystem.EncodingType.UTF8,
   });
 
-  if (!(await Sharing.isAvailableAsync())) {
-    throw new Error("Sharing isn't available on this device.");
-  }
-  await Sharing.shareAsync(uri, { mimeType: "application/json", dialogTitle: "Backup" });
+  await shareFile(uri, "application/json", "public.json", "Backup");
 };
 
 // Reads and shape-checks the picked file, but restores nothing yet — the caller shows

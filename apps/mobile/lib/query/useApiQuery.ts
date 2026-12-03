@@ -30,6 +30,8 @@ export type ApiQuery<T> = {
   refetch: () => Promise<void>;
   /** When the data on screen was fetched (ms). For a saved copy, when it was saved. */
   fetchedAt: number | null;
+  /** Whether the data on screen is the saved copy rather than the server's answer. */
+  fromCache?: boolean;
 };
 
 export type ApiQueryOptions = {
@@ -90,6 +92,7 @@ export const useApiQuery = <T,>(path: string | null, options: ApiQueryOptions = 
     errorStatus: statusOf(query.error),
     refetch,
     fetchedAt: shown?.fetchedAt ?? null,
+    fromCache: shown?.fromCache ?? false,
   };
 };
 

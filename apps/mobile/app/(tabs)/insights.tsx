@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { InsightsPeriod } from "@save-n-spend/types";
 import ExportSheet from "@/components/sheets/ExportSheet";
+import type { ExportSheetHandle } from "@/components/sheets/ReportExportSheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import { screenTitles } from "@/data/menu";
 import { relativePeriod } from "@/lib/format/period";
@@ -107,7 +108,7 @@ const InsightsScreen = () => {
   const [heatHour, setHeatHour] = useState<number | null>(null);
   // The Trips row's list of trips; closes with the tooltips when the window changes.
   const [tripsOpen, setTripsOpen] = useState(false);
-  const exportRef = useRef<BottomSheetModal>(null);
+  const exportRef = useRef<ExportSheetHandle>(null);
   const insightsQuery = useInsights(period, offset);
   const { data, loading } = insightsQuery;
   const state = { ...insightsQuery, hasData: insightsQuery.fetchedAt !== null };
@@ -580,7 +581,7 @@ const InsightsScreen = () => {
           {renderBody}
         </ScreenStates>
       </Pressable>
-      <ExportSheet ref={exportRef} kind="insights" defaultRange={period} defaultOffset={offset} insightsData={data} />
+      <ExportSheet ref={exportRef} kind="insights" defaultRange={period} defaultOffset={offset} insightsData={data} insightsFromCache={insightsQuery.fromCache} />
     </ScreenScaffold>
   );
 };

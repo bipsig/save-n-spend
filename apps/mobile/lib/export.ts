@@ -17,6 +17,7 @@ import { count } from "@/lib/format/count";
 import { formatSpan } from "@/lib/format/period";
 import { formatInstant } from "@/lib/format/date";
 import { exportFileName } from "@/lib/exportFileName";
+import { buildQuery, feedFilters, type FeedParams } from "@/lib/transactionQuery";
 
 export { htmlEscape };
 
@@ -24,18 +25,23 @@ export type ExportFormat = "csv" | "pdf";
 
 export type ExportResult = { shared: boolean; count: number };
 
+/** Activity's filters and search, without its span (the sheet picks that). */
+export type ExportFilters = Omit<FeedParams, "startDate" | "endDate">;
+
+/** The list request for one page of the export: Activity's own query, so a filtered export
+ *  holds exactly the rows the filtered list shows (gaps row 72). */
+export const exportPagePath = (page: number, bounds: { startDate?: string; endDate?: string }, filters?: ExportFilters): string =>
+  `/transactions${buildQuery({ page, limit: 100, ...feedFilters({ ...filters, startDate: bounds.startDate, endDate: bounds.endDate }) })}`;
+
 // Every transaction in the range, not a page: the list endpoint caps limit at 100, so walk
 // until the server says there are no more.
-const fetchAllInRange = async (bounds: { startDate?: string; endDate?: string }): Promise<ITransaction[]> => {
+const fetchAllInRange = async (bounds: { startDate?: string; endDate?: string }, filters?: ExportFilters): Promise<ITransaction[]> => {
   const all: ITransaction[] = [];
   let page = 1;
 
   for (;;) {
     // As on the Activity screen: everyday rows and one row per closed trip on its close day.
-    const params = [`page=${page}`, "limit=100", "trips=entries"];
-    if (bounds.startDate) params.push(`startDate=${bounds.startDate}`);
-    if (bounds.endDate) params.push(`endDate=${bounds.endDate}`);
-    const res = await get<Paginated<ITransaction>>(`/transactions?${params.join("&")}`, { cache: false });
+    const res = await get<Paginated<ITransaction>>(exportPagePath(page, bounds, filters), { cache: false });
 
     all.push(...res.items);
     if (!res.hasNextPage || res.items.length === 0) break;
@@ -133,7 +139,7 @@ export const buildCsv = (txns: ITransaction[]): string => {
 
 // PDF (via printable HTML).
 
-const buildHtml = (txns: ITransaction[], range: RangeKey, offset: number): string => {
+const buildHtml = (txns: ITransaction[], range: RangeKey, offset: number, filterLabel?: string): string => {
   let income = 0;
   let expense = 0;
   let trips = 0;
@@ -175,7 +181,7 @@ const buildHtml = (txns: ITransaction[], range: RangeKey, offset: number): strin
   return pdfDocument({
     section: "Transactions",
     rangeLabel: rangeLabel(range, offset),
-    meta: count(txns.length, "transaction"),
+    meta: filterLabel ? `${count(txns.length, "transaction")} · ${filterLabel}` : count(txns.length, "transaction"),
     body: `${kpiRow([
       kpiCard("Income", htmlEscape(formatMoney(income)), "pos"),
       kpiCard("Expenses", htmlEscape(formatMoney(expense)), "neg", trips > 0 ? `incl. Trips ${formatMoney(trips)}` : ""),
@@ -219,10 +225,15 @@ export const deliver = async (format: ExportFormat, baseName: string, content: s
     uti = "com.adobe.pdf";
   }
 
+  await shareFile(uri, mimeType, uti, "Export");
+};
+
+/** Hands a written file to the OS share sheet: every export and the backup (gaps row 70). */
+export const shareFile = async (uri: string, mimeType: string, uti: string, dialogTitle: string): Promise<void> => {
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error("Sharing isn't available on this device.");
   }
-  await Sharing.shareAsync(uri, { mimeType, UTI: uti, dialogTitle: "Export" });
+  await Sharing.shareAsync(uri, { mimeType, UTI: uti, dialogTitle });
 };
 
 // Entry point.
@@ -233,13 +244,14 @@ export const exportTransactions = async (
   format: ExportFormat,
   range: RangeKey,
   offset = 0,
+  filter?: { params: ExportFilters; label: string },
 ): Promise<ExportResult> => {
   const bounds = rangeBounds(range, offset);
-  const txns = await fetchAllInRange(bounds);
+  const txns = await fetchAllInRange(bounds, filter?.params);
   if (txns.length === 0) return { shared: false, count: 0 };
 
-  const base = exportFileName("transactions", bounds.startDate, bounds.endDate, dayStamp(new Date()));
-  const content = format === "csv" ? buildCsv(txns) : buildHtml(txns, range, offset);
+  const base = exportFileName(filter ? "transactions filtered" : "transactions", bounds.startDate, bounds.endDate, dayStamp(new Date()));
+  const content = format === "csv" ? buildCsv(txns) : buildHtml(txns, range, offset, filter?.label);
   await deliver(format, base, content);
   return { shared: true, count: txns.length };
 };
