@@ -1,6 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { offlineData, offlinePath } from "./offlineSlot";
+import { fake } from "../test/node";
+
+fake("@/store/session", { useSession: { getState: () => ({ user: null }) } });
+const { offlineData, offlinePath, windowOf } = require("./offlineSlot") as typeof import("./offlineSlot");
+
+test("a window relative to today is saved under the window it covered (gaps row 91)", () => {
+  const IST = "Asia/Kolkata";
+  const oct31 = new Date("2026-10-31T17:00:00Z"); // 22:30 on Saturday 31 Oct in Kolkata
+  const nov1 = new Date("2026-10-31T19:00:00Z"); //  00:30 on Sunday 1 Nov
+  const month = "/insights?period=month&offset=0&trips=entries";
+  assert.equal(offlinePath(month, oct31, IST), `${month}#2026-10`);
+  assert.notEqual(offlinePath(month, nov1, IST), offlinePath(month, oct31, IST), "November never reads October's copy");
+  assert.equal(windowOf("/insights?period=day&offset=-1", nov1, IST), "2026-11-01");
+  assert.equal(windowOf("/insights?period=week&offset=0", nov1, IST), "2026-10-26", "the week's Monday");
+  assert.equal(windowOf("/insights?period=year&offset=0", nov1, IST), "2026");
+  assert.equal(windowOf("/insights/category/abc?period=month&offset=0", nov1, IST), "2026-11");
+  assert.equal(offlinePath("/dashboard/summary?period=month&since=x", oct31, IST), "/dashboard/summary?period=month#2026-10");
+  assert.equal(windowOf("/dashboard/summary?period=all", oct31, IST), null);
+  assert.equal(windowOf("/budgets", oct31, IST), "2026-10");
+  assert.equal(windowOf("/budgets?month=2026-09", oct31, IST), null, "an absolute month is its own key");
+  for (const p of ["/cash-flow", "/dashboard/insights?trips=entries", "/dashboard/health?trips=entries"]) assert.equal(windowOf(p, oct31, IST), "2026-10", p);
+  // In LA it is still 31 Oct at 19:00Z.
+  assert.equal(windowOf(month, nov1, "America/Los_Angeles"), "2026-10");
+  for (const p of ["/accounts", "/bills", "/transactions?page=1", "/auth/me"]) assert.equal(offlinePath(p, oct31, IST), p);
+});
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/offlineSlot.test.ts
 
