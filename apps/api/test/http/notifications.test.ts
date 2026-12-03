@@ -135,6 +135,24 @@ test("budget alerts: the warning's percentage is floored to a tenth, so it never
     assert.deepEqual([row.title, row.body], ["Clothing is at 99.9%", "₹0.05 left of your ₹1,000.00 limit."]);
 });
 
+test("budget alerts: paying a bill is an expense like any other; a SIP's transfer raises none (gaps row 88)", async () => {
+    setClock(NOW);
+    const u = await api.user("notify-bill");
+    const cats = Object.fromEntries(((await u.send("GET", "/categories")).json.data as { _id: string; name: string }[]).map((c) => [c.name, c._id]));
+    const from = await u.account("Bank", { startingBalance: 10_000_000 });
+    const utilities = cats["Bills & Utilities"] ?? Object.values(cats)[0];
+    assert.equal((await u.send("POST", "/budgets", { category: utilities, month: "2026-04", limit: 100_000 })).status, 201);
+    const bill = await u.send("POST", "/bills", { name: "Power", amount: 115_000, dueDate: "2026-04-15", recurring: false, category: utilities, account: from });
+    assert.equal(bill.status, 201, bill.text);
+    assert.equal((await u.send("POST", `/bills/${bill.json.data._id}/pay`, { account: from })).status, 200);
+    assert.deepEqual((await stored(u)).map((r) => r.type), ["budgetExceeded"]);
+
+    const fund = await u.account("Fund", { type: "investment", startingBalance: 0 });
+    const sip = await u.send("POST", "/bills", { name: "SIP", amount: 500_000, dueDate: "2026-04-15", recurring: false, category: utilities, account: from, toInvestment: fund });
+    assert.equal((await u.send("POST", `/bills/${sip.json.data._id}/pay`, { account: from })).status, 200);
+    assert.equal((await stored(u)).length, 1, "a SIP moves money, it spends none");
+});
+
 test("goal milestones: the highest one crossed, once", async () => {
     setClock("2026-04-15T06:40:00Z");
     const g = await me.send("POST", "/goals", { name: "Car", target: 100_000 });

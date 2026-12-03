@@ -10,7 +10,7 @@ import { AppError } from "../utils/AppError";
 import Transaction, { type ITransaction } from "../models/Transaction";
 import { applyEffects, changes, editedFields, requireLiveAccounts, resplit } from "../services/transactionService";
 import { requireCategory } from "../services/ownership";
-import { checkBudgetAlerts } from "../services/budgetAlertService";
+import { afterExpenseCommitted } from "../services/budgetAlertService";
 import * as reply from "../utils/response";
 import { picksTrips, resolveTransactionFilter, summaryTotals, TRIPS_CATEGORY, type SummaryGroup, type TransactionFilters } from "../services/transactionFilter";
 import { entryStages } from "../services/tripEntries";
@@ -123,9 +123,7 @@ export const createTransaction = async (req: Request, res: Response): Promise<vo
 
     // After the commit and before the response: only a committed expense can have
     // crossed a budget, and the check never throws (see budgetAlertService).
-    if (body.type === "expense") {
-        await checkBudgetAlerts(userId, body.category, occurredAt);
-    }
+    if (body.type === "expense") await afterExpenseCommitted(userId, { type: body.type, category: body.category, occurredAt });
 
     reply.created(res, toDTO(created), "Transaction created");
 }
@@ -350,9 +348,7 @@ export const updateTransaction = async (req: Request, res: Response): Promise<vo
 
     // An edit moves money as surely as a new entry does — raising an amount, or moving
     // one into a different category, can be what crosses the limit.
-    if (updated.type === "expense") {
-        await checkBudgetAlerts(userId, updated.category, updated.occurredAt);
-    }
+    await afterExpenseCommitted(userId, updated);
 
     reply.ok(res, toDTO(updated), "Transaction updated");
 }

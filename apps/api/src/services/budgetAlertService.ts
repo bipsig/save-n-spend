@@ -17,6 +17,19 @@ const WARN_RATIO = 0.8;
  * dedupe keys per budget-month, so crossing 80% mid-month and the limit a week later is two
  * notifications — and each is sent exactly once however many more expenses land.
  */
+/**
+ * The one hook every write that commits an expense calls once its transaction has committed:
+ * a new or edited transaction and a paid bill (gaps row 88). Anything else, and a trip's
+ * share (budgets leave trips out), is ignored. Never throws.
+ */
+export const afterExpenseCommitted = async (
+    userId: string | mongoose.Types.ObjectId,
+    row: { type: string; category?: string | mongoose.Types.ObjectId | null; occurredAt: Date; tripId?: unknown },
+): Promise<void> => {
+    if (row.type !== "expense" || row.tripId) return;
+    await checkBudgetAlerts(userId, row.category, row.occurredAt);
+};
+
 export const checkBudgetAlerts = async (
     userId: string | mongoose.Types.ObjectId,
     categoryId: string | mongoose.Types.ObjectId | null | undefined,

@@ -9,6 +9,7 @@ import * as reply from '../utils/response';
 import Account from "../models/Account";
 import Transaction from "../models/Transaction";
 import { applyEffects } from "../services/transactionService";
+import { afterExpenseCommitted } from "../services/budgetAlertService";
 import User from "../models/User";
 import { normalizeZone } from "../utils/timezone";
 import { advanceFields, billDayUpdate, billState, dueDayFields, withBillDays } from "../services/billService";
@@ -249,10 +250,13 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
 
         await applyEffects(transaction, "add", session);
 
-        return claimed;
+        return { claimed, transaction };
     });
 
-    reply.ok(res, billReply(settledBill, zone, lead), "Bill paid");
+    // A paid bill is a categorised expense like any other (a SIP's transfer is ignored).
+    await afterExpenseCommitted(userId, settledBill.transaction);
+
+    reply.ok(res, billReply(settledBill.claimed, zone, lead), "Bill paid");
 }
 
 export const skipBill = async (req: Request, res: Response): Promise<void> => {
