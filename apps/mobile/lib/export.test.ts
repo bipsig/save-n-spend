@@ -32,3 +32,17 @@ test("the PDF prints the app's clock in the account zone (gaps row 237)", () => 
   session.user.prefs.timeZone = "Asia/Kolkata";
   assert.equal(ex.pdfClock(new Date("2026-11-20T18:35:00Z")), "12:05 am");
 });
+
+test("the CSV holds Activity's three kinds, signed, and no balance correction label (gaps row 68)", () => {
+  session.user.prefs.timeZone = "Asia/Kolkata";
+  const at = "2026-11-20T06:30:00.000Z";
+  const rows = [
+    { _id: "1", type: "income", amount: 1_000_00, account: "a", occurredAt: at, title: "Salary" },
+    { _id: "2", type: "expense", amount: 250_00, account: "a", occurredAt: at, title: "Lunch" },
+    { _id: "3", type: "transfer", amount: 50_00, account: "a", toAccount: "b", occurredAt: at },
+  ] as never[];
+  const lines = ex.buildCsv(rows).split("\r\n").slice(1).map((l) => l.split(","));
+  assert.deepEqual(lines.map((l) => [l[2], l[8]]), [["Income", "1000.00"], ["Expense", "-250.00"], ["Transfer", "-50.00"]]);
+  const src = require("fs").readFileSync(require("path").join(__dirname, "export.ts"), "utf8") as string;
+  assert.doesNotMatch(src, /Adjustment/);
+});

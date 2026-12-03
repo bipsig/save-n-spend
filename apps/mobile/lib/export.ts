@@ -58,18 +58,16 @@ const clockStamp = (d: Date) => {
 
 export const pdfClock = (d: Date) => formatInstant(d, "time");
 
+// An export holds Activity's rows, so never a balance correction: `/transactions` leaves them
+// out, as decided for exports (gaps decision 2, row 68).
 const TYPE_LABEL: Record<string, string> = {
   expense: "Expense",
   income: "Income",
   transfer: "Transfer",
-  positiveAdjustment: "Adjustment (+)",
-  negativeAdjustment: "Adjustment (−)",
 };
 
-// Signed rupees: money in is positive, money out (expense / transfer / negative
-// adjustment) is negative — so a column of amounts sums to the net.
-const signedPaise = (tx: ITransaction): number =>
-  tx.type === "income" || tx.type === "positiveAdjustment" ? tx.amount : -tx.amount;
+// Signed rupees: income is positive, an expense or a transfer out is negative.
+const signedPaise = (tx: ITransaction): number => (tx.type === "income" ? tx.amount : -tx.amount);
 
 const accName = (id: string | undefined) => (id ? accountById(id)?.name ?? "" : "");
 
@@ -106,7 +104,7 @@ const CSV_HEADERS = [
 export const csvEscape = (value: string): string =>
   /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
-const buildCsv = (txns: ITransaction[]): string => {
+export const buildCsv = (txns: ITransaction[]): string => {
   const lines = txns.map((tx) => {
     if (isTripRow(tx)) {
       return [tripDay(tx), "", TYPE_LABEL.expense, tx.title ?? "", "Trips", "", "", "", (-tx.amount / 100).toFixed(2), "", tripNote(tx), ""]
@@ -139,8 +137,8 @@ const buildHtml = (txns: ITransaction[], range: RangeKey, offset: number): strin
   let expense = 0;
   let trips = 0;
   for (const tx of txns) {
-    if (tx.type === "income" || tx.type === "positiveAdjustment") income += tx.amount;
-    else if (tx.type === "expense" || tx.type === "negativeAdjustment") expense += tx.amount;
+    if (tx.type === "income") income += tx.amount;
+    else if (tx.type === "expense") expense += tx.amount;
     if (isTripRow(tx)) trips += tx.amount;
   }
   const net = income - expense;
@@ -159,8 +157,8 @@ const buildHtml = (txns: ITransaction[], range: RangeKey, offset: number): strin
       const sub = tx.type === "transfer"
         ? `${accName(tx.account)} → ${accName(tx.toAccount)}`
         : [catPath(tx.category), accName(tx.account)].filter(Boolean).join(" · ");
-      // A transfer prints plain, as on screen (D7): nothing was earned or spent. The CSV keeps
-      // it signed, so a column of amounts still sums to the net.
+      // A transfer prints plain, as on screen (D7): nothing was earned or spent, and the Net
+      // card leaves it out. The CSV signs it as money leaving `Account`.
       const isTransfer = tx.type === "transfer";
       const amount = formatMoney(isTransfer ? tx.amount : signedPaise(tx));
       const positive = !isTransfer && signedPaise(tx) >= 0;
