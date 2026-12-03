@@ -55,6 +55,8 @@ export const AGREED = {
         [/^GET \/reviews\?.* data\.other$/, "2.8.8 row 209: categories past the fifth as one Other share"],
         [/^GET \/bills data\.\d+\.(dueDay|anchorDay|settled)$/, "2.8.9 rows 229-231: a bill's day, anchor day and whether it is settled"],
         [/^GET \/goals data\.\d+\.deadlineDay$/, "2.8.9 row 231: a goal's target day"],
+        [/^GET \/accounts data\.\d+\.investedSinceDay$/, "2.9.0 row 231: a holding saved before 2.8.9 carries its start day once read"],
+        [/^GET \/backup data\.(bills\.\d+\.(dueDay|dueDayAt|anchorDay)|goals\.\d+\.(deadlineDay|deadlineDayAt)|accounts\.\d+\.(investedSinceDay|investedSinceDayAt))$/, "2.9.0 rows 231, 240: the backup is the stored records, which now hold the day and the instant written with it"],
     ] as [RegExp, string][],
     /** Values a later release changes on purpose, with the reason. The first match wins; an
      *  entry with a third element applies only when it accepts the two values. */
