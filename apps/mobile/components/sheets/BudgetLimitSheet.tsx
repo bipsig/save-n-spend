@@ -23,12 +23,15 @@ import { splitIssues } from "@/lib/apiError";
 import { holderFor } from "@/lib/idempotency";
 import { haptics } from "@/lib/haptics";
 import { isMonthClosed, monthTitle, type BudgetSummary } from "@/lib/budgets";
+import { asksScope, createBody, defaultScope, editBody, kindOf, longMonth, scopeLabels, scopeNote, shiftMonth, undoFor, type Scope } from "@/lib/budgetScope";
+import SegmentedControl from "@/components/ui/SegmentedControl";
+import { makeIdempotencyKey } from "@/lib/idempotency";
 import { toast } from "@/store/toast";
 import type { IconName } from "@/lib/icons";
 import { spacing, colors } from "@/theme";
 import type { ColorToken } from "@/theme";
 import { useOnlineGate } from "@/lib/onlineGate";
-import { editWithUndo } from "@/lib/undo";
+import { editWithUndo, undoByDelete } from "@/lib/undo";
 import { useFormError } from "@/lib/useFormError";
 import SheetFooter from "./SheetFooter";
 
@@ -61,12 +64,16 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
   const confirmRef = useRef<BottomSheetModal>(null);
   useImperativeHandle(ref, () => innerRef.current as BottomSheetModal);
   const removeGate = useOnlineGate("Remove from budget");
+  const stopGate = useOnlineGate("Stop this budget");
   const dismiss = () => innerRef.current?.dismiss();
 
   const isEdit = !!summary;
   const closed = isMonthClosed(month);
   const category = useCategoryById(summary?.budget.category ?? categoryId ?? null);
   const spent = summary?.spent ?? 0;
+
+  const kind = summary ? kindOf(summary) : null;
+  const [scope, setScope] = useState<Scope>(defaultScope(summary));
 
   const [saving, setSaving] = useState(false);
   const { error, fail, clear: clearError } = useFormError();
@@ -88,14 +95,20 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
   // Also on dismiss: reopening on the same budget (same props) must not show a cancelled edit.
   const resetForm = () => {
     reset({ limit: summary ? paiseToInput(summary.budget.limit) : "" });
+    setScope(defaultScope(summary));
     clearError();
   };
 
   useEffect(() => {
     reset({ limit: summary ? paiseToInput(summary.budget.limit) : "" });
+    setScope(defaultScope(summary));
   }, [summary, categoryId, reset]);
 
   const entered = parseMoney(watch("limit"));
+  const changed = isEdit && entered !== summary.budget.limit;
+  const showScope = asksScope({ closed, isEdit, changed }) && entered > 0;
+  // What the next month goes back to after a one-month change.
+  const usual = kind === "repeating" ? summary!.budget.limit : kind === "override" ? summary!.usualLimit ?? null : null;
   const hasLimit = entered > 0;
   const over = hasLimit && spent > entered;
   const percent = hasLimit ? Math.min((spent / entered) * 100, 100) : 0;
@@ -109,13 +122,16 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
   const onSave = async (data: FormValues) => {
     setSaving(true);
     clearError();
-    let saved: { updatedAt?: string } | null = null;
+    let saved: { _id?: string; updatedAt?: string } | null = null;
+    let sent: { scope?: Scope; month?: string } = {};
     try {
       if (summary) {
-        saved = await patch<{ updatedAt?: string }>(`/budgets/${summary.budget._id}`, { limit: parseMoney(data.limit) });
+        const body = editBody(summary, month, parseMoney(data.limit), scope, closed);
+        sent = body;
+        saved = await patch<{ _id?: string; updatedAt?: string }>(`/budgets/${summary.budget._id}`, body, { idempotencyKey: makeIdempotencyKey() });
       }
       else {
-        const body = { category: categoryId, month, limit: parseMoney(data.limit) };
+        const body = createBody(categoryId!, month, parseMoney(data.limit), scope, closed);
         const idem = holderFor("budget:new");
         await post("/budgets", body, { idempotencyKey: idem.keyFor("POST", "/budgets", body) });
         idem.reset();
@@ -129,7 +145,11 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
         ? `${name} limit set to ${formatMoney(parseMoney(data.limit))} — already ${formatMoney(spent - entered)} over`
         : `${name} limit ${isEdit ? "updated" : "set"} to ${formatMoney(parseMoney(data.limit))}`;
       if (summary) {
-        editWithUndo({ path: `/budgets/${summary.budget._id}`, previous: { limit: summary.budget.limit }, saved, message: receipt, tone: over ? "warning" : "success" });
+        const tone = over ? "warning" : "success";
+        const undo = undoFor(summary, sent, saved?._id ?? summary.budget._id);
+        if (undo?.kind === "patch") editWithUndo({ path: undo.path, previous: undo.previous, saved, message: receipt, tone });
+        else if (undo?.kind === "delete") toast.action(tone, receipt, { label: "Undo", onPress: () => void undoByDelete(undo.path) });
+        else toast[tone](receipt);
       }
       else if (over) toast.warning(receipt);
       else toast.success(receipt);
@@ -150,18 +170,36 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
 
   // Confirmed in its own sheet, then held for the undo window like every delete; the Budget
   // screen hides the row meanwhile.
-  const onRemove = () => {
+  // "remove": a one-month budget goes. "stop": no budget from this month on. "usual": an
+  // override goes and the repeating limit is back.
+  const [removing, setRemoving] = useState<{ id: string; action: "remove" | "stop" | "usual" } | null>(null);
+  const onRemove = (action: "remove" | "stop" | "usual") => {
     if (!summary) return;
     const id = summary.budget._id;
     dismiss();
+    setRemoving({ id, action });
+    if (action === "usual") {
+      deleteWithUndo({ ...deleteTarget.budget(id), label: `${name}'s ${monthTitle(month)} limit`, message: `${name} is back to ${formatMoney(usual ?? 0)}`, onCommitted: onChanged });
+      return;
+    }
     confirmRef.current?.present();
-    setRemovingId(id);
   };
-  const [removingId, setRemovingId] = useState<string | null>(null);
   const confirmRemove = () => {
-    if (!removingId) return;
-    deleteWithUndo({ ...deleteTarget.budget(removingId), label: `the ${name} budget`, message: `${name} budget removed`, onCommitted: onChanged });
+    if (!removing) return;
+    if (removing.action === "stop") {
+      deleteWithUndo({ ...deleteTarget.budgetStop(removing.id, month), label: `the ${name} budget`, message: `${name} budget stopped from ${longMonth(month)}`, onCommitted: onChanged });
+      return;
+    }
+    deleteWithUndo({ ...deleteTarget.budget(removing.id), label: `the ${name} budget`, message: `${name} budget removed`, onCommitted: onChanged });
   };
+  const stopping = removing?.action === "stop";
+  // Started before this month: those months keep it, and the sheet says with what.
+  const keptBefore = summary && kind !== "month" && summary.budget.month < month
+    ? `${longMonth(shiftMonth(month, -1))} and earlier keep their ${formatMoney(usual ?? summary.budget.limit)}.`
+    : "";
+  const canStop = !closed && (kind === "repeating" || kind === "override");
+  const canRemove = kind === "month";
+  const canUseUsual = kind === "override" && usual !== null;
 
   const needsCategory = !isEdit && !categoryId;
   const verb = isEdit ? "Save" : "Create";
@@ -171,6 +209,7 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
       ? isEdit ? "Save limit" : "Create budget"
       : `${verb} · ${formatRemaining(entered - spent)}`;
   const saveGate = useOnlineGate(ctaLabel);
+  const usualGate = useOnlineGate(`Use the usual ${formatMoney(usual ?? 0)}`);
 
   // Create mode picks its category in-form; edit mode's category is fixed.
   const identity = (
@@ -213,8 +252,14 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
       footer={
         <SheetFooter error={error}>
           <Button label={saveGate.label} icon={saveGate.icon} hint={saveGate.hint} onPress={handleSubmit(onSave)} loading={saving} disabled={!saveGate.allowed || !isValid || needsCategory} />
-          {isEdit && (
-            <Button label={removeGate.label} icon={removeGate.icon} hint={removeGate.hint} variant="dangerGhost" onPress={onRemove} disabled={!removeGate.allowed} />
+          {canUseUsual && (
+            <Button label={usualGate.label} icon={usualGate.icon} hint={usualGate.hint} variant="secondary" onPress={() => onRemove("usual")} disabled={!usualGate.allowed} />
+          )}
+          {canStop && (
+            <Button label={stopGate.label} icon={stopGate.icon} hint={stopGate.hint} variant="dangerGhost" onPress={() => onRemove("stop")} disabled={!stopGate.allowed} />
+          )}
+          {canRemove && (
+            <Button label={removeGate.label} icon={removeGate.icon} hint={removeGate.hint} variant="dangerGhost" onPress={() => onRemove("remove")} disabled={!removeGate.allowed} />
           )}
         </SheetFooter>
       }
@@ -275,14 +320,36 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
           {errors.limit.message}
         </AppText>
       )}
+
+      {showScope && (
+        <View style={styles.scope}>
+          <Caps>{`Use ${formatMoney(entered)} for`}</Caps>
+          <SegmentedControl
+            accessibilityLabel={`Use ${formatMoney(entered)} for`}
+            segments={(["month", "onward"] as const).map((key) => ({ key, label: scopeLabels(month)[key] }))}
+            value={scope}
+            onChange={setScope}
+          />
+          <AppText size="xs" color="inkDim">
+            {scopeNote(scope, month, { isEdit, usual: usual !== null ? formatMoney(usual) : null })}
+          </AppText>
+        </View>
+      )}
+      {isEdit && closed && kind !== "month" && (
+        <AppText size="xs" color="inkDim">
+          {`Changes ${monthTitle(month)} only. Later months keep their limit.`}
+        </AppText>
+      )}
     </AppSheet>
     <ConfirmSheet
       ref={confirmRef}
       icon="delete"
-      title={`Remove the ${name} budget?`}
+      title={stopping ? `Stop ${name}?` : `Remove the ${name} budget?`}
       // Says what removing it means: the spending stays, it stops being measured.
-      body={`Its spending stays. It just stops being measured against a limit ${closed ? `in ${monthTitle(month)}` : "this month"}.`}
-      confirmLabel="Remove budget"
+      body={stopping
+        ? `It goes from ${longMonth(month)} on.${keptBefore ? ` ${keptBefore}` : ""}`
+        : `Its spending stays. It just stops being measured against a limit ${closed ? `in ${monthTitle(month)}` : "this month"}.`}
+      confirmLabel={stopping ? `Stop from ${longMonth(month)}` : "Remove budget"}
       needsConnection
       onConfirm={confirmRemove}
     />
@@ -312,6 +379,9 @@ const styles = StyleSheet.create({
   },
   meter: {
     gap: 6,
+  },
+  scope: {
+    gap: spacing.sm,
   },
   meterTop: {
     flexDirection: "row",

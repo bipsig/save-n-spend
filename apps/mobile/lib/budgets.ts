@@ -1,9 +1,9 @@
-import type { IBudget, ICategory } from "@save-n-spend/types";
+import type { IBudgetSummary, ICategory } from "@save-n-spend/types";
 import { appZone, calendarToday } from "@/lib/zone";
 import { useApiQuery } from "@/lib/query/useApiQuery";
 import { MONTHS_LONG } from "@/lib/format/months";
 
-export type BudgetSummary = { budget: IBudget; spent: number };
+export type BudgetSummary = IBudgetSummary;
 
 // Each month is its own key, so stepping months shows the skeleton (or that month's saved
 // figures), never the previous month's rows under the new month's heading.

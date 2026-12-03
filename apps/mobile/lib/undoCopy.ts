@@ -26,6 +26,8 @@ export const deleteTarget = {
   category: (id: string) => target(`category:${id}`, `/categories/${id}`),
   account: (id: string) => target(`account:${id}`, `/accounts/${id}`),
   budget: (id: string) => target(`budget:${id}`, `/budgets/${id}`),
+  /** A repeating budget stopped from `month` on; earlier months keep it. */
+  budgetStop: (id: string, month: string) => target(`budget:${id}`, `/budgets/${id}?scope=onward&month=${month}`),
   trip: (id: string) => target(`trip:${id}`, `/trips/${id}`),
   tripExpense: (tripId: string, id: string) => target(`tripExpense:${id}`, `/trips/${tripId}/expenses/${id}`),
   /** `mode` is the sheet's choice for the money moved in (keep the balances, or undo them). */

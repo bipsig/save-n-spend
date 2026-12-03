@@ -27,6 +27,7 @@ import {
   type BudgetSummary,
 } from "@/lib/budgets";
 import { rangeNavLabel } from "@/lib/dateRange";
+import { sourceLine } from "@/lib/budgetScope";
 import { useCategories } from "@/lib/categories";
 import { useVisible } from "@/lib/undo";
 import { radius, spacing } from "@/theme";
@@ -150,6 +151,7 @@ const BudgetScreen = () => {
           spent={summary.spent}
           daysElapsed={totals.daysElapsed}
           daysInMonth={totals.daysInMonth}
+          source={sourceLine(summary, month, formatMoney)}
           onPress={() => openEdit(summary)}
         />
       ))}

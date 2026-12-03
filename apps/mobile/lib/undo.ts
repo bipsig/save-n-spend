@@ -105,6 +105,22 @@ export const undoEdit = async (o: Pick<EditWithUndo, "path" | "previous" | "save
   toast.info(UNDO_COPY.undone);
 };
 
+/** Undo for an edit that made a new record (a budget's one-month override): delete it. */
+export const undoByDelete = async (path: string): Promise<void> => {
+  if (useConnectivity.getState().offline) {
+    toast.error(UNDO_COPY.offline);
+    return;
+  }
+  try {
+    await del(path, { idempotencyKey: makeIdempotencyKey() });
+  }
+  catch (err) {
+    toast.fromError(err, UNDO_COPY.failed);
+    return;
+  }
+  toast.info(UNDO_COPY.undone);
+};
+
 /** "Changes saved · Undo". Without an `updatedAt` to send (an older API), just the toast. */
 export const editWithUndo = (o: EditWithUndo): void => {
   const tone = o.tone ?? "success";

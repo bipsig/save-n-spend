@@ -23,6 +23,8 @@ type Props = {
    *  today's date-of-month instead of the whole month it actually had. */
   daysElapsed: number
   daysInMonth: number
+  /** Where the limit comes from (lib/budgetScope `sourceLine`). */
+  source?: string
   onPress?: () => void
 };
 
@@ -35,7 +37,7 @@ type StatusIcon = {
 // unchanged) · status badge now driven by PACE rather than raw percent — on the 5th of
 // the month every budget reads "on track" under the old percent-tier logic even for one
 // that's already projecting way over; pace catches that on day 5, not day 25.
-const BudgetCategoryRow = ({ budget, spent, daysElapsed, daysInMonth, onPress }: Props) => {
+const BudgetCategoryRow = ({ budget, spent, daysElapsed, daysInMonth, source, onPress }: Props) => {
   usePrivacyMask(); // subscribe: a peek has to re-render the amounts computed below
   const category = useCategoryById(budget.category); // icon + colour for the chip
   const label = useCategoryLabel(budget.category); // name, parent, and child count
@@ -83,6 +85,11 @@ const BudgetCategoryRow = ({ budget, spent, daysElapsed, daysInMonth, onPress }:
               share one row without squeezing the name. */}
           <View style={styles.info}>
             <CategoryName categoryId={budget.category} size="md" weight="bold" />
+            {source && (
+              <AppText size="xs" color="inkDim" numberOfLines={1}>
+                {source}
+              </AppText>
+            )}
             <AppText size="sm" color="inkDim">
               {`${formatMoney(spent)} of ${formatMoney(budget.limit)}`}
             </AppText>
