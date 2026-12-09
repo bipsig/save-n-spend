@@ -41,6 +41,20 @@ const requireCoverDates = (purchaseDay: string, dates: { returnBy?: string | nul
 };
 
 /** The filter half of "only if nobody changed it since I read it". */
+/** A returned purchase's refund can't be more than its price, on an edit of either one, as when
+ *  marking it returned (verify-2.9.0 X2). */
+const requireRefundWithinPrice = async (userId: string, row: ITransaction, amount: number, session: mongoose.ClientSession): Promise<void> => {
+    const tooLow = (path: string, message: string) => new AppError(400, message, { code: "invalid_input", issues: [{ path, message }] });
+    if (row.refundId) {
+        const refund = await Transaction.findOne({ _id: row.refundId, userId }).select("amount").session(session);
+        if (refund && refund.amount > amount) throw tooLow("amount", "The price can't be less than its refund");
+    }
+    if (row.refundOf) {
+        const purchase = await Transaction.findOne({ _id: row.refundOf, userId }).select("amount").session(session);
+        if (purchase && amount > purchase.amount) throw tooLow("amount", "The refund can't be more than the price");
+    }
+};
+
 const unchangedSince = (row: ITransaction) => ({ updatedAt: (row as unknown as { updatedAt?: Date }).updatedAt ?? null });
 
 const isDuplicateKey = (e: unknown): boolean => (e as { code?: number } | null)?.code === 11000;
@@ -348,6 +362,7 @@ export const updateTransaction = async (req: Request, res: Response): Promise<vo
             : [];
         const { share, transfers: groupSets } = resplit(row, set, group);
         if (share !== undefined) set.amount = share;
+        if (set.amount !== undefined) await requireRefundWithinPrice(userId, row, set.amount as number, session);
 
         await applyEffects(row, "revert", session);
         for (const t of group) await applyEffects(t, "revert", session);

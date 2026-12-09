@@ -146,6 +146,25 @@ test("Mark returned refuses what it can't be", async () => {
     failed(await me.send("PATCH", `/transactions/${share._id}`, { returnBy: "2026-12-07" }), 409, "conflict");
 });
 
+test("an edit can't take a returned purchase's price below its refund, nor the refund above the price (verify-2.9.0 X2)", async () => {
+    setClock(DEC3);
+    const id = await bought(me, card);
+    const marked = await me.send("POST", `/transactions/${id}/return`, { returnedOn: "2026-12-03", refund: { amount: 200_000, account: card } });
+    assert.equal(marked.status, 200, marked.text);
+    const refundId = marked.json.data.refundId as string;
+    const before = await balance(me, card);
+    const r = await me.send("PATCH", `/transactions/${id}`, { amount: 199_999 });
+    failed(r, 400, "invalid_input", "The price can't be less than its refund");
+    assert.equal(r.json.issues[0].path, "amount");
+    failed(await me.send("PATCH", `/transactions/${refundId}`, { amount: 249_901 }), 400, "invalid_input", "The refund can't be more than the price");
+    assert.deepEqual([(await get(me, id)).amount, (await get(me, refundId)).amount, await balance(me, card)], [249_900, 200_000, before], "nothing changed");
+    // Down to the refund, and the refund up to the price, are fine; so is a price edit once not returned.
+    assert.equal((await me.send("PATCH", `/transactions/${id}`, { amount: 200_000 })).status, 200);
+    assert.equal((await me.send("PATCH", `/transactions/${refundId}`, { amount: 200_000, title: "Refund" })).status, 200);
+    assert.equal((await me.send("DELETE", `/transactions/${id}/return`)).status, 200);
+    assert.equal((await me.send("PATCH", `/transactions/${id}`, { amount: 1_000 })).status, 200);
+});
+
 test("the refund's category is made when the user has none, and a returned purchase can't be converted", async () => {
     setClock(DEC3);
     const u = await api.user("cover-norefunds");
