@@ -13,6 +13,7 @@ export interface INotificationPrefs {
   monthlySummary: boolean;
   investmentReminder: boolean;
   investmentReminderDay: number;
+  cover: boolean;
 }
 
 export interface IUser extends Document {
@@ -96,7 +97,9 @@ const UserSchema = new Schema<IUser>(
         monthlySummary: { type: Boolean, default: true },
         // Opt-in, on a user-chosen day of month (capped 1–28 so it lands every month).
         investmentReminder: { type: Boolean, default: false },
-        investmentReminderDay: { type: Number, min: 1, max: 28, default: 1 }
+        investmentReminderDay: { type: Number, min: 1, max: 28, default: 1 },
+        // Return and warranty reminders (2.9.0), on unless switched off.
+        cover: { type: Boolean, default: true }
       }
     },
 

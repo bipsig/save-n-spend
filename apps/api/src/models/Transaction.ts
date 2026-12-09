@@ -29,6 +29,15 @@ export interface ITransaction extends Document {
      *  too: `sw:<trip>:<key>` on imported settle-ups, `plan:<trip>:<person>` on plan reroutes.
      *  Absent on rows made any other way. */
     clientId?: string | null;
+    /** Returns and warranties (2.9.0, expenses only): calendar days `YYYY-MM-DD`, or null. */
+    returnBy?: string | null;
+    warrantyUntil?: string | null;
+    /** The day it was marked returned; return reminders stop and its warranty no longer counts. */
+    returnedOn?: string | null;
+    /** On a returned purchase: its refund, an income in Refunds. */
+    refundId?: mongoose.Types.ObjectId | null;
+    /** On a refund: the purchase it refunds. */
+    refundOf?: mongoose.Types.ObjectId | null;
 };
 
 const TransactionSchema = new Schema<ITransaction>({
@@ -49,13 +58,22 @@ const TransactionSchema = new Schema<ITransaction>({
     splitGroupId: { type: Schema.Types.ObjectId, default: null },
     tripId: { type: Schema.Types.ObjectId, ref: "Trip", default: null },
     tripExpenseId: { type: Schema.Types.ObjectId, ref: "TripExpense", default: null },
-    clientId: { type: String }
+    clientId: { type: String },
+    returnBy: { type: String },
+    warrantyUntil: { type: String },
+    returnedOn: { type: String },
+    refundId: { type: Schema.Types.ObjectId, ref: "Transaction" },
+    refundOf: { type: Schema.Types.ObjectId, ref: "Transaction" }
 }, { timestamps: true });
 
 TransactionSchema.index({ userId: 1, occurredAt: -1 });
 TransactionSchema.index({ userId: 1, splitGroupId: 1 }, { sparse: true });
 TransactionSchema.index({ userId: 1, tripId: 1 }, { sparse: true });
 TransactionSchema.index({ tripExpenseId: 1 }, { sparse: true });
+// The Warranties & returns list and the reminder job read only rows with a date set.
+for (const field of ["returnBy", "warrantyUntil", "returnedOn"] as const) {
+    TransactionSchema.index({ userId: 1, [field]: 1 }, { partialFilterExpression: { [field]: { $type: "string" } } });
+}
 // Partial (not sparse): only rows with a key are indexed, so the many ordinary transactions
 // with clientId:undefined can't collide on unique. A replay of a saved key throws E11000
 // inside the create's transaction; createTransaction answers it with the saved row (200).

@@ -11,6 +11,7 @@ const notifications = z.object({
     monthlySummary: z.boolean().optional(),
     investmentReminder: z.boolean().optional(),
     investmentReminderDay: z.number().int().min(1).max(28).optional(),
+    cover: z.boolean().optional(),
 }).strict();
 
 export const updateMeSchemas = {

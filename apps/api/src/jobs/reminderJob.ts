@@ -24,9 +24,10 @@ import {
     startOfMonthInZone,
     startOfWeekInZone,
 } from "../utils/timezone";
-import { MONTHS_LONG, shortDay } from "../utils/dateLabel";
+import { MONTHS, MONTHS_LONG, shortDay } from "../utils/dateLabel";
+import { coverReminders } from "../services/coverMath";
 import {
-    billNotice, dailyNotice, goalDeadlineNotice, investmentNotice, monthlyNotice, recurringNotice, weeklyNotice,
+    billNotice, dailyNotice, goalDeadlineNotice, investmentNotice, monthlyNotice, recurringNotice, returnNotice, warrantyNotice, weeklyNotice,
     type Notice, type TopCategory,
 } from "../utils/notificationCopy";
 
@@ -81,6 +82,7 @@ type ReminderUser = {
             monthlySummary?: boolean;
             investmentReminder?: boolean;
             investmentReminderDay?: number;
+            cover?: boolean;
         };
     };
 };
@@ -277,6 +279,38 @@ const remindRecurring = async (user: ReminderUser, zone: string, now: Date): Pro
     });
 };
 
+/** "Mon, 7 Dec" from a calendar day, never shifted by a zone. */
+const weekdayDay = (day: string): string => {
+    const at = new Date(`${day}T00:00:00Z`);
+    return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][at.getUTCDay()]}, ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}`;
+};
+
+/** Returns and warranties (2.9.0, W-2/W-3): two days before a return window closes, on its last
+ *  day, and 30 days before a warranty ends. No amounts in the copy. */
+export const remindCover = async (user: ReminderUser, zone: string, now: Date): Promise<void> => {
+    if (user.prefs?.notifications?.cover === false) return;
+    const today = dayKeyInZone(now, zone);
+    const rows = await Transaction.find({
+        userId: user._id,
+        type: "expense",
+        returnedOn: null,
+        $or: [{ returnBy: { $type: "string", $gte: today } }, { warrantyUntil: { $type: "string", $gte: today } }],
+    }).select("title returnBy warrantyUntil returnedOn").lean();
+
+    for (const row of rows) {
+        for (const due of coverReminders(String(row._id), row, today)) {
+            const title = row.title ?? "A purchase";
+            const notice = due.occasion === "warranty30d" ? warrantyNotice(title, due.daysLeft, weekdayDay(due.day)) : returnNotice(title, due.daysLeft, weekdayDay(due.day));
+            await notify(user as NotifiableUser, {
+                type: due.occasion === "warranty30d" ? "warrantyEnding" : "returnWindow",
+                ...said(notice),
+                dedupeKey: due.dedupeKey,
+                link: { screen: "transaction", id: String(row._id) },
+            });
+        }
+    }
+};
+
 /**
  * One pass over every live user, notifications switched off included: that switch silences
  * push only, and the bell still gets the rows (gaps row 17). `now` is a parameter so a
@@ -302,6 +336,7 @@ export const runReminders = async (now: Date = new Date()): Promise<void> => {
             await remindBills(user as ReminderUser, zone, now);
             await remindGoalDeadlines(user as ReminderUser, zone, now);
             await remindRecurring(user as ReminderUser, zone, now);
+            await remindCover(user as ReminderUser, zone, now);
 
             if (hour >= DAILY_HOUR) {
                 await sendDailySummary(user as ReminderUser, zone, now);

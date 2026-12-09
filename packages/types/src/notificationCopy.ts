@@ -154,3 +154,24 @@ export const owedLine = (name: string, balance: number, since: string): string =
   balance > 0
     ? `${name} has owed you ${noticeMoney(balance)} since ${since}`
     : `You've owed ${name} ${noticeMoney(-balance)} since ${since}`
+
+/** An item name in a notification: the user's own title, cut to 40 characters. */
+const itemName = (title: string): string => {
+  const t = title.trim()
+  return t.length > 40 ? `${t.slice(0, 39).trimEnd()}…` : t
+}
+
+/** A return window closing (2.9.0). No amounts, so privacy mode leaves it as it is. `on` is
+ *  "Mon, 7 Dec". */
+export const returnNotice = (title: string, days: number, on: string): Notice => {
+  const name = itemName(title)
+  if (days === 0) return { title: `Last day to return ${name}`, body: 'The return window closes today.', privateBody: 'The return window closes today.' }
+  const body = `${name} · return by ${on}.`
+  return { title: `Return window closes ${days === 1 ? 'tomorrow' : `in ${days} days`}`, body, privateBody: body }
+}
+
+/** A warranty ending (2.9.0). No amounts. */
+export const warrantyNotice = (title: string, days: number, on: string): Notice => {
+  const body = `${itemName(title)} · covered until ${on}. Claim before then if anything's wrong.`
+  return { title: `Warranty ends ${days === 1 ? 'tomorrow' : `in ${days} days`}`, body, privateBody: body }
+}

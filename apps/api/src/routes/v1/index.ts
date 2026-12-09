@@ -18,6 +18,7 @@ import recurringRoutes from "./recurringRoutes";
 import cashFlowRoutes from "./cashFlowRoutes";
 import diagnosticsRoutes from "./diagnosticsRoutes";
 import tripRoutes from "./tripRoutes";
+import coverRoutes from "./coverRoutes";
 
 const router = Router();
 
@@ -40,5 +41,6 @@ router.use ('/recurring', recurringRoutes);
 router.use ('/cash-flow', cashFlowRoutes);
 router.use ('/diagnostics', diagnosticsRoutes);
 router.use ('/trips', tripRoutes);
+router.use ('/cover', coverRoutes);
 
 export default router;

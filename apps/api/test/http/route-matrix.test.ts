@@ -77,6 +77,8 @@ type IdKey = Exclude<keyof Ctx, "user" | "backup">;
 
 const iso = (daysFromNow = 0) => new Date(Date.now() + daysFromNow * 86_400_000).toISOString();
 const thisMonth = () => new Date().toISOString().slice(0, 7);
+/** Today where the test users live (their zone defaults to Asia/Kolkata). */
+const kolkataToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 const tripDraft = (c: Ctx, name = "Matrix trip") => ({ name, startDate: iso(-3), endDate: iso(2), members: [c.person], budget: null });
 const youPaid = (c: Ctx, cost = 90_000) => ({
     title: "Matrix dinner", occurredAt: iso(), category: null, cost, paidBy: null, paidFrom: c.bank,
@@ -311,6 +313,22 @@ const SPECS: Record<string, Spec> = {
     "POST /api/v1/recurring/dismiss": { body: () => ({ key: "matrix" }) },
 
     "GET /api/v1/cash-flow": {},
+    "GET /api/v1/cover": {},
+    "POST /api/v1/transactions/:id/return": {
+        body: () => ({ returnedOn: kolkataToday() }),
+        keyed: async (c) => {
+            const id = await created(c.user, "/transactions", expense(c));
+            const day = kolkataToday();
+            return { path: `/transactions/${id}/return`, body: { returnedOn: day, refund: { amount: 1_000, account: c.bank } }, other: { body: { returnedOn: day, refund: { amount: 2_000, account: c.bank } } } };
+        },
+    },
+    "DELETE /api/v1/transactions/:id/return": {
+        keyed: async (c) => {
+            const id = await created(c.user, "/transactions", expense(c));
+            assert.equal((await c.user.send("POST", `/transactions/${id}/return`, { returnedOn: kolkataToday() })).status, 200);
+            return { path: `/transactions/${id}/return`, other: { path: `/transactions/${MISSING}/return` } };
+        },
+    },
     "GET /api/v1/cash-flow/income": {},
     "POST /api/v1/cash-flow/income": {
         body: (c) => ({ name: "Matrix pay", amount: 100_000, anchorDay: 1, account: c.bank }),

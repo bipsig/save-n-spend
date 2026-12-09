@@ -30,6 +30,8 @@ export interface INotificationPrefs {
   /** Day of month (1–28) the investment-revalue reminder fires. Capped at 28 so it lands
    *  every month regardless of length. */
   investmentReminderDay: number;
+  /** 2.9.0: return and warranty reminders. Optional: an older API doesn't send it; absent is on. */
+  cover?: boolean;
 }
 
 // Account-level preferences: they follow the user across devices, so they live on the
@@ -567,13 +569,15 @@ export type NotificationType =
   | 'monthlySummary'    // the month that just ended, sent on the 1st
   | 'revalueInvestments' // monthly nudge to update investment values
   | 'recurringFound'     // new recurring payments spotted that aren't bills yet
+  | 'returnWindow'       // 2.9.0: a purchase's return window closes in 2 days, or today
+  | 'warrantyEnding'     // 2.9.0: a purchase's warranty ends within 30 days
 
 /** Where tapping lands. A screen name, not a URL — a stored path would be a route that
  *  has to keep working forever. */
 export interface NotificationLink {
   // 'accounts' is local-only — the on-device owed-money nudge is the sole source of it, so
   // the server never writes this value; see rescheduleLocalNotifications.
-  screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments'
+  screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments' | 'transaction'
   id?: string
 }
 

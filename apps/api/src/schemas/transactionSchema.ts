@@ -48,6 +48,10 @@ const expenseTransaction = baseTransaction.extend({
         account: objectId("A person in the split", "people"),
         amount: positiveMoney,
     }).strict()).min(1).max(10).optional(),
+    // Returns and warranties (2.9.0): calendar days, checked against the purchase day in the
+    // controller (services/coverMath). Null clears. Expenses only: any other type refuses them.
+    returnBy: calendarDay.nullable().optional(),
+    warrantyUntil: calendarDay.nullable().optional(),
 }).strict();
 
 const transferTransaction = baseTransaction.extend({
@@ -122,6 +126,8 @@ const updateTransactionSchema = z.object({
     receiptUrl: z.string().optional(),
     paymentMode: paymentMode.optional(),
     occurredAt: moment.optional(),
+    returnBy: calendarDay.nullable().optional(),
+    warrantyUntil: calendarDay.nullable().optional(),
 }).strict();
 export type TransactionPatch = z.output<typeof updateTransactionSchema>;
 
@@ -140,3 +146,16 @@ export const transactionIdRequest = { params: idParams };
 export const updateTransactionRequest = { params: idParams, body: updateTransactionSchema };
 export const convertToInvestmentRequest = { params: idParams, body: convertToInvestmentSchema };
 export const bulkConvertToInvestmentRequest = { body: bulkConvertToInvestmentSchema };
+
+// "Mark returned" (2.9.0): the day, and the refund if it came. Its amount is checked against the
+// purchase in the controller.
+export const markReturnedRequest = {
+    params: idParams,
+    body: z.object({
+        returnedOn: calendarDay,
+        refund: z.object({ amount: positiveMoney, account }).strict().optional(),
+    }).strict(),
+};
+
+// `withRefund=1` deletes a returned purchase's refund with it (2.9.0). Absent: the refund stays.
+export const deleteTransactionRequest = { params: idParams, query: z.object({ withRefund: z.enum(["0", "1"]).optional() }) };

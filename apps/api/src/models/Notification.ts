@@ -11,7 +11,9 @@ export type NotificationType =
     | "weeklySummary"
     | "monthlySummary"
     | "revalueInvestments"
-    | "recurringFound";
+    | "recurringFound"
+    | "returnWindow"
+    | "warrantyEnding";
 
 export interface INotificationDoc extends Document {
     userId: mongoose.Types.ObjectId;

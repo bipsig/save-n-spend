@@ -75,6 +75,9 @@ export const defaultCategories: DefaultCategory[] = [
             { name: "Interest & Returns", icon: "investments", color: "accent" },
         ],
     },
+    // Built in (2.9.0, W-1 a): where "Mark returned" files a refund. Created on first use for
+    // anyone who signed up before it (services/refunds.ts finds it by this name and kind).
+    { name: "Refunds", kind: "income", icon: "undo", color: "success" },
     // No children on purpose: "Others" is the bucket for things that don't fit a
     // heading, so giving it headings of its own defeats the point.
     { name: "Others", kind: "expense", icon: "more", color: "gray500" },

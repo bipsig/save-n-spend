@@ -28,6 +28,8 @@ export const LOOK: Record<NotificationType, Look> = {
   monthlySummary: { icon: "summary", tint: "violet" },
   revalueInvestments: { icon: "investments", tint: "teal" },
   recurringFound: { icon: "repeat", tint: "blue" },
+  returnWindow: { icon: "undo", tint: "amber" },
+  warrantyEnding: { icon: "shield", tint: "green" },
 };
 
 /** Server kinds with no scheduled local twin: they follow an expense, so the phone turns the

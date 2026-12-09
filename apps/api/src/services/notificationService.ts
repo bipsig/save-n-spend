@@ -55,6 +55,10 @@ export const wantsNotification = (prefs: Partial<INotificationPrefs> | undefined
         // Opt-in: not everyone tracks investments, and it only helps once you do.
         case "revalueInvestments":
             return prefs?.investmentReminder === true;
+        // Returns and warranties (2.9.0): on by default; one switch for both.
+        case "returnWindow":
+        case "warrantyEnding":
+            return prefs?.cover !== false;
         case "billReminder":
         case "billOverdue":
         // Rare (only when something new is found), so it rides on the primary switch alone.

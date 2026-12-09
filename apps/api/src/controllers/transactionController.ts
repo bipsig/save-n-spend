@@ -2,9 +2,11 @@ import { Request, Response } from "express";
 import mongoose from "mongoose";
 import type { Valid } from "../middleware/validate";
 import {
-    bulkConvertToInvestmentRequest, convertToInvestmentRequest, createTransactionRequest, listTransactionsRequest,
+    bulkConvertToInvestmentRequest, convertToInvestmentRequest, createTransactionRequest, deleteTransactionRequest, listTransactionsRequest,
     transactionIdRequest, transactionSummaryRequest, updateTransactionRequest,
 } from "../schemas/transactionSchema";
+import { coverProblems } from "../services/coverMath";
+import { dayKeyInZone } from "../utils/timezone";
 import Account from "../models/Account";
 import { AppError } from "../utils/AppError";
 import Transaction, { type ITransaction } from "../models/Transaction";
@@ -27,8 +29,16 @@ const SPLIT_ROW = conflict("This expense is part of a split", "Remove it from th
 const SPLIT_MEMBER = conflict("This is part of a split", "Change the date or account on the expense itself");
 const ONLY_EXPENSE = conflict("Only an expense can be converted to an investment");
 const JUST_CHANGED = conflict("This entry was just changed", "Reload it and try again");
+const NO_COVER = conflict("Only a purchase can have a return or warranty date");
+const RETURNED_ROW = conflict("This purchase is marked returned", "Mark it not returned first");
 
 const missing = () => AppError.notFound(notFound("transaction"));
+
+/** Return by and Warranty until against the purchase day (design 4): 400 on the first problem. */
+const requireCoverDates = (purchaseDay: string, dates: { returnBy?: string | null; warrantyUntil?: string | null }): void => {
+    const [problem] = coverProblems(purchaseDay, dates);
+    if (problem) throw new AppError(400, problem[1], { code: "invalid_input", issues: [{ path: problem[0], message: problem[1] }] });
+};
 
 /** The filter half of "only if nobody changed it since I read it". */
 const unchangedSince = (row: ITransaction) => ({ updatedAt: (row as unknown as { updatedAt?: Date }).updatedAt ?? null });
@@ -68,6 +78,9 @@ export const createTransaction = async (req: Request, res: Response): Promise<vo
     // Resolved once, because the budget alert below has to be told which month this
     // spend belongs to and must not re-read the clock to find out.
     const occurredAt = body.occurredAt ? new Date(body.occurredAt) : new Date();
+    if (body.type === "expense" && (body.returnBy || body.warrantyUntil)) {
+        requireCoverDates(dayKeyInZone(occurredAt, await resolveZone(req)), body);
+    }
 
     let created: ITransaction;
     try {
@@ -286,6 +299,8 @@ export const updateTransaction = async (req: Request, res: Response): Promise<vo
     const { params: { id }, body: patch } = req.valid as Valid<typeof updateTransactionRequest>;
     const userId = req.user!.userId;
     const since = ifMatch(req);
+    const coverEdit = patch.returnBy !== undefined || patch.warrantyUntil !== undefined;
+    const zone = coverEdit ? await resolveZone(req) : null;
 
     const updated = await inTransaction(async (session) => {
         const row = await Transaction.findOne({ _id: id, userId }).session(session);
@@ -294,8 +309,17 @@ export const updateTransaction = async (req: Request, res: Response): Promise<vo
         // Part of a trip expense (a share, or what a friend owes on it): changing it here would
         // leave the rest of that expense disagreeing. The trip rewrites all of them together.
         if (row.tripExpenseId) throw AppError.conflict(TRIP_ROW);
+        if (coverEdit && (row.tripId || row.refundOf)) throw AppError.conflict(NO_COVER);
 
         const set = editedFields(row, patch);
+        // Checked only when the edit carries a date, so an older app's edit of When is never
+        // refused over a date it doesn't know about.
+        if (coverEdit) {
+            requireCoverDates(dayKeyInZone((set.occurredAt as Date | undefined) ?? row.occurredAt, zone!), {
+                returnBy: patch.returnBy !== undefined ? patch.returnBy : row.returnBy,
+                warrantyUntil: patch.warrantyUntil !== undefined ? patch.warrantyUntil : row.warrantyUntil,
+            });
+        }
         const splitExpense = row.type === "expense" && !!row.splitGroupId;
         if (row.type === "transfer" && row.splitGroupId && (changes(row, set, "account") || changes(row, set, "occurredAt"))) {
             throw AppError.conflict(SPLIT_MEMBER);
@@ -370,6 +394,8 @@ export const convertToInvestment = async (req: Request, res: Response): Promise<
         // A split expense's amount is only the user's own share, and its sibling transfers
         // reference this group — converting it would orphan them.
         if (row.splitGroupId) throw AppError.conflict(SPLIT_ROW);
+        // A returned purchase has its refund pointing at it as a purchase.
+        if (row.returnedOn) throw AppError.conflict(RETURNED_ROW);
 
         const investment = await Account.findOne({ _id: toAccount, userId, type: "investment", isArchived: false }).session(session);
         if (!investment) throw AppError.invalidReference("toAccount", "The investment", "holdings");
@@ -409,6 +435,7 @@ export const bulkConvertToInvestment = async (req: Request, res: Response): Prom
             type: "expense",
             splitGroupId: null,
             tripExpenseId: null,
+            returnedOn: null,
             account: { $ne: investment._id },
         }).session(session);
         // A row whose account no longer exists (older data) is skipped too: there is no source
@@ -434,7 +461,7 @@ export const bulkConvertToInvestment = async (req: Request, res: Response): Prom
 }
 
 export const deleteTransaction = async (req: Request, res: Response) : Promise<void> => {
-    const { id } = (req.valid as Valid<typeof transactionIdRequest>).params;
+    const { params: { id }, query: { withRefund } } = req.valid as Valid<typeof deleteTransactionRequest>;
     const userId = req.user!.userId;
 
     await inTransaction(async (session) => {
@@ -449,6 +476,9 @@ export const deleteTransaction = async (req: Request, res: Response) : Promise<v
         const ids = row.type === "expense" && row.splitGroupId
             ? (await Transaction.find({ userId, splitGroupId: row.splitGroupId }).select("_id").session(session)).map((t) => t._id)
             : [row._id];
+        // A returned purchase's refund goes with it only when asked; kept, it loses the link.
+        // Deleting a refund alone keeps the purchase "Returned" and drops its link.
+        if (row.refundId && withRefund === "1") ids.push(row.refundId);
 
         // Each balance goes back only for a row this request actually deleted.
         let deleted = 0;
@@ -459,6 +489,8 @@ export const deleteTransaction = async (req: Request, res: Response) : Promise<v
             deleted += 1;
         }
         if (deleted === 0) throw missing();
+        if (row.refundId && withRefund !== "1") await Transaction.updateOne({ _id: row.refundId, userId }, { $set: { refundOf: null } }, { session });
+        if (row.refundOf) await Transaction.updateOne({ _id: row.refundOf, userId, refundId: row._id }, { $set: { refundId: null } }, { session });
     });
 
     reply.ok(res, null, "Transaction deleted");

@@ -36,6 +36,8 @@ const LABELS: Record<string, string> = {
     accounts: "The backup file", categories: "The backup file", transactions: "The backup file", budgets: "The backup file",
     bills: "The backup file", goals: "The backup file", tripExpenses: "The backup file",
     anchorDay: "Day of the month", patternKey: "Suggestion", oneOffs: "One-offs", expectedIncomes: "The backup file",
+    returnBy: "Return by", warrantyUntil: "Warranty until", returnedOn: "Returned on", refund: "Refund", "refund.amount": "Refund", "refund.account": "The account it goes back to",
+    withRefund: "The refund", cover: "Return and warranty reminders",
 };
 
 const FALLBACK = "Something in the request";
