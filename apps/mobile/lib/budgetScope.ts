@@ -26,6 +26,7 @@ const shortMonth = (month: string, viewing: string): string => {
 export const sourceLine = (row: Row, viewing: string, money: (paise: number) => string): string => {
   const kind = kindOf(row);
   if (kind === "repeating") {
+    if (row.budget.endMonth === row.budget.month) return `${longMonth(row.budget.month)} only`;
     const until = row.budget.endMonth ? `, until ${shortMonth(row.budget.endMonth, viewing)}` : "";
     return `Every month since ${shortMonth(row.budget.month, viewing)}${until}`;
   }

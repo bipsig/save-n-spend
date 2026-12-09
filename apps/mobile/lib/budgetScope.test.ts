@@ -13,6 +13,8 @@ test("each row says where its limit comes from, in the mockup's words", () => {
   assert.equal(sourceLine(row("repeating"), "2026-12", money), "Every month since Nov");
   assert.equal(sourceLine(row("repeating", "2025-11"), "2026-12", money), "Every month since Nov 2025");
   assert.equal(sourceLine(row("repeating", "2026-09", 1, { endMonth: "2027-02" }), "2026-12", money), "Every month since Sep, until Feb 2027");
+  // A repeating budget changed "from December on" in its own second month ends in its first.
+  assert.equal(sourceLine(row("repeating", "2026-11", 1, { endMonth: "2026-11" }), "2026-11", money), "November only");
   assert.equal(sourceLine(row("override", "2026-12", 1_500_000), "2026-12", money), "December only · usually ₹10,000.00");
   assert.equal(sourceLine(row("month", "2026-09", 500_000), "2026-09", money), "September only");
   // An older API sends no kind: a one-month budget.
