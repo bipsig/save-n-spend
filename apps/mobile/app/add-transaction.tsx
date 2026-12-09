@@ -48,6 +48,9 @@ import type { ITransaction } from "@save-n-spend/types";
 import { editUndoAllowed, editWithUndo, previousValues } from "@/lib/undo";
 import FormError from "@/components/ui/FormError";
 import FieldRow from "@/components/ui/FieldRow";
+import CoverDatesFields, { emptyCover, type CoverDraft } from "@/components/ui/CoverDatesFields";
+import { dateProblem, followPurchase } from "@/lib/cover";
+import { dayKey } from "@/lib/zone";
 
 const schema = z.object({
   title: z.string(),
@@ -155,6 +158,14 @@ const AddTransaction = () => {
   // "When" is shown and edited on the account's clock, as every row prints it (gaps row 58).
   const zone = useAppZone();
   const [extrasOpen, setExtrasOpen] = useState(false);
+  // Return by and Warranty until (2.9.0): expenses only, behind their own row.
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [cover, setCover] = useState<CoverDraft>(emptyCover());
+  const purchaseDay = dayKey(occurredAt, zone);
+  // A date a chip set moves with When; a picked one stays.
+  useEffect(() => {
+    setCover((c) => ({ ...c, returnBy: followPurchase(purchaseDay, c.returnChip, c.returnBy), warrantyUntil: followPurchase(purchaseDay, c.warrantyChip, c.warrantyUntil) }));
+  }, [purchaseDay]);
   // An edit whose transaction couldn't be read: the blank form must not be saved over it.
   const [editLoad, setEditLoad] = useState<{ notFound: boolean; message: string } | null>(null);
   const [editAttempt, setEditAttempt] = useState(0);
@@ -180,6 +191,10 @@ const AddTransaction = () => {
     setAccountId(transaction.account ?? null);
     setToAccountId(transaction.toAccount ?? null);
     if (transaction.note || transaction.location) setExtrasOpen(true);
+    // A repeat is a new purchase: its dates don't come with it.
+    const keepCover = landOn.getTime() === new Date(transaction.occurredAt).getTime();
+    setCover(keepCover ? emptyCover(transaction.returnBy ?? null, transaction.warrantyUntil ?? null) : emptyCover());
+    setCoverOpen(keepCover && !!(transaction.returnBy || transaction.warrantyUntil));
   };
 
   useEffect(() => {
@@ -503,6 +518,23 @@ const AddTransaction = () => {
       }
     }
 
+    // Return by and Warranty until: a new expense sends the ones set; an edit sends only a
+    // change, so an untouched purchase's edit carries neither.
+    const coverOn = data.type === "expense" && !move;
+    for (const which of ["returnBy", "warrantyUntil"] as const) {
+      const problem = coverOn ? dateProblem(purchaseDay, which, cover[which]) : null;
+      if (problem) {
+        reject(problem);
+        return;
+      }
+    }
+    const coverFields: { returnBy?: string | null; warrantyUntil?: string | null } = {};
+    if (coverOn) {
+      for (const which of ["returnBy", "warrantyUntil"] as const) {
+        if (isEdit ? (editOriginal?.[which] ?? null) !== cover[which] : !!cover[which]) coverFields[which] = cover[which];
+      }
+    }
+
     // Only send note / location when they carry a value (backend fields are optional).
     const extras = {
       ...(data.note.trim() ? { note: data.note.trim() } : {}),
@@ -544,6 +576,7 @@ const AddTransaction = () => {
           occurredAt: occurredAt.toISOString(),
           ...(owedBy ? { owedBy } : {}),
           ...extras,
+          ...coverFields,
         };
     // One key per intent, made when the form opened and kept across double taps and re-taps
     // after an error, so a first attempt that landed with only its reply lost can't be
@@ -560,7 +593,7 @@ const AddTransaction = () => {
         // Account moves are deferred in edit; patch only the editable fields per type.
         const editPayload = data.type === "transfer"
           ? { amount: parseMoney(data.amount), occurredAt: occurredAt.toISOString(), ...extras }
-          : { title: data.title, amount: parseMoney(data.amount), category: data.category, occurredAt: occurredAt.toISOString(), ...extras };
+          : { title: data.title, amount: parseMoney(data.amount), category: data.category, occurredAt: occurredAt.toISOString(), ...extras, ...coverFields };
         const saved = await patch<{ updatedAt?: string } | null>(`/transactions/${id}`, editPayload, { idempotencyKey: idem.keyFor("PATCH", `/transactions/${id}`, editPayload) });
         edited = { path: `/transactions/${id}`, sent: editPayload, saved };
       }
@@ -586,7 +619,7 @@ const AddTransaction = () => {
       if (isEdit && edited && editOriginal && editUndoAllowed.transaction(editOriginal)) {
         editWithUndo({
           path: edited.path,
-          previous: previousValues(editOriginal, edited.sent, { note: "", location: "" }),
+          previous: previousValues(editOriginal, edited.sent, { note: "", location: "", returnBy: null, warrantyUntil: null }),
           saved: edited.saved,
           message: `Changes saved — ${amount}`,
           reload: () => useAccountStore.getState().load(),
@@ -929,6 +962,25 @@ const AddTransaction = () => {
                   />
                 )}
               />
+            </Animated.View>
+          )}
+
+          {/* Return by and Warranty until (2.9.0): expenses only, never open by itself, so a
+              quick entry is unchanged. */}
+          {type === "expense" && (
+            <FieldRow
+              value={coverOpen ? "Return & warranty" : "Add return or warranty"}
+              icon="shield"
+              onPress={() => setCoverOpen((open) => !open)}
+              chevron={coverOpen ? "down" : "right"}
+              dim={!coverOpen}
+              expanded={coverOpen}
+              accessibilityLabel={coverOpen ? "Return and warranty" : "Add return or warranty"}
+            />
+          )}
+          {type === "expense" && coverOpen && (
+            <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)}>
+              <CoverDatesFields purchaseDay={purchaseDay} value={cover} onChange={setCover} />
             </Animated.View>
           )}
         </ScrollView>

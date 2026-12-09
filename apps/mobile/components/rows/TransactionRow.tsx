@@ -190,6 +190,10 @@ const EverydayRow = ({ transaction, onPress, pending = false, failed = false }: 
             {transaction.splitGroupId && (
               <MetaItem icon="person" label="Split" />
             )}
+            {/* 2.9.0: a returned purchase, next to its refund in the same list. */}
+            {transaction.returnedOn && (
+              <MetaItem icon="check" label="Returned" color="success" />
+            )}
             {/* Which trip — a trip's share and its settle-ups otherwise read as ordinary rows. */}
             {trip && (
               <View style={styles.tripTag}>

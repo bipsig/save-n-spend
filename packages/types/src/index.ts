@@ -139,6 +139,28 @@ export interface ITransaction {
   endDate?: string
   /** Trip rows in a search: how many of the trip's own expenses matched. */
   insideMatches?: number
+  /** 2.9.0, expenses only: calendar days `YYYY-MM-DD`. */
+  returnBy?: string | null
+  warrantyUntil?: string | null
+  /** 2.9.0: the day it was marked returned. */
+  returnedOn?: string | null
+  /** 2.9.0: on a returned purchase, its refund; on a refund, the purchase. */
+  refundId?: string | null
+  refundOf?: string | null
+}
+
+/** One purchase on the Warranties & returns list (GET /cover). */
+export interface CoverItem {
+  focus: { kind: 'return' | 'warranty' | 'returned' | 'returnClosed' | 'warrantyEnded'; day: string; daysLeft: number }
+  transaction: Pick<ITransaction, '_id' | 'type' | 'title' | 'amount' | 'account' | 'category' | 'occurredAt' | 'returnBy' | 'warrantyUntil' | 'returnedOn' | 'refundId'>
+}
+
+export interface CoverPayload {
+  /** Today in the account zone, `YYYY-MM-DD`. */
+  today: string
+  soon: CoverItem[]
+  covered: CoverItem[]
+  expired: CoverItem[]
 }
 
 /** The built-in Trips category's id on trip rows, slices and filters (not a Category id). */
