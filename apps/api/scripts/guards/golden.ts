@@ -58,6 +58,7 @@ export const AGREED = {
         [/^GET \/accounts data\.\d+\.investedSinceDay$/, "2.9.0 row 231: a holding saved before 2.8.9 carries its start day once read"],
         [/^GET \/backup data\.(bills\.\d+\.(dueDay|dueDayAt|anchorDay)|goals\.\d+\.(deadlineDay|deadlineDayAt)|accounts\.\d+\.(investedSinceDay|investedSinceDayAt))$/, "2.9.0 rows 231, 240: the backup is the stored records, which now hold the day and the instant written with it"],
         [/^GET \/budgets(\?.*)? data\.\d+\.(kind|usualLimit)$/, "2.9.0 decision 4 a: where a budget's limit comes from (one month, repeating, override)"],
+        [/^GET \/(budgets(\?.*)? data\.\d+\.budget|backup data\.budgets\.\d+)\.(repeat|endMonth)$/, "2.9.0 design 6: the boot index migration gives every budget repeat false and no end month"],
         [/^GET \/cash-flow(\?.*)? data\.(firstBelowZero|totals|everyday|income|accounts|days\.\d+\.items\.\d+\.(counted|accountName|expectedIncomeId))$/, "2.9.0 Cash flow (design 1.8): first day below zero, totals, everyday split, income, accounts, counted items"],
         [/^GET \/(auth\/me|users\/me) data\.prefs\.notifications\.cover$/, "2.9.0 W-3: the return and warranty reminders switch (default on)"],
         [/^GET \/backup data\.expectedIncomes$/, "2.9.0 CF-4: backups carry expected income"],

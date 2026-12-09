@@ -131,3 +131,21 @@ test("health hints: the goal-pace and overdue wordings have their own lines, ahe
     );
     assert.deepEqual(reasons("Keeping 12.0% of what comes in.", "Keeping 12.5% of what comes in."), Array(2).fill("2.8.4 Q3 wording; D21 buffer on everyday spending"));
 });
+
+test("2.9.0 G1: the migration's repeat and endMonth on budgets and in the backup are allowed; a limit change is not", () => {
+    const a = snap({
+        "GET /budgets?month=2026-11": ok([{ budget: { _id: "b", limit: 1_000_000 }, spent: 5 }]),
+        "GET /backup": ok({ budgets: [{ _id: "b", limit: 1_000_000 }] }),
+    });
+    const b = snap({
+        "GET /budgets?month=2026-11": ok([{ budget: { _id: "b", limit: 1_200_000, repeat: false, endMonth: null }, spent: 5 }]),
+        "GET /backup": ok({ budgets: [{ _id: "b", limit: 1_000_000, repeat: false, endMonth: null }] }),
+    });
+    assert.deepEqual(compareSnapshots(a, b).map((d) => [d.request, d.path, !!d.allowed]), [
+        ["GET /budgets?month=2026-11", "data.0.budget.limit", false],
+        ["GET /budgets?month=2026-11", "data.0.budget.repeat", true],
+        ["GET /budgets?month=2026-11", "data.0.budget.endMonth", true],
+        ["GET /backup", "data.budgets.0.repeat", true],
+        ["GET /backup", "data.budgets.0.endMonth", true],
+    ]);
+});
