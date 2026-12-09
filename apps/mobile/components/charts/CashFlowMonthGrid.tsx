@@ -13,6 +13,8 @@ type Props = {
   todayKey: string;
   selected: string | null;
   onSelect: (date: string) => void;
+  /** The first day that ends below zero: a red ring and a small "0" badge. */
+  firstBelowZero?: string | null;
 };
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -31,7 +33,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 // A plain month calendar. Each day shows up to three dots for what's scheduled; a day whose
 // projected balance goes below zero is tinted red, so a shortfall stands out before anything
 // is tapped.
-const CashFlowMonthGrid = ({ month, days, todayKey, selected, onSelect }: Props) => {
+const CashFlowMonthGrid = ({ month, days, todayKey, selected, onSelect, firstBelowZero }: Props) => {
   const [year, mon] = month.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
   // Monday-first: getUTCDay is 0 for Sunday.
@@ -60,9 +62,10 @@ const CashFlowMonthGrid = ({ month, days, todayKey, selected, onSelect }: Props)
           const isToday = key === todayKey;
           const isSelected = key === selected;
           const short = !!day && day.balance < 0;
+          const first = key === firstBelowZero;
           const kinds = day ? [...new Set(day.items.map((it) => it.kind))] : [];
           const label = day
-            ? `${d}${isToday ? ", today" : ""}${day.items.length ? `, ${day.items.length} scheduled` : ""}${short ? ", balance below zero" : ""}`
+            ? `${d}${isToday ? ", today" : ""}${day.items.length ? `, ${day.items.length} scheduled` : ""}${first ? ", balance goes below zero" : short ? ", balance below zero" : ""}`
             : `${d}`;
           return (
             <Pressable
@@ -80,6 +83,7 @@ const CashFlowMonthGrid = ({ month, days, todayKey, selected, onSelect }: Props)
               <View style={[
                 styles.day,
                 short && styles.dayShort,
+                first && styles.dayFirst,
                 isToday && styles.dayToday,
                 isSelected && styles.daySelected,
               ]}>
@@ -94,6 +98,11 @@ const CashFlowMonthGrid = ({ month, days, todayKey, selected, onSelect }: Props)
                 <View style={styles.dots}>
                   {kinds.map((k) => <View key={k} style={[styles.dot, { backgroundColor: KIND_COLOR[k] }]} />)}
                 </View>
+                {first && (
+                  <View style={styles.zeroBadge}>
+                    <AppText size="xs" weight="black" color="surface" style={styles.zeroText}>0</AppText>
+                  </View>
+                )}
               </View>
             </Pressable>
           );
@@ -126,6 +135,25 @@ const styles = StyleSheet.create({
   },
   dayShort: {
     backgroundColor: colors.dangerSoft,
+  },
+  dayFirst: {
+    borderWidth: 2,
+    borderColor: colors.danger,
+  },
+  zeroBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.danger,
+  },
+  zeroText: {
+    fontSize: 9,
+    lineHeight: 11,
   },
   dayToday: {
     borderWidth: 1,

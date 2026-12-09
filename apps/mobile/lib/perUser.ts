@@ -13,6 +13,8 @@ export const SEEN_KEYS = {
   home: "sns.seen.home",
   /** When this account last opened the app here (store/lastOpened). */
   lastOpened: "sns.seen.lastOpened",
+  /** Cash flow's "Count bigger one-offs" switch (lib/cashFlow). */
+  cashFlowOneOffs: "sns.seen.cashFlowOneOffs",
 } as const;
 
 export type SeenKey = (typeof SEEN_KEYS)[keyof typeof SEEN_KEYS];
