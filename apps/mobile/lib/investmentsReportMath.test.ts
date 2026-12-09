@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { GrowthPoint, MonthPoint } from "@save-n-spend/types";
 import {
   availableFys, bestWorst, estimatePages, fyLabel, fyOf, fyRange, ledgerCsv, ledgerInPeriod,
-  matchPreset, periodBounds, presetSections, profitOf, sectionKeys, slicePeriod,
+  holdingBasis, matchPreset, periodBounds, presetSections, profitOf, sectionKeys, slicePeriod,
 } from "./investmentsReportMath";
 
 const months = ["2026-09", "2026-10", "2026-11"];
@@ -16,6 +16,29 @@ describe("profit so far (gaps row 113)", () => {
   });
   it("reads an older API's point, with no realised figure, as before", () => {
     assert.equal(profitOf({ value: 13_000, invested: 10_000 }), 3_000);
+  });
+});
+
+describe("a holding page's invested without the hub (gaps row 113)", () => {
+  const row = (type: string, amount: number, day: string, account: string, toAccount: string | null = null) =>
+    ({ type, amount, account, toAccount, occurredAt: `${day}T10:00:00+05:30` }) as Parameters<typeof holdingBasis>[1][number];
+  it("is at average cost, as the API works it out", () => {
+    // ₹2,00,000 in, revalued to ₹2,50,000, then ₹50,000 out: a fifth of the cost goes with it.
+    const history = [
+      row("transfer", 5_000_000, "2026-11-01", "f", "bank"),
+      row("positiveAdjustment", 5_000_000, "2026-10-01", "f"),
+      row("transfer", 5_000_000, "2026-09-01", "bank", "f"),
+      row("expense", 99_900, "2026-10-15", "f"),
+    ];
+    assert.deepEqual(holdingBasis({ _id: "f", startingBalance: 15_000_000, balance: 20_000_000 }, history), { invested: 16_000_000, realisedGain: 1_000_000 });
+  });
+  it("is the opening amount plus what went in when nothing was redeemed", () => {
+    const history = [row("transfer", 1_000_000, "2026-09-01", "bank", "f"), row("negativeAdjustment", 300_000, "2026-10-01", "f")];
+    assert.deepEqual(holdingBasis({ _id: "f", startingBalance: 2_000_000, balance: 2_700_000 }, history), { invested: 3_000_000, realisedGain: 0 });
+  });
+  it("is 0 once everything is redeemed, with the gain realised", () => {
+    const history = [row("positiveAdjustment", 5_000_000, "2026-10-01", "f"), row("transfer", 25_000_000, "2026-11-01", "f", "bank")];
+    assert.deepEqual(holdingBasis({ _id: "f", startingBalance: 20_000_000, balance: 0 }, history), { invested: 0, realisedGain: 5_000_000 });
   });
 });
 const gr = (month: string, growth: number | null, extra: Partial<GrowthPoint> = {}): GrowthPoint =>

@@ -28,6 +28,7 @@ import formatMoney, { formatMoneyExact, usePrivacyMask } from "@/lib/money";
 import { formatPct } from "@/lib/format/pct";
 import { formatInstant } from "@/lib/format/date";
 import { returnPct, useInvestmentHistory, useInvestments, useInvestmentTrend } from "@/lib/investments";
+import { holdingBasis } from "@/lib/investmentsReportMath";
 import { holdingSparkSummary } from "@/lib/chartSummaries";
 import { mergeScreenStates } from "@/lib/screenStates";
 import InvestmentsExportSheet, { type InvestmentsExportHandle } from "@/components/sheets/InvestmentsExportSheet";
@@ -111,12 +112,7 @@ const InvestmentDetailScreen = () => {
     ] satisfies HeaderAction[],
   };
 
-  // What's invested is the server's average cost (gaps row 113). Before it's in, a holding with
-  // no redemptions is the opening amount plus what went in; one with redemptions waits for it.
-  // shortcut: if the hub can't load at all, a redeemed holding falls back to cost less money out;
-  // port costBasis to the app if that case shows up.
-  const redeemed = !!txns?.some((t) => t.type === "transfer" && t.account === id);
-  if (!account || !txns || notFound || (redeemed && !holding && portfolioQuery.loading)) {
+  if (!account || !txns || notFound) {
     return (
       <ScreenScaffold {...headerProps} states={state}>
         <ScreenStates state={state} thing="investment" skeleton={<DetailSkeleton />}>
@@ -128,8 +124,11 @@ const InvestmentDetailScreen = () => {
 
   const contributions = txns.filter((t) => t.type === "transfer" && t.toAccount === id).reduce((s, t) => s + t.amount, 0);
   const redemptions = txns.filter((t) => t.type === "transfer" && t.account === id).reduce((s, t) => s + t.amount, 0);
-  const invested = holding?.invested ?? account.startingBalance + contributions - redemptions;
-  const realised = holding?.realisedGain ?? 0;
+  // What's invested is at average cost (gaps row 113): the hub's figure, or the same sum over
+  // this page's own history while the hub is loading or can't be reached.
+  const basis = holding ? { invested: holding.invested, realisedGain: holding.realisedGain ?? 0 } : holdingBasis(account, txns);
+  const invested = basis.invested;
+  const realised = basis.realisedGain;
   const current = account.balance;
   const gain = current - invested;
   const pct = returnPct(invested, gain);

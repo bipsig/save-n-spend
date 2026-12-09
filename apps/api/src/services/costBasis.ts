@@ -1,6 +1,11 @@
 // What's invested in a holding, at average cost (decision 12, gaps row 113). Pure, so it can be
 // tested without a database.
 //
+// shortcut: the API can't load workspace packages at run time, so this file and
+// packages/types/src/costBasis.ts (the app's, for a holding page with no hub figures) are the
+// same byte for byte, and a test in costBasis.test.ts fails if they differ. No imports, so it
+// compiles in both places. Drop the copy when the API build bundles workspace packages.
+//
 // Money in adds to the cost at face value. A redemption takes out the same share of the cost as
 // of the value: redeeming ₹50,000 of a holding worth ₹2,50,000 removes a fifth of what's
 // invested. Whatever the redemption fetched over that cost is realised gain, kept apart from the

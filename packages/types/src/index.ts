@@ -1172,3 +1172,6 @@ export const NAME_MAX = 60
 // for byte copy of that file (see its header), and a test there checks the two are the same.
 
 export * from './notificationCopy'
+
+// What's invested at average cost, the API's costBasis.ts byte for byte (see its header).
+export * from './costBasis'

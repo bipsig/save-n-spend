@@ -977,7 +977,10 @@ So, per holding, `invested` is the cost basis at **average cost**
 redemption takes out the same share of the cost as of the value just before it
 (`invested × redeemed ÷ value`). What it fetched over that cost is the
 `realisedGain`, reported separately; a fully redeemed holding shows invested 0.
-`current` is the stored balance, and `gain = current − invested` is the gain
+The holding page works the same figure out from its own history while the hub's isn't
+in (`holdingBasis`, `lib/investmentsReportMath.ts`), through `packages/types/src/costBasis.ts`,
+which is the API's file byte for byte (`costBasis.test.ts` fails if they differ; edit the
+API's file and copy it over). `current` is the stored balance, and `gain = current − invested` is the gain
 still in it. `gain + realisedGain` is the old `current − (in − out)`. `startingBalance` is the cost basis when the
 holding was added; `investedSince` and `investedHow` (`sip` / `lump`) date it so
 the yearly return can be worked out (`services/investmentMath.ts`). Investment

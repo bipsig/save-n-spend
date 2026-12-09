@@ -1,4 +1,5 @@
-import type { GrowthPoint, LedgerEntry, MonthPoint } from "@save-n-spend/types";
+import type { GrowthPoint, IAccount, ITransaction, LedgerEntry, MonthPoint } from "@save-n-spend/types";
+import { costBasis } from "@save-n-spend/types";
 
 // The choices behind the Investments export sheet, kept free of UI so they can be tested.
 
@@ -6,6 +7,25 @@ import type { GrowthPoint, LedgerEntry, MonthPoint } from "@save-n-spend/types";
  *  113). `realised` is missing from an API before 2.9.0. */
 export const profitOf = (p: Pick<MonthPoint, "value" | "invested"> & { realised?: number }): number =>
   p.value - p.invested + (p.realised ?? 0);
+
+/** A holding's invested and realised gain from its own full history, worked out as the API does
+ *  (average cost), for the holding page before or without the hub's figures. */
+export const holdingBasis = (
+  account: Pick<IAccount, "_id" | "startingBalance" | "balance">,
+  history: Pick<ITransaction, "type" | "amount" | "account" | "toAccount" | "occurredAt">[],
+): { invested: number; realisedGain: number } => {
+  const flows: { at: Date; amount: number }[] = [];
+  const updates: { at: Date; amount: number }[] = [];
+  for (const t of history) {
+    const at = new Date(t.occurredAt);
+    if (t.type === "transfer") {
+      if (t.toAccount === account._id) flows.push({ at, amount: t.amount });
+      if (t.account === account._id) flows.push({ at, amount: -t.amount });
+    }
+    else if ((t.type === "positiveAdjustment" || t.type === "negativeAdjustment") && t.account === account._id) updates.push({ at, amount: t.type === "positiveAdjustment" ? t.amount : -t.amount });
+  }
+  return costBasis({ startingBalance: account.startingBalance, balance: account.balance, flows, updates });
+};
 
 export type Scope = "all" | "holding";
 

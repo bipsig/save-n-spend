@@ -1,5 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "fs";
+import path from "path";
 import { basisSteps, costBasis, openingFor, type BasisInput } from "./costBasis";
 import { holdingTrend } from "./investmentHistoryMath";
 
@@ -113,4 +115,10 @@ describe("the history at average cost", () => {
         ]);
         assert.deepEqual(t.growth.map((g) => g.growth), [null, 5_000_000, 0, 0]);
     });
+});
+
+it("the app's copy is this file, byte for byte", () => {
+    const app = readFileSync(path.resolve(__dirname, "../../../../packages/types/src/costBasis.ts"), "utf8");
+    const api = readFileSync(path.resolve(__dirname, "costBasis.ts"), "utf8");
+    assert.equal(app, api, "copy apps/api/src/services/costBasis.ts over packages/types/src/costBasis.ts");
 });
