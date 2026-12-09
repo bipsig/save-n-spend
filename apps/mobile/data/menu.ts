@@ -23,6 +23,7 @@ export const screenTitles = {
   goals: "Goals",
   investments: "Investments",
   trips: "Trips",
+  cover: "Warranties & returns",
   reviews: "Reviews",
   accounts: "Accounts",
   categories: "Categories",
@@ -30,7 +31,7 @@ export const screenTitles = {
   help: "Help & FAQ",
 } as const;
 
-// YOUR MONEY — the three destinations that live off the tab bar.
+// YOUR MONEY — the destinations that live off the tab bar.
 export const moneyItems: MoreItem[] = [
   { key: "budget", label: screenTitles.budget, icon: "insights", tint: "violet", path: "/budget" },
   { key: "bills",  label: screenTitles.bills, icon: "bills", tint: "amber",  path: "/bills" },
@@ -38,6 +39,7 @@ export const moneyItems: MoreItem[] = [
   { key: "goals",  label: screenTitles.goals, icon: "savings", tint: "green",  path: "/goals" },
   { key: "investments", label: screenTitles.investments, icon: "investments", tint: "teal", path: "/investments" },
   { key: "trips", label: screenTitles.trips, icon: "flight", tint: "orange", path: "/trips" },
+  { key: "cover", label: screenTitles.cover, icon: "shield", tint: "amber", path: "/warranties" },
   { key: "reviews", label: screenTitles.reviews, icon: "summary", tint: "indigo", path: "/review-history" },
 ];
 

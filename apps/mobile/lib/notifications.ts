@@ -51,7 +51,7 @@ export const writeMayNotify = (path: string): boolean => /^\/(transactions|bills
  * The stored link names a screen rather than a path, so renaming a route here cannot orphan a
  * notification written months ago.
  */
-export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | null => {
+export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | `/warranties?txn=${string}` | null => {
   switch (link?.screen) {
     // The recurring-payments nudge (id: "suggestions") opens Bills with the review list up.
     case "bills": return link.id === "suggestions" ? "/bills?suggestions=1" : "/bills";
@@ -62,6 +62,8 @@ export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestion
     // The revalue nudge (id: "revalue") lands with the update sheet already open; any other
     // investments link just opens the hub.
     case "investments": return link.id === "revalue" ? "/investments?revalue=1" : "/investments";
+    // A return or warranty reminder (2.9.0) opens its purchase over the Warranties & returns list.
+    case "transaction": return link.id ? `/warranties?txn=${encodeURIComponent(link.id)}` : null;
     default: return null;
   }
 };

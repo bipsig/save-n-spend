@@ -73,6 +73,7 @@ test("menu rows use the screens' own short names (D3)", () => {
     goals: "Goals",
     investments: "Investments",
     trips: "Trips",
+    cover: "Warranties & returns",
     reviews: "Reviews",
     settings: "Settings",
     help: "Help & FAQ",

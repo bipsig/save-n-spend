@@ -306,6 +306,17 @@ const SettingsScreen = () => {
           on={notifications.goalMilestones}
           onToggle={(next) => setNotification({ goalMilestones: next })}
         />
+        <SettingsRow
+          kind="toggle"
+          icon="shield"
+          tint="amber"
+          label="Returns and warranties"
+          sub={needs("Two days before a return closes, on its last day, and 30 days before a warranty ends")}
+          locked={!online}
+          dimmed={!notifications.enabled}
+          on={notifications.cover !== false}
+          onToggle={(next) => setNotification({ cover: next })}
+        />
         {/* The three digests, listed shortest period first so the frequency reads down
             the group. Each `sub` names the period it covers and how often it lands —
             never a clock time. The server staggers them an hour apart, but that is a

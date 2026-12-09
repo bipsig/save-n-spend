@@ -22,6 +22,8 @@ import { useSession } from "@/store/session";
 import { spacing, colors, withAlpha } from "@/theme";
 import type { ColorToken } from "@/theme";
 import LogoutSheet from "@/components/sheets/LogoutSheet";
+import { useCover } from "@/lib/coverApi";
+import { soonStatus } from "@/lib/cover";
 
 // One destination row (spec .srow): 28px gradient chip · 12.5/700 label ·
 // live status value + chevron on the right. Rows stack inside ONE glass card,
@@ -72,6 +74,7 @@ const MoreScreen = () => {
   const budgetsQuery = useBudgets();
   const billsQuery = useBills();
   const goalsQuery = useGoals();
+  const coverQuery = useCover();
   const { items: budgets } = budgetsQuery;
   const { items: bills } = billsQuery;
   const { items: goals } = goalsQuery;
@@ -107,6 +110,9 @@ const MoreScreen = () => {
     }),
     ...(goals.length > 0 && {
       goals: { value: `${formatPct(savings.percent)} saved` },
+    }),
+    ...(soonStatus(coverQuery.data?.soon.length ?? 0) && {
+      cover: { value: soonStatus(coverQuery.data?.soon.length ?? 0)!, color: "warning" },
     }),
   };
 
