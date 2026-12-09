@@ -65,3 +65,13 @@ export const holderFor = (scope: string): KeyHolder => {
   }
   return holder;
 };
+
+/** One write to a target with that target's key; the key is cleared once it succeeds, so the
+ *  next intent on the same target (a second undo after a second mark) isn't answered with the
+ *  first one's stored reply. A failed send keeps the key for the retry. */
+export const sendKeyed = async <T>(scope: string, method: string, path: string, body: unknown, send: (idempotencyKey: string) => Promise<T>): Promise<T> => {
+  const holder = holderFor(scope);
+  const out = await send(holder.keyFor(method, path, body));
+  holder.reset();
+  return out;
+};

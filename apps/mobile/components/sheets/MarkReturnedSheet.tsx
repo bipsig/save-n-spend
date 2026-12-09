@@ -16,7 +16,7 @@ import { useAccountById } from "@/lib/accounts";
 import { markReturned } from "@/lib/coverApi";
 import { dayToPicker, pickerToDay } from "@/lib/date";
 import { formatCalendar } from "@/lib/format/date";
-import { holderFor } from "@/lib/idempotency";
+import { sendKeyed } from "@/lib/idempotency";
 import formatMoney, { paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { errorText } from "@/lib/apiError";
@@ -58,9 +58,7 @@ const MarkReturnedSheet = forwardRef<BottomSheetModal, Props>(({ transaction, pu
     setBusy(true);
     clear();
     try {
-      const idem = holderFor(`transaction:${transaction._id}:return`);
-      const saved = await markReturned(transaction._id, body, { idempotencyKey: idem.keyFor("POST", `/transactions/${transaction._id}/return`, body) });
-      idem.reset();
+      const saved = await sendKeyed(`transaction:${transaction._id}:return`, "POST", `/transactions/${transaction._id}/return`, body, (idempotencyKey) => markReturned(transaction._id, body, { idempotencyKey }));
       innerRef.current?.dismiss();
       onSaved(saved);
     }

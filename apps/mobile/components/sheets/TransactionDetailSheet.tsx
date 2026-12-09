@@ -25,7 +25,7 @@ import { useOnlineGate } from "@/lib/onlineGate";
 import { deleteTarget, deleteWithUndo } from "@/lib/undo";
 import AccountPickerSheet from "@/components/sheets/AccountPickerSheet";
 import { convertToInvestment, holdingLook } from "@/lib/investments";
-import { holderFor } from "@/lib/idempotency";
+import { holderFor, sendKeyed } from "@/lib/idempotency";
 import { useTrip } from "@/lib/trips";
 import FieldRow from "@/components/ui/FieldRow";
 import ConfirmSheet from "@/components/sheets/ConfirmSheet";
@@ -129,7 +129,7 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
     toast.action("success", "Marked returned", {
       label: "Undo",
       onPress: () => {
-        void undoReturned(saved._id, { idempotencyKey: holderFor(`transaction:${saved._id}:unreturn`).keyFor("DELETE", `/transactions/${saved._id}/return`) })
+        void sendKeyed(`transaction:${saved._id}:unreturn`, "DELETE", `/transactions/${saved._id}/return`, undefined, (idempotencyKey) => undoReturned(saved._id, { idempotencyKey }))
           .then((back) => { if (back) setShown(back); toast.info("Back to how it was"); onCommitted?.(); }, (err) => toast.fromError(err, "Couldn't undo that"));
       },
     });
@@ -468,7 +468,7 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
         needsConnection
         onConfirm={async () => {
           if (!transaction) return;
-          const back = await undoReturned(transaction._id, { idempotencyKey: holderFor(`transaction:${transaction._id}:unreturn`).keyFor("DELETE", `/transactions/${transaction._id}/return`) });
+          const back = await sendKeyed(`transaction:${transaction._id}:unreturn`, "DELETE", `/transactions/${transaction._id}/return`, undefined, (idempotencyKey) => undoReturned(transaction._id, { idempotencyKey }));
           if (back) setShown(back);
           onCommitted?.();
         }}

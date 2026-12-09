@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createKeyHolder, holderFor, makeIdempotencyKey, stableStringify } from "./idempotency";
+import { createKeyHolder, holderFor, makeIdempotencyKey, sendKeyed, stableStringify } from "./idempotency";
 
 // Run from apps/api: node --require ts-node/register --test ../mobile/lib/idempotency.test.ts
 
@@ -80,4 +80,30 @@ test("a success on one target leaves another target's key alone", () => {
   holderFor("bill:A").reset();
   assert.notEqual(holderFor("bill:A").keyFor("POST", "/bills/A/pay"), billA);
   assert.equal(holderFor("bill:B").keyFor("POST", "/bills/B/pay"), billB);
+});
+
+test("mark returned, not returned, mark again, undo: every write gets its own key", async () => {
+  const sent: string[] = [];
+  const mark = { returnedOn: "2026-12-09", refund: { amount: 249900, account: "a1" } };
+  const markIt = () => sendKeyed("transaction:t1:return", "POST", "/transactions/t1/return", mark, async (k) => { sent.push(`mark ${k}`); });
+  const undoIt = () => sendKeyed("transaction:t1:unreturn", "DELETE", "/transactions/t1/return", undefined, async (k) => { sent.push(`undo ${k}`); });
+  await markIt();
+  await undoIt();
+  await markIt();
+  await undoIt();
+  const keys = sent.map((s) => s.split(" ")[1]);
+  assert.equal(new Set(keys).size, 4, sent.join(", "));
+});
+
+test("a failed send keeps its key, so the retry is the same intent", async () => {
+  const sent: string[] = [];
+  const undo = (fail: boolean) => sendKeyed("transaction:t2:unreturn", "DELETE", "/transactions/t2/return", undefined, async (k) => {
+    sent.push(k);
+    if (fail) throw new Error("offline");
+  });
+  await assert.rejects(undo(true));
+  await undo(false);
+  await undo(false);
+  assert.equal(sent[0], sent[1]);
+  assert.notEqual(sent[1], sent[2]);
 });
