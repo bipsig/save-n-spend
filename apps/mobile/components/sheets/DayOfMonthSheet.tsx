@@ -14,14 +14,19 @@ type Props = {
   value: number;
   /** Awaited, so a failed save keeps the sheet open with the reason. */
   onPick: (day: number) => Promise<void> | void;
+  title?: string;
+  subtitle?: string;
+  /** The last day offered: 28 (every month has it) unless a caller steps short months itself. */
+  lastDay?: 28 | 31;
 };
 
-// A 1–28 grid, capped at 28 so the chosen day exists in every month. Too many values for
+// A 1–28 grid, capped at 28 so the chosen day exists in every month (1–31 for a caller that
+// takes a short month's last day itself, like expected income). Too many values for
 // OptionSheet's row of chips (the TimeZoneSheet is the other "too big for chips" case), so
 // this is a compact grid — picking is the decision, no separate save.
-const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+const dayList = (last: number) => Array.from({ length: last }, (_, i) => i + 1);
 
-const DayOfMonthSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick }, ref) => {
+const DayOfMonthSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick, title = "Reminder day", subtitle = "Which day each month we nudge you to update your investment values.", lastDay = 28 }, ref) => {
   const innerRef = useRef<BottomSheetModal>(null);
   useImperativeHandle(ref, () => innerRef.current as BottomSheetModal);
   const dismiss = () => innerRef.current?.dismiss();
@@ -53,15 +58,15 @@ const DayOfMonthSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick }, 
       <View style={styles.identity}>
         <Icon name="date" size={24} containerSize={52} container="square" gradient="accent" />
         <View style={styles.identityText}>
-          <AppText size="md" weight="black">Reminder day</AppText>
+          <AppText size="md" weight="black">{title}</AppText>
           <AppText size="sm" color="inkDim">
-            Which day each month we nudge you to update your investment values.
+            {subtitle}
           </AppText>
         </View>
       </View>
 
       <View style={styles.grid}>
-        {DAYS.map((day) => {
+        {dayList(lastDay).map((day) => {
           const selected = day === value;
           return (
             <Pressable

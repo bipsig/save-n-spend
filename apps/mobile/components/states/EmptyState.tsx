@@ -11,11 +11,14 @@ type Props = {
   subtitle?: string
   actionLabel?: string
   onAction?: () => void
+  /** A second, quieter action beside the first. */
+  secondaryLabel?: string
+  onSecondary?: () => void
 }
 
 // Spec .emptyblock — soft violet icon disc, one headline, one human sentence,
 // one CTA.
-const EmptyState = ({ icon = "search", title, subtitle, actionLabel, onAction }: Props) => {
+const EmptyState = ({ icon = "search", title, subtitle, actionLabel, onAction, secondaryLabel, onSecondary }: Props) => {
   return (
     <View style={styles.container}>
       <StateDisc icon={icon} />
@@ -30,6 +33,7 @@ const EmptyState = ({ icon = "search", title, subtitle, actionLabel, onAction }:
       {actionLabel && onAction && (
         <View style={styles.action}>
           <Button label={actionLabel} variant="primary" size="sm" pill onPress={onAction} />
+          {secondaryLabel && onSecondary && <Button label={secondaryLabel} variant="secondary" size="sm" pill onPress={onSecondary} />}
         </View>
       )}
     </View>
@@ -50,6 +54,7 @@ const styles = StyleSheet.create({
   action: {
     flexDirection: "row",
     justifyContent: "center",
+    gap: spacing.sm,
     marginTop: spacing.xs,
   }
 })
