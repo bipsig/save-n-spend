@@ -327,24 +327,28 @@ test("the 2.8.8/2.8.9 request: a plain GET keeps every field it reads", async ()
 
 test("the No income expected prefill names the account only when it can take an expected income", async () => {
     setClock(NOV21);
-    const lastInto = async (tag: string, type: string, archive = false) => {
-        const u = await api.user(tag);
-        await u.account("UCO Savings", { startingBalance: 100_000 });
-        const into = await u.account("Into", { type, startingBalance: 0 });
-        const r = await u.send("POST", "/transactions", { type: "income", amount: 500_000, title: "Cashback", account: into, category: await u.category("income"), occurredAt: at("2026-11-10") });
+    const u = await api.user("prefill");
+    const pay = await u.category("income");
+    let amount = 500_000;
+    // Each income is bigger than the last, so it is the one offered; saving it covers it.
+    const lastInto = async (type: string, archive = false) => {
+        const into = await u.account(`Into ${type}${archive ? " archived" : ""}`, { type, startingBalance: 0 });
+        amount += 100_000;
+        const r = await u.send("POST", "/transactions", { type: "income", amount, title: `Cashback ${type}${archive ? " archived" : ""}`, account: into, category: pay, occurredAt: at("2026-11-10") });
         assert.equal(r.status, 201, r.text);
         if (archive) assert.equal((await u.send("DELETE", `/accounts/${into}`)).status, 200);
         const last = (await flow(u)).income.lastSeen!;
+        assert.equal(last.amount, amount);
         const saved = await u.send("POST", "/cash-flow/income", { ...last.suggestion, basedOn: undefined, patternKey: last.key });
         return { into, account: last.suggestion.account, status: saved.status, text: saved.text };
     };
     for (const type of ["bank", "cash", "wallet"]) {
-        const r = await lastInto(`prefill-${type}`, type);
+        const r = await lastInto(type);
         assert.equal(r.account, r.into, type);
         assert.equal(r.status, 201, r.text);
     }
     for (const [type, archive] of [["credit_card", false], ["person", false], ["bank", true]] as const) {
-        const r = await lastInto(`prefill-${type}-${archive}`, type, archive);
+        const r = await lastInto(type, archive);
         assert.equal(r.account, null, `${type}${archive ? " archived" : ""}`);
         assert.equal(r.status, 201, `saving the prefill as it is: ${r.text}`);
     }
