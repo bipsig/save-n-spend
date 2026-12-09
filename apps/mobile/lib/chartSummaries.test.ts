@@ -77,8 +77,13 @@ test("donut with Trips: a slice like any other, shares of all spending", () => {
   assert.equal(s.donutSummary("SPENT", 9503270, ring, true), "SPENT, chart. Amounts hidden.");
 });
 
-const month = (label: string, value: number, invested: number): MonthPoint =>
-  ({ month: label, label, value, invested, upd: true, contrib: 0 });
+const month = (label: string, value: number, invested: number, realised = 0): MonthPoint =>
+  ({ month: label, label, value, invested, realised, upd: true, contrib: 0 });
+
+test("profit so far counts what redemptions realised (gaps row 113)", () => {
+  // Fully redeemed: nothing left in it, ₹500 realised.
+  assert.match(s.profitSummary([month("Nov 2026", 0, 0, 50000)], [grow("Nov 2026", null, true)], false), /\+₹500\.00 profit so far/);
+});
 const grow = (label: string, growth: number | null, opening = false): GrowthPoint =>
   ({ month: label, label, growth, pct: null, upd: growth !== null, cover: 1, opening });
 

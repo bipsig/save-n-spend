@@ -8,7 +8,7 @@ import { formatPct } from "@/lib/format/pct";
 import { formatCalendar, formatInstant } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
 import {
-  bestWorst, ledgerCsv, ledgerInPeriod, periodBounds, periodLabel, slicePeriod,
+  bestWorst, ledgerCsv, ledgerInPeriod, periodBounds, periodLabel, profitOf, slicePeriod,
   type Period, type SectionKey,
 } from "@/lib/investmentsReportMath";
 import { formatMoneyExact as formatMoney } from "@/lib/money";
@@ -74,7 +74,7 @@ const valueSvg = (points: MonthPoint[]): string => {
 
 const profitSvg = (points: MonthPoint[], growth: GrowthPoint[]): string => {
   const h = 190, topH = 100, gap = 16, bottom = 18;
-  const profit = points.map((p) => p.value - p.invested);
+  const profit = points.map(profitOf);
   const hi = Math.max(...profit, 0), lo = Math.min(...profit, 0);
   const pad = (hi - lo || 1) * 0.12;
   const y = (v: number) => 6 + (1 - (v - (lo - pad)) / (hi + pad - (lo - pad))) * (topH - 12);
@@ -106,7 +106,7 @@ type Series = { points: (MonthPoint | PortfolioPoint)[]; growth: (GrowthPoint | 
 
 const summaryCards = (report: InvestmentReport, holdingId: string | null, s: Series, endsToday: boolean): string => {
   const last = s.points[s.points.length - 1];
-  const profit = last.value - last.invested;
+  const profit = profitOf(last);
   const pct = last.invested > 0 ? (profit / last.invested) * 100 : null;
   const holding = holdingId ? report.holdings.find((h) => h.accountId === holdingId) : null;
   const yearly = holding
@@ -123,7 +123,7 @@ const summaryCards = (report: InvestmentReport, holdingId: string | null, s: Ser
 
 const bestWorstCards = (s: Series): string => {
   const last = s.points[s.points.length - 1];
-  const profit = last.value - last.invested;
+  const profit = profitOf(last);
   const { best, worst } = bestWorst(s.growth);
   const tile = (label: string, g: GrowthPoint | null) =>
     kpiCard(label, g ? sgn(g.growth as number) : "—", g ? tone(g.growth as number) : "", g ? g.label : "");
@@ -147,13 +147,14 @@ const holdingsTable = (report: InvestmentReport): string => {
   const started = new Map(report.trend.holdings.map((t) => [t.id, t.points[0]?.label ?? ""]));
   const rows = report.holdings.map((h) => {
     const per = h.annualReturnStatus === "ok" && h.annualReturn !== null ? ret(h.annualReturn * 100) : "—";
-    return `<tr><td><div class="desc">${htmlEscape(h.name)}</div><div class="subl">${htmlEscape(h.kind)} · since ${htmlEscape(started.get(h.accountId) ?? "")}</div></td>
+    return `<tr><td><div class="desc">${htmlEscape(h.name)}</div><div class="subl">${htmlEscape(h.kind)} · since ${htmlEscape(started.get(h.accountId) ?? "")}${h.realisedGain ? ` · realised ${sgn(h.realisedGain)}` : ""}</div></td>
       <td class="amt">${money(h.invested)}</td><td class="amt">${money(h.current)}</td>
       <td class="amt ${tone(h.gain)}">${sgn(h.gain)}</td><td class="amt ${h.annualReturn !== null && h.annualReturn < 0 ? "neg" : "pos"}">${per}</td></tr>`;
   }).join("");
   const t = report.totals;
   return `<h2>Holdings · as of today</h2><table><thead><tr><th>Holding</th><th class="amt">Invested</th><th class="amt">Value</th><th class="amt">Gain</th><th class="amt">Per year</th></tr></thead>
     <tbody>${rows}<tr class="total"><td><b>Total</b></td><td class="amt"><b>${money(t.invested)}</b></td><td class="amt"><b>${money(t.current)}</b></td><td class="amt ${tone(t.gain)}"><b>${sgn(t.gain)}</b></td><td class="amt"></td></tr></tbody></table>
+    ${t.realisedGain ? `<div class="note">Gain is what's still invested. Redemptions realised ${sgn(t.realisedGain)} more, counted in profit.</div>` : ""}
     <div class="note">Values are as you entered them — this app doesn't fetch market prices. "Per year" counts each rupee for the time it has been invested and stays blank until about three months of history.</div>`;
 };
 
@@ -182,7 +183,7 @@ const holdingPage = (t: HoldingTrend, period: Period, withCharts: { value: boole
   if (!s) return "";
   const b = periodBounds(period, t.points.map((p) => p.month)) as { from: string; to: string };
   const last = s.points[s.points.length - 1];
-  const profit = last.value - last.invested;
+  const profit = profitOf(last);
   return `<div class="pb"><div class="hh"><b>${htmlEscape(t.name)}</b></div>
     ${kpiRow([kpiCard("Value", money(last.value)), kpiCard("Invested", money(last.invested)), kpiCard("Profit", sgn(profit), tone(profit))])}
     ${withCharts.value && s.points.length > 1 ? valueSvg(s.points) : ""}

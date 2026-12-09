@@ -4,16 +4,18 @@ import Transaction from "../models/Transaction";
 import { monthRange } from "../utils/monthRange";
 import type { InvestmentsPayload, InvestmentHolding, InvestmentReport, PortfolioTrend } from "@save-n-spend/types";
 import { holdingLedger, portfolioTrend, type HoldingRecords } from "./investmentHistoryMath";
-import { annualReturnOf, holdingFlows, netTransferred, type Flow } from "./investmentMath";
+import { annualReturnOf, holdingFlows, type Flow } from "./investmentMath";
+import { costBasis } from "./costBasis";
 import { START_DAY, dayStart, recordDay } from "../utils/calendarDays";
 import { storeMissingDays } from "./storedDays";
 
 // Everything the Investments hub needs, in one place. An investment is an account of type
 // "investment"; funding it is a transfer IN, redeeming is a transfer OUT, and a revaluation
 // is a pos/neg adjustment on it (see the balance-sync endpoint). So:
-//   invested = Σ transfers in − Σ transfers out   (net contributions / cost basis)
-//   current  = the account's stored balance
-//   gain     = current − invested                 (= Σ of its adjustments)
+//   invested     = the cost basis at average cost (`costBasis.ts`)
+//   current      = the account's stored balance
+//   gain         = current − invested             (the gain still in it)
+//   realisedGain = what redemptions fetched over their cost
 // Nothing here needs market data — every figure is user-entered.
 /**
  * Every live holding and every record on one: transfers in and out, and value updates. One load
@@ -45,7 +47,7 @@ export const getInvestments = async (userId: string, zone: string, loaded?: Hold
     if (accounts.length === 0) {
         return {
             holdings: [],
-            totals: { invested: 0, current: 0, gain: 0, annualReturn: null, annualReturnStatus: "unavailable" },
+            totals: { invested: 0, current: 0, gain: 0, realisedGain: 0, annualReturn: null, annualReturnStatus: "unavailable" },
             allocation: [],
             thisMonth: { contributed: 0, portfolioChange: 0, income: 0 },
         };
@@ -96,6 +98,7 @@ export const getInvestments = async (userId: string, zone: string, loaded?: Hold
     // date for its opening amount makes the combined figure unknowable, not just smaller.
     const portfolioFlows: Flow[] = [];
     let portfolioComplete = true;
+    const records = new Map(holdingRecords({ accounts, txns }).map((r) => [r.id, r]));
 
     const holdings: InvestmentHolding[] = accounts.map((a) => {
         const key = String(a._id);
@@ -104,7 +107,7 @@ export const getInvestments = async (userId: string, zone: string, loaded?: Hold
         // alongside later contributions, minus anything redeemed.
         const contributions = inBy.get(key) ?? [];
         const redemptions = outBy.get(key) ?? [];
-        const invested = a.startingBalance + netTransferred(key, transfers);
+        const { invested, realisedGain } = costBasis(records.get(key)!);
         const current = a.balance;
         const last = lastBy.get(key);
         const sinceDay = recordDay(a, START_DAY, zone);
@@ -130,6 +133,7 @@ export const getInvestments = async (userId: string, zone: string, loaded?: Hold
             invested,
             current,
             gain: current - invested,
+            realisedGain,
             lastUpdatedAt: last ? new Date(last).toISOString() : null,
             investedSince: investedSince ? investedSince.toISOString() : null,
             investedHow: a.investedHow ?? null,
@@ -138,8 +142,8 @@ export const getInvestments = async (userId: string, zone: string, loaded?: Hold
     });
 
     const sums = holdings.reduce(
-        (acc, h) => ({ invested: acc.invested + h.invested, current: acc.current + h.current, gain: acc.gain + h.gain }),
-        { invested: 0, current: 0, gain: 0 },
+        (acc, h) => ({ invested: acc.invested + h.invested, current: acc.current + h.current, gain: acc.gain + h.gain, realisedGain: acc.realisedGain + h.realisedGain }),
+        { invested: 0, current: 0, gain: 0, realisedGain: 0 },
     );
     const totals = { ...sums, ...annualReturnOf(portfolioComplete ? portfolioFlows : null, now) };
 

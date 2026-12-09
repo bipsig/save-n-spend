@@ -5,6 +5,7 @@ import { formatPct } from "@/lib/format/pct";
 import { MONTHS } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
 import { appZone, zonedParts } from "@/lib/zone";
+import { profitOf } from "@/lib/investmentsReportMath";
 
 // The one VoiceOver sentence for each money chart (D20 A), built from the figures the chart
 // draws. Pure, so it's tested under node (lib/chartSummaries.test.ts). Masking is
@@ -111,7 +112,7 @@ export const profitSummary = (points: readonly MonthPoint[], growth: readonly Gr
     title: "Profit and loss",
     masked,
     parts: last ? [
-      `${signed(last.value - last.invested)} profit so far`,
+      `${signed(profitOf(last))} profit so far`,
       best !== null && (counted[best] as number) > 0 && `best month ${signed(counted[best] as number)} in ${labels[best]}`,
       worst !== null && (counted[worst] as number) < 0 && `worst month ${signed(counted[worst] as number)} in ${labels[worst]}`,
     ] : [],

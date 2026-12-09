@@ -133,9 +133,3 @@ export const annualReturnOf = (
         ? { annualReturn: null, annualReturnStatus: "unavailable" }
         : { annualReturn: rate, annualReturnStatus: "ok" };
 };
-
-/** What transfers moved into a holding less what moved out of it. With the opening amount
- *  (`startingBalance`) it is what's invested: the hub, the basis edit and the history all count
- *  it this way (gaps row 116). */
-export const netTransferred = (holdingId: string, transfers: { amount: number; account?: unknown; toAccount?: unknown }[]): number =>
-    transfers.reduce((net, t) => net + (String(t.toAccount ?? "") === holdingId ? t.amount : 0) - (String(t.account ?? "") === holdingId ? t.amount : 0), 0);

@@ -972,9 +972,13 @@ every figure is typed in by the user.
 | Taking money out (a redemption) | A `transfer` **out** of it. |
 | Updating what it is worth | A `positiveAdjustment` / `negativeAdjustment` on the holding (the balance-sync path). |
 
-So, per holding, `invested = startingBalance + Σ transfers in − Σ transfers out`,
-`current` is the stored balance, and `gain = current − invested` (the sum of its
-adjustments, plus any opening gain). `startingBalance` is the cost basis when the
+So, per holding, `invested` is the cost basis at **average cost**
+(`services/costBasis.ts`, 2.9.0, decision 12): money in adds at face value, and a
+redemption takes out the same share of the cost as of the value just before it
+(`invested × redeemed ÷ value`). What it fetched over that cost is the
+`realisedGain`, reported separately; a fully redeemed holding shows invested 0.
+`current` is the stored balance, and `gain = current − invested` is the gain
+still in it. `gain + realisedGain` is the old `current − (in − out)`. `startingBalance` is the cost basis when the
 holding was added; `investedSince` and `investedHow` (`sip` / `lump`) date it so
 the yearly return can be worked out (`services/investmentMath.ts`). Investment
 accounts are left out of the "paid from" pickers (Add Transaction, Mark paid, the
@@ -993,9 +997,9 @@ value updates that already exist and compute each holding's history on the spot
 the history with it.
 
 ```
-invested(t) = startingBalance + money in − money out, up to t
-gain(t)     = opening gain + every value update, up to t
-value(t)    = invested(t) + gain(t)
+value(t)    = startingBalance + money in − money out + opening gain + every value update, up to t
+invested(t) = the average cost basis at t (costBasis.ts)
+realised(t) = gain taken out by redemptions up to t
 ```
 
 - **Opening gain recovery.** The value typed when the holding was added is not
@@ -1005,7 +1009,8 @@ value(t)    = invested(t) + gain(t)
   added since counts at cost, and nothing is assumed to have grown or fallen. Such
   a month is flagged `upd: false`.
 - **Growth is the change in gain**, not the change in value:
-  `(value − invested)` this month minus last month's. Money added is not growth.
+  `(value − invested + realised)` this month minus last month's. Money added is
+  not growth, and nor is a redemption: it moves gain into `realised`.
   `pct` is growth over last month's value plus this month's contributions. The
   first month has no growth (`opening: true`). `cover` is how many months one
   update spans.

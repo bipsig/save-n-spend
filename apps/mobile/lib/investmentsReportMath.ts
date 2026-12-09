@@ -2,6 +2,11 @@ import type { GrowthPoint, LedgerEntry, MonthPoint } from "@save-n-spend/types";
 
 // The choices behind the Investments export sheet, kept free of UI so they can be tested.
 
+/** Profit so far at a month end: the gain still in it plus what redemptions realised (gaps row
+ *  113). `realised` is missing from an API before 2.9.0. */
+export const profitOf = (p: Pick<MonthPoint, "value" | "invested"> & { realised?: number }): number =>
+  p.value - p.invested + (p.realised ?? 0);
+
 export type Scope = "all" | "holding";
 
 export type SectionKey =

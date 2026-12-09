@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rateDays, spendDayKeys } from "./figures";
-import { netTransferred } from "./investmentMath";
 
 const IST = "Asia/Kolkata";
 
@@ -24,16 +23,4 @@ test("a rate divides a running window by the days so far, today included, and a 
     assert.equal(rateDays({ start, end }, IST, new Date("2026-11-30T18:14:00Z")), 30);
     // 25 Oct in London is 25 hours long (the clocks go back) and still one day.
     assert.equal(rateDays({ start: new Date("2026-10-24T23:00:00Z"), end: new Date("2026-10-26T00:00:00Z") }, "Europe/London", new Date("2026-11-01T00:00:00Z")), 1);
-});
-
-test("invested counts transfers in less transfers out, the same for the hub and the basis edit (gaps row 116)", () => {
-    const transfers = [
-        { amount: 1_000, account: "bank", toAccount: "fund" },
-        { amount: 300, account: "fund", toAccount: "bank" },
-        { amount: 200, account: "gold", toAccount: "fund" },
-        { amount: 50, account: "bank", toAccount: "gold" },
-    ];
-    assert.equal(netTransferred("fund", transfers), 900);
-    assert.equal(netTransferred("gold", transfers), -150);
-    assert.equal(netTransferred("none", transfers), 0);
 });

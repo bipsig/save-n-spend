@@ -1,13 +1,15 @@
 import type { LedgerEntry, MonthPoint, GrowthPoint, UpdateEntry, HoldingTrend, PortfolioPoint, PortfolioGrowth, PortfolioTrend } from "@save-n-spend/types";
 import { addMonthsInZone, partsInZone, startOfMonthInZone } from "../utils/timezone";
 import { shortMonth } from "../utils/dateLabel";
+import { basisBefore, basisSteps } from "./costBasis";
 
 // A holding's value at the end of each month, worked out from records the app already keeps —
 // nothing is stored for it. Pure, so it can be tested without a database.
 //
-//   invested(t) = opening cost + money put in − money taken out, up to t
-//   gain(t)     = the opening gain + every value update, up to t
-//   value(t)    = invested(t) + gain(t)
+//   value(t)    = opening cost + money put in − money taken out + the opening gain + every
+//                 value update, up to t
+//   invested(t) = the cost basis at t, at average cost (`costBasis.ts`)
+//   realised(t) = gain taken out by redemptions up to t
 //
 // The opening gain is the difference between the value typed when the holding was added and its
 // cost; that value is not saved as an entry of its own, so it is recovered as whatever today's
@@ -57,7 +59,7 @@ export const holdingTrend = (h: HoldingRecords, zone: string, now: Date): Holdin
     const updates = [...h.updates].sort((a, b) => a.at.getTime() - b.at.getTime());
 
     // What today's balance has that the dated records don't explain: the opening gain.
-    const opening = h.balance - (h.startingBalance + sum(flows) + sum(updates));
+    const { opening, steps } = basisSteps(h);
 
     const earliest = [h.createdAt, flows[0]?.at, updates[0]?.at]
         .filter((d): d is Date => !!d)
@@ -78,12 +80,13 @@ export const holdingTrend = (h: HoldingRecords, zone: string, now: Date): Holdin
         const before = <T extends { at: Date }>(xs: T[]) => (end ? xs.filter((x) => x.at.getTime() < end.getTime()) : xs);
         const within = <T extends { at: Date }>(xs: T[]) => before(xs).filter((x) => x.at.getTime() >= start.getTime());
 
-        const invested = h.startingBalance + sum(before(flows));
+        const { invested, realised } = basisBefore(steps, h.startingBalance, end);
         points.push({
             month: monthKey(start, zone),
             label: labelOf(start, zone, k === 0 || partsInZone(start, zone).month === 1),
-            value: invested + opening + sum(before(updates)),
+            value: h.startingBalance + sum(before(flows)) + opening + sum(before(updates)),
             invested,
+            realised,
             upd: k === 0 || within(updates).length > 0,
             contrib: sum(within(flows)),
             ...(last ? { partial: true } : {}),
@@ -98,7 +101,8 @@ export const holdingTrend = (h: HoldingRecords, zone: string, now: Date): Holdin
             return;
         }
         const prev = points[i - 1];
-        const g = (p.value - p.invested) - (prev.value - prev.invested);
+        // Realised gain counts, so redeeming at a profit isn't a fall.
+        const g = (p.value - p.invested + p.realised) - (prev.value - prev.invested + prev.realised);
         const base = prev.value + p.contrib;
         growth.push({
             month: p.month,
@@ -112,12 +116,10 @@ export const holdingTrend = (h: HoldingRecords, zone: string, now: Date): Holdin
     });
 
     // Each update with the value it left the holding at, newest first.
-    let gain = opening;
-    const log: UpdateEntry[] = updates.map((u) => {
-        gain += u.amount;
-        const invested = h.startingBalance + sum(flows.filter((f) => f.at.getTime() <= u.at.getTime()));
-        return { at: u.at.toISOString(), value: invested + gain, change: u.amount };
-    }).reverse();
+    const log: UpdateEntry[] = steps
+        .filter((s) => s.kind === "update")
+        .map((s) => ({ at: s.at.toISOString(), value: s.value, change: s.amount }))
+        .reverse();
 
     const lastUpdIndex = points.reduce((idx, p, i) => (p.upd ? i : idx), 0);
 
@@ -151,6 +153,7 @@ export const portfolioTrend = (records: HoldingRecords[], zone: string, now: Dat
             label: m.label,
             value: present.reduce((s, h) => s + at(h).value, 0),
             invested: present.reduce((s, h) => s + at(h).invested, 0),
+            realised: present.reduce((s, h) => s + at(h).realised, 0),
             contrib: present.reduce((s, h) => s + at(h).contrib, 0),
             upd: present.some((h) => at(h).upd),
             updated: present.filter((h) => at(h).upd).length,
@@ -200,12 +203,12 @@ export const holdingLedger = (h: HoldingRecords): LedgerEntry[] => {
         ...h.updates.map((u): Event => ({ at: u.at, kind: "update", amount: u.amount })),
     ] as Event[]).sort((a, b) => a.at.getTime() - b.at.getTime() || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 
-    let invested = h.startingBalance;
+    let paidIn = h.startingBalance;
     let gain = opening;
     return events.map((e) => {
-        if (e.kind === "in" || e.kind === "out") invested += e.amount;
+        if (e.kind === "in" || e.kind === "out") paidIn += e.amount;
         else if (e.kind === "update") gain += e.amount;
-        const value = invested + gain;
+        const value = paidIn + gain;
         return {
             at: e.at.toISOString(),
             holdingId: h.id,

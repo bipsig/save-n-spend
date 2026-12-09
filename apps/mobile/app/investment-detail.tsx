@@ -111,7 +111,12 @@ const InvestmentDetailScreen = () => {
     ] satisfies HeaderAction[],
   };
 
-  if (!account || !txns || notFound) {
+  // What's invested is the server's average cost (gaps row 113). Before it's in, a holding with
+  // no redemptions is the opening amount plus what went in; one with redemptions waits for it.
+  // shortcut: if the hub can't load at all, a redeemed holding falls back to cost less money out;
+  // port costBasis to the app if that case shows up.
+  const redeemed = !!txns?.some((t) => t.type === "transfer" && t.account === id);
+  if (!account || !txns || notFound || (redeemed && !holding && portfolioQuery.loading)) {
     return (
       <ScreenScaffold {...headerProps} states={state}>
         <ScreenStates state={state} thing="investment" skeleton={<DetailSkeleton />}>
@@ -121,11 +126,10 @@ const InvestmentDetailScreen = () => {
     );
   }
 
-  // Cost basis and gain from the holding's own history; current is the live balance.
   const contributions = txns.filter((t) => t.type === "transfer" && t.toAccount === id).reduce((s, t) => s + t.amount, 0);
   const redemptions = txns.filter((t) => t.type === "transfer" && t.account === id).reduce((s, t) => s + t.amount, 0);
-  // Opening balance is the initial cost basis, not gain (see investmentService).
-  const invested = account.startingBalance + contributions - redemptions;
+  const invested = holding?.invested ?? account.startingBalance + contributions - redemptions;
+  const realised = holding?.realisedGain ?? 0;
   const current = account.balance;
   const gain = current - invested;
   const pct = returnPct(invested, gain);
@@ -208,6 +212,9 @@ const InvestmentDetailScreen = () => {
               : { label: "Per year", text: "—", tone: "inkDim" },
           ]}
         />
+        {realised !== 0 && (
+          <AppText size="xs" color="inkDim">{signedMoney(realised)} realised on redemptions, on top of the gain still invested.</AppText>
+        )}
       </Card>
 
       {/* Why the yearly figure is what it is — or how to get one. */}

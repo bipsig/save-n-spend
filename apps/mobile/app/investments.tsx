@@ -56,6 +56,9 @@ const HoldingRow = ({ h, onPress }: { h: InvestmentHolding; onPress: () => void 
         <View style={styles.holdInfo}>
           <AppText size="sm" weight="bold" numberOfLines={1}>{h.name}</AppText>
           <AppText size="xs" color="inkDim" numberOfLines={1}>Invested {formatMoney(h.invested)}</AppText>
+          {!!h.realisedGain && (
+            <AppText size="xs" color="inkDim" numberOfLines={1}>Realised {gainStr(h.realisedGain)}</AppText>
+          )}
           {/* Its own line — sharing one with "Invested ₹2,50,000" truncated it to "·…" on a phone. */}
           {h.annualReturnStatus === "ok" && h.annualReturn !== null && (
             <AppText size="xs" weight="bold" color={gainColor(h.annualReturn)} numberOfLines={1}>{formatAnnual(h.annualReturn)}</AppText>
@@ -199,6 +202,9 @@ const InvestmentsScreen = () => {
                 </AppText>
               );
             })()}
+            {!!data.totals.realisedGain && (
+              <AppText size="xs" color="inkDim">{gainStr(data.totals.realisedGain)} realised on redemptions</AppText>
+            )}
             {data.totals.annualReturnStatus === "ok" && data.totals.annualReturn !== null && (
               <AppText size="xs" weight="bold" color={gainColor(data.totals.annualReturn)}>
                 {formatAnnual(data.totals.annualReturn)} across your portfolio

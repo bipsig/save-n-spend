@@ -3,11 +3,21 @@ import assert from "node:assert/strict";
 import type { GrowthPoint, MonthPoint } from "@save-n-spend/types";
 import {
   availableFys, bestWorst, estimatePages, fyLabel, fyOf, fyRange, ledgerCsv, ledgerInPeriod,
-  matchPreset, periodBounds, presetSections, sectionKeys, slicePeriod,
+  matchPreset, periodBounds, presetSections, profitOf, sectionKeys, slicePeriod,
 } from "./investmentsReportMath";
 
 const months = ["2026-09", "2026-10", "2026-11"];
-const pt = (month: string): MonthPoint => ({ month, label: month, value: 1, invested: 1, upd: true, contrib: 0 });
+const pt = (month: string): MonthPoint => ({ month, label: month, value: 1, invested: 1, realised: 0, upd: true, contrib: 0 });
+
+describe("profit so far (gaps row 113)", () => {
+  it("is the gain still invested plus what redemptions realised", () => {
+    assert.equal(profitOf({ value: 20_000_000, invested: 16_000_000, realised: 1_000_000 }), 5_000_000);
+    assert.equal(profitOf({ value: 0, invested: 0, realised: 5_000_000 }), 5_000_000);
+  });
+  it("reads an older API's point, with no realised figure, as before", () => {
+    assert.equal(profitOf({ value: 13_000, invested: 10_000 }), 3_000);
+  });
+});
 const gr = (month: string, growth: number | null, extra: Partial<GrowthPoint> = {}): GrowthPoint =>
   ({ month, label: month, growth, pct: null, upd: true, cover: 1, ...extra });
 

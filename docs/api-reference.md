@@ -2186,10 +2186,11 @@ report.
 
 | Quantity | Definition |
 |---|---|
-| `invested` | `startingBalance` (the cost basis when the holding was added) + transfers in − transfers out. |
+| `invested` | The cost basis at average cost (2.9.0): `startingBalance` (the cost when the holding was added) plus transfers in, each transfer out taking `invested × amount ÷ value just before it`. A full redemption leaves 0. |
+| `realisedGain` | What transfers out fetched over the cost they took (2.9.0). |
 | `current` | The account's stored `balance`. |
-| `gain` | `current − invested`. |
-| value (history) | `invested + gain`, as of a month end. |
+| `gain` | `current − invested`: the gain still in the holding. `gain + realisedGain` is the pre-2.9.0 `gain`. |
+| value (history) | `startingBalance + flows + opening gain + updates`, as of a month end. |
 
 **Important**
 When a holding is created with `currentValue`, `balance` is set to that value
@@ -2212,9 +2213,9 @@ Rules the history follows:
   month counts at cost; nothing is assumed to have grown or fallen. The point is
   flagged `upd: false`.
 - **Growth is the change in gain, never the money added.**
-  `growth = (value − invested) − (previous value − previous invested)`.
-  Adding money, or taking it out, moves `value` and `invested` together and
-  leaves growth at 0.
+  `growth = (value − invested + realised) − (previous value − previous invested + previous realised)`.
+  Adding money moves `value` and `invested` together; taking it out moves gain
+  into `realised`. Either leaves growth at 0.
 - **The current month is `partial`** and takes every record on file, so its
   point equals today's balance exactly. That includes future-dated records.
 - **Months are cut in the user's zone** (`prefs.timeZone`), not UTC. See
@@ -2249,9 +2250,10 @@ zeroed `thisMonth`.
 | `icon` | string \| undefined | |
 | `color` | string \| undefined | |
 | `kind` | string | `investmentKind`, or `"Other"` when unset. A free string (SIP, Mutual Fund, FD, ...), not an enum. |
-| `invested` | integer | Paise. Cost basis net of redemptions. |
+| `invested` | integer | Paise. Cost basis at average cost; 0 once fully redeemed. |
 | `current` | integer | Paise. The stored balance. |
 | `gain` | integer | Paise. `current − invested`; includes the opening gain. May be negative. |
+| `realisedGain` | integer | Paise. 2.9.0 on. Gain taken out by redemptions; 0 when nothing was redeemed. May be negative. |
 | `lastUpdatedAt` | ISO string \| null | The latest adjustment on the holding, of any kind. `null` if it was never revalued. |
 | `investedSince` | ISO string \| null | When the opening amount started going in. |
 | `investedHow` | `"sip"` \| `"lump"` \| null | |
@@ -2265,6 +2267,7 @@ zeroed `thisMonth`.
 | `invested` | integer | Sum of the holdings' `invested`. Paise. |
 | `current` | integer | Sum of `current`. Paise. |
 | `gain` | integer | Sum of `gain`. Paise. |
+| `realisedGain` | integer | Sum of `realisedGain`. Paise. 2.9.0 on. |
 | `annualReturn` | number \| null | The portfolio's combined yearly return. |
 | `annualReturnStatus` | enum | As below. |
 
@@ -2338,8 +2341,9 @@ holdings: `{ points: [], growth: [], holdings: [] }`.
 |---|---|---|
 | `month` | string | `YYYY-MM` in the user's zone. |
 | `label` | string | `Sep`, or `Sep ’25` on the first point and on every January. |
-| `value` | integer | `invested + opening gain + Σ updates` up to the month end. Paise. |
-| `invested` | integer | `startingBalance + Σ flows` up to the month end. Paise. |
+| `value` | integer | `startingBalance + Σ flows + opening gain + Σ updates` up to the month end. Paise. |
+| `invested` | integer | The average cost basis at the month end. Paise. |
+| `realised` | integer | Gain taken out by redemptions up to the month end. Paise. 2.9.0 on. Profit so far is `value − invested + realised`. |
 | `upd` | boolean | A value update was recorded in that month. The first month always counts (the value typed on adding). `false` means the gain is carried forward. |
 | `contrib` | integer | Money in net of money out **within** the month. Paise. |
 | `partial` | `true` \| absent | Only on the last point: the month is not finished, and `value` is today's balance. |
@@ -2446,12 +2450,16 @@ correction. All fields optional; unknown fields are a `400`.
 | `investedSince` | date \| null | Not in the future. `null` clears it. |
 | `investedHow` | `"sip"` \| `"lump"` \| null | `null` clears it. |
 
-When `invested` is sent, the server computes
-`opening = invested − (transfers in − transfers out)` over every transfer that
-touches the holding and stores it as `startingBalance`. If `opening` would be
+When `invested` is sent, the server stores as `startingBalance` the opening
+amount that makes today's average-cost `invested` equal to it, given every
+transfer and value update on the holding (`costBasis.openingFor`; rounded to
+the paisa, so the result can be a paisa off). With no redemptions that is
+`invested − (transfers in − transfers out)`, as before 2.9.0. If it would be
 negative the request fails with `400` `invalid_input`,
-`Invested can't be less than what's already been added here` (no amount: the
-message may show while privacy mode is on).
+`Invested can't be less than what's already been added here`. If the opening
+amount was redeemed in full, only today's figure is accepted; anything else is
+`400` `Everything here was redeemed once, so invested is only what's been added since`.
+No amount in either message: they may show while privacy mode is on.
 
 | Case | Response |
 |---|---|
@@ -3363,10 +3371,9 @@ These are real behaviours found while documenting, not changes made.
 7. **`lastUpdatedAt` counts any adjustment**, including a plain balance
    reconciliation, not only deliberate value updates. The history treats them
    all as value updates too.
-8. **Stale comment in `investmentService.ts`.** It says `gain = Σ of its
-   adjustments`. Gain is `current − invested` and also contains the opening gain
-   (the value typed at creation minus the cost), which is not an adjustment.
-   `packages/types` repeats the same wording on `InvestmentsPayload`.
+8. **Fixed in 2.9.0: the comments in `investmentService.ts` and on
+   `InvestmentsPayload`** no longer say `gain = Σ of its adjustments`; they
+   describe average cost, the gain still invested and `realisedGain`.
 9. **`GET /trips` groups `byYear` by UTC year** of `startDate` (`getUTCFullYear`),
    not the user's zone, unlike the rest of the API. A trip starting at 1am on 1
    January in India lands in the previous year. The `ITrip` comment says dates

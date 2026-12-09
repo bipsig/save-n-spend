@@ -247,8 +247,9 @@ export interface IGoal {
 }
 
 // GET /investments — the Investments hub. Each holding is an investment-type account;
-// `invested` is net contributions (transfers in − transfers out), `current` its balance,
-// `gain` the difference (= the sum of its revaluation adjustments). All paise.
+// `invested` is the cost basis at average cost (a redemption takes out the same share of the cost
+// as of the value), `current` its balance, `gain` the difference: the gain still in it.
+// `realisedGain` is what redemptions fetched over their cost. All paise.
 export type InvestedHow = 'sip' | 'lump'
 
 /** Why a yearly return is or isn't shown. `tooEarly`: under ~3 months of history, where
@@ -265,6 +266,8 @@ export interface InvestmentHolding {
   invested: number
   current: number
   gain: number
+  /** Gain taken out by redemptions (2.9.0 on). 0 when nothing was redeemed. */
+  realisedGain: number
   /** ISO of the last value-update (adjustment), or null if never revalued. */
   lastUpdatedAt: string | null
   investedSince: string | null
@@ -282,7 +285,7 @@ export interface InvestmentAllocationSlice {
 
 export interface InvestmentsPayload {
   holdings: InvestmentHolding[]
-  totals: { invested: number; current: number; gain: number; annualReturn: number | null; annualReturnStatus: AnnualReturnStatus }
+  totals: { invested: number; current: number; gain: number; realisedGain: number; annualReturn: number | null; annualReturnStatus: AnnualReturnStatus }
   /** Current value per kind, biggest first — the allocation donut. */
   allocation: InvestmentAllocationSlice[]
   /** This zone-local month so far — the hub's momentum card. `contributed` = money put in
@@ -1033,7 +1036,11 @@ export type MonthPoint = {
     month: string;
     label: string;
     value: number;
+    /** The cost basis at the month end, at average cost. */
     invested: number;
+    /** Gain taken out by redemptions up to the month end (2.9.0 on). Profit so far is
+     *  `value − invested + realised`. */
+    realised: number;
     /** Someone told the app the value this month (the first month counts: the value typed when
      *  adding it). False means the gain is carried forward. */
     upd: boolean;

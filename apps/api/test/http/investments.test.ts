@@ -76,7 +76,7 @@ test("no holdings: an empty hub, trend and report", async () => {
     assert.deepEqual([hub.status, hub.json.message], [200, "Investments fetched"]);
     assert.deepEqual(hub.json.data, {
         holdings: [], allocation: [], thisMonth: { contributed: 0, portfolioChange: 0, income: 0 },
-        totals: { invested: 0, current: 0, gain: 0, annualReturn: null, annualReturnStatus: "unavailable" },
+        totals: { invested: 0, current: 0, gain: 0, realisedGain: 0, annualReturn: null, annualReturnStatus: "unavailable" },
     });
     const trend = await u.send("GET", "/investments/trend");
     assert.deepEqual([trend.json.message, trend.json.data], ["Investment trend fetched", { points: [], growth: [], holdings: [] }]);
@@ -105,13 +105,15 @@ test("seeded portfolio: hub, trend, report and history, by hand and against the 
 
     // ---- The hub
     const hub = (await u.send("GET", "/investments")).json.data;
-    const pick = (h: Record<string, unknown>) => [h.accountId, h.name, h.kind, h.invested, h.current, h.gain, h.investedHow];
+    const pick = (h: Record<string, unknown>) => [h.accountId, h.name, h.kind, h.invested, h.current, h.gain, h.realisedGain, h.investedHow];
+    // ICICI's ₹10,000 out was 10/135 of its value, so it took ₹8,888.89 of the ₹1,20,000 cost
+    // (average cost, gaps row 113) and realised ₹1,111.11. Gain + realised is the old ₹13,000.
     assert.deepEqual(hub.holdings.map(pick), [
-        [icici, "ICICI Pru", "Mutual fund", 1_10_00_000, 1_23_00_000, 13_00_000, "lump"],
-        [ppf, "PPF", "PPF", 51_00_000, 55_00_000, 4_00_000, "lump"],
-        [gold, "Gold", "Mutual fund", 20_00_000, 20_00_000, 0, null],
+        [icici, "ICICI Pru", "Mutual fund", 1_11_11_111, 1_23_00_000, 11_88_889, 1_11_111, "lump"],
+        [ppf, "PPF", "PPF", 51_00_000, 55_00_000, 4_00_000, 0, "lump"],
+        [gold, "Gold", "Mutual fund", 20_00_000, 20_00_000, 0, 0, null],
     ]);
-    assert.deepEqual([hub.totals.invested, hub.totals.current, hub.totals.gain], [1_81_00_000, 1_98_00_000, 17_00_000]);
+    assert.deepEqual([hub.totals.invested, hub.totals.current, hub.totals.gain, hub.totals.realisedGain], [1_82_11_111, 1_98_00_000, 15_88_889, 1_11_111]);
     assert.deepEqual([hub.totals.annualReturn, hub.totals.annualReturnStatus], [null, "noStartDate"], "Gold has value and no start date");
     assert.deepEqual(hub.allocation, [{ kind: "Mutual fund", current: 1_43_00_000 }, { kind: "PPF", current: 55_00_000 }]);
     assert.deepEqual(hub.thisMonth, { contributed: 1_00_000, portfolioChange: 4_00_000 - 2_00_000, income: 50_00_000 });
@@ -130,11 +132,11 @@ test("seeded portfolio: hub, trend, report and history, by hand and against the 
     const trend = (await u.send("GET", "/investments/trend")).json.data;
     const t1 = trend.holdings[0];
     assert.equal(t1.id, icici);
-    assert.deepEqual(t1.points.map((p: Record<string, unknown>) => [p.month, p.invested, p.value, p.upd, p.contrib, p.partial ?? false]), [
-        [monthIn(ZONE, -3), 1_20_00_000, 1_30_00_000, true, 20_00_000, false],
-        [monthIn(ZONE, -2), 1_20_00_000, 1_35_00_000, true, 0, false],
-        [monthIn(ZONE, -1), 1_10_00_000, 1_25_00_000, false, -10_00_000, false],
-        [monthIn(ZONE, 0), 1_10_00_000, 1_23_00_000, true, 0, true],
+    assert.deepEqual(t1.points.map((p: Record<string, unknown>) => [p.month, p.invested, p.realised, p.value, p.upd, p.contrib, p.partial ?? false]), [
+        [monthIn(ZONE, -3), 1_20_00_000, 0, 1_30_00_000, true, 20_00_000, false],
+        [monthIn(ZONE, -2), 1_20_00_000, 0, 1_35_00_000, true, 0, false],
+        [monthIn(ZONE, -1), 1_11_11_111, 1_11_111, 1_25_00_000, false, -10_00_000, false],
+        [monthIn(ZONE, 0), 1_11_11_111, 1_11_111, 1_23_00_000, true, 0, true],
     ]);
     assert.deepEqual(t1.growth.map((g: Record<string, unknown>) => [g.growth, g.upd, g.cover, g.opening ?? false]), [[null, true, 1, true], [5_00_000, true, 1, false], [0, false, 0, false], [-2_00_000, true, 2, false]]);
     close(t1.growth[1].pct, (5_00_000 / 1_30_00_000) * 100, "growth pct");
@@ -143,8 +145,8 @@ test("seeded portfolio: hub, trend, report and history, by hand and against the 
     assert.deepEqual([t1.monthsSinceUpdate, t1.startedAt, t1.lastUpdatedAt], [0, monthsBack(3), lastSync]);
     assert.match(t1.points[0].label, /’\d\d$/);
     // The portfolio: ICICI alone until this month, then all three.
-    assert.deepEqual(trend.points.map((p: Record<string, unknown>) => [p.value, p.invested, p.updated, p.existing]), [
-        [1_30_00_000, 1_20_00_000, 1, 1], [1_35_00_000, 1_20_00_000, 1, 1], [1_25_00_000, 1_10_00_000, 0, 1], [1_98_00_000, 1_81_00_000, 3, 3],
+    assert.deepEqual(trend.points.map((p: Record<string, unknown>) => [p.value, p.invested, p.realised, p.updated, p.existing]), [
+        [1_30_00_000, 1_20_00_000, 0, 1, 1], [1_35_00_000, 1_20_00_000, 0, 1, 1], [1_25_00_000, 1_11_11_111, 1_11_111, 0, 1], [1_98_00_000, 1_82_11_111, 1_11_111, 3, 3],
     ]);
     assert.deepEqual(trend.growth.map((g: Record<string, unknown>) => g.growth), [null, 5_00_000, 0, -2_00_000], "new holdings bring an opening value, not growth");
     // And exactly what investmentHistoryMath makes of the stored rows.
@@ -275,17 +277,25 @@ test("basis: total invested restates the opening amount, never the value; refusa
     await post(u, { type: "transfer", amount: 50_000, account: bank, toAccount: fund });
     await post(u, { type: "transfer", amount: 20_000, account: fund, toAccount: bank });
     const since = daysAgo(200);
+    // At average cost the ₹200 out took a tenth of the cost, so the opening amount that makes
+    // ₹2,000 invested today is (₹2,000 − ₹450 left of the ₹500 added) ÷ 0.9.
     const r = await u.send("PATCH", `/investments/${fund}/basis`, { invested: 2_00_000, investedSince: since, investedHow: "sip" });
     const sinceDay = dayKeyInZone(new Date(since), "Asia/Kolkata");
     const sinceStart = dayStart(sinceDay, "Asia/Kolkata").toISOString();
-    assert.deepEqual([r.status, r.json.message, r.json.data.startingBalance, r.json.data.balance, r.json.data.investedHow, r.json.data.investedSince, r.json.data.investedSinceDay], [200, "Holding updated", 2_00_000 - 30_000, 1_80_000, "sip", sinceStart, sinceDay]);
+    assert.deepEqual([r.status, r.json.message, r.json.data.startingBalance, r.json.data.balance, r.json.data.investedHow, r.json.data.investedSince, r.json.data.investedSinceDay], [200, "Holding updated", 1_72_222, 1_80_000, "sip", sinceStart, sinceDay]);
     const h = (await u.send("GET", "/investments")).json.data.holdings[0];
-    assert.deepEqual([h.invested, h.current, h.gain], [2_00_000, 1_80_000, -20_000]);
+    assert.deepEqual([h.invested, h.current, h.gain, h.realisedGain], [2_00_000, 1_80_000, -20_000, 20_000 - 22_222]);
     const cleared = await u.send("PATCH", `/investments/${fund}/basis`, { investedSince: null, investedHow: null });
-    assert.deepEqual([cleared.json.data.investedSince, cleared.json.data.investedSinceDay, cleared.json.data.investedHow, cleared.json.data.startingBalance], [null, null, null, 1_70_000]);
-    assert.equal((await u.send("PATCH", `/investments/${fund}/basis`, { invested: 30_000 })).json.data.startingBalance, 0, "exactly what was added here");
+    assert.deepEqual([cleared.json.data.investedSince, cleared.json.data.investedSinceDay, cleared.json.data.investedHow, cleared.json.data.startingBalance], [null, null, null, 1_72_222]);
+    assert.equal((await u.send("PATCH", `/investments/${fund}/basis`, { invested: 45_000 })).json.data.startingBalance, 0, "exactly what was added here, less its redeemed share");
 
-    failed(await u.send("PATCH", `/investments/${fund}/basis`, { invested: 29_999 }), 400, "invalid_input", { message: "Invested can't be less than what's already been added here" });
+    failed(await u.send("PATCH", `/investments/${fund}/basis`, { invested: 44_999 }), 400, "invalid_input", { message: "Invested can't be less than what's already been added here" });
+    // Fully redeemed once: the opening amount no longer counts, so only today's figure is taken.
+    const spent = await holding(u, { name: "Spent", startingBalance: 1_00_000 });
+    await post(u, { type: "transfer", amount: 1_00_000, account: spent, toAccount: bank });
+    await post(u, { type: "transfer", amount: 10_000, account: bank, toAccount: spent });
+    assert.equal((await u.send("PATCH", `/investments/${spent}/basis`, { invested: 10_000 })).status, 200);
+    failed(await u.send("PATCH", `/investments/${spent}/basis`, { invested: 20_000 }), 400, "invalid_input", { message: "Everything here was redeemed once, so invested is only what's been added since" });
     for (const [body, path] of [[{ invested: -1 }, "invested"], [{ invested: 1.5 }, "invested"], [{ investedSince: daysAgo(-1) }, "investedSince"], [{ investedSince: dayIn("Asia/Kolkata", 1) }, "investedSince"], [{ investedSince: "2026-02-30" }, "investedSince"], [{ investedHow: "weekly" }, "investedHow"], [{ currentValue: 1 }, ""], [{ startingBalance: 1 }, ""]] as const) {
         failed(await u.send("PATCH", `/investments/${fund}/basis`, body), 400, "invalid_input", { path });
     }

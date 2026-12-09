@@ -12,6 +12,7 @@ import { formatMoneyExact } from "@/lib/money";
 import { formatInstant } from "@/lib/format/date";
 import { spacing } from "@/theme";
 import { signTone } from "@/lib/signTone";
+import { profitOf } from "@/lib/investmentsReportMath";
 
 export const ALL_SCOPE = "all";
 export type InvestTab = "overview" | "trends";
@@ -61,7 +62,7 @@ const TrendsView = ({ trend, initialScope = ALL_SCOPE, locked = false }: Props) 
   const best = updated.reduce<number | null>((a, g) => (a === null || (g.growth as number) > a ? (g.growth as number) : a), null);
   const worst = updated.reduce<number | null>((a, g) => (a === null || (g.growth as number) < a ? (g.growth as number) : a), null);
   const lastPoint = series.points[series.points.length - 1];
-  const profit = lastPoint.value - lastPoint.invested;
+  const profit = profitOf(lastPoint);
 
   const lastUpdate = holding?.lastUpdatedAt ? formatInstant(holding.lastUpdatedAt, "day") : null;
   // Exact to the paisa (Q4): the row shrinks the figures and then reflows rather than round them.

@@ -14,6 +14,7 @@ import { profitSummary, valueHistorySummary } from "@/lib/chartSummaries";
 import { useScrubTick } from "@/lib/useScrubTick";
 import { chartValueColor, colors, spacing } from "@/theme";
 import { signTone } from "@/lib/signTone";
+import { profitOf } from "@/lib/investmentsReportMath";
 
 const AXIS_W = 46;
 const PAD_L = 8;
@@ -193,7 +194,7 @@ export const ProfitChart = ({ points, growth, activeIndex, onScrub }: ProfitProp
   const open = activeIndex !== null && activeIndex < n;
   const i = open ? (activeIndex as number) : n - 1;
 
-  const profit = points.map((p) => p.value - p.invested);
+  const profit = points.map(profitOf);
   const topH = 120, gap = 18, botH = 76;
   const height = topH + gap + botH;
   const plotW = w - AXIS_W - PAD_L;

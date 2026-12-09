@@ -13,7 +13,7 @@ import { inTransaction } from "../utils/inTransaction";
 import { notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
 import { startDayFields } from "../utils/calendarDays";
-import { netTransferred } from "../services/investmentMath";
+import { openingFor } from "../services/costBasis";
 import { withStartDays } from "../services/storedDays";
 
 const missing = () => AppError.notFound(notFound("holding"));
@@ -46,8 +46,8 @@ export const investmentHistory = async (req: Request, res: Response): Promise<vo
 
 // Sets what's been invested, since when, and how. Only the cost basis moves — today's value
 // (the balance) is untouched, so the gain restates by exactly the correction. `invested` is
-// the total; the opening amount is what's left of it after the contributions and
-// redemptions already recorded here.
+// today's total at average cost; the opening amount is the one that gives it, given the
+// contributions, redemptions and value updates already recorded here.
 export const updateInvestmentBasis = async (req: Request, res: Response): Promise<void> => {
     const { params: { id }, body } = req.valid as Valid<typeof investmentBasisRequest>;
     const userId = req.user!.userId;
@@ -60,15 +60,28 @@ export const updateInvestmentBasis = async (req: Request, res: Response): Promis
         if (!holding) throw missing();
 
         if (body.invested !== undefined) {
-            const transfers = await Transaction.find({
+            const rows = await Transaction.find({
                 userId,
-                type: "transfer",
-                $or: [{ toAccount: holding._id }, { account: holding._id }],
-            }).select("amount account toAccount").session(session).lean();
-            const net = netTransferred(String(holding._id), transfers);
-            const opening = body.invested - net;
+                $or: [
+                    { type: "transfer", $or: [{ toAccount: holding._id }, { account: holding._id }] },
+                    { type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: holding._id },
+                ],
+            }).select("type amount account toAccount occurredAt").session(session).lean();
+            const id = String(holding._id);
+            const flows: { at: Date; amount: number }[] = [];
+            const updates: { at: Date; amount: number }[] = [];
+            for (const t of rows) {
+                const at = new Date(t.occurredAt);
+                if (t.type === "transfer") {
+                    if (String(t.toAccount) === id) flows.push({ at, amount: t.amount });
+                    if (String(t.account) === id) flows.push({ at, amount: -t.amount });
+                }
+                else updates.push({ at, amount: t.type === "positiveAdjustment" ? t.amount : -t.amount });
+            }
+            const opening = openingFor({ startingBalance: holding.startingBalance, balance: holding.balance, flows, updates }, body.invested);
             // No amount in the sentence: the app shows it as-is, privacy mode or not.
-            if (opening < 0) throw AppError.badRequest("Invested can't be less than what's already been added here");
+            if (opening === "below") throw AppError.badRequest("Invested can't be less than what's already been added here");
+            if (opening === "redeemed") throw AppError.badRequest("Everything here was redeemed once, so invested is only what's been added since");
             holding.startingBalance = opening;
         }
         if (since) Object.assign(holding, since);
