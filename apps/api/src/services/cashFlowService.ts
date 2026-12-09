@@ -23,6 +23,8 @@ export const lastIncome = (
     now: Date,
     zone: string,
     skip: (keys: { key: string; legacyKeys: string[] }) => boolean,
+    /** Whether an expected income may go into this account; the prefill leaves any other unset. */
+    canReceive: (account: string | null) => boolean,
 ): CashFlowLastIncome | null => {
     const since = addDaysInZone(startOfDayInZone(now, zone), zone, -LAST_INCOME_DAYS);
     const incomes = rows.filter((r) => r.type === "income" && r.occurredAt <= now).sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
@@ -42,7 +44,7 @@ export const lastIncome = (
             name: withoutMonthSuffix(latestRow.title),
             amount: Math.round(same.reduce((s, r) => s + r.amount, 0) / same.length),
             anchorDay: Number(dayKeyInZone(latestRow.occurredAt, zone).slice(8)),
-            account: latestRow.account,
+            account: canReceive(latestRow.account) ? latestRow.account : null,
             basedOn: same.map((r) => dayKeyInZone(r.occurredAt, zone)),
         },
     };
@@ -143,7 +145,11 @@ export const getCashFlow = async (
         },
         income: {
             expected: expected.map(({ matchKey: _m, ...e }) => ({ ...(toDTO(e) as unknown as ExpectedIncomeDTO), counted: e.counted })),
-            lastSeen: lastIncome(rows, now, zone, (keys) => isDismissed(dismissed, keys) || covered({ key: keys.key, title: keys.key.slice("income:".length) })),
+            lastSeen: lastIncome(
+                rows, now, zone,
+                (keys) => isDismissed(dismissed, keys) || covered({ key: keys.key, title: keys.key.slice("income:".length) }),
+                (account) => counted.some((a) => a._id === account),
+            ),
         },
         accounts: {
             counted,

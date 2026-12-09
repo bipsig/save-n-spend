@@ -324,3 +324,28 @@ test("the 2.8.8/2.8.9 request: a plain GET keeps every field it reads", async ()
     assert.equal(p.endBalance, p.days.at(-1)!.balance);
     assert.ok(p.days.every((d) => d.items.every((i) => ["bill", "sip", "income"].includes(i.kind) && i.amount > 0)));
 });
+
+test("the No income expected prefill names the account only when it can take an expected income", async () => {
+    setClock(NOV21);
+    const lastInto = async (tag: string, type: string, archive = false) => {
+        const u = await api.user(tag);
+        await u.account("UCO Savings", { startingBalance: 100_000 });
+        const into = await u.account("Into", { type, startingBalance: 0 });
+        const r = await u.send("POST", "/transactions", { type: "income", amount: 500_000, title: "Cashback", account: into, category: await u.category("income"), occurredAt: at("2026-11-10") });
+        assert.equal(r.status, 201, r.text);
+        if (archive) assert.equal((await u.send("DELETE", `/accounts/${into}`)).status, 200);
+        const last = (await flow(u)).income.lastSeen!;
+        const saved = await u.send("POST", "/cash-flow/income", { ...last.suggestion, basedOn: undefined, patternKey: last.key });
+        return { into, account: last.suggestion.account, status: saved.status, text: saved.text };
+    };
+    for (const type of ["bank", "cash", "wallet"]) {
+        const r = await lastInto(`prefill-${type}`, type);
+        assert.equal(r.account, r.into, type);
+        assert.equal(r.status, 201, r.text);
+    }
+    for (const [type, archive] of [["credit_card", false], ["person", false], ["bank", true]] as const) {
+        const r = await lastInto(`prefill-${type}-${archive}`, type, archive);
+        assert.equal(r.account, null, `${type}${archive ? " archived" : ""}`);
+        assert.equal(r.status, 201, `saving the prefill as it is: ${r.text}`);
+    }
+});
