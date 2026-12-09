@@ -62,6 +62,8 @@ export const AGREED = {
         [/^GET \/(auth\/me|users\/me) data\.prefs\.notifications\.cover$/, "2.9.0 W-3: the return and warranty reminders switch (default on)"],
         [/^GET \/backup data\.expectedIncomes$/, "2.9.0 CF-4: backups carry expected income"],
         [/^GET \/backup data\.transactions\.\d+\.(returnBy|warrantyUntil|returnedOn|refundId|refundOf)$/, "2.9.0 design 4: a purchase's return and warranty dates and refund links, as stored"],
+        [/^GET \/investments(\/report)? data\.(holdings\.\d+|totals)\.realisedGain$/, "2.9.0 row 113: gain realised on redemptions, beside the gain still invested"],
+        [/^GET \/investments\/(trend|report) data\.(trend\.)?(points|holdings\.\d+\.points)\.\d+\.realised$/, "2.9.0 row 113: gain realised on redemptions up to each month end"],
     ] as [RegExp, string][],
     /** Values a later release changes on purpose, with the reason. The first match wins; an
      *  entry with a third element applies only when it accepts the two values. */
