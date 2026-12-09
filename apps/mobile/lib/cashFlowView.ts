@@ -28,9 +28,10 @@ export const hero = (data: CashFlowPayload, fmt: Fmt): Hero => {
   const below = data.firstBelowZero !== undefined ? data.firstBelowZero : (data.days.find((d) => d.balance < 0) ?? null);
   if (below) {
     const n = daysBetween(today, below.date);
-    const when = n === 0 ? "Today" : n === 1 ? "Tomorrow" : `In ${n} days`;
+    // The title already says today, so the note doesn't again.
+    const when = n === 0 ? "At this pace" : `${n === 1 ? "Tomorrow" : `In ${n} days`}, at this pace`;
     const why = incomeBy(data.days, below.date) ? "" : n === 0 ? " No income is expected today." : " No income is expected before then.";
-    return { tone: "danger", title: n === 0 ? "Below zero today" : `Below zero from ${fmt.day(below.date)}`, detail: `${when}, at this pace.${why}` };
+    return { tone: "danger", title: n === 0 ? "Below zero today" : `Below zero from ${fmt.day(below.date)}`, detail: `${when}.${why}` };
   }
   const low = data.lowest;
   const after = data.days.find((d) => daysBetween(low.date, d.date) === 1);

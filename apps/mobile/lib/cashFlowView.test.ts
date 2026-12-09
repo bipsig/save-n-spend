@@ -53,7 +53,7 @@ test("hero: the first day below zero on 21 Nov, as in the mockup", () => {
   // A projection saved by 2.8.9 has no firstBelowZero: worked out from the days.
   const { firstBelowZero: _f, ...older } = p;
   assert.equal(hero(older as CashFlowPayload, fmt).title, "Below zero from Tue, 1 Dec");
-  assert.deepEqual(hero(build({ start: -1 }), fmt), { tone: "danger", title: "Below zero today", detail: "Today, at this pace. No income is expected today." });
+  assert.deepEqual(hero(build({ start: -1 }), fmt), { tone: "danger", title: "Below zero today", detail: "At this pace. No income is expected today." });
 });
 
 test("hero: above zero with the salary expected, and why the low point is where it is", () => {
