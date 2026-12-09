@@ -160,6 +160,11 @@ const AddTransaction = () => {
   const [extrasOpen, setExtrasOpen] = useState(false);
   // Return by and Warranty until (2.9.0): expenses only, behind their own row.
   const [coverOpen, setCoverOpen] = useState(false);
+  // The keypad leaves little room for the middle of the form, so opening the section scrolls
+  // it to the top of that room once it has rendered.
+  const midScrollRef = useRef<ScrollView>(null);
+  const coverY = useRef(0);
+  const revealCover = useRef(false);
   const [cover, setCover] = useState<CoverDraft>(emptyCover());
   const purchaseDay = dayKey(occurredAt, zone);
   // A date a chip set moves with When; a picked one stays.
@@ -723,8 +728,14 @@ const AddTransaction = () => {
 
         {/* Scrollable middle — title, category, account, date, note */}
         <ScrollView
+          ref={midScrollRef}
           style={styles.midScroll}
           contentContainerStyle={styles.midContent}
+          onContentSizeChange={() => {
+            if (!revealCover.current) return;
+            revealCover.current = false;
+            midScrollRef.current?.scrollTo({ y: coverY.current, animated: true });
+          }}
           showsVerticalScrollIndicator={false}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
@@ -968,15 +979,17 @@ const AddTransaction = () => {
           {/* Return by and Warranty until (2.9.0): expenses only, never open by itself, so a
               quick entry is unchanged. */}
           {type === "expense" && (
-            <FieldRow
-              value={coverOpen ? "Return & warranty" : "Add return or warranty"}
-              icon="shield"
-              onPress={() => setCoverOpen((open) => !open)}
-              chevron={coverOpen ? "down" : "right"}
-              dim={!coverOpen}
-              expanded={coverOpen}
-              accessibilityLabel={coverOpen ? "Return and warranty" : "Add return or warranty"}
-            />
+            <View onLayout={(e) => { coverY.current = e.nativeEvent.layout.y; }}>
+              <FieldRow
+                value={coverOpen ? "Return & warranty" : "Add return or warranty"}
+                icon="shield"
+                onPress={() => { revealCover.current = !coverOpen; setCoverOpen(!coverOpen); }}
+                chevron={coverOpen ? "down" : "right"}
+                dim={!coverOpen}
+                expanded={coverOpen}
+                accessibilityLabel={coverOpen ? "Return and warranty" : "Add return or warranty"}
+              />
+            </View>
           )}
           {type === "expense" && coverOpen && (
             <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)}>
