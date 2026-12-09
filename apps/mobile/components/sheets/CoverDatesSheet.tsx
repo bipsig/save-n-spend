@@ -32,8 +32,8 @@ const CoverDatesSheet = forwardRef<BottomSheetModal, Props>(({ transaction, purc
   const [draft, setDraft] = useState<CoverDraft>(emptyCover());
   const [busy, setBusy] = useState(false);
   const { error, fail, clear } = useFormError();
-  const reset = () => { setDraft(emptyCover(transaction?.returnBy ?? null, transaction?.warrantyUntil ?? null)); clear(); };
-  useEffect(reset, [transaction?._id, transaction?.returnBy, transaction?.warrantyUntil]);
+  const reset = () => { setDraft(emptyCover(transaction?.returnBy ?? null, transaction?.warrantyUntil ?? null, purchaseDay)); clear(); };
+  useEffect(reset, [transaction?._id, transaction?.returnBy, transaction?.warrantyUntil, purchaseDay]);
 
   const invalid = !!dateProblem(purchaseDay, "returnBy", draft.returnBy) || !!dateProblem(purchaseDay, "warrantyUntil", draft.warrantyUntil);
 

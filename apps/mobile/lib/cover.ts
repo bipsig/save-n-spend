@@ -40,6 +40,11 @@ export const WARRANTY_CHIPS: Chip[] = [{ label: "6 months", months: 6 }, { label
 export const chipDay = (purchaseDay: string, chip: Chip): string =>
   chip.days !== undefined ? addDays(purchaseDay, chip.days) : addMonths(purchaseDay, chip.months ?? 0);
 
+/** The quick choice a stored date lands on, so a form opened again shows the chip it was set
+ *  with rather than "Date…"; null for any other day. */
+export const chipFor = (purchaseDay: string, chips: Chip[], day: string | null): Chip | null =>
+  (day && purchaseDay ? chips.find((c) => chipDay(purchaseDay, c) === day) : undefined) ?? null;
+
 /** The latest day each date can be (the API refuses later ones). */
 export const lastDay = (purchaseDay: string, which: "returnBy" | "warrantyUntil"): string =>
   addMonths(purchaseDay, 12 * (which === "returnBy" ? RETURN_MAX_YEARS : WARRANTY_MAX_YEARS));

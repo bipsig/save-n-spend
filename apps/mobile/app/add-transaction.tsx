@@ -193,7 +193,7 @@ const AddTransaction = () => {
     if (transaction.note || transaction.location) setExtrasOpen(true);
     // A repeat is a new purchase: its dates don't come with it.
     const keepCover = landOn.getTime() === new Date(transaction.occurredAt).getTime();
-    setCover(keepCover ? emptyCover(transaction.returnBy ?? null, transaction.warrantyUntil ?? null) : emptyCover());
+    setCover(keepCover ? emptyCover(transaction.returnBy ?? null, transaction.warrantyUntil ?? null, dayKey(landOn, zone)) : emptyCover());
     setCoverOpen(keepCover && !!(transaction.returnBy || transaction.warrantyUntil));
   };
 

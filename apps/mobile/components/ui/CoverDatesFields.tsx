@@ -5,7 +5,7 @@ import Caps from "./Caps";
 import Chip from "./Chip";
 import DateField from "./DateField";
 import FieldError from "./FieldError";
-import { chipDay, dateProblem, lastDay, RETURN_CHIPS, WARRANTY_CHIPS, type Chip as CoverChip } from "@/lib/cover";
+import { chipDay, chipFor, dateProblem, lastDay, RETURN_CHIPS, WARRANTY_CHIPS, type Chip as CoverChip } from "@/lib/cover";
 import { dayToPicker, pickerToDay } from "@/lib/date";
 import { formatCalendar } from "@/lib/format/date";
 import { spacing } from "@/theme";
@@ -21,8 +21,11 @@ export type CoverDraft = {
   warrantyPicked: boolean;
 };
 
-export const emptyCover = (returnBy: string | null = null, warrantyUntil: string | null = null): CoverDraft =>
-  ({ returnBy, warrantyUntil, returnChip: null, warrantyChip: null, returnPicked: !!returnBy, warrantyPicked: !!warrantyUntil });
+export const emptyCover = (returnBy: string | null = null, warrantyUntil: string | null = null, purchaseDay = ""): CoverDraft => {
+  const returnChip = chipFor(purchaseDay, RETURN_CHIPS, returnBy);
+  const warrantyChip = chipFor(purchaseDay, WARRANTY_CHIPS, warrantyUntil);
+  return { returnBy, warrantyUntil, returnChip, warrantyChip, returnPicked: !!returnBy && !returnChip, warrantyPicked: !!warrantyUntil && !warrantyChip };
+};
 
 type Props = { purchaseDay: string; value: CoverDraft; onChange: (next: CoverDraft) => void };
 

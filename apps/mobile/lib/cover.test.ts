@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CoverItem } from "@save-n-spend/types";
-import { addMonths, canHaveCover, chipDay, coverLines, dateProblem, followPurchase, lastDay, leftWords, listLine, RETURN_CHIPS, soonStatus, spanWords, WARRANTY_CHIPS, type DayFmt } from "./cover";
+import { addMonths, canHaveCover, chipDay, chipFor, coverLines, dateProblem, followPurchase, lastDay, leftWords, listLine, RETURN_CHIPS, soonStatus, spanWords, WARRANTY_CHIPS, type DayFmt } from "./cover";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -81,4 +81,12 @@ test("a return or warranty reminder opens its purchase over the list", async () 
   assert.equal(routeFor({ screen: "transaction", id: "6a0025e82e5c0588114cc336" }), "/warranties?txn=6a0025e82e5c0588114cc336");
   assert.equal(routeFor({ screen: "transaction" }), null);
   assert.deepEqual([LOOK.returnWindow.icon, LOOK.warrantyEnding.icon], ["undo", "shield"]);
+});
+
+test("a form opened again picks the chip a stored date was set with; any other day is Date…", () => {
+  assert.equal(chipFor("2026-12-09", WARRANTY_CHIPS, "2027-12-09")?.label, "1 year");
+  assert.equal(chipFor("2026-12-09", RETURN_CHIPS, "2026-12-16")?.label, "7 days");
+  assert.equal(chipFor("2026-12-09", RETURN_CHIPS, "2026-12-17"), null);
+  assert.equal(chipFor("2026-12-09", RETURN_CHIPS, null), null);
+  assert.equal(chipFor("", RETURN_CHIPS, "2026-12-16"), null, "no purchase day yet");
 });
