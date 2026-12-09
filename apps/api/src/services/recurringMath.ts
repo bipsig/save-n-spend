@@ -23,6 +23,9 @@ export type RecurringInput = {
 
 export type DetectedPattern = {
     key: string;
+    /** The keys this pattern had before 2.9.0 dropped month words, so a dismissal saved then
+     *  still applies. */
+    legacyKeys: string[];
     kind: "expense" | "income";
     title: string;
     amount: number;
@@ -56,14 +59,31 @@ const DAY_MS = 86_400_000;
 const SIP_PATTERN = /\b(sip|sips|mutual funds?|mf|elss|ppf|nps|index fund|nifty|sensex)\b/i;
 
 /** Lowercase, digits and punctuation dropped, whitespace collapsed — so "Netflix", "netflix "
- *  and "Netflix #4411" group together. */
-export const normalizeTitle = (title: string): string =>
+ *  and "Netflix #4411" group together. The grouping key before 2.9.0. */
+export const legacyNormalizeTitle = (title: string): string =>
     title
         .toLowerCase()
         .replace(/[0-9]/g, " ")
         .replace(/[^\p{L}\s]/gu, " ")
         .replace(/\s+/g, " ")
         .trim();
+
+const MONTH_WORDS = /\b(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\b/g;
+
+/** `legacyNormalizeTitle` with month names dropped too, so "Payday Amazon - Sept 26" and
+ *  "Payday Amazon - Oct 26" group. A title that is only a month name keeps it. */
+export const normalizeTitle = (title: string): string => {
+    const legacy = legacyNormalizeTitle(title);
+    return legacy.replace(MONTH_WORDS, " ").replace(/\s+/g, " ").trim() || legacy;
+};
+
+/** A title with a trailing month (and year) taken off, for naming what repeats: "Payday Amazon
+ *  - Oct 26" → "Payday Amazon". Anything else is left as it is. */
+export const withoutMonthSuffix = (title: string): string => {
+    const trimmed = title.trim();
+    const cut = trimmed.replace(/[\s\-–—·,:|/]*\b(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\b\.?\s*('?\d{2}|\d{4})?\s*$/iu, "").trim();
+    return cut || trimmed;
+};
 
 export const looksLikeInvestment = (title: string, categoryName: string | null): boolean =>
     SIP_PATTERN.test(title) || (!!categoryName && SIP_PATTERN.test(categoryName));
@@ -121,7 +141,7 @@ const judgeStream = (
     now: Date,
     zone: string,
     tolerance: number,
-): Omit<DetectedPattern, "key"> | null => {
+): Omit<DetectedPattern, "key" | "legacyKeys"> & { rows: RecurringInput[] } | null => {
     const sorted = [...rows].sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
 
     // One occurrence per month. More than one extra means it's weekly or ad hoc
@@ -157,6 +177,7 @@ const judgeStream = (
         transactionIds: kind === "expense"
             ? sorted.filter((r) => !r.split).map((r) => r.id).reverse()
             : [],
+        rows: sorted,
     };
 };
 
@@ -180,11 +201,15 @@ export const detectRecurring = (rows: RecurringInput[], now: Date, zone: string)
         // amount first and judge each stream on its own, or they'd disqualify each other.
         const found = splitByAmount(list, tolerance)
             .map((stream) => judgeStream(stream, now, zone, tolerance))
-            .filter((p): p is Omit<DetectedPattern, "key"> => p !== null)
+            .filter((p): p is NonNullable<ReturnType<typeof judgeStream>> => p !== null)
             .sort((a, b) => b.occurrences - a.occurrences || b.amount - a.amount);
         // The strongest stream keeps the plain key, so a dismissal made before a second
         // stream appeared still applies to it. Any other gets its amount appended.
-        found.forEach((p, i) => out.push({ ...p, key: i === 0 ? baseKey : `${baseKey}:${Math.round(p.amount / 100)}` }));
+        found.forEach(({ rows: streamRows, ...p }, i) => {
+            const suffix = i === 0 ? "" : `:${Math.round(p.amount / 100)}`;
+            const legacyKeys = [...new Set(streamRows.map((r) => `${r.type}:${legacyNormalizeTitle(r.title ?? "")}${suffix}`))];
+            out.push({ ...p, key: `${baseKey}${suffix}`, legacyKeys });
+        });
     }
 
     // Biggest first — the suggestion worth acting on leads.

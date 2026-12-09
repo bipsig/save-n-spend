@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { detectRecurring, matchesBill, normalizeTitle, type RecurringInput } from "./recurringMath";
+import { detectRecurring, legacyNormalizeTitle, matchesBill, normalizeTitle, withoutMonthSuffix, type RecurringInput } from "./recurringMath";
 
 const ZONE = "Asia/Kolkata";
 const NOW = new Date("2026-09-20T12:00:00Z");
@@ -23,10 +23,38 @@ const monthly = (months: number[], day: number, over: Partial<RecurringInput> = 
     months.map((m) => row({ occurredAt: new Date(Date.UTC(2026, m - 1, day, 6)), ...over }));
 
 describe("normalizeTitle", () => {
-    it("groups case, spacing, digits and punctuation together", () => {
+    it("groups case, spacing, digits, punctuation and month names together", () => {
         assert.equal(normalizeTitle("  Netflix #4411 "), "netflix");
         assert.equal(normalizeTitle("NETFLIX"), "netflix");
-        assert.equal(normalizeTitle("House   rent - Sept"), "house rent sept");
+        assert.equal(normalizeTitle("House   rent - Sept"), "house rent");
+        assert.equal(legacyNormalizeTitle("House   rent - Sept"), "house rent sept");
+        assert.equal(normalizeTitle("Payday Amazon - Sept 26"), normalizeTitle("Payday Amazon - Oct 26"));
+        assert.equal(normalizeTitle("Wifi bill December"), "wifi bill");
+        // Only whole words: "Marketing" and "Decathlon" keep their letters; a bare month stays.
+        assert.equal(normalizeTitle("Marketing Decathlon"), "marketing decathlon");
+        assert.equal(normalizeTitle("March"), "march");
+    });
+
+    it("names what repeats without its month", () => {
+        assert.equal(withoutMonthSuffix("Payday Amazon - Oct 26"), "Payday Amazon");
+        assert.equal(withoutMonthSuffix("Payday Amazon - Sept 2026"), "Payday Amazon");
+        assert.equal(withoutMonthSuffix("Salary Infosys 2026"), "Salary Infosys 2026");
+        assert.equal(withoutMonthSuffix("May"), "May");
+    });
+});
+
+describe("detectRecurring — month names in titles (2.9.0 CF-4)", () => {
+    const pay = (m: number, day: number, word: string) =>
+        row({ type: "income", title: `Payday Amazon - ${word} 26`, amount: 19_550_000, occurredAt: new Date(Date.UTC(2026, m - 1, day, 6)) });
+
+    it("groups a salary whose title names its month, and keeps every older key for dismissals", () => {
+        const [p] = detectRecurring([pay(5, 28, "May"), pay(6, 29, "June"), pay(7, 28, "Jul"), pay(8, 28, "Aug")], new Date("2026-09-20T12:00:00Z"), ZONE);
+        assert.equal(p.key, "income:payday amazon");
+        assert.deepEqual(p.legacyKeys.sort(), ["income:payday amazon aug", "income:payday amazon jul", "income:payday amazon june", "income:payday amazon may"]);
+    });
+
+    it("still needs three months", () => {
+        assert.equal(detectRecurring([pay(9, 29, "Sept"), pay(10, 28, "Oct")], new Date("2026-11-21T06:30:00Z"), ZONE).length, 0);
     });
 });
 
