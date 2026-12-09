@@ -21,6 +21,8 @@ const target = (key: string, path: string): DeleteTarget => ({ key, request: { m
 /** The key and DELETE for every record the app deletes. */
 export const deleteTarget = {
   transaction: (id: string) => target(`transaction:${id}`, `/transactions/${id}`),
+  /** A returned purchase and its refund (2.9.0). */
+  transactionWithRefund: (id: string) => target(`transaction:${id}`, `/transactions/${id}?withRefund=1`),
   goal: (id: string) => target(`goal:${id}`, `/goals/${id}`),
   bill: (id: string) => target(`bill:${id}`, `/bills/${id}`),
   category: (id: string) => target(`category:${id}`, `/categories/${id}`),

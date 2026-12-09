@@ -28,6 +28,14 @@ import { convertToInvestment, holdingLook } from "@/lib/investments";
 import { holderFor } from "@/lib/idempotency";
 import { useTrip } from "@/lib/trips";
 import FieldRow from "@/components/ui/FieldRow";
+import ConfirmSheet from "@/components/sheets/ConfirmSheet";
+import CoverDatesSheet from "@/components/sheets/CoverDatesSheet";
+import MarkReturnedSheet from "@/components/sheets/MarkReturnedSheet";
+import { canHaveCover, coverLines } from "@/lib/cover";
+import { fetchTransaction, undoReturned } from "@/lib/coverApi";
+import { formatCalendar } from "@/lib/format/date";
+import { appZone, dayKey } from "@/lib/zone";
+import { useEffect } from "react";
 
 type Props = {
   transaction: ITransaction | null,
@@ -39,9 +47,14 @@ type Props = {
 }
 
 const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
-  transaction,
+  transaction: given,
   onCommitted
 }, ref) => {
+  // What the sheet shows: the row it was opened on, or that row as a write here left it (marked
+  // returned, new dates), or its refund after "Open refund". Back to the row when it changes.
+  const [shown, setShown] = useState<ITransaction | null>(null);
+  useEffect(() => setShown(null), [given?._id]);
+  const transaction = shown ?? given;
   // Own handle, so `dismiss` closes this sheet rather than whatever happens to sit
   // on top of the provider-wide queue (see CategoryPickerSheet).
   const innerRef = useRef<BottomSheetModal>(null);
@@ -87,6 +100,49 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
   usePrivacyMask();
 
   const [confirmView, setConfirmView] = useState(false);
+
+  // Returns and warranties (2.9.0).
+  const coverGate = useOnlineGate("");
+  const datesRef = useRef<BottomSheetModal>(null);
+  const returnRef = useRef<BottomSheetModal>(null);
+  const notReturnedRef = useRef<BottomSheetModal>(null);
+  const zone = appZone();
+  const todayKey = dayKey(new Date(), zone);
+  const purchaseDay = transaction ? dayKey(new Date(transaction.occurredAt), zone) : "";
+  const [refundRow, setRefundRow] = useState<ITransaction | null>(null);
+  const refundAccount = useAccountById(refundRow?.account);
+  useEffect(() => {
+    setRefundRow(null);
+    if (!transaction?.refundId) return;
+    let live = true;
+    fetchTransaction(transaction.refundId).then((r) => { if (live) setRefundRow(r); }, () => {});
+    return () => { live = false; };
+  }, [transaction?.refundId]);
+  const refundLine = refundRow ? `Refund ${formatMoney(refundRow.amount)} to ${refundAccount?.name ?? "your account"}` : transaction?.refundId ? "Refund logged" : null;
+  const cover = transaction && !tripExpense ? coverLines(transaction, todayKey, purchaseDay, { weekday: (d) => formatCalendar(d, "weekday"), dayYear: (d) => formatCalendar(d, "dayYear") }, refundLine) : null;
+  const coverable = !!transaction && canHaveCover(transaction);
+
+  const afterMark = (saved: ITransaction | null) => {
+    if (!saved) return;
+    setShown(saved);
+    onCommitted?.();
+    toast.action("success", "Marked returned", {
+      label: "Undo",
+      onPress: () => {
+        void undoReturned(saved._id, { idempotencyKey: holderFor(`transaction:${saved._id}:unreturn`).keyFor("DELETE", `/transactions/${saved._id}/return`) })
+          .then((back) => { if (back) setShown(back); toast.info("Back to how it was"); onCommitted?.(); }, (err) => toast.fromError(err, "Couldn't undo that"));
+      },
+    });
+  };
+  const openRefund = async () => {
+    if (!transaction?.refundId) return;
+    try {
+      setShown(await fetchTransaction(transaction.refundId));
+    }
+    catch (err) {
+      toast.fromError(err, "Couldn't open the refund");
+    }
+  };
 
   const amount = !transaction ? 0 : transaction?.type === "expense" ? -transaction.amount : transaction?.amount;
 
@@ -140,11 +196,11 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
   // This is what makes a split expense's delete simple despite the group-cascade the API
   // does on commit: since nothing is sent until then, "undo" is just "never send it," and
   // the group's real splitGroupId is never touched by anything client-side.
-  const handleDelete = () => {
+  const handleDelete = (withRefund = false) => {
     if (!transaction) return;
     dismiss();
     deleteWithUndo({
-      ...deleteTarget.transaction(transaction._id),
+      ...(withRefund ? deleteTarget.transactionWithRefund(transaction._id) : deleteTarget.transaction(transaction._id)),
       label: title,
       // Names the row so the receipt still means something once the sheet — the only place
       // that named the account — has already closed.
@@ -251,6 +307,44 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
               )}
             </View>
 
+            {cover && (
+              <View style={styles.cover}>
+                {cover.lines.map((l) => (
+                  <View key={l.key} style={styles.coverLine}>
+                    <Icon name={l.icon} size={18} color={l.tone === "dim" ? "inkDim" : l.tone} />
+                    <View style={styles.coverText}>
+                      <View style={styles.coverHead}>
+                        <AppText size="sm" weight={l.tone === "dim" ? "semibold" : "black"} color={l.tone === "dim" ? "inkDim" : "ink"} style={styles.coverTitle}>{l.title}</AppText>
+                        {l.aside && l.key !== "returned" && <AppText size="xs" weight="bold" color={l.tone === "success" ? "inkDim" : l.tone === "dim" ? "inkDim" : l.tone}>{l.aside}</AppText>}
+                      </View>
+                      {l.key === "returned" && l.aside && <AppText size="xs" color="inkDim">{l.aside}</AppText>}
+                      {l.progress !== undefined && (
+                        <View style={styles.coverTrack}>
+                          <View style={[styles.coverBar, { width: `${Math.round(l.progress * 100)}%`, backgroundColor: l.tone === "danger" ? colors.danger : colors.warning }]} />
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                ))}
+                <View style={styles.actions}>
+                  {transaction.returnedOn ? (
+                    <>
+                      {transaction.refundId && <View style={styles.actionBtn}><Button label="Open refund" size="sm" variant="secondary" onPress={() => void openRefund()} /></View>}
+                      <View style={styles.actionBtn}><Button label="Not returned" size="sm" variant="secondary" icon={coverGate.icon} hint={coverGate.hint} disabled={!coverGate.allowed} onPress={() => notReturnedRef.current?.present()} /></View>
+                    </>
+                  ) : (
+                    <>
+                      {cover.returnable && <View style={styles.actionBtn}><Button label="Mark returned" size="sm" icon={coverGate.icon} hint={coverGate.hint} disabled={!coverGate.allowed} onPress={() => returnRef.current?.present()} /></View>}
+                      <View style={styles.actionBtn}><Button label="Change dates" size="sm" variant="secondary" icon={coverGate.icon} hint={coverGate.hint} disabled={!coverGate.allowed} onPress={() => datesRef.current?.present()} /></View>
+                    </>
+                  )}
+                </View>
+              </View>
+            )}
+            {coverable && !cover && (
+              <FieldRow icon="shield" placeholder="Add return or warranty" dim onPress={() => datesRef.current?.present()} accessibilityHint="Adds a return or warranty date" />
+            )}
+
             {transaction.tripId && (
               <View style={styles.tripNote}>
                 <Icon name="flight" size={16} color="primary" />
@@ -280,7 +374,7 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
 
             {/* Backward-compat: an expense that was really a SIP/investment can be moved
                 out of spending into a holding. Expense-only — income/transfers aren't it. */}
-            {transaction.type === "expense" && !transaction.splitGroupId && (
+            {transaction.type === "expense" && !transaction.splitGroupId && !transaction.returnedOn && (
               <Button
                 label={convertGate.label}
                 variant="secondary"
@@ -336,7 +430,7 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
               <AppText size="sm" color="inkDim" style={styles.confirmCopy}>
                 {isTransfer
                   ? `${formatMoney(Math.abs(amount))} goes back to ${account?.name ?? "the source account"}, and off ${toAccount?.name ?? "the destination"}. You'll have a few seconds to undo it after.`
-                  : `${formatMoney(Math.abs(amount))} · ${title} will be removed. Budgets and insights update immediately. You'll have a few seconds to undo it after.`}
+                  : `${formatMoney(Math.abs(amount))} · ${title} will be removed. Budgets and insights update immediately.${transaction.refundId ? ` Also delete its ${refundRow ? `${formatMoney(refundRow.amount)} ` : ""}refund? Delete it alone and the refund stays.` : ""} You'll have a few seconds to undo it after.`}
               </AppText>
             </View>
             <View style={styles.confirmActions}>
@@ -346,13 +440,39 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
                 hint={confirmDeleteGate.hint}
                 variant="danger"
                 disabled={!confirmDeleteGate.allowed}
-                onPress={handleDelete}
+                onPress={() => handleDelete(false)}
               />
+              {transaction.refundId && (
+                <Button
+                  label="Delete with its refund"
+                  variant="dangerGhost"
+                  disabled={!confirmDeleteGate.allowed}
+                  onPress={() => handleDelete(true)}
+                />
+              )}
               <Button label="Cancel" variant="ghost" onPress={() => setConfirmView(false)} />
             </View>
           </Animated.View>
         )
       )}
+      <CoverDatesSheet ref={datesRef} transaction={transaction} purchaseDay={purchaseDay} onSaved={(saved) => { if (saved) setShown(saved); onCommitted?.(); }} />
+      <MarkReturnedSheet ref={returnRef} transaction={transaction} purchaseDay={purchaseDay} todayKey={todayKey} onSaved={afterMark} />
+      <ConfirmSheet
+        ref={notReturnedRef}
+        icon="undo"
+        tone="primary"
+        title="Not returned?"
+        body={transaction?.refundId ? "The purchase goes back to how it was, and its refund is deleted." : "The purchase goes back to how it was."}
+        confirmLabel="Not returned"
+        cancelLabel="Keep it"
+        needsConnection
+        onConfirm={async () => {
+          if (!transaction) return;
+          const back = await undoReturned(transaction._id, { idempotencyKey: holderFor(`transaction:${transaction._id}:unreturn`).keyFor("DELETE", `/transactions/${transaction._id}/return`) });
+          if (back) setShown(back);
+          onCommitted?.();
+        }}
+      />
       <AccountPickerSheet
         ref={convertRef}
         title="Convert into"
@@ -377,6 +497,20 @@ const styles = StyleSheet.create({
     borderColor: withAlpha(colors.primary, 0.30),
   },
   tripNoteText: { flex: 1, lineHeight: 17 },
+  cover: {
+    gap: spacing.md,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: withAlpha(colors.ink, 0.04),
+    borderWidth: 1,
+    borderColor: withAlpha(colors.ink, 0.08),
+  },
+  coverLine: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  coverText: { flex: 1, gap: 4 },
+  coverHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  coverTitle: { flex: 1 },
+  coverTrack: { height: 4, borderRadius: 2, backgroundColor: withAlpha(colors.ink, 0.08), overflow: "hidden", marginTop: 2 },
+  coverBar: { height: 4, borderRadius: 2 },
   // The fading wrapper carries the gap, since its children no longer get the sheet's.
   view: {
     gap: spacing.lg,
