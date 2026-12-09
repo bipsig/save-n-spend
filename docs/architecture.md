@@ -17,6 +17,7 @@ every change must preserve.
 - [Notifications](#notifications)
 - [Health score](#health-score)
 - [Budgets](#budgets)
+- [Cash flow](#cash-flow)
 - [Trips](#trips)
 - [Investments](#investments)
 - [Exports](#exports)
@@ -764,6 +765,34 @@ Health and highlights keep working whether or not the app is opened.
   rows. Its model asks for the old unique index, which fails to build once such a pair exists
   (logged; the API runs on).
 
+## Cash flow
+
+`GET /cash-flow` → `cashFlowService.getCashFlow` gathers the inputs and the pure
+`cashFlowMath.projectCashFlow` lays them out day by day, today to the end of next month.
+2.9.0 (design 1.8, CF-1 to CF-5):
+
+- **Counted accounts** are live bank, cash and wallet accounts, fixed by type (CF-3 a). A bill
+  whose `account` is set to anything else (a card), or an expected income into one, still has
+  its day but `counted: false`: it moves neither the balance nor `totals` (CF-5 a). Unset
+  counts, as before.
+- **Expected income** (`ExpectedIncome`, collection `expectedincomes`) is what the user
+  confirmed with "Expect it monthly" (CF-4 a): placed on `anchorDay` each month, stepped like a
+  bill so the 31st is a short month's last day, and skipped for a month once a matching income
+  has come in (`ARRIVED_*` in `cashFlowMath`). A detected pattern with its key or name is left
+  out so it isn't counted twice. Archiving or deleting its account clears `account`
+  (`accountDetach`).
+- **Detector.** `recurringMath.normalizeTitle` drops month names, so a salary titled by month
+  groups. Each pattern carries `legacyKeys` (its rows' keys under `legacyNormalizeTitle`), and
+  `isDismissed` checks both, so a dismissal saved before 2.9.0 still holds. The key change can
+  make the "recurring found" notification fire once more for titles with month names.
+- **Everyday spending** (`recurringService.everydaySpend`) is split at `ONE_OFF_THRESHOLD`
+  (₹3,000.00). `?oneOffs=0` projects with the regular part only (CF-2 a); the app keeps that
+  switch on the phone, per account (`SEEN_KEYS.cashFlowOneOffs`).
+- **Answers** the projection with `firstBelowZero` (the warning's day), `totals` (they add up
+  to `endBalance`), `everyday`, `income { expected, lastSeen }` (`lastIncome`: the biggest
+  income in 45 days that isn't dismissed or expected) and `accounts`.
+- Backup carries `expectedIncomes`; restore replaces them only when the file has them.
+
 ## Trips
 
 A trip is a stretch of dates, the people on it and an optional budget. Everything
@@ -1028,7 +1057,7 @@ compiled API. That is why the built-in Trips id `"trips"` is defined on the API 
 | Core records | `IUser`, `IUserPrefs`, `INotificationPrefs`, `IAccount`, `AccountType`, `ICategory`, `ITransaction`, `TransactionType`, `IBudget`, `IBill`, `IGoal`, `ITitleSuggestion` |
 | Trips | `ITrip`, `ITripExpense`, `TripShare`, `TripStatus`, `TripTotals`, `TripMemberBalance`, `TripPlan`, `TripListItem`, `TripsPayload`, `TripEntry`, `TripDetailPayload` |
 | Investments | `InvestmentHolding`, `InvestmentsPayload`, `InvestmentAllocationSlice`, `InvestedHow`, `AnnualReturnStatus`, and for the derived history `MonthPoint`, `GrowthPoint`, `UpdateEntry`, `HoldingTrend`, `PortfolioPoint`, `PortfolioGrowth`, `PortfolioTrend`, `LedgerEntry`, `InvestmentReport` |
-| Recurring and cash flow | `RecurringPattern`, `RecurringSuggestionsPayload`, `CashFlowItem`, `CashFlowDay`, `CashFlowPayload` |
+| Recurring and cash flow | `RecurringPattern`, `RecurringSuggestionsPayload`, `CashFlowItem`, `CashFlowDay`, `CashFlowPayload`, `ExpectedIncome`, `CashFlowAccount`, `CashFlowLeftOut`, `CashFlowLastIncome`, `CashFlowEveryday`, `CashFlowTotals` |
 | Dashboard, health, insights | `DashboardSummary`, `DashboardInsights`, `HealthScore`, `HealthPillar`, `InsightsSummary`, `InsightsCategoryDetail` and their parts |
 | Highlights and reviews | `IHighlight`, `HighlightsPayload`, `IHighlightLog`, `HighlightHistoryPage`, `ReviewPayload` and its parts |
 | Notifications | `NotificationType`, `INotification`, `NotificationFeed`, `NotificationLink` |

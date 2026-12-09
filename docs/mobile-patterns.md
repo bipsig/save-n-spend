@@ -17,6 +17,7 @@ For tokens and components, see [Design system](design-system.md).
 - [Add a bottom sheet](#add-a-bottom-sheet)
 - [Export a report](#export-a-report)
 - [Repeating budgets](#repeating-budgets)
+- [Cash flow](#cash-flow)
 - [Investments screens](#investments-screens)
 - [Charts](#charts)
 - [Add a period selector](#add-a-period-selector)
@@ -591,6 +592,32 @@ and tested:
   override, "Remove from budget" on a one-month budget.
 - **Undo** (`undoFor`): the old limit with the same scope; an edit that made an override is
   undone by deleting it (`undoByDelete`). Making a one-month budget repeat has no Undo.
+
+## Cash flow
+
+2.9.0, Layout A (design 1.8 and 2). `app/cash-flow.tsx` draws what `lib/cashFlowView.ts` works
+out, pure and tested, from the API's `CashFlowPayload`:
+
+- **Order**: the hero (today's money, then `hero`: "Below zero from Tue, 1 Dec · In 10 days, at
+  this pace", or "Above zero through Thu, 31 Dec" with where the low point is and why), the
+  "No income expected" card (`incomeCard`, only when no income is in the projection and the
+  API offers `income.lastSeen`), "What changes by …" (`waterfall`, `CashFlowChanges`), then the
+  calendar, the selected day and "Coming up".
+- **Calendar**: opens on today's month with today selected; the key lists only the kinds in
+  that month plus "Below zero" (`legendFor`); the first day below zero has a red ring, a "0"
+  badge and its own agenda row (`belowZeroReason`); a month with nothing scheduled says so and
+  pages to the next item (`emptyMonth`).
+- **Sheets**: `CashFlowAccountsSheet` ("Which accounts count"), `EverydaySpendSheet` (the
+  split and the "Count bigger one-offs" switch, kept per account by `useCountOneOffs`; off
+  reads `/cash-flow?oneOffs=0`), and `ExpectIncomeSheet` (prefilled from `lastSeen`, blank
+  from the empty page, or an expected income's row to change or stop it). Its writes take an
+  Idempotency-Key and are off offline (`useOnlineGate`).
+- **States** (`pageState`): no bank, cash or wallet account; nothing to project (two actions:
+  add a bill, expect an income); under two weeks of spending, a "first guess" line
+  (`firstGuessDays`).
+- **Older data**: a projection saved by 2.8.9 has none of the 2.9.0 fields; the hero works out
+  the first day below zero from `days`, and the cards that need the new fields don't show.
+- Every figure is `Money` or `formatMoney` inside a component that calls `usePrivacyMask()`.
 
 ## Investments screens
 

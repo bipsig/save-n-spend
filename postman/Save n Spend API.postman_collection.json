@@ -19,6 +19,7 @@
     { "key": "personId", "value": "", "type": "string" },
     { "key": "investmentId", "value": "", "type": "string" },
     { "key": "budgetId", "value": "", "type": "string" },
+    { "key": "expectedIncomeId", "value": "", "type": "string" },
     { "key": "billId", "value": "", "type": "string" },
     { "key": "goalId", "value": "", "type": "string" },
     { "key": "tripId", "value": "", "type": "string" },
@@ -1414,7 +1415,77 @@
             "method": "GET",
             "header": [],
             "url": { "raw": "{{BASE_URL}}/cash-flow", "host": ["{{BASE_URL}}"], "path": ["cash-flow"] },
-            "description": "What is coming in and going out between now and the end of next month, and what that leaves in the bank each day: bills and SIPs on their due dates, income on the day it usually arrives, and typical everyday spending in between. No query parameters."
+            "description": "What is coming in and going out between now and the end of next month, and what that leaves in the bank each day: bills and SIPs on their due dates, income on the day it usually arrives or the day you said to expect it, and typical everyday spending in between. 2.9.0 adds `firstBelowZero`, `totals`, `everyday`, `income` and `accounts`, and `counted` on each item."
+          },
+          "response": []
+        },
+        {
+          "name": "Cash flow without one-offs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{BASE_URL}}/cash-flow?oneOffs=0", "host": ["{{BASE_URL}}"], "path": ["cash-flow"], "query": [{ "key": "oneOffs", "value": "0" }] },
+            "description": "2.9.0. Everyday spending without expenses of ₹3,000.00 or more (the everyday-spending sheet's switch)."
+          },
+          "response": []
+        },
+        {
+          "name": "List expected income",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{BASE_URL}}/cash-flow/income", "host": ["{{BASE_URL}}"], "path": ["cash-flow", "income"] },
+            "description": "2.9.0. The incomes you said to expect monthly."
+          },
+          "response": []
+        },
+        {
+          "name": "Expect an income monthly",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 201 && json?.data?._id) pm.collectionVariables.set('expectedIncomeId', json.data._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Payday Amazon\",\n  \"amount\": 19531650,\n  \"anchorDay\": 28,\n  \"account\": \"{{accountId}}\",\n  \"patternKey\": \"income:payday amazon\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/cash-flow/income", "host": ["{{BASE_URL}}"], "path": ["cash-flow", "income"] },
+            "description": "2.9.0. Placed on `anchorDay` each month; a short month takes its last day. `account`: one of your live accounts, or null (counted). `patternKey`: `income.lastSeen.key` from GET /cash-flow; a second one with the same key is 409 `duplicate`."
+          },
+          "response": []
+        },
+        {
+          "name": "Change expected income",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"anchorDay\": 31\n}" },
+            "url": { "raw": "{{BASE_URL}}/cash-flow/income/{{expectedIncomeId}}", "host": ["{{BASE_URL}}"], "path": ["cash-flow", "income", "{{expectedIncomeId}}"] },
+            "description": "2.9.0. Any of `name`, `amount`, `anchorDay`, `account`."
+          },
+          "response": []
+        },
+        {
+          "name": "Stop expecting an income",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Idempotency-Key", "value": "{{$guid}}" }],
+            "url": { "raw": "{{BASE_URL}}/cash-flow/income/{{expectedIncomeId}}", "host": ["{{BASE_URL}}"], "path": ["cash-flow", "income", "{{expectedIncomeId}}"] },
+            "description": "2.9.0. It comes off the calendar from today."
           },
           "response": []
         }

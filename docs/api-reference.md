@@ -108,7 +108,8 @@ without the header.
 `POST /trips/{id}/import/commit`. Creates and the due-date move:
 `POST /categories`, `POST /budgets`, `POST /bills`, `POST /bills/{id}/skip`,
 `POST /goals`, `POST /trips`. Since 2.9.0, also `PATCH /budgets/{id}` and
-`DELETE /budgets/{id}` (a repeating budget's change can write two rows). Any other route ignores the header. Each of these
+`DELETE /budgets/{id}` (a repeating budget's change can write two rows), and `POST /cash-flow/income`,
+`PATCH /cash-flow/income/{id}` and `DELETE /cash-flow/income/{id}`. Any other route ignores the header. Each of these
 writes inside a transaction, so its record is marked committed in the same commit.
 
 ## If-Match
@@ -1515,7 +1516,7 @@ Each `RecurringPattern`:
 
 | Field | Type | Description |
 |---|---|---|
-| `key` | string | `expense:<normalised title>` or `income:<normalised title>`. A second stream under the same title gets `:<amount in rupees>` appended. What a dismissal is stored against. |
+| `key` | string | `expense:<normalised title>` or `income:<normalised title>`. A second stream under the same title gets `:<amount in rupees>` appended. What a dismissal is stored against. From 2.9.0 the normalised title also drops month names (`Jan` … `Dec`, `Sept`, full names), so "Payday Amazon - Sept 26" and "Payday Amazon - Oct 26" are one pattern, `income:payday amazon`. A dismissal saved under the key a title had before (`income:payday amazon sept`) still hides it. A title that is only a month name keeps it. |
 | `kind` | enum | `expense` \| `income`. |
 | `title` | string | The most recent title as typed. |
 | `amount` | integer | Median amount across occurrences, paise. |
@@ -1996,18 +1997,29 @@ no-spend day, and still an `activeDays` day.
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/cash-flow` | A day-by-day balance projection from today to the end of next month. |
+| `GET` | `/cash-flow/income` | The incomes the user said to expect monthly (2.9.0). |
+| `POST` | `/cash-flow/income` | Expect an income monthly. Takes `Idempotency-Key`. |
+| `PATCH` | `/cash-flow/income/{id}` | Change one. Takes `Idempotency-Key`. |
+| `DELETE` | `/cash-flow/income/{id}` | Stop expecting it. Takes `Idempotency-Key`. |
 
 ### GET /cash-flow
 
-Takes no parameters. `data` is `CashFlowPayload`.
+Query: `oneOffs=0` leaves bigger one-off purchases out of `dailySpend` (2.9.0, the
+everyday-spending sheet's switch). Absent or `1`: counted, as before. Any other value is
+400 `invalid_input`. `data` is `CashFlowPayload`.
 
 | Field | Type | Description |
 |---|---|---|
 | `startBalance` | integer | Paise. Sum of `balance` over non-archived `bank`, `cash` and `wallet` accounts. Credit cards, investments and person accounts are left out. |
-| `dailySpend` | integer | Paise per day of typical spending, subtracted from every day after today. |
+| `dailySpend` | integer | Paise per day of typical spending, subtracted from every day after today. With `oneOffs=0`, `everyday.regularPerDay`. |
 | `days` | `CashFlowDay[]` | One entry per zone-local day, today through the last day of next month. |
 | `lowest` | `{ date, balance }` | The day with the lowest projected balance. |
 | `endBalance` | integer | Balance at the end of the last day. |
+| `firstBelowZero` | `{ date, balance } \| null` | 2.9.0. The first day that ends below zero (today when it starts there); `null` if none. The app's warning names this day, not `lowest`. |
+| `totals` | object | 2.9.0. `{ income, bills, sips, everyday, oneOffs }` over the projection, counted items only. `startBalance + income − bills − sips − everyday = endBalance` to the paisa. `everyday` is `dailySpend × (days − 1)`; `oneOffs` is the part of it that is one-offs (0 with `oneOffs=0`). |
+| `everyday` | object | 2.9.0. `{ regularPerDay, oneOffPerDay, days, from, regularCount, oneOffCount, threshold, biggest, oneOffsCounted }`. A one-off is an expense of `threshold` (₹3,000.00) or more. `regularPerDay + oneOffPerDay` is the full rate. `days` is the days the window covers (at most 90; under 14 the average is still taken over 14), `from` its first day, `biggest` the four largest one-offs (`{ title, amount }`). |
+| `income` | object | 2.9.0. `{ expected, lastSeen }`. `expected`: the user's expected incomes, each with `counted`. `lastSeen`: the biggest income in the last 45 days that isn't dismissed or already expected, for the "No income expected" card, or `null`; `{ title, amount, date, latest, key, suggestion: { name, amount, anchorDay, account, basedOn } }`. `key` goes to `POST /recurring/dismiss` ("It's not regular"); `suggestion` prefills the sheet (the average of up to the last 3 with the same name, its day of the month, its account). `latest` is false when a smaller income came after it. |
+| `accounts` | object | 2.9.0. `{ counted: [{ _id, name, type, balance }], left: { cards, investments, people } }`, each left-out group `{ count, balance }` over accounts with a non-zero balance. |
 
 Each `CashFlowDay` is `{ date, items, balance }`, where `date` is `YYYY-MM-DD`
 and `balance` is the projected end-of-day balance. Each item:
@@ -2015,22 +2027,50 @@ and `balance` is the projected end-of-day balance. Each item:
 | Field | Type | Description |
 |---|---|---|
 | `kind` | enum | `bill` \| `sip` \| `income`. `sip` is a bill with `toInvestment`; it leaves the liquid balance like any bill. |
-| `name` | string | Bill name, or the income pattern's title. |
+| `name` | string | Bill name, the income pattern's title, or the expected income's name. |
 | `amount` | integer | Positive paise. `kind` gives the direction. |
 | `billId` | string? | Bill and SIP items. |
-| `patternKey` | string? | Income items: the recurring key, for "not a regular income" (`POST /recurring/dismiss`). |
-| `basedOnMonths` | integer? | Income items: months the estimate rests on. |
+| `patternKey` | string? | Detected income items: the recurring key, for "not a regular income" (`POST /recurring/dismiss`). |
+| `basedOnMonths` | integer? | Detected income items: months the estimate rests on. |
 | `overdue` | boolean? | A bill already past due, carried onto today. |
+| `counted` | boolean | 2.9.0. False when the bill is paid from, or the income goes into, an account cash flow doesn't count (a card, an investment, an archived account). It shows on its day but doesn't move `balance` or `totals`. A bill or income with no account is counted, as before. |
+| `expectedIncomeId` | string? | 2.9.0. An expected income's id. |
+| `accountName` | string? | 2.9.0. The paying or receiving account, when one is set. |
 
 How the projection is built (`balance(day) = balance(day − 1) + income − bills −
-dailySpend`):
+dailySpend`, counted items only):
 
 | Input | Rule |
 |---|---|
-| Bills | Stored-`paid` one-offs are skipped. An unpaid bill past its due date lands **today** with `overdue: true`. A recurring bill then repeats by its frequency counted from the stored due date (so month-end bills do not drift). |
-| Income | Detected recurring income (see [Recurring suggestions](#recurring-suggestions)), placed at `lastAt` plus 1, 2, … months. An expected date up to 7 days in the past is placed today; older is treated as skipped. |
-| `dailySpend` | Average expense per day over the last 90 days, trips excluded, leaving out titles that match a bill or a bill-matched recurring expense (they have their own day). The divisor is the days covered, floored at 14 and capped at 90. A recurring expense that is not a bill stays in the average. |
+| Bills | Stored-`paid` one-offs are skipped. An unpaid bill past its due date lands **today** with `overdue: true`. A recurring bill then repeats by its frequency counted from the stored due date (so month-end bills do not drift). `counted` follows `Bill.account` (CF-5). |
+| Expected income | 2.9.0. Placed on its `anchorDay` each month from last month to the horizon; a shorter month takes its last day (the 31st is 30 Nov, 28 or 29 Feb). A month's occurrence is skipped once an income with the same name (normalised as the detector does) within 20% of the amount came in from 10 days before its day to 20 days after; each income that came in settles one month only. Not in yet and up to 7 days late: placed today; older: skipped. `counted` follows its `account`. |
+| Detected income | Detected recurring income (see [Recurring suggestions](#recurring-suggestions)), placed at `lastAt` plus 1, 2, … months. An expected date up to 7 days in the past is placed today; older is treated as skipped. Left out when an expected income has its key or the same name. |
+| `dailySpend` | Average expense per day over the last 90 days, trips excluded, leaving out titles that match a bill or a bill-matched recurring expense (they have their own day). The divisor is the days covered, floored at 14 and capped at 90. A recurring expense that is not a bill stays in the average. Split into regular spending and one-offs; `regularPerDay` is rounded on its own and `oneOffPerDay` is the rest. |
 | Today | Carries its items but no day of `dailySpend`; part of today is already in the starting balance. |
+
+**Compatibility.** The 2.8.8 and 2.8.9 apps send the plain `GET` and read `startBalance`,
+`dailySpend`, `days`, `lowest` and `endBalance`, which keep their meaning; they ignore the
+rest. An expected income reaches them as an ordinary `income` item with no `patternKey`, so
+their "Not a regular income?" sheet does nothing for it. A card-paid bill shows on its day
+in their calendar without changing the day's balance. Their warning still names `lowest`.
+
+### Expected income
+
+`POST /cash-flow/income` body (strict):
+
+| Field | Type | Rule |
+|---|---|---|
+| `name` | string | 1–60 characters, trimmed. |
+| `amount` | integer | Paise, more than zero. |
+| `anchorDay` | integer | 1–31. |
+| `account` | string \| null? | One of your live accounts (any type), else 400 `invalid_reference`. Absent or null: counted. |
+| `patternKey` | string? | 1–200 characters: the `lastSeen.key` it came from. A second one with the same key is 409 `duplicate`. |
+
+201 with the stored row: `{ _id, name, amount, anchorDay, account, patternKey, createdAt, updatedAt }`.
+`PATCH /cash-flow/income/{id}` takes any of `name`, `amount`, `anchorDay`, `account` (at least
+one; an empty body is 400 `invalid_input`) and answers 200 with the row. `DELETE` answers 200
+with `data: null`. Another user's id, or a missing one, is 404 `not_found`. Archiving or
+deleting the account it goes into sets `account` to null.
 
 ## Investments
 
@@ -2927,6 +2967,7 @@ type in `packages/types`).
 | `preferences` | object | `{ currency, timeZone, notifications, defaultAccount }` — `defaultAccount` is `null` when unset. |
 | `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals`, `trips`, `tripExpenses` | array | Every document of that kind owned by the caller, as stored (`.lean()`): `_id`, `userId`, timestamps and `__v` included. Archived accounts and categories are included. |
 | `goalContributionLogs` | array | From 2.8.0. Every contribution to the caller's goals (`_id`, `goalId`, `amount`, `createdAt`), as stored. |
+| `expectedIncomes` | array | From 2.9.0. The caller's expected incomes (Cash flow), as stored. |
 
 Excluded on purpose: the profile and credentials (`name`, `email`, `password`,
 reset and TOTP fields, `googleId`), `pushToken`, notifications, highlight
@@ -2957,6 +2998,7 @@ Try again in an hour`, and it sends the standard `RateLimit-*` headers. The requ
 | `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals` | array | Required. Each element is a loose object that must carry a 24-hex `_id`. |
 | `trips`, `tripExpenses` | array | Optional, so a backup from before trips still restores. |
 | `goalContributionLogs` | array | Optional. Present: it replaces the caller's logs. Absent (any backup made before 2.8.0): the caller's logs are left as they are. |
+| `expectedIncomes` | array | 2.9.0, optional. Present: it replaces the caller's expected incomes; each `account` must be in the file or name nothing. Absent (any older backup): they are left as they are. |
 
 Validation is deliberately loose per document; the Mongoose model schemas are
 the real validator once `insertMany` runs.
@@ -2966,7 +3008,8 @@ pre-restore state):
 
 1. Deletes every account, category, transaction, budget, bill, goal, trip and
    trip expense owned by the caller, and their goal contribution logs when the
-   file carries `goalContributionLogs`. It never merges.
+   file carries `goalContributionLogs`, and their expected incomes when it carries
+   `expectedIncomes`. It never merges.
 2. Inserts the backup's documents with their original `_id`s, so cross
    references (`Transaction.account`, `Budget.category`, …) need no remapping,
    and with `userId` rewritten to the caller's. This is what makes restoring an
@@ -2979,7 +3022,7 @@ Returns `200` (`Backup restored`) with `{ counts, user }`:
 
 | Field | Type | Description |
 |---|---|---|
-| `counts` | object | Documents inserted per kind: `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals`, `trips`, `tripExpenses`, and `goalContributionLogs` when the file has it. |
+| `counts` | object | Documents inserted per kind: `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals`, `trips`, `tripExpenses`, `goalContributionLogs` and `expectedIncomes` when the file has them. |
 | `user` | object | The user document, read fresh after commit. The app swaps it into its session, because `appZone()` reads `prefs.timeZone` from it. Stripped like every user reply (see [POST /auth/register](#post-authregister)), `pushToken` included. |
 
 **Warning**
