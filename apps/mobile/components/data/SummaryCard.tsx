@@ -112,7 +112,9 @@ const SummaryCard = ({
   return (
     <PressableScale
       onPress={onPress}
-      onLongPress={masked ? () => { haptics.toggle(); peek() } : undefined}
+      // Always set: the peek unmasks before the finger lifts, and a handler dropped mid-press
+      // would let the release open the screen as well.
+      onLongPress={() => { if (masked) { haptics.toggle(); peek() } else onPress() }}
       scaleTo={0.98}
       style={styles.tile}
       accessibilityRole="button"
