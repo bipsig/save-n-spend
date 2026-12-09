@@ -261,6 +261,8 @@ test("backup carries repeat and endMonth; a backup without them restores one-mon
 });
 
 test("index migration: rows from before 2.9.0 get repeat false, the new index is built before the old one goes, and a second run does nothing", async () => {
+    // `me` was signed in under 2 Dec; its token lapses a week later on the real clock.
+    setClock(DEC);
     const budgets = api.db().collection("budgets");
     // The 2.8.9 index, and a row as 2.8.9 saved it (no repeat, no endMonth). The earlier tests'
     // rows go first: some share a month, which the old index refuses.
