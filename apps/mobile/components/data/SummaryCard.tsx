@@ -7,6 +7,8 @@ import { AppText } from "../ui/AppText"
 import Money from "../ui/Money"
 import PressableScale from "../ui/PressableScale"
 import formatMoney, { usePrivacyMask } from "@/lib/money"
+import { haptics } from "@/lib/haptics"
+import { useSettings } from "@/store/settings"
 
 type Props = {
   icon: IconName
@@ -15,10 +17,9 @@ type Props = {
   label: string
   /**
    * Integer paise, not a preformatted string. The card renders it through `Money`, which
-   * makes a masked figure its own tap-to-peek target — the gesture Settings promises
-   * ("tap any one to peek for 10s"). A caller that formats first would hand over a string
-   * with no way back to the number, and the tile would be the one masked amount on the
-   * dashboard that could not be looked at.
+   * masks it, and makes a masked figure its own tap-to-peek target on a tile that opens
+   * nothing. A caller that formats first would hand over a string with no way back to the
+   * number.
    */
   amount: number
   /** For a net (Savings): see lib/signTone. Every other tile's figure stays `ink`. */
@@ -52,7 +53,8 @@ const SummaryCard = ({
   onPress,
   destination,
 }: Props) => {
-  usePrivacyMask(); // subscribe: the accessibility label below reads formatMoney() directly
+  const masked = usePrivacyMask(); // also subscribes: the label below reads formatMoney() directly
+  const peek = useSettings((s) => s.peek)
 
   const accessibilityLabel = `${label}: ${formatMoney(amount)}${caption ? `, ${caption}` : ""}`
     + (onPress && destination ? `. Opens ${destination}.` : "");
@@ -83,7 +85,7 @@ const SummaryCard = ({
       {/* One line, ellipsised rather than wrapped. A flex item is never squeezed below the
           width of its own content, so a long figure would push its tile wider than the one
           beside it — which is how two tiles in a row stopped being the same size. */}
-      <Money value={amount} weight="black" size={size} color={amountColor} numberOfLines={1} />
+      <Money value={amount} weight="black" size={size} color={amountColor} numberOfLines={1} peekable={!onPress} />
       {/* Exactly one line high whether or not there is a caption, hence the fixed height
           and not a minimum: an empty Text has no line box, so a reserved minimum still came
           out shorter than a captioned tile beside it. */}
@@ -105,13 +107,17 @@ const SummaryCard = ({
   // content height at all, and a row of nothing but pressable tiles would collapse.
   if (!onPress) return <View style={styles.tile}>{card}</View>
 
+  // A tile that opens a screen opens it on the first tap, masked or not (gaps row 222). While
+  // masked, a long press peeks, as does the eye in the header.
   return (
     <PressableScale
       onPress={onPress}
+      onLongPress={masked ? () => { haptics.toggle(); peek() } : undefined}
       scaleTo={0.98}
       style={styles.tile}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={masked ? "Long press to show amounts for ten seconds" : undefined}
     >
       {card}
     </PressableScale>

@@ -817,7 +817,10 @@ figure at a time would mean tapping across a screen to add two numbers up, which
 the opposite of a privacy feature anyone leaves switched on.
 
 It is `Pressable` only *while masked*, so a transaction row's amount reveals on the
-first tap and passes subsequent taps through to the row. Pass `align="right"` in a
+first tap and passes subsequent taps through to the row. The exception is a tile that
+opens a screen (Home's four `SummaryCard`s, 2.9.0 row 222): it passes `peekable={false}`, so
+the first tap opens its screen, and while masked a long press on the tile peeks, as the
+header eye does. Pass `align="right"` in a
 right-aligned row: the dots are narrower than most figures, and the tap target has to
 sit where the figure does.
 

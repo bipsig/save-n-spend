@@ -23,6 +23,9 @@ type Props = {
   /** Which edge the figure is pinned to. Only matters while masked, since the dots are
    * narrower than most figures. Tiles and heroes read left, hence the default. */
   align?: "left" | "right";
+  /** False inside a tile that opens a screen: the tile takes the tap and peeks on long press
+   *  (gaps row 222). */
+  peekable?: boolean;
 };
 
 // An amount that can be looked at. With privacy mode off this is just
@@ -32,7 +35,7 @@ type Props = {
 //
 // Pressable only WHILE masked, so it doesn't steal the row it sits in: once revealed, taps
 // pass through to the row and open the detail sheet as usual.
-const Money = ({ value, sign, prefix = "", weight, size, color, numberOfLines, align = "left" }: Props) => {
+const Money = ({ value, sign, prefix = "", weight, size, color, numberOfLines, align = "left", peekable = true }: Props) => {
   const masked = usePrivacyMask();
   const peek = useSettings((s) => s.peek);
 
@@ -50,7 +53,7 @@ const Money = ({ value, sign, prefix = "", weight, size, color, numberOfLines, a
   // No fade between the two states: the width changes when a figure replaces the dots, and
   // sixty amounts cross-fading at once reads as the screen glitching. The peek bar animates
   // instead, being the thing that is actually new.
-  if (!masked) return text;
+  if (!masked || !peekable) return text;
 
   return (
     <Pressable
