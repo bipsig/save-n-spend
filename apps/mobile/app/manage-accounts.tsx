@@ -33,7 +33,7 @@ import type { ColorToken } from "@/theme";
 import { spacing } from "@/theme";
 
 const ManageAccountsScreen = () => {
-  usePrivacyMask(); // subscribe: a peek has to re-render the amounts computed below
+  const masked = usePrivacyMask(); // a peek has to re-render the amounts computed below
   const accounts = useAccounts();
   const { items: bills } = useBills();
   const defaultAccountId = useSession((s) => s.user?.prefs.defaultAccount);
@@ -59,7 +59,7 @@ const ManageAccountsScreen = () => {
         ? `${g.all.length} · ${g.open > 0 ? `${g.open} open` : "all settled"}`
         : `${g.all.length} · ${formatMoney(g.all.reduce((sum, a) => sum + a.balance, 0))}`,
     })),
-  [accounts, showSettled, reordering]);
+  [accounts, showSettled, reordering, masked]);
 
   const editRef = useRef<BottomSheetModal>(null);
   const deleteRef = useRef<BottomSheetModal>(null);
