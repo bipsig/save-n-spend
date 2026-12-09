@@ -20,6 +20,7 @@
     { "key": "investmentId", "value": "", "type": "string" },
     { "key": "budgetId", "value": "", "type": "string" },
     { "key": "expectedIncomeId", "value": "", "type": "string" },
+    { "key": "purchaseId", "value": "", "type": "string" },
     { "key": "billId", "value": "", "type": "string" },
     { "key": "goalId", "value": "", "type": "string" },
     { "key": "tripId", "value": "", "type": "string" },
@@ -827,6 +828,76 @@
             "body": { "mode": "raw", "raw": "{\n  \"transactionIds\": [\n    \"{{transactionId}}\"\n  ],\n  \"toAccount\": \"{{investmentId}}\"\n}" },
             "url": { "raw": "{{BASE_URL}}/transactions/convert-to-investment", "host": ["{{BASE_URL}}"], "path": ["transactions", "convert-to-investment"] },
             "description": "The same reclassification over a batch, in one database transaction — \"move the past payments too\" after setting up a SIP from a suggestion. `transactionIds`: 1-60 ids. `toAccount`: the investment account. Strict body."
+          },
+          "response": []
+        },
+        {
+          "name": "Create expense with return and warranty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 201 && json?.data?._id) pm.collectionVariables.set('purchaseId', json.data._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"expense\",\n  \"amount\": 249900,\n  \"account\": \"{{accountId}}\",\n  \"category\": \"{{categoryId}}\",\n  \"title\": \"Noise smartwatch\",\n  \"returnBy\": \"2026-12-07\",\n  \"warrantyUntil\": \"2027-11-30\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/transactions", "host": ["{{BASE_URL}}"], "path": ["transactions"] },
+            "description": "2.9.0. Expenses only. `returnBy` up to a year after the purchase day, `warrantyUntil` up to ten, neither before it (account zone). `null` clears one on PATCH."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark returned",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"returnedOn\": \"2026-12-03\",\n  \"refund\": { \"amount\": 249900, \"account\": \"{{accountId}}\" }\n}" },
+            "url": { "raw": "{{BASE_URL}}/transactions/{{purchaseId}}/return", "host": ["{{BASE_URL}}"], "path": ["transactions", "{{purchaseId}}", "return"] },
+            "description": "2.9.0. Marks the purchase returned and, with `refund`, logs it as an income in Refunds, in one write. `returnedOn` from the purchase day to today; the refund no more than the price."
+          },
+          "response": []
+        },
+        {
+          "name": "Not returned",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Idempotency-Key", "value": "{{$guid}}" }],
+            "url": { "raw": "{{BASE_URL}}/transactions/{{purchaseId}}/return", "host": ["{{BASE_URL}}"], "path": ["transactions", "{{purchaseId}}", "return"] },
+            "description": "2.9.0. Undo: deletes the refund and clears the mark."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete purchase with its refund",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Idempotency-Key", "value": "{{$guid}}" }],
+            "url": { "raw": "{{BASE_URL}}/transactions/{{purchaseId}}?withRefund=1", "host": ["{{BASE_URL}}"], "path": ["transactions", "{{purchaseId}}"], "query": [{ "key": "withRefund", "value": "1" }] },
+            "description": "2.9.0. Without `withRefund=1` a returned purchase's refund stays (unlinked)."
+          },
+          "response": []
+        },
+        {
+          "name": "Warranties and returns",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{BASE_URL}}/cover", "host": ["{{BASE_URL}}"], "path": ["cover"] },
+            "description": "2.9.0. Purchases with a return or warranty date in `soon`, `covered` and `expired`, each with the date its row talks about."
           },
           "response": []
         }

@@ -109,7 +109,8 @@ without the header.
 `POST /categories`, `POST /budgets`, `POST /bills`, `POST /bills/{id}/skip`,
 `POST /goals`, `POST /trips`. Since 2.9.0, also `PATCH /budgets/{id}` and
 `DELETE /budgets/{id}` (a repeating budget's change can write two rows), and `POST /cash-flow/income`,
-`PATCH /cash-flow/income/{id}` and `DELETE /cash-flow/income/{id}`. Any other route ignores the header. Each of these
+`PATCH /cash-flow/income/{id}` and `DELETE /cash-flow/income/{id}`; money moves since 2.9.0:
+`POST /transactions/{id}/return` and `DELETE /transactions/{id}/return`. Any other route ignores the header. Each of these
 writes inside a transaction, so its record is marked committed in the same commit.
 
 ## If-Match
@@ -380,6 +381,7 @@ is `.strict()`: an unrecognized key at the top level, inside `prefs`, or inside
 | `prefs.notifications.monthlySummary` | boolean | The month that ended, the 1st at 8pm local, with the biggest spending category. Defaults to **on**. |
 | `prefs.notifications.investmentReminder` | boolean | Monthly nudge to update investment values. Defaults to **off**. |
 | `prefs.notifications.investmentReminderDay` | integer | 1–28, the day of the month the nudge fires. Capped at 28 so it lands every month. Defaults to `1`. |
+| `prefs.notifications.cover` | boolean | 2.9.0. Return and warranty reminders. Defaults to **on**; absent on a user saved before 2.9.0, which reads as on. |
 
 Send only the notification keys you want to change; the rest keep their stored
 values. `data` is the updated user (`IUser`), message `Profile updated`.
@@ -741,6 +743,9 @@ only children that were not already archived.
 | `PATCH` | `/transactions/{id}` | Updates a transaction and re-applies its effect. |
 | `POST` | `/transactions/{id}/convert-to-investment` | Converts one expense into an investment contribution. |
 | `DELETE` | `/transactions/{id}` | Deletes a transaction and reverts its effect. |
+| `POST` | `/transactions/{id}/return` | 2.9.0. Marks a purchase returned, with its refund. |
+| `DELETE` | `/transactions/{id}/return` | 2.9.0. Takes the mark and the refund back (Undo, "Not returned"). |
+| `GET` | `/cover` | 2.9.0. Purchases with a return or warranty date, grouped (see [GET /cover](#get-cover)). |
 
 Every transaction response's `data` is an `ITransaction` (or an array or page of
 them). Another user's transaction, a missing one or a malformed id is a `404`
@@ -1036,8 +1041,85 @@ transaction. **Response** — `200`, message `Transaction deleted`, `data: null`
 | Split expense (`type: expense` with a `splitGroupId`) | Reverts and deletes the **whole group** — the expense and every transfer — because transfers left behind would claim someone owes money for a purchase that no longer exists. |
 | One transfer of a split group | Deletes only that transfer. This is how a person is taken off a split after the fact. |
 | Has a `tripExpenseId` | `409` `conflict`, `This is part of a trip expense. Change it from the trip`. |
+| A returned purchase (2.9.0) | Its refund stays, with `refundOf` cleared, unless the query has `withRefund=1`, which deletes the refund in the same transaction. `withRefund` is `0` or `1`; anything else is `400`. |
+| A refund (2.9.0) | Deletes the refund; the purchase keeps `returnedOn` and loses `refundId`. |
 
 Deleting an adjustment reverts the correction it made.
+
+### Returns and warranties (2.9.0)
+
+An expense can carry `returnBy` and `warrantyUntil`, calendar days `YYYY-MM-DD` (design 4).
+`POST /transactions` takes them on an expense, `PATCH /transactions/{id}` changes them, and
+`null` clears one. Any other type refuses them (`400` `invalid_input`, unknown field), as does
+a trip row or a refund (`409` `conflict`). They are checked against the purchase day in the
+account zone, and only when the request carries one, so an older app's edit of the date never
+fails over them:
+
+| Field | Rule (`400` `invalid_input`, issue path the field) |
+|---|---|
+| `returnBy` | From the purchase day to one year on: `Return by can't be before the purchase`, `Return by can be at most a year after the purchase`. |
+| `warrantyUntil` | From the purchase day to ten years on: `Warranty until can be at most 10 years after the purchase`. |
+
+The stored purchase also gains `returnedOn` (the day it was marked returned) and `refundId`;
+a refund carries `refundOf`. Every `ITransaction` reply includes the fields that are set.
+
+#### POST /transactions/{id}/return
+
+Takes `Idempotency-Key`. Body (strict): `returnedOn` (`YYYY-MM-DD`, required) and optional
+`refund: { amount, account }`. In one database transaction the purchase gets `returnedOn` and
+`refundId`, and the refund is created as an `income` of `amount` into `account`, in the
+caller's **Refunds** income category (created if they have no live one; new accounts get it
+at sign-up), titled `Refund · <purchase title>`, on `returnedOn` (now when that's today, else
+noon of that day in the zone), with `refundOf` set. `200` with the purchase.
+
+| Case | Answer |
+|---|---|
+| `returnedOn` before the purchase day, or after today (account zone) | `400` `invalid_input`, `Returned on can't be before the purchase` / `Returned on can't be after today`. |
+| `refund.amount` over the price | `400` `invalid_input`, `The refund can't be more than the price`. Zero or less is `400` too. |
+| `refund.account` not one of the caller's live accounts | `400` `invalid_reference`, path `refund.account`. |
+| Not an expense, or a refund | `409` `conflict`, `Only a purchase can be returned`. |
+| A trip row | `409` `conflict`, `This is part of a trip expense. Change it from the trip`. |
+| Already marked returned | `409` `conflict`, `This purchase is already marked returned`. |
+
+#### DELETE /transactions/{id}/return
+
+Takes `Idempotency-Key`. Deletes the refund (reverting its balance) and clears `returnedOn` and
+`refundId`, in one database transaction; `200` with the purchase. Not marked returned:
+`409` `conflict`, `This purchase isn't marked returned`. A returned purchase can't be converted
+to an investment (`409`), and the batch convert skips it.
+
+#### GET /cover
+
+The Warranties & returns list. `data` is `CoverPayload`: `{ today, soon, covered, expired }`,
+each a list of `{ focus: { kind, day, daysLeft }, transaction }` (`transaction` holds `_id`,
+`type`, `title`, `amount`, `account`, `category`, `occurredAt`, `returnBy`, `warrantyUntil`,
+`returnedOn`, `refundId`).
+
+| Group | Rule | Order |
+|---|---|---|
+| `soon` | A return window closing within 7 days, or a warranty ending within 30 (today counts); `focus` is the nearer one that is lapsing. | Nearest first. |
+| `covered` | Something still open, nothing lapsing; `focus` is the nearest open date. | Nearest first. |
+| `expired` | Marked returned (`focus.kind: "returned"`), or nothing open (`returnClosed` / `warrantyEnded`, the later date). Left out a year after that day (W-5). | Newest first. |
+
+#### Reminders
+
+The reminder job (from 6pm local, hourly) writes `returnWindow` two days before `returnBy`
+(the day before, if a run was missed) and on the day itself, and `warrantyEnding` from 30 days
+before `warrantyUntil`. Keys `cover:<id>:return:<day>:2d`, `cover:<id>:return:<day>:last`,
+`cover:<id>:warranty:<day>:30d`, so each fires once; a returned purchase gets none. The copy
+names the item (cut to 40 characters) and the day, never an amount: "Return window closes in 2
+days · Noise smartwatch · return by Mon, 7 Dec.", "Last day to return Noise smartwatch",
+"Warranty ends in 30 days · … covered until Mon, 4 Jan. Claim before then if anything's
+wrong." `link: { screen: "transaction", id }`. Switched by `prefs.notifications.cover`
+(default on). The 2.8.8 and 2.8.9 apps show the row and stay on the feed when it's tapped.
+
+#### The 2.8.8 and 2.8.9 apps
+
+They never send the new fields, and their edits send only what changed, so the dates and the
+return mark survive an edit made there. They show a refund as an ordinary income in Refunds,
+can delete it (the purchase keeps "Returned"), and delete a returned purchase without
+`withRefund` (the refund stays). A backup restore keeps `refundId` and `refundOf` as stored and
+refuses one that names another user's transaction (`400` `invalid_reference`).
 
 ### POST /transactions/{id}/convert-to-investment
 

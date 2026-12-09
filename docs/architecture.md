@@ -18,6 +18,7 @@ every change must preserve.
 - [Health score](#health-score)
 - [Budgets](#budgets)
 - [Cash flow](#cash-flow)
+- [Returns and warranties](#returns-and-warranties)
 - [Trips](#trips)
 - [Investments](#investments)
 - [Exports](#exports)
@@ -539,6 +540,8 @@ key however many times it is evaluated:
 | Monthly summary | `monthly:<YYYY-MM>` |
 | Revalue investments | `revalue:<YYYY-MM>` |
 | New recurring payments found | `recurring:<signature of the suggestions>` |
+| Return window, 2 days before / last day (2.9.0) | `cover:<id>:return:<returnBy>:2d` / `:last` |
+| Warranty ends within 30 days (2.9.0) | `cover:<id>:warranty:<warrantyUntil>:30d` |
 
 "Due today" has its own key on purpose: someone reminded three days early should
 still hear about it on the morning it is actually due.
@@ -564,6 +567,7 @@ started from `server.ts` after the database connects:
 | Weekly summary | Monday, and the week had activity. |
 | Monthly summary | The 1st, and the month had activity. |
 | Revalue investments | The user's chosen day of month (`investmentReminderDay`, default 1), and they hold at least one investment. |
+| Return window / warranty ending (2.9.0) | `remindCover`: an expense not marked returned whose `returnBy` is 1–2 days away or today, or whose `warrantyUntil` is 1–30 days away (`coverMath.coverReminders`); `prefs.notifications.cover` not off. No amounts in the copy. |
 
 The tick runs hourly in UTC and sends to each user when their **own** zone reads
 6 p.m. or later (`partsInZone(now, zone).hour >= SEND_HOUR`, `SEND_HOUR = 18`).
@@ -792,6 +796,32 @@ Health and highlights keep working whether or not the app is opened.
   to `endBalance`), `everyday`, `income { expected, lastSeen }` (`lastIncome`: the biggest
   income in 45 days that isn't dismissed or expected) and `accounts`.
 - Backup carries `expectedIncomes`; restore replaces them only when the file has them.
+
+## Returns and warranties
+
+2.9.0 (design 4, W-1 to W-5). Dates only, on the purchase itself, so nothing new is stored
+beyond five optional fields on `Transaction`: `returnBy`, `warrantyUntil`, `returnedOn`
+(calendar days), `refundId` on the purchase and `refundOf` on its refund. Three partial
+indexes (`userId` plus each date, rows where it is a string) serve the list and the job.
+
+- **Rules** live in the pure `services/coverMath.ts`: the limits (purchase day to a year, or
+  ten years), the list groups and order (`coverState`, `coverOrder`), and the reminders due on
+  a day (`coverReminders`). The controller checks the limits only when a request carries a
+  date, against the purchase day in the account zone.
+- **Mark returned** (`controllers/coverController.ts`) writes the mark and the refund in one
+  transaction: the refund is an ordinary `income` (W-1 a) in the user's Refunds category
+  (`services/refunds.ts`, made on first use for older accounts; `defaultCategories` has it
+  for new ones), so income goes up and the purchase's category keeps its spending. Undo and
+  "Not returned" delete the refund and clear the mark.
+- **Deleting** a returned purchase keeps its refund (unlinked) unless `withRefund=1`; deleting
+  a refund keeps the purchase "Returned". A returned purchase can't be converted to an
+  investment, so a refund never points at a transfer.
+- **Reminders** come from the reminder job (W-3 a), keyed per purchase, date and occasion
+  (see [Dedupe keys](#dedupe-keys)); the copy has no amounts (`returnNotice`, `warrantyNotice`
+  in the shared notification copy). Their link is `{ screen: "transaction" }`; the app opens
+  the purchase over its Warranties & returns list.
+- **Backup**: the fields ride on the transactions; `refundId` and `refundOf` are checked
+  references (a restore refuses one that names another user's transaction).
 
 ## Trips
 
@@ -1058,6 +1088,7 @@ compiled API. That is why the built-in Trips id `"trips"` is defined on the API 
 | Trips | `ITrip`, `ITripExpense`, `TripShare`, `TripStatus`, `TripTotals`, `TripMemberBalance`, `TripPlan`, `TripListItem`, `TripsPayload`, `TripEntry`, `TripDetailPayload` |
 | Investments | `InvestmentHolding`, `InvestmentsPayload`, `InvestmentAllocationSlice`, `InvestedHow`, `AnnualReturnStatus`, and for the derived history `MonthPoint`, `GrowthPoint`, `UpdateEntry`, `HoldingTrend`, `PortfolioPoint`, `PortfolioGrowth`, `PortfolioTrend`, `LedgerEntry`, `InvestmentReport` |
 | Recurring and cash flow | `RecurringPattern`, `RecurringSuggestionsPayload`, `CashFlowItem`, `CashFlowDay`, `CashFlowPayload`, `ExpectedIncome`, `CashFlowAccount`, `CashFlowLeftOut`, `CashFlowLastIncome`, `CashFlowEveryday`, `CashFlowTotals` |
+| Returns and warranties | `CoverItem`, `CoverPayload`; `ITransaction.returnBy`, `warrantyUntil`, `returnedOn`, `refundId`, `refundOf` |
 | Dashboard, health, insights | `DashboardSummary`, `DashboardInsights`, `HealthScore`, `HealthPillar`, `InsightsSummary`, `InsightsCategoryDetail` and their parts |
 | Highlights and reviews | `IHighlight`, `HighlightsPayload`, `IHighlightLog`, `HighlightHistoryPage`, `ReviewPayload` and its parts |
 | Notifications | `NotificationType`, `INotification`, `NotificationFeed`, `NotificationLink` |

@@ -18,6 +18,7 @@ For tokens and components, see [Design system](design-system.md).
 - [Export a report](#export-a-report)
 - [Repeating budgets](#repeating-budgets)
 - [Cash flow](#cash-flow)
+- [Returns and warranties](#returns-and-warranties)
 - [Investments screens](#investments-screens)
 - [Charts](#charts)
 - [Add a period selector](#add-a-period-selector)
@@ -618,6 +619,31 @@ out, pure and tested, from the API's `CashFlowPayload`:
 - **Older data**: a projection saved by 2.8.9 has none of the 2.9.0 fields; the hero works out
   the first day below zero from `days`, and the cards that need the new fields don't show.
 - Every figure is `Money` or `formatMoney` inside a component that calls `usePrivacyMask()`.
+
+## Returns and warranties
+
+2.9.0 (wr-* mockups). `lib/cover.ts` is the pure half (chips and the days they land on, the
+limits as the API states them, time left in words, each line the sheet and the list say);
+`lib/coverApi.ts` the requests.
+
+- **Add transaction**: "Add return or warranty" under When, expenses only, never open by
+  itself. `CoverDatesFields` holds the chips (7/10/15/30 days, 6 months to 3 years, "Date…"
+  for any day up to the limit); a chip-set date moves when When moves (`followPurchase`), a
+  picked one stays. A new expense sends only the dates set; an edit only the ones changed. A
+  repeat ("Log again today") doesn't copy them.
+- **Detail sheet**: a Cover block for an expense with dates (the return bar, days left, the
+  warranty, "Return window closed on …"), with Mark returned (`MarkReturnedSheet`, one keyed
+  write with the refund) and Change dates (`CoverDatesSheet`). After a mark the sheet shows
+  the purchase as saved and the toast offers Undo; later, "Not returned" confirms first and
+  "Open refund" swaps the sheet to the refund. Deleting a returned purchase offers "Delete
+  with its refund" (`deleteTarget.transactionWithRefund`). A row with no dates shows the
+  dashed "Add return or warranty" row. Not on trip rows, transfers, income or refunds
+  (`canHaveCover`).
+- **List**: `app/warranties.tsx`, More › Your money after Trips, with "N soon" as the row's
+  status. Rows open the purchase; `?txn=<id>` (a reminder's link, `routeFor`) opens it on
+  arrival. Activity marks a returned purchase "Returned".
+- **Settings › Notifications**: "Returns and warranties", `prefs.notifications.cover`
+  (absent from an older API reads as on).
 
 ## Investments screens
 
