@@ -49,6 +49,10 @@ export const createIncome = async (req: Request, res: Response): Promise<void> =
             patternKey: body.patternKey ?? null,
         }], { session });
         return row;
+    }).catch((err: unknown) => {
+        // The unique index is the check for two at once.
+        if ((err as { code?: number }).code === 11000) throw AppError.duplicate(DUPLICATE);
+        throw err;
     });
     reply.created(res, toDTO(saved), "Expected income saved");
 };

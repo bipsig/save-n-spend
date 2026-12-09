@@ -265,6 +265,19 @@ test("expected income: inputs are checked, accounts must be yours and live, ids 
     assert.equal((await u.send("GET", "/cash-flow/income")).json.data[0].account, null);
 });
 
+test("Expect it monthly three times at once, each with its own key: one 201, two 409 (verify-2.9.0 X1)", async () => {
+    const u = await api.user("cashflow-race");
+    const body = { name: "Salary", amount: 100, anchorDay: 1, patternKey: "income:salary" };
+    const replies = await Promise.all([1, 2, 3].map((n) => u.send("POST", "/cash-flow/income", body, { headers: { "Idempotency-Key": `race-${n}-${Date.now()}` } })));
+    assert.deepEqual(replies.map((r) => r.status).sort(), [201, 409, 409], replies.map((r) => r.text).join("\n"));
+    for (const r of replies.filter((x) => x.status === 409)) failed(r, 409, "duplicate", "You already have an expected income for this suggestion");
+    assert.equal(await api.ro.col("expectedincomes").count({ userId: new ObjectId(u.id) }), 1);
+    // Hand-added ones have no pattern and may repeat; the index leaves them out.
+    for (const name of ["Rent in", "Rent in"]) assert.equal((await u.send("POST", "/cash-flow/income", { name, amount: 50, anchorDay: 5 })).status, 201);
+    const ix = (await api.db().collection("expectedincomes").indexes()).find((i) => i.name === "userId_1_patternKey_1_unique");
+    assert.deepEqual([ix?.unique, ix?.partialFilterExpression], [true, { patternKey: { $type: "string" } }]);
+});
+
 test("backup carries expected income; a backup without it leaves the user's as they are", async () => {
     setClock(NOV21);
     const u = await api.user("cashflow-backup");

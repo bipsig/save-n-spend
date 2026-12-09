@@ -25,5 +25,19 @@ const ExpectedIncomeSchema = new Schema<IExpectedIncome>({
 }, { timestamps: true });
 
 ExpectedIncomeSchema.index({ userId: 1 });
+// One expected income per detected pattern, so two saves at once can't both land (verify-2.9.0
+// X1). Hand-added ones have no pattern and are left out. Built by mongoose's autoIndex at boot;
+// if old duplicates exist the build fails, which is logged, and the check in createIncome
+// still refuses a third.
+export const PATTERN_INDEX_NAME = "userId_1_patternKey_1_unique";
+ExpectedIncomeSchema.index({ userId: 1, patternKey: 1 }, { unique: true, partialFilterExpression: { patternKey: { $type: "string" } }, name: PATTERN_INDEX_NAME });
 
-export default mongoose.model<IExpectedIncome>("ExpectedIncome", ExpectedIncomeSchema);
+const ExpectedIncome = mongoose.model<IExpectedIncome>("ExpectedIncome", ExpectedIncomeSchema);
+ExpectedIncome.on("index", (err?: Error) => {
+    // The code only: Mongo's text names the duplicate key, which is user data.
+    if (!err) return;
+    const code = (err as { code?: number }).code;
+    console.error(`ExpectedIncome index build failed (code ${code ?? "?"})${code === 11000 ? ": two expected incomes share a suggestion; remove one and restart" : ""}`);
+});
+
+export default ExpectedIncome;
