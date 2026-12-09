@@ -32,7 +32,15 @@ const CoverDatesSheet = forwardRef<BottomSheetModal, Props>(({ transaction, purc
   const [draft, setDraft] = useState<CoverDraft>(emptyCover());
   const [busy, setBusy] = useState(false);
   const { error, fail, clear } = useFormError();
-  const reset = () => { setDraft(emptyCover(transaction?.returnBy ?? null, transaction?.warrantyUntil ?? null, purchaseDay)); clear(); };
+  // The sheet's dismiss handler can be the one from when it was presented, so after a save it
+  // would put back the dates from before it; read the latest ones instead.
+  const latest = useRef({ transaction, purchaseDay });
+  latest.current = { transaction, purchaseDay };
+  const reset = () => {
+    const { transaction: t, purchaseDay: day } = latest.current;
+    setDraft(emptyCover(t?.returnBy ?? null, t?.warrantyUntil ?? null, day));
+    clear();
+  };
   useEffect(reset, [transaction?._id, transaction?.returnBy, transaction?.warrantyUntil, purchaseDay]);
 
   const invalid = !!dateProblem(purchaseDay, "returnBy", draft.returnBy) || !!dateProblem(purchaseDay, "warrantyUntil", draft.warrantyUntil);
