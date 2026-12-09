@@ -1077,6 +1077,8 @@ noon of that day in the zone), with `refundOf` set. `200` with the purchase.
 | `returnedOn` before the purchase day, or after today (account zone) | `400` `invalid_input`, `Returned on can't be before the purchase` / `Returned on can't be after today`. |
 | `refund.amount` over the price | `400` `invalid_input`, `The refund can't be more than the price`. Zero or less is `400` too. |
 | `refund.account` not one of the caller's live accounts | `400` `invalid_reference`, path `refund.account`. |
+| `refund.account` a person or an investment | `400` `invalid_input`, `A refund can only go back to a bank, cash, wallet or card account` (X3). |
+| Later, `PATCH /transactions/{id}` taking the purchase's `amount` below its refund, or the refund's above the price | `400` `invalid_input`, path `amount`, `The price can't be less than its refund` / `The refund can't be more than the price` (X2). |
 | Not an expense, or a refund | `409` `conflict`, `Only a purchase can be returned`. |
 | A trip row | `409` `conflict`, `This is part of a trip expense. Change it from the trip`. |
 | Already marked returned | `409` `conflict`, `This purchase is already marked returned`. |
@@ -2150,8 +2152,8 @@ in their calendar without changing the day's balance. Their warning still names 
 | `name` | string | 1–60 characters, trimmed. |
 | `amount` | integer | Paise, more than zero. |
 | `anchorDay` | integer | 1–31. |
-| `account` | string \| null? | One of your live accounts (any type), else 400 `invalid_reference`. Absent or null: counted. |
-| `patternKey` | string? | 1–200 characters: the `lastSeen.key` it came from. A second one with the same key is 409 `duplicate`. |
+| `account` | string \| null? | One of your live accounts, else 400 `invalid_reference`; and a bank, cash or wallet account (the kinds cash flow counts), else 400 `invalid_input`, `Expected income can only go into a bank, cash or wallet account` (2.9.0 verify X3; `PATCH` too). Absent or null: counted. |
+| `patternKey` | string? | 1–200 characters: the `lastSeen.key` it came from. A second one with the same key is 409 `duplicate`, also when two arrive at once: a unique partial index on `{userId, patternKey}` (string keys only, so hand-added ones may repeat) backs the check (X1). |
 
 201 with the stored row: `{ _id, name, amount, anchorDay, account, patternKey, createdAt, updatedAt }`.
 `PATCH /cash-flow/income/{id}` takes any of `name`, `amount`, `anchorDay`, `account` (at least
