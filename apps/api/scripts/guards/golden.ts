@@ -57,6 +57,11 @@ export const AGREED = {
         [/^GET \/goals data\.\d+\.deadlineDay$/, "2.8.9 row 231: a goal's target day"],
         [/^GET \/accounts data\.\d+\.investedSinceDay$/, "2.9.0 row 231: a holding saved before 2.8.9 carries its start day once read"],
         [/^GET \/backup data\.(bills\.\d+\.(dueDay|dueDayAt|anchorDay)|goals\.\d+\.(deadlineDay|deadlineDayAt)|accounts\.\d+\.(investedSinceDay|investedSinceDayAt))$/, "2.9.0 rows 231, 240: the backup is the stored records, which now hold the day and the instant written with it"],
+        [/^GET \/budgets(\?.*)? data\.\d+\.(kind|usualLimit)$/, "2.9.0 decision 4 a: where a budget's limit comes from (one month, repeating, override)"],
+        [/^GET \/cash-flow(\?.*)? data\.(firstBelowZero|totals|everyday|income|accounts|days\.\d+\.items\.\d+\.(counted|accountName|expectedIncomeId))$/, "2.9.0 Cash flow (design 1.8): first day below zero, totals, everyday split, income, accounts, counted items"],
+        [/^GET \/(auth\/me|users\/me) data\.prefs\.notifications\.cover$/, "2.9.0 W-3: the return and warranty reminders switch (default on)"],
+        [/^GET \/backup data\.expectedIncomes$/, "2.9.0 CF-4: backups carry expected income"],
+        [/^GET \/backup data\.transactions\.\d+\.(returnBy|warrantyUntil|returnedOn|refundId|refundOf)$/, "2.9.0 design 4: a purchase's return and warranty dates and refund links, as stored"],
     ] as [RegExp, string][],
     /** Values a later release changes on purpose, with the reason. The first match wins; an
      *  entry with a third element applies only when it accepts the two values. */
