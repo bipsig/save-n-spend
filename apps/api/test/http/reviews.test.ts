@@ -200,3 +200,25 @@ test("past five categories the rest is one Other row, and the shares add up to 1
     const sum = d.categories.reduce((s: number, x: { share: number }) => s + x.share, 0) + d.uncategorised.share + d.other.share;
     assert.equal(Math.round(sum * 10) / 10, 100);
 });
+
+test("one-off bills are due in the month of the day they name, through a zone change across the month edge", async () => {
+    const u = await api.user("reviews-due-zone");
+    const bank = await u.account("Bank", { startingBalance: 1_000_000 });
+    setClock("2026-04-10T06:30:00Z");
+    for (const [name, dueDate] of [["Insurance", "2026-05-01"], ["Fee", "2026-04-30"]]) {
+        assert.equal((await u.send("POST", "/bills", { name, amount: 1_000, dueDate, recurring: false, account: bank })).status, 201);
+    }
+    setClock("2026-06-15T06:30:00Z");
+    const due = async () => {
+        const [may, april] = await Promise.all([-1, -2].map((offset) => u.send("GET", `/reviews?period=month&offset=${offset}`)));
+        return [april.json.data.bills.dueCount, may.json.data.bills.dueCount];
+    };
+    assert.deepEqual(await due(), [1, 1], "in Kolkata");
+    // West across the edge through the app: the bills are re-anchored and keep their days.
+    assert.equal((await u.send("PATCH", "/users/me", { prefs: { timeZone: "Europe/London" } })).status, 200);
+    assert.deepEqual(await due(), [1, 1], "in London");
+    // The zone moved with the instants left where London wrote them (as a restore or an older
+    // API can leave them): 1 May's midnight in London is 30 April in Los Angeles.
+    await api.db().collection("users").updateOne({ email: u.email }, { $set: { "prefs.timeZone": "America/Los_Angeles" } });
+    assert.deepEqual(await due(), [1, 1], "in Los Angeles, read by the stored day");
+});

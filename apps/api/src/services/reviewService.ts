@@ -11,7 +11,7 @@ import { daysLate, withBillDays } from "./billService";
 import { noSpendDays } from "./reviewMath";
 import { flowTotals, loggingStreak, netWorth as netWorthNow, spendByDay, spendDayKeys } from "./figures";
 import { wholeDays } from "./highlightSnapshotMath";
-import { addDaysInZone, partsInZone } from "../utils/timezone";
+import { addDaysInZone, dayKeyInZone, partsInZone } from "../utils/timezone";
 import { formatAmount, formatPercent } from "../utils/money";
 import type { ReviewPayload } from "@save-n-spend/types";
 import { everydayMatch, rowsFor, TRIPS_CATEGORY, type TripRule } from "./tripEntries";
@@ -132,14 +132,20 @@ export const buildReview = async (
         }
     }
 
-    const [contributionRows, paidBills, dueBills] = await Promise.all([
+    const [contributionRows, paidBills, dueRows] = await Promise.all([
         GoalContributionLog.aggregate<{ _id: mongoose.Types.ObjectId; total: number }>([
             { $match: { userId: oid, createdAt: { $gte: start, $lt: end } } },
             { $group: { _id: "$goalId", total: { $sum: "$amount" } } },
         ]),
         Bill.find({ userId: oid, lastPaidAt: { $gte: start, $lt: end } }).select("name dueDate dueDay dueDayAt lastPaidAt recurring").lean(),
-        Bill.find({ userId: oid, recurring: { $ne: true }, dueDate: { $gte: start, $lt: end } }).countDocuments(),
+        // One-off bills due in the period, by the calendar day each names (`withBillDays`), so a
+        // due instant written in another zone can't put a month-edge bill in the next month.
+        // Read with two days' margin either side, which covers any zone's offset.
+        Bill.find({ userId: oid, recurring: { $ne: true }, dueDate: { $gte: addDaysInZone(start, zone, -2), $lt: addDaysInZone(end, zone, 2) } })
+            .select("dueDate dueDay dueDayAt anchorDay").lean(),
     ]);
+    const [firstDay, endDay] = [dayKeyInZone(start, zone), dayKeyInZone(end, zone)];
+    const dueBills = dueRows.map((b) => withBillDays(b, zone).dueDay).filter((day) => day >= firstDay && day < endDay).length;
 
     const goalNames = contributionRows.length > 0
         ? new Map((await Goal.find({ _id: { $in: contributionRows.map((r) => r._id) } }).select("name").lean())

@@ -2046,7 +2046,7 @@ from the user document (default `INR`).
 | `habits` | object | `streakAtEnd` (streak ending on the period's last day), `activeDays` (days with any non-adjustment transaction), `totalDays`, `noSpendDays` (days with no `expense`, from 2.9.0; before, `totalDays - activeDays`). |
 | `netWorth` | object \| null | `{ total, previousTotal }` at the period's two boundaries. Month only; `null` for a week, or when history does not reach back. Counts the same accounts as today's net worth from 2.8.4 ([Net-worth history](#net-worth-history)). |
 | `goals` | `ReviewGoalContribution[]` | Goals with a logged contribution in the period, biggest first. Name falls back to `Goal` for a deleted goal. |
-| `bills` | `ReviewBillSummary` | `paidCount` (bills with `lastPaidAt` in the period, recurring included), `dueCount` and `late` (one-off bills only; a recurring bill's past due dates are not recoverable). |
+| `bills` | `ReviewBillSummary` | `paidCount` (bills with `lastPaidAt` in the period, recurring included), `dueCount` and `late` (one-off bills only; a recurring bill's past due dates are not recoverable). `dueCount` goes by the bill's stored calendar day (`dueDay`, 2.9.0), so a zone change can't move a bill due on a month edge into the next month. |
 | `investments` | `ReviewInvestments \| null` | `contributed` (transfers into non-archived holdings), `portfolioChange` (net of value adjustments), `biggestGainer`. `null` when the user has no investment accounts. |
 
 `timeline` holds only what is real: the biggest expense, up to 5 highlight
