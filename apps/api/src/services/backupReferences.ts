@@ -16,10 +16,11 @@ export type BackupDocs = {
     trips?: Doc[];
     tripExpenses?: Doc[];
     goalContributionLogs?: Doc[];
+    expectedIncomes?: Doc[];
 };
 
 export type Target = "accounts" | "categories" | "trips" | "tripExpenses" | "goals";
-type Source = "transactions" | "bills" | "budgets" | "categories" | "trips" | "tripExpenses" | "goalContributionLogs";
+type Source = "transactions" | "bills" | "budgets" | "categories" | "trips" | "tripExpenses" | "goalContributionLogs" | "expectedIncomes";
 
 /** [collection, dotted path (arrays are walked at any step), collection it must name] */
 export const REFERENCES: [Source, string, Target][] = [
@@ -41,6 +42,7 @@ export const REFERENCES: [Source, string, Target][] = [
     ["tripExpenses", "paidFrom", "accounts"],
     ["tripExpenses", "shares.account", "accounts"],
     ["goalContributionLogs", "goalId", "goals"],
+    ["expectedIncomes", "account", "accounts"],
 ];
 
 export type Reference = { collection: string; field: string; id: string; target: Target };

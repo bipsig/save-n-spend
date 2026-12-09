@@ -71,7 +71,7 @@ const PUBLIC = new Set([
 
 type Ctx = {
     user: TestUser; bank: string; person: string; invest: string; cat: string; myCat: string; tx: string; bill: string;
-    budget: string; goal: string; notification: string; trip: string; tripExpense: string; backup: Record<string, unknown>;
+    budget: string; goal: string; notification: string; trip: string; tripExpense: string; income: string; backup: Record<string, unknown>;
 };
 type IdKey = Exclude<keyof Ctx, "user" | "backup">;
 
@@ -110,6 +110,7 @@ const seed = async (u: TestUser): Promise<Ctx> => {
     c.notification = String((await api.ro.col("notifications").find<{ _id: ObjectId }>({ userId: new ObjectId(u.id) }))[0]._id);
     c.trip = await created(u, "/trips", tripDraft(c));
     c.tripExpense = await created(u, `/trips/${c.trip}/expenses`, youPaid(c));
+    c.income = await created(u, "/cash-flow/income", { name: "Matrix salary", amount: 100_000, anchorDay: 28, account: bank });
     c.backup = (await u.send("GET", "/backup")).json.data;
     return c;
 };
@@ -117,7 +118,7 @@ const seed = async (u: TestUser): Promise<Ctx> => {
 /** The record a path parameter names, by the segment in front of it. */
 const OWNER: Record<string, IdKey> = {
     accounts: "bank", categories: "myCat", category: "myCat", transactions: "tx", bills: "bill", budgets: "budget",
-    goals: "goal", notifications: "notification", investments: "invest", trips: "trip", expenses: "tripExpense",
+    goals: "goal", notifications: "notification", investments: "invest", trips: "trip", expenses: "tripExpense", income: "income",
 };
 const ownerOf = (r: Route, param: string): IdKey => {
     const parts = r.path.split("/");
@@ -310,6 +311,21 @@ const SPECS: Record<string, Spec> = {
     "POST /api/v1/recurring/dismiss": { body: () => ({ key: "matrix" }) },
 
     "GET /api/v1/cash-flow": {},
+    "GET /api/v1/cash-flow/income": {},
+    "POST /api/v1/cash-flow/income": {
+        body: (c) => ({ name: "Matrix pay", amount: 100_000, anchorDay: 1, account: c.bank }),
+        keyed: async (c) => ({ path: "/cash-flow/income", body: { name: "Keyed pay", amount: 100, anchorDay: 2, account: c.bank }, other: { body: { name: "Keyed pay", amount: 200, anchorDay: 2, account: c.bank } } }),
+    },
+    "PATCH /api/v1/cash-flow/income/:id": {
+        body: () => ({ amount: 120_000 }),
+        keyed: async (c) => {
+            const id = await created(c.user, "/cash-flow/income", { name: "Keyed edit", amount: 100, anchorDay: 3 });
+            return { path: `/cash-flow/income/${id}`, body: { amount: 300 }, other: { body: { amount: 400 } } };
+        },
+    },
+    "DELETE /api/v1/cash-flow/income/:id": {
+        keyed: async (c) => ({ path: `/cash-flow/income/${await created(c.user, "/cash-flow/income", { name: "Keyed stop", amount: 100, anchorDay: 4 })}`, other: { path: `/cash-flow/income/${MISSING}` } }),
+    },
 
     "POST /api/v1/diagnostics/client-errors": { body: () => ({ message: "Matrix probe" }) },
     "GET /api/v1/diagnostics/requests": {},
@@ -395,7 +411,7 @@ const SPECS: Record<string, Spec> = {
 const OWNED: [Parameters<TestApi["ro"]["col"]>[0], string][] = [
     ["users", "_id"], ["accounts", "userId"], ["transactions", "userId"], ["categories", "userId"], ["goals", "userId"],
     ["goalcontributionlogs", "userId"], ["bills", "userId"], ["budgets", "userId"], ["trips", "userId"], ["tripexpenses", "userId"],
-    ["notifications", "userId"], ["highlightlogs", "userId"], ["recurringdismissals", "userId"], ["idempotencyrecords", "userId"],
+    ["notifications", "userId"], ["highlightlogs", "userId"], ["recurringdismissals", "userId"], ["idempotencyrecords", "userId"], ["expectedincomes", "userId"],
 ];
 /** Everything stored for one user, sorted, as text. Request logs are left out: they are written after the reply. */
 const snapshot = async (userId: string) => JSON.stringify(await Promise.all(OWNED.map(async ([col, field]) =>
@@ -468,7 +484,7 @@ test("signed out: every route but the allowlist is 401 with the error shape; the
 });
 
 test("lists and reports: another user's records never appear in a GET", async () => {
-    const theirs = [a.user.email, a.user.id, a.bank, a.person, a.invest, a.myCat, a.tx, a.bill, a.budget, a.goal, a.notification, a.trip, a.tripExpense];
+    const theirs = [a.user.email, a.user.id, a.bank, a.person, a.invest, a.myCat, a.tx, a.bill, a.budget, a.goal, a.notification, a.trip, a.tripExpense, a.income];
     for (const r of ROUTES.filter((x) => x.method === "GET" && !isPublic(x) && !params(x).length)) {
         const res = await b.user.send("GET", rel(r.path));
         assert.equal(res.status, 200, `${r.key}: ${res.status} ${res.text.slice(0, 300)}`);

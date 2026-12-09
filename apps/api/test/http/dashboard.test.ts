@@ -514,7 +514,7 @@ test("bills and health share one bill state: a one-off paid last month is settle
     assert.deepEqual(by.bills, { key: "bills", label: "Bills", score: 0, weight: 20, value: "1 of 1 late", verdict: "Off track",
         hint: "Rent is overdue by 69 days. This is the quickest thing on the list to fix." });
     const flow = (await u.send("GET", "/cash-flow")).json.data as { days: { date: string; items: { name: string; overdue?: boolean }[] }[] };
-    assert.deepEqual(flow.days[0].items.filter((i) => i.name === "Rent"), [{ kind: "bill", name: "Rent", amount: 50_000, billId: rent, overdue: true }]);
+    assert.deepEqual(flow.days[0].items.filter((i) => i.name === "Rent"), [{ kind: "bill", name: "Rent", amount: 50_000, billId: rent, counted: true, overdue: true }]);
     assert.ok(flow.days.every((d) => d.items.every((i) => i.name !== "Insurance")));
     // Paying again is still allowed: April is not settled.
     assert.equal((await u.send("POST", `/bills/${rent}/pay`, { account: b })).status, 200);

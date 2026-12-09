@@ -35,6 +35,7 @@ const LABELS: Record<string, string> = {
     version: "The backup file", exportedAt: "The backup file", preferences: "The backup file", currency: "The backup file",
     accounts: "The backup file", categories: "The backup file", transactions: "The backup file", budgets: "The backup file",
     bills: "The backup file", goals: "The backup file", tripExpenses: "The backup file",
+    anchorDay: "Day of the month", patternKey: "Suggestion", oneOffs: "One-offs", expectedIncomes: "The backup file",
 };
 
 const FALLBACK = "Something in the request";

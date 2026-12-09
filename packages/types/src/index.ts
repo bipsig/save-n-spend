@@ -314,6 +314,78 @@ export interface CashFlowItem {
   basedOnMonths?: number
   /** A bill already past due, carried onto today. */
   overdue?: boolean
+  /** From 2.9.0: false when it lands in or leaves an account cash flow doesn't count (a card,
+   *  an investment), so it shows on its day but doesn't move the balance. */
+  counted?: boolean
+  /** From 2.9.0: an income the user said to expect monthly. */
+  expectedIncomeId?: string
+  /** From 2.9.0: the account it's paid from or into, when one is set. */
+  accountName?: string
+}
+
+export interface ExpectedIncome {
+  _id: string
+  name: string
+  amount: number
+  /** 1–31; a short month takes its last day. */
+  anchorDay: number
+  account: string | null
+  patternKey: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** One of the accounts cash flow starts from. */
+export interface CashFlowAccount {
+  _id: string
+  name: string
+  type: AccountType
+  balance: number
+}
+
+export interface CashFlowLeftOut {
+  count: number
+  /** As stored: a card owed is negative. */
+  balance: number
+}
+
+/** The last income seen, offered as "Expect it monthly" when nothing is expected. */
+export interface CashFlowLastIncome {
+  title: string
+  amount: number
+  /** Zone-local `YYYY-MM-DD`. */
+  date: string
+  /** False when a smaller income came in after it. */
+  latest: boolean
+  /** Its pattern key, for "It's not regular" (POST /recurring/dismiss). */
+  key: string
+  /** The sheet's prefill: the average of up to the last 3 with the same name. */
+  suggestion: { name: string; amount: number; anchorDay: number; account: string | null; basedOn: string[] }
+}
+
+export interface CashFlowEveryday {
+  regularPerDay: number
+  oneOffPerDay: number
+  /** Days of spending the figure rests on (at most 90); under 14 it's a first guess. */
+  days: number
+  from: string | null
+  regularCount: number
+  oneOffCount: number
+  /** Paise: an expense of this or more is a one-off. */
+  threshold: number
+  biggest: { title: string; amount: number }[]
+  /** Whether `dailySpend` includes the one-offs (`?oneOffs=0` leaves them out). */
+  oneOffsCounted: boolean
+}
+
+export interface CashFlowTotals {
+  /** Over the projection, counted items only: startBalance + income − bills − sips − everyday = endBalance. */
+  income: number
+  bills: number
+  sips: number
+  everyday: number
+  /** The part of `everyday` that is one-offs (0 when they're left out). */
+  oneOffs: number
 }
 
 export interface CashFlowDay {
@@ -333,6 +405,13 @@ export interface CashFlowPayload {
   days: CashFlowDay[]
   lowest: { date: string; balance: number }
   endBalance: number
+  // From 2.9.0. Optional: a projection saved on the phone by an older version has none.
+  /** The first day that ends below zero; null if none does. */
+  firstBelowZero?: { date: string; balance: number } | null
+  totals?: CashFlowTotals
+  everyday?: CashFlowEveryday
+  income?: { expected: (ExpectedIncome & { counted: boolean })[]; lastSeen: CashFlowLastIncome | null }
+  accounts?: { counted: CashFlowAccount[]; left: { cards: CashFlowLeftOut; investments: CashFlowLeftOut; people: CashFlowLeftOut } }
 }
 
 // Types only in this package — it ships as TypeScript source and every consumer imports it

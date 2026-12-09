@@ -1,4 +1,4 @@
-import type { CashFlowDay, CashFlowItem, CashFlowPayload } from "@save-n-spend/types";
+import type { CashFlowDay, CashFlowItem, CashFlowPayload, CashFlowTotals } from "@save-n-spend/types";
 import {
     addDaysInZone,
     addMonthsInZone,
@@ -15,7 +15,8 @@ import { billState, stepDueDay, withBillDays } from "./billService";
 //   balance(day) = balance(day − 1) + income − bills − dailySpend
 //
 // Today carries its items but not a day of typical spending — part of it has already
-// happened and is in the starting balance.
+// happened and is in the starting balance. An item with `counted: false` (paid from a card,
+// or income into an investment) is on its day but left out of the balance and the totals.
 
 export type ProjectionBill = {
     id: string;
@@ -30,6 +31,9 @@ export type ProjectionBill = {
     frequency?: "monthly" | "yearly";
     toInvestment?: string | null;
     pausedAt?: Date | null;
+    /** False when it's paid from an account cash flow doesn't count. Absent: counted. */
+    counted?: boolean;
+    accountName?: string | null;
 };
 
 export type ProjectionIncome = {
@@ -40,14 +44,53 @@ export type ProjectionIncome = {
     occurrences: number;
 };
 
+/** An income the user said to expect monthly. */
+export type ProjectionExpected = {
+    id: string;
+    name: string;
+    amount: number;
+    anchorDay: number;
+    counted: boolean;
+    accountName?: string | null;
+    /** normalizeTitle(name): how an income that came in is recognised. */
+    matchKey: string;
+};
+
+/** An income that already came in: normalizeTitle(title), paise, zone-local day. */
+export type ArrivedIncome = { matchKey: string; amount: number; day: string };
+
 /** Expected income this many days late still counts as coming (put on today) rather than
  *  skipped to next month — salary a couple of days late is normal. */
 const LATE_INCOME_GRACE_DAYS = 7;
 const DAY_MS = 86_400_000;
+/** An expected income counts as in for its month when one with the same name, within this
+ *  share of its amount, came in from ARRIVED_BEFORE days before its day to ARRIVED_AFTER after. */
+const ARRIVED_TOLERANCE = 0.2;
+const ARRIVED_BEFORE = 10;
+const ARRIVED_AFTER = 20;
+
+const dayIndex = (key: string): number =>
+    Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))) / DAY_MS;
 
 /** Last day of next month, in the zone. The calendar pages through this month and next. */
 export const horizonEnd = (now: Date, zone: string): Date =>
     addDaysInZone(addMonthsInZone(startOfMonthInZone(now, zone), zone, 2), zone, -1);
+
+/** An expected income's days from last month to `endKey`: its anchor day, or the month's last
+ *  day when the month is shorter. */
+export const expectedDays = (anchorDay: number, todayKey: string, endKey: string): string[] => {
+    const out: string[] = [];
+    for (let n = -1; ; n++) {
+        const key = stepDueDay(`${todayKey.slice(0, 7)}-01`, anchorDay, "monthly", n);
+        if (key > endKey) return out;
+        out.push(key);
+    }
+};
+
+export type Projection = CashFlowPayload & {
+    firstBelowZero: { date: string; balance: number } | null;
+    totals: CashFlowTotals;
+};
 
 export const projectCashFlow = (input: {
     now: Date;
@@ -56,7 +99,11 @@ export const projectCashFlow = (input: {
     dailySpend: number;
     bills: ProjectionBill[];
     income: ProjectionIncome[];
-}): CashFlowPayload => {
+    expected?: ProjectionExpected[];
+    arrived?: ArrivedIncome[];
+    /** The part of dailySpend that is one-offs, for `totals.oneOffs`. */
+    oneOffPerDay?: number;
+}): Projection => {
     const { now, zone, startBalance, dailySpend } = input;
     const todayKey = dayKeyInZone(now, zone);
     const endKey = dayKeyInZone(horizonEnd(now, zone), zone);
@@ -81,6 +128,8 @@ export const projectCashFlow = (input: {
             name: bill.name,
             amount: bill.amount,
             billId: bill.id,
+            counted: bill.counted ?? true,
+            ...(bill.accountName ? { accountName: bill.accountName } : {}),
         };
         // Already past due and unpaid: it still has to be paid, so it lands today.
         if (state.status === "overdue") {
@@ -100,6 +149,37 @@ export const projectCashFlow = (input: {
         }
     }
 
+    const today = dayIndex(todayKey);
+    // Each income that came in settles one month only.
+    const used = new Set<ArrivedIncome>();
+    for (const exp of input.expected ?? []) {
+        const item: CashFlowItem = {
+            kind: "income",
+            name: exp.name,
+            amount: exp.amount,
+            expectedIncomeId: exp.id,
+            counted: exp.counted,
+            ...(exp.accountName ? { accountName: exp.accountName } : {}),
+        };
+        for (const key of expectedDays(exp.anchorDay, todayKey, endKey)) {
+            const at = dayIndex(key);
+            const arrival = (input.arrived ?? []).find((a) => !used.has(a)
+                && a.matchKey === exp.matchKey
+                && Math.abs(a.amount - exp.amount) <= exp.amount * ARRIVED_TOLERANCE
+                && dayIndex(a.day) >= at - ARRIVED_BEFORE
+                && dayIndex(a.day) <= at + ARRIVED_AFTER);
+            if (arrival) {
+                used.add(arrival);
+                continue;
+            }
+            if (key < todayKey) {
+                if (today - at <= LATE_INCOME_GRACE_DAYS) place(todayKey, item);
+                continue;
+            }
+            place(key, item);
+        }
+    }
+
     for (const inc of input.income) {
         const item: CashFlowItem = {
             kind: "income",
@@ -107,6 +187,7 @@ export const projectCashFlow = (input: {
             amount: inc.amount,
             patternKey: inc.key,
             basedOnMonths: inc.occurrences,
+            counted: true,
         };
         for (let n = 1; ; n++) {
             const at = addMonthsInZone(inc.lastAt, zone, n);
@@ -124,17 +205,36 @@ export const projectCashFlow = (input: {
     }
 
     const days: CashFlowDay[] = [];
+    const totals: CashFlowTotals = { income: 0, bills: 0, sips: 0, everyday: 0, oneOffs: 0 };
     let balance = startBalance;
     let lowest: { date: string; balance: number } | null = null;
+    let firstBelowZero: { date: string; balance: number } | null = null;
     for (let cursor = startOfDayInZone(now, zone), i = 0; ; cursor = addDaysInZone(cursor, zone, 1), i++) {
         const key = dayKeyInZone(cursor, zone);
         if (key > endKey) break;
         const items = itemsByDay.get(key) ?? [];
-        if (i > 0) balance -= dailySpend;
-        for (const item of items) balance += item.kind === "income" ? item.amount : -item.amount;
+        if (i > 0) {
+            balance -= dailySpend;
+            totals.everyday += dailySpend;
+            totals.oneOffs += input.oneOffPerDay ?? 0;
+        }
+        for (const item of items) {
+            if (item.counted === false) continue;
+            balance += item.kind === "income" ? item.amount : -item.amount;
+            totals[item.kind === "income" ? "income" : item.kind === "sip" ? "sips" : "bills"] += item.amount;
+        }
         days.push({ date: key, items, balance });
         if (!lowest || balance < lowest.balance) lowest = { date: key, balance };
+        if (!firstBelowZero && balance < 0) firstBelowZero = { date: key, balance };
     }
 
-    return { startBalance, dailySpend, days, lowest: lowest ?? { date: todayKey, balance: startBalance }, endBalance: balance };
+    return {
+        startBalance,
+        dailySpend,
+        days,
+        lowest: lowest ?? { date: todayKey, balance: startBalance },
+        endBalance: balance,
+        firstBelowZero,
+        totals,
+    };
 };

@@ -18,7 +18,7 @@ import { sentPushes } from "./env";
 export type { Reply, Send };
 export { sentPushes };
 
-const COLLECTIONS = ["users", "accounts", "transactions", "categories", "goals", "goalcontributionlogs", "bills", "budgets", "trips", "tripexpenses", "idempotencyrecords", "notifications", "highlightlogs", "requestlogs", "recurringdismissals"] as const;
+const COLLECTIONS = ["users", "accounts", "transactions", "categories", "goals", "goalcontributionlogs", "bills", "budgets", "trips", "tripexpenses", "idempotencyrecords", "notifications", "highlightlogs", "requestlogs", "recurringdismissals", "expectedincomes"] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
 
 export const PASSWORD = "test-pass-1234";

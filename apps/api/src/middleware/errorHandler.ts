@@ -34,6 +34,7 @@ type RequestLike = Pick<Request, "originalUrl"> & { body?: unknown; query?: unkn
 const THING_IN_PATH: Record<string, string> = {
     accounts: "account", categories: "category", category: "category", transactions: "transaction", budgets: "budget",
     bills: "bill", goals: "goal", notifications: "notification", investments: "holding", trips: "trip", expenses: "expense",
+    income: "expected income",
 };
 
 /** A body or query key that names a record → what the user has of them. */
