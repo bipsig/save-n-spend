@@ -34,6 +34,83 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2.9.0",
+    build: 28,
+    date: "2026-12-09",
+    headline: "See what's coming, and keep what you bought covered",
+    notes: [
+      {
+        kind: "new",
+        title: "Cash flow tells you the first day you'd go below zero.",
+        detail: "It leads with today's balance and that day, then shows what changes by the end: income, bills, SIPs and everyday spending, each one you can open. Tap Which accounts count to see what's in the balance.",
+        highlight: true,
+        link: "/cash-flow",
+      },
+      {
+        kind: "new",
+        title: "Expect your income every month.",
+        detail: "When no income is coming, Cash flow offers your last one to expect on its day each month, so the projection counts your salary before a third payday shows up. Change or stop it from its day on the calendar.",
+        link: "/cash-flow",
+      },
+      {
+        kind: "new",
+        title: "Return and warranty dates on your purchases.",
+        detail: "Add a return-by or warranty date to an expense with one tap, get a reminder before each one closes, and mark a purchase returned with its refund in one go. Everything covered is under More, in Warranties & returns.",
+        highlight: true,
+        link: "/warranties",
+      },
+      {
+        kind: "new",
+        title: "Budgets carry over to the next month.",
+        detail: "A budget now repeats every month until you stop it. Change one month only, or from this month on, and past months keep what they had. Your latest budgets already repeat.",
+        highlight: true,
+        link: "/budget",
+      },
+      {
+        kind: "improved",
+        title: "Investments count what's invested at average cost.",
+        detail: "Redeeming part of a holding takes out its share of what you put in, and what it made over that shows as realised gain beside the gain still invested.",
+        link: "/investments",
+      },
+      {
+        kind: "improved",
+        title: "Every export goes through one sheet.",
+        detail: "Activity, Insights and Investments share the same choices, Activity's export keeps the filters you set, and files are named for the period they cover.",
+      },
+      {
+        kind: "improved",
+        title: "The bell stays current.",
+        detail: "It reloads after you spend, pay a bill or add to a goal, paying a bill can raise a budget alert, and a budget alert shows on the lock screen too, without amounts when privacy mode is on.",
+      },
+      {
+        kind: "improved",
+        title: "A Home tile opens on the first tap, even with amounts hidden.",
+        detail: "With privacy mode on, a long press on the tile shows its amounts for ten seconds, as the eye at the top does.",
+      },
+      {
+        kind: "fixed",
+        title: "Dates stay put across time zones and clock changes.",
+        detail: "Bills, goals and holdings keep the day you picked when your phone or your account changes time zone, and a time in the hour clocks skip stays as you set it.",
+      },
+      {
+        kind: "fixed",
+        title: "Offline screens say how old they are.",
+        detail: "A screen with no saved copy names the day the app was last online, saved copies are kept for the period they covered and cleared after two weeks unused, and transactions waiting to send look the same on Home and Activity.",
+      },
+      {
+        kind: "fixed",
+        title: "Totals agree from screen to screen.",
+        detail: "Flow totals, no-spend days, rates, net worth and your streak are worked out once, pace to save follows the month's own spending, and Month in review counts one-off bills on the day they're due.",
+      },
+      {
+        kind: "fixed",
+        title: "Accounts shows group totals while you peek.",
+        detail: "With privacy mode on, peeking now reveals each group's total in Accounts as well as each account.",
+        link: "/manage-accounts",
+      },
+    ],
+  },
+  {
     version: "2.8.9",
     build: 27,
     date: "2026-12-01",

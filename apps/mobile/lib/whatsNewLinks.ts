@@ -6,6 +6,7 @@ const DESTINATIONS: Record<string, string> = {
   "/activity": "Activity",
   "/bills": "Bills",
   "/bills?suggestions=1": "Bills, with the recurring payments it found",
+  "/budget": "Budget",
   "/cash-flow": "Cash flow",
   "/health": "your health score",
   "/help": "Help & FAQ",
@@ -17,6 +18,7 @@ const DESTINATIONS: Record<string, string> = {
   "/manage-accounts": "Accounts",
   "/review-history": "your reviews",
   "/trips": "Trips",
+  "/warranties": "Warranties & returns",
   "/whats-new": "What's new",
 };
 
