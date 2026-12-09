@@ -12,6 +12,7 @@ import { toDTO } from "../utils/dto";
 import * as reply from "../utils/response";
 import { resolveZone } from "../utils/userZone";
 import { dayKeyInZone, instantInZone } from "../utils/timezone";
+import { OWN_TYPES } from "../constants";
 
 // Returns and warranties (2.9.0, design 4): marking a purchase returned with its refund in one
 // transaction, taking that back, and the Warranties & returns list.
@@ -21,6 +22,8 @@ const ONLY_PURCHASE = conflict("Only a purchase can be returned");
 const TRIP_ROW = conflict("This is part of a trip expense", "Change it from the trip");
 const ALREADY = conflict("This purchase is already marked returned");
 const NOT_RETURNED = conflict("This purchase isn't marked returned");
+
+const NOT_OWN = "A refund can only go back to a bank, cash, wallet or card account";
 
 const invalid = (path: string, message: string) => new AppError(400, message, { code: "invalid_input", issues: [{ path, message }] });
 
@@ -49,7 +52,9 @@ export const markReturned = async (req: Request, res: Response): Promise<void> =
 
         let refundId = null;
         if (refund) {
-            await requireLiveAccounts(userId, [{ path: "refund.account", id: refund.account, label: "The account it goes back to", things: "accounts" }], session);
+            const found = await requireLiveAccounts(userId, [{ path: "refund.account", id: refund.account, label: "The account it goes back to", things: "accounts" }], session);
+            // Your own money only (verify-2.9.0 X3): a refund into a holding would move its value.
+            if (!(OWN_TYPES as readonly string[]).includes(found.get(refund.account.toLowerCase())!.type)) throw invalid("refund.account", NOT_OWN);
             const [made] = await Transaction.create([{
                 userId,
                 type: "income",

@@ -8,8 +8,8 @@ export interface IExpectedIncome extends Document {
     amount: number;
     /** Day of the month it arrives on, 1-31; a short month takes its last day. */
     anchorDay: number;
-    /** Where it lands; it moves the projected balance only if this is a bank, cash or wallet
-     *  account. Null: counted, as an unset bill account is. */
+    /** Where it lands: a bank, cash or wallet account, the kinds cash flow counts (the API
+     *  refuses others from 2.9.0 on, verify X3). Null: counted, as an unset bill account is. */
     account: mongoose.Types.ObjectId | null;
     /** The detected pattern it was confirmed from, so that pattern isn't expected twice. */
     patternKey: string | null;

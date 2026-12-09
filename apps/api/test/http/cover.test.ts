@@ -132,6 +132,14 @@ test("Mark returned refuses what it can't be", async () => {
     failed(await me.send("POST", `/transactions/${id}/return`, { returnedOn: "2026-12-03", refund: { amount: 249_901, account: card } }), 400, "invalid_input", "The refund can't be more than the price");
     failed(await me.send("POST", `/transactions/${id}/return`, { returnedOn: "2026-12-03", refund: { amount: 0, account: card } }), 400, "invalid_input");
     failed(await me.send("POST", `/transactions/${id}/return`, { returnedOn: "2026-12-03", refund: { amount: 1, account: theirs } }), 400, "invalid_reference");
+    // Never into a person or a holding (verify-2.9.0 X3); the card and bank cases pass elsewhere.
+    for (const type of ["person", "investment"]) {
+        const target = await me.account(`Refund ${type}`, { type, startingBalance: 0 });
+        const r = await me.send("POST", `/transactions/${id}/return`, { returnedOn: "2026-12-03", refund: { amount: 1, account: target } });
+        failed(r, 400, "invalid_input", "A refund can only go back to a bank, cash, wallet or card account");
+        assert.equal(r.json.issues[0].path, "refund.account");
+        assert.equal(await balance(me, target), 0);
+    }
     failed(await me.send("POST", `/transactions/${id}/return`, { returnedOn: "2026-12-03", extra: 1 }), 400, "invalid_input");
     failed(await other.send("POST", `/transactions/${id}/return`, { returnedOn: "2026-12-03" }), 404, "not_found");
     failed(await other.send("DELETE", `/transactions/${id}/return`), 404, "not_found");

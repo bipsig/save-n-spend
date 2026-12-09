@@ -10,6 +10,7 @@ import { AppError } from "../utils/AppError";
 import { inTransaction } from "../utils/inTransaction";
 import { notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
+import { isSpendable } from "../services/accountGroups";
 
 export const cashFlow = async (req: Request, res: Response): Promise<void> => {
     const { query: { oneOffs } } = req.valid as Valid<typeof cashFlowSchemas>;
@@ -18,10 +19,15 @@ export const cashFlow = async (req: Request, res: Response): Promise<void> => {
     reply.ok(res, payload, "Cash flow fetched");
 };
 
+const NOT_COUNTED = "Expected income can only go into a bank, cash or wallet account";
+
+// Yours, live, and one cash flow counts (verify-2.9.0 X3): income into a card, a person or a
+// holding would never reach the balance it projects.
 const requireAccount = async (userId: string, account: string | null | undefined): Promise<void> => {
-    if (account && !(await Account.exists({ _id: account, userId, isArchived: false }))) {
-        throw AppError.invalidReference("account", "The account it goes to", "accounts");
-    }
+    if (!account) return;
+    const found = await Account.findOne({ _id: account, userId, isArchived: false }).select("type").lean();
+    if (!found) throw AppError.invalidReference("account", "The account it goes to", "accounts");
+    if (!isSpendable(found.type)) throw new AppError(400, NOT_COUNTED, { code: "invalid_input", issues: [{ path: "account", message: NOT_COUNTED }] });
 };
 
 const DUPLICATE = "an expected income for this suggestion";

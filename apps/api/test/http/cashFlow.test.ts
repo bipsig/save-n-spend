@@ -144,9 +144,11 @@ test("Expect it monthly: on the 28th each month, above zero; the 31st steps to m
     const r = await u.send("PATCH", `/cash-flow/income/${id}`, { anchorDay: 31 });
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(incomeDays(await flow(u)), ["2026-11-30", "2026-12-31"]);
-    // Into an investment: on its day, not in the balance.
+    // Into an investment: refused from verify-2.9.0 X3. One saved before that (set here in the
+    // database) shows on its day, not in the balance.
     const fund = await u.account("Fund", { type: "investment", startingBalance: 0 });
-    assert.equal((await u.send("PATCH", `/cash-flow/income/${id}`, { account: fund })).status, 200);
+    failed(await u.send("PATCH", `/cash-flow/income/${id}`, { account: fund }), 400, "invalid_input");
+    await api.db().collection("expectedincomes").updateOne({ _id: new ObjectId(id) }, { $set: { account: new ObjectId(fund) } });
     const inv = await flow(u);
     assert.equal(inv.totals.income, 0);
     assert.equal(inv.days.find((d) => d.date === "2026-11-30")!.items[0].counted, false);
@@ -251,7 +253,22 @@ test("expected income: inputs are checked, accounts must be yours and live, ids 
     }
     failed(await u.send("POST", "/cash-flow/income", { ...ok, account: theirs }), 400, "invalid_reference");
     failed(await u.send("POST", "/cash-flow/income", { ...ok, account: old }), 400, "invalid_reference");
+    // Only the kinds cash flow counts (verify-2.9.0 X3).
+    const NOT_COUNTED = "Expected income can only go into a bank, cash or wallet account";
+    const kinds: Record<string, string> = {};
+    for (const type of ["bank", "cash", "wallet", "credit_card", "person", "investment"]) kinds[type] = await u.account(`A ${type}`, { type, startingBalance: 0 });
+    for (const type of ["credit_card", "person", "investment"]) {
+        const r = await u.send("POST", "/cash-flow/income", { ...ok, account: kinds[type] });
+        failed(r, 400, "invalid_input", NOT_COUNTED);
+        assert.equal(r.json.issues[0].path, "account");
+    }
+    for (const type of ["bank", "cash", "wallet"]) {
+        const r = await u.send("POST", "/cash-flow/income", { ...ok, account: kinds[type] });
+        assert.equal(r.status, 201, r.text);
+        assert.equal((await u.send("DELETE", `/cash-flow/income/${r.json.data._id}`)).status, 200);
+    }
     const id = (await u.send("POST", "/cash-flow/income", ok)).json.data._id as string;
+    failed(await u.send("PATCH", `/cash-flow/income/${id}`, { account: kinds.person }), 400, "invalid_input", NOT_COUNTED);
     failed(await u.send("PATCH", `/cash-flow/income/${id}`, {}), 400, "invalid_input");
     failed(await u.send("PATCH", `/cash-flow/income/${id}`, { account: theirs }), 400, "invalid_reference");
     failed(await other.send("PATCH", `/cash-flow/income/${id}`, { amount: 5 }), 404, "not_found");

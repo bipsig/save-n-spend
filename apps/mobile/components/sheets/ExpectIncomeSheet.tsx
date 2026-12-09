@@ -168,7 +168,7 @@ const ExpectIncomeSheet = forwardRef<BottomSheetModal, Props>(({ income, lastSee
         ref={accountRef}
         title="Into"
         selectedId={draft.account}
-        excludeTypes={["person"]}
+        excludeTypes={["person", "investment", "credit_card"]}
         onPick={(id) => setDraft((d) => ({ ...d, account: id }))}
         onClear={() => setDraft((d) => ({ ...d, account: null }))}
       />
