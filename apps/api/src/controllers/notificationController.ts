@@ -7,6 +7,15 @@ import { notFound } from "../utils/messages";
 import { toDTO, toDTOs } from "../utils/dto";
 import { paginate } from "../utils/paginate";
 import * as reply from "../utils/response";
+import { appAtLeast } from "../utils/appVersion";
+
+// Kinds an app before 2.9.0 has no look for: its feed row reads `LOOK[type]` with no fallback, so
+// an unknown type would break the row. It gets them as a bill reminder's look, words unchanged.
+const NEW_IN_290 = new Set(["returnWindow", "warrantyEnding"]);
+const forApp = <T extends object>(req: Request, doc: T): T => {
+    const type = (doc as { type?: unknown }).type;
+    return typeof type === "string" && NEW_IN_290.has(type) && !appAtLeast(req, [2, 9, 0]) ? { ...doc, type: "billReminder" } : doc;
+};
 
 // The in-app feed behind the bell. It is the source of truth for what has been sent:
 // push delivery is best-effort and can be denied outright, so anything the user needs to
@@ -24,7 +33,7 @@ export const listNotifications = async (req: Request, res: Response): Promise<vo
         readAt: null
     });
 
-    reply.ok(res, { ...found, items: toDTOs(found.items), unread }, "Notifications fetched");
+    reply.ok(res, { ...found, items: toDTOs(found.items).map((n) => forApp(req, n)), unread }, "Notifications fetched");
 }
 
 export const markNotificationRead = async (req: Request, res: Response): Promise<void> => {
@@ -48,7 +57,7 @@ export const markNotificationRead = async (req: Request, res: Response): Promise
     });
 
     // The new count comes back with it so the bell can settle without a second request.
-    reply.ok(res, { notification: toDTO(notification), unread }, "Notification marked as read");
+    reply.ok(res, { notification: forApp(req, toDTO(notification)), unread }, "Notification marked as read");
 }
 
 export const markAllNotificationsRead = async (req: Request, res: Response): Promise<void> => {

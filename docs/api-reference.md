@@ -1524,6 +1524,11 @@ Notifications are written by the server, never by the client — there is no
 create endpoint. See [Notifications](architecture.md#notifications) for what
 raises each kind, and [Dedupe keys](architecture.md#dedupe-keys).
 
+From 2.9.0 a reply to an app whose `X-App-Version` is older than 2.9.0, or that sends none,
+shows `returnWindow` and `warrantyEnding` rows as `type: "billReminder"` (words unchanged): the
+2.8.8 and 2.8.9 feeds look a row's icon up by type with no fallback. The 2.9.0 app sees the
+real types once its version is 2.9.0.
+
 ### GET /notifications
 
 | Parameter | Type | Default | Description |

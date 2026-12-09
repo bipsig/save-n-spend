@@ -253,6 +253,18 @@ test("reminders: 2 days before and on the last day of a return, 30 days before a
     assert.ok(all.some((n) => n[1] === "Last day to return Noise smartwatch" && n[2] === "The return window closes today."));
     assert.ok(all.every((n) => !String(n[1]).includes("₹") && !String(n[2]).includes("₹")), "no amounts");
 
+    // The 2.8.8 and 2.8.9 apps have no look for the new kinds: their feed gets a bill reminder's.
+    setClock("2026-12-07T15:00:00Z");
+    const types = async (version?: string) => ((await u.send("GET", "/notifications", undefined, version ? { headers: { "X-App-Version": version } } : undefined)).json.data.items as { type: string }[]).map((n) => n.type).sort();
+    assert.deepEqual(await types("2.8.9"), ["billReminder", "billReminder", "billReminder"]);
+    assert.deepEqual(await types("2.8.8"), ["billReminder", "billReminder", "billReminder"]);
+    assert.deepEqual(await types(), ["billReminder", "billReminder", "billReminder"]);
+    assert.deepEqual(await types("2.9.0"), ["returnWindow", "returnWindow", "warrantyEnding"]);
+    assert.deepEqual(await types("2.10.1"), ["returnWindow", "returnWindow", "warrantyEnding"]);
+    const firstId = (await u.send("GET", "/notifications", undefined, { headers: { "X-App-Version": "2.9.0" } })).json.data.items[0]._id;
+    assert.equal((await u.send("PATCH", `/notifications/${firstId}/read`, {}, { headers: { "X-App-Version": "2.8.9" } })).json.data.notification.type, "billReminder");
+    resetClock();
+
     // Returned purchases and the switch turned off get none.
     const v = await api.user("cover-remind-off");
     setClock(DEC3);
