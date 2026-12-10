@@ -49,7 +49,7 @@ const MarkReturnedSheet = forwardRef<BottomSheetModal, Props>(({ transaction, pu
   const account = useAccountById(form.account);
   const amount = parseMoney(form.amount);
   const price = transaction?.amount ?? 0;
-  const refundProblem = !form.refund ? null : amount <= 0 ? "Enter the refund" : amount > price ? "The refund can't be more than the price" : !form.account ? "Pick where it went back to" : null;
+  const refundProblem = !form.refund ? null : !(amount > 0) ? "Enter the refund" : amount > price ? "The refund can't be more than the price" : !form.account ? "Pick where it went back to" : null;
   const valid = !!transaction && !!form.day && !refundProblem;
 
   const save = async () => {
