@@ -72,14 +72,8 @@ test("privacy mode masks every amount at one width; a peek shows them", () => {
   settings.privacyMode = false;
 });
 
-test("typed amounts become whole paise", () => {
-  assert.equal(money.parseMoney("1,250.50"), 125050);
-  assert.equal(money.parseMoney("₹ 52,400"), 5240000);
-  assert.equal(money.parseMoney("19.99"), 1999);
-  assert.equal(money.parseMoney("0.1"), 10);
-  assert.equal(money.parseMoney("12"), 1200);
-  assert.ok(Number.isNaN(money.parseMoney("")));
-  assert.ok(Number.isNaN(money.parseMoney("abc")));
+test("parseMoney is the pure one, re-exported (its cases are in moneyInput.test.ts)", () => {
+  assert.equal(money.parseMoney, require("./format/moneyInput").parseMoney);
 });
 
 test("paise back into a field", () => {
