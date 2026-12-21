@@ -44,8 +44,17 @@ const BreakdownSheet = forwardRef<BottomSheetModal, Props>(({ row, initial, onSa
   }, [initial]);
   useEffect(() => { resetForm(); }, [resetForm, row?.title]);
 
-  const total = parts.reduce((s, p) => s + (parseMoney(p.amount) || 0), 0);
+  // A blank part is 0 (and dropped on save); a typo is NaN, so it can't quietly count as 0.
+  const amounts = parts.map((p) => parseMoney(p.amount, { blank: 0 }));
+  const typo = amounts.some((a) => Number.isNaN(a));
+  const total = amounts.reduce((s, a) => s + a, 0);
   const left = (row?.cost ?? 0) - total;
+  const status = (() => {
+    if (typo) return "One amount isn't a number";
+    if (left === 0) return "Adds up ✓";
+    if (left > 0) return `${formatMoney(left)} still to assign`;
+    return `${formatMoney(-left)} too much`;
+  })();
   const set = (i: number, patch: Partial<Draft>) => setParts((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
 
   return (
@@ -58,15 +67,15 @@ const BreakdownSheet = forwardRef<BottomSheetModal, Props>(({ row, initial, onSa
           <SheetFooter>
             <View style={styles.status}>
               <AppText size="xs" weight="bold" color={left === 0 ? "success" : "warning"} style={styles.grow}>
-                {left === 0 ? "Adds up ✓" : left > 0 ? `${formatMoney(left)} still to assign` : `${formatMoney(-left)} too much`}
+                {status}
               </AppText>
               <Button label="Add a part" icon="add" variant="ghost" size="sm" onPress={() => setParts((ps) => [...ps, { title: "", category: null, amount: "" }])} />
             </View>
             <Button
               label="Use these parts"
-              disabled={left !== 0}
+              disabled={typo || left !== 0}
               onPress={() => {
-                onSave(parts.map((p) => ({ title: p.title.trim() || (row?.title ?? ""), category: p.category, cost: parseMoney(p.amount) || 0 })).filter((p) => p.cost > 0));
+                onSave(parts.map((p, i) => ({ title: p.title.trim() || (row?.title ?? ""), category: p.category, cost: amounts[i] })).filter((p) => p.cost > 0));
                 innerRef.current?.dismiss();
               }}
             />
@@ -82,7 +91,7 @@ const BreakdownSheet = forwardRef<BottomSheetModal, Props>(({ row, initial, onSa
             <View key={i} style={styles.part}>
               <View style={styles.row}>
                 <View style={styles.grow}><Input placeholder="What was it?" value={p.title} onChangeText={(v) => set(i, { title: v })} InputComponent={BottomSheetTextInput} /></View>
-                <View style={styles.amount}><Input placeholder="₹" value={p.amount} onChangeText={(v) => set(i, { amount: v })} keyboardType="decimal-pad" InputComponent={BottomSheetTextInput} /></View>
+                <View style={styles.amount}><Input placeholder="₹" value={p.amount} onChangeText={(v) => set(i, { amount: v })} keyboardType="decimal-pad" InputComponent={BottomSheetTextInput} error={Number.isNaN(amounts[i]) ? "Not an amount" : undefined} /></View>
               </View>
               <View style={styles.row}>
                 <PressableScale onPress={() => { setPicking(i); pickerRef.current?.present(); }} scaleTo={0.97} style={styles.catChip} accessibilityLabel={cat ? `Category, ${cat.name}` : "Choose a category"}>

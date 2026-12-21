@@ -56,14 +56,16 @@ const MatchSplitwiseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, membe
 
   const signed = (m: TripMemberBalance) => {
     const r = rows[m.account];
-    const value = parseMoney(r?.text ?? "") || 0;
+    // A blank row is 0; a typo is NaN, so it can't quietly count as 0.
+    const value = parseMoney(r?.text ?? "", { blank: 0 });
     return r?.owes === false ? -value : value;
   };
 
   const owedOverall = useMemo(() => members.reduce((sum, m) => sum + m.exact, 0), [members]);
+  const typo = members.find((m) => Number.isNaN(signed(m)));
   const entered = members.reduce((sum, m) => sum + signed(m), 0);
   const gap = owedOverall - entered;
-  const balanced = gap === 0;
+  const balanced = typo === undefined && gap === 0;
 
   const setRow = (account: string, patch: Partial<Row>) =>
     setRows((cur) => ({ ...cur, [account]: { ...cur[account], ...patch } }));
@@ -101,9 +103,11 @@ const MatchSplitwiseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, membe
     });
   };
 
-  const status = balanced
-    ? `Adds up to ${formatMoney(Math.abs(owedOverall))} ✓`
-    : `${formatMoney(Math.abs(gap))} ${gap > 0 ? "short" : "too much"} — should add up to ${formatMoney(Math.abs(owedOverall))}`;
+  const status = (() => {
+    if (typo) return `${typo.name}'s amount isn't a number`;
+    if (balanced) return `Adds up to ${formatMoney(Math.abs(owedOverall))} ✓`;
+    return `${formatMoney(Math.abs(gap))} ${gap > 0 ? "short" : "too much"} — should add up to ${formatMoney(Math.abs(owedOverall))}`;
+  })();
 
   return (
     <AppSheet
@@ -146,7 +150,7 @@ const MatchSplitwiseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, membe
                 placeholder="0"
                 placeholderTextColor={colors.gray400}
                 keyboardType="decimal-pad"
-                style={styles.input}
+                style={[styles.input, Number.isNaN(signed(m)) && styles.inputTypo]}
                 accessibilityLabel={`What ${m.name} ${r.owes ? "pays you" : "you pay"}`}
               />
             </View>
@@ -184,6 +188,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderRadius: 12, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.07)",
     paddingHorizontal: 12, paddingVertical: 10, color: colors.ink, fontWeight: "600", textAlign: "right",
   },
+  inputTypo: { borderColor: colors.danger },
   dir: {
     width: 74, alignItems: "center", paddingVertical: 8, borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.13)",

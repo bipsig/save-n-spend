@@ -30,13 +30,18 @@ export const tripExpenseFormSchema = (money: (paise: number) => string) =>
     .object({
       title: z.string().trim().min(1, "Give it a name."),
       cost: z.number({ error: "Enter the amount." }).refine((n) => n > 0, "Enter the amount."),
-      shares: z.array(z.object({ amount: z.number() })).min(1, "Tick who it's split between."),
+      // A typed share that isn't an amount is NaN; the check below names it under the shares.
+      shares: z.array(z.object({ amount: z.number().or(z.nan()) })).min(1, "Tick who it's split between."),
       paidByMe: z.boolean(),
       paidFrom: z.string().nullable(),
     })
     .superRefine((e, ctx) => {
+      const typo = e.shares.some((s) => Number.isNaN(s.amount));
       const assigned = e.shares.reduce((s, x) => s + x.amount, 0);
-      if (e.cost > 0 && e.shares.length > 0 && assigned !== e.cost) {
+      if (typo) {
+        ctx.addIssue({ code: "custom", path: ["shares"], message: "A share isn't an amount. Fix it, or enter 0." });
+      }
+      else if (e.cost > 0 && e.shares.length > 0 && assigned !== e.cost) {
         ctx.addIssue({ code: "custom", path: ["shares"], message: `The shares add up to ${money(assigned)} — they need to make ${money(e.cost)}.` });
       }
       if (e.paidByMe && !e.paidFrom) ctx.addIssue({ code: "custom", path: ["paidFrom"], message: "Pick the account you paid from." });

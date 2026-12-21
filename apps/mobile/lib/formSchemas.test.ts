@@ -36,6 +36,15 @@ test("trip expense: amount, name, split and payer, all at once", () => {
   assert.deepEqual(fieldProblems(schema, { title: "Dinner", cost: 300_000, shares: [{ amount: 150_000 }, { amount: 150_000 }], paidByMe: true, paidFrom: "a1" }), {});
 });
 
+test("trip expense: a custom share that isn't an amount is named under the shares, not counted as 0", () => {
+  const schema = tripExpenseFormSchema(money);
+  // The other share already covers the cost, so counting the typo as 0 would have saved it.
+  assert.deepEqual(fieldProblems(schema, { title: "Dinner", cost: 300_000, shares: [{ amount: 300_000 }, { amount: Number.NaN }], paidByMe: false, paidFrom: null }), {
+    shares: "A share isn't an amount. Fix it, or enter 0.",
+  });
+  assert.deepEqual(fieldProblems(schema, { title: "Dinner", cost: 300_000, shares: [{ amount: 300_000 }, { amount: 0 }], paidByMe: false, paidFrom: null }), {});
+});
+
 test("settle: an amount and an account", () => {
   assert.deepEqual(fieldProblems(settleFormSchema, { amount: Number.NaN, account: null }), { amount: "Enter the amount.", account: "Pick the account." });
   assert.deepEqual(fieldProblems(settleFormSchema, { amount: 500, account: "a1" }), {});

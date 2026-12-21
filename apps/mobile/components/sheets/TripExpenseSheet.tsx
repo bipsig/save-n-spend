@@ -124,15 +124,18 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
       const parts = splitEvenly(cost > 0 ? cost : 0, ins.length);
       return ins.map((w, i) => ({ who: w, amount: parts[i] }));
     }
-    return ins.map((w) => ({ who: w, amount: parseMoney(custom[w] ?? "") || 0 }));
+    // A blank share is 0; a typo is NaN, so it can't quietly count as 0.
+    return ins.map((w) => ({ who: w, amount: parseMoney(custom[w] ?? "", { blank: 0 }) }));
   }, [everyone, inSplit, mode, cost, custom]);
 
+  const shareTypo = shares.some((s) => Number.isNaN(s.amount));
   const assigned = shares.reduce((s, x) => s + x.amount, 0);
   const myShare = shares.find((s) => s.who === ME)?.amount ?? 0;
 
   // What this expense does between you and the others, in words.
   const effect = (() => {
     if (!(cost > 0) || shares.length === 0) return null;
+    if (shareTypo) return null;
     if (payer === ME) {
       const owed = cost - myShare;
       return owed > 0 ? `They'll owe you ${formatMoney(owed)} · counts as ${formatMoney(myShare)} of your spending` : `Counts as ${formatMoney(myShare)} of your spending`;
@@ -280,7 +283,7 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
                 </Pressable>
                 {on && mode === "custom" ? (
                   <View style={styles.customBox}>
-                    <Input accessibilityLabel={`${nameOf(w)}'s share`} value={custom[w] ?? ""} onChangeText={(v) => setCustom((c) => ({ ...c, [w]: v }))} placeholder="0" keyboardType="decimal-pad" InputComponent={BottomSheetTextInput} />
+                    <Input accessibilityLabel={`${nameOf(w)}'s share`} value={custom[w] ?? ""} onChangeText={(v) => setCustom((c) => ({ ...c, [w]: v }))} placeholder="0" keyboardType="decimal-pad" InputComponent={BottomSheetTextInput} error={Number.isNaN(share) ? "Not an amount" : undefined} />
                   </View>
                 ) : (
                   <AppText size="sm" weight={w === ME ? "black" : "semibold"} color={on ? (w === ME ? "ink" : "inkDim") : "inkDim"}>
@@ -293,7 +296,7 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
         </View>
         {fieldError("shares") ? (
           <FieldError message={fieldError("shares")} />
-        ) : mode === "custom" && cost > 0 && assigned !== cost && (
+        ) : mode === "custom" && cost > 0 && !shareTypo && assigned !== cost && (
           <AppText size="xs" weight="bold" color="warning">
             {assigned < cost ? `${formatMoney(cost - assigned)} still to assign` : `${formatMoney(assigned - cost)} too much`}
           </AppText>
