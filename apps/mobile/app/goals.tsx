@@ -125,11 +125,11 @@ const GoalsScreen = () => {
         icon="delete"
         title={`Delete ${removing?.name ?? "goal"}?`}
         // Names the figure, because "saved" reads like money held inside the goal. It
-        // isn't: contributions were recorded against an account, and only the target
-        // and the progress bar built on it go away.
+        // isn't: a contribution only raises the goal's tally and writes a log row for
+        // Review, never a transaction, so no account is touched either way.
         body={
           removing && removing.saved > 0
-            ? `The target goes, and so does the ${formatMoney(removing.saved)} of progress against it. The contributions themselves stay in your transactions — no balance changes.`
+            ? `The target goes, and so does the ${formatMoney(removing.saved)} of progress against it. That progress is a tally, not money in an account, so no balance changes. Past Reviews still show what you added.`
             : "The target goes and the card leaves this list. Nothing else changes."
         }
         confirmLabel="Delete goal"
