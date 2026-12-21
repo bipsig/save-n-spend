@@ -19,7 +19,7 @@ import { ListSkeleton } from "@/components/states/ScreenStates";
 import { haptics } from "@/lib/haptics";
 import { toast } from "@/store/toast";
 import { z } from "zod/v4";
-import formatMoney, { formatBalance, paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
+import formatMoney, { formatBalance, moneyField, paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Input from "@/components/ui/Input";
@@ -54,10 +54,7 @@ import { dayKey } from "@/lib/zone";
 
 const schema = z.object({
   title: z.string(),
-  amount: z
-    .string()
-    .regex(/^\s*₹?\s*[\d,]+(\.\d{1,2})?\s*$/, "Enter a valid amount")
-    .refine((v) => parseMoney(v) > 0, "Enter a valid amount"),
+  amount: moneyField("Enter a valid amount"),
   // "invest" is a UI mode, not a stored type — it posts as a transfer whose destination
   // is an investment account (see onSubmit). It behaves exactly like transfer here.
   type: z.enum(["income", "expense", "transfer", "invest"]),

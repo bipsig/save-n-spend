@@ -19,7 +19,7 @@ import DateField from "@/components/ui/DateField";
 import ErrorState from "@/components/states/ErrorState";
 import NotFoundState from "@/components/states/NotFoundState";
 import SkeletonState from "@/components/states/SkeletonState";
-import formatMoney, { parseMoney, usePrivacyMask } from "@/lib/money";
+import formatMoney, { moneyField, paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
 import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { formatCalendar, localCalendar } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
@@ -39,10 +39,7 @@ import FormError from "@/components/ui/FormError";
 
 const schema = z.object({
   name: z.string().min(NAME_MIN, "Name is required").max(NAME_MAX, `Keep it to ${NAME_MAX} characters`),
-  amount: z
-    .string()
-    .regex(/^\s*₹?\s*[\d,]+(\.\d{1,2})?\s*$/, "Enter a valid amount")
-    .refine((v) => parseMoney(v) > 0, "Enter a valid amount"),
+  amount: moneyField("Enter a valid amount"),
   icon: z.string(),
   color: z.string(),
 });
@@ -140,7 +137,7 @@ const AddGoal = () => {
         setOriginal(goal);
         reset({
           name: goal.name,
-          amount: (goal.target / 100).toFixed(2).replace(/\.00$/, ""),
+          amount: paiseToInput(goal.target),
           icon: goal.icon ?? "savings",
           color: goal.color ?? "accent",
         });

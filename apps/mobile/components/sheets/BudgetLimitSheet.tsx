@@ -13,7 +13,7 @@ import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
 import ProgressBar from "@/components/data/ProgressBar";
-import formatMoney, { formatRemaining, parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
+import formatMoney, { formatRemaining, moneyField, parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
 import { formatPct } from "@/lib/format/pct";
 import { useCategoryById } from "@/lib/categories";
 import CategoryName from "@/components/ui/CategoryName";
@@ -46,10 +46,7 @@ type Props = {
 };
 
 const schema = z.object({
-  limit: z
-    .string()
-    .regex(/^\s*₹?\s*[\d,]+(\.\d{1,2})?\s*$/, "Enter a valid amount")
-    .refine((v) => parseMoney(v) > 0, "Enter a valid amount"),
+  limit: moneyField("Enter a valid amount"),
 });
 
 type FormValues = z.infer<typeof schema>;

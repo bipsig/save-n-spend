@@ -23,7 +23,7 @@ import { useAccountById } from "@/lib/accounts";
 import { chipTintFor } from "@/theme/gradients";
 import { haptics } from "@/lib/haptics";
 import { updateBill } from "@/lib/bills";
-import { parseMoney } from "@/lib/money";
+import { moneyField, paiseToInput, parseMoney } from "@/lib/money";
 import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { post } from "@/lib/api";
 import { splitIssues } from "@/lib/apiError";
@@ -71,10 +71,7 @@ type Props = {
 
 const schema = z.object({
   name: z.string().min(NAME_MIN, "Name is required").max(NAME_MAX, `Keep it to ${NAME_MAX} characters`),
-  amount: z
-    .string()
-    .regex(/^\s*₹?\s*[\d,]+(\.\d{1,2})?\s*$/, "Enter a valid amount")
-    .refine((v) => parseMoney(v) > 0, "Enter a valid amount"),
+  amount: moneyField("Enter a valid amount"),
   frequency: z.enum(["once", "monthly", "yearly"]),
   category: z.string(),
   dueDate: z.date(),
@@ -93,15 +90,11 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-// The amount goes back as a plain rupee string because that is what the field edits;
-// `parseMoney` turns it into paise again on submit.
-const rupees = (paise: number): string => (paise / 100).toFixed(2).replace(/\.00$/, "");
-
 const defaults = (bill: IBill | null, draft?: BillDraft | null): FormValues => {
   if (!bill && draft) {
     return {
       name: draft.name,
-      amount: rupees(draft.amount),
+      amount: paiseToInput(draft.amount),
       frequency: "monthly",
       category: draft.fundsInvestment ? "" : draft.category ?? "",
       dueDate: draft.dueDate,
@@ -112,7 +105,7 @@ const defaults = (bill: IBill | null, draft?: BillDraft | null): FormValues => {
   }
   return {
     name: bill?.name ?? "",
-    amount: bill ? rupees(bill.amount) : "",
+    amount: bill ? paiseToInput(bill.amount) : "",
     frequency: bill ? (bill.recurring ? bill.frequency ?? "monthly" : "once") : "monthly",
     category: bill?.category ?? "",
     dueDate: bill ? dayToPicker(bill.dueDay ?? bill.dueDate) : startOfToday(),
