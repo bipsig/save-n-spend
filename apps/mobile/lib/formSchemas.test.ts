@@ -1,19 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  accountFormSchema, categoryFormSchema, fieldProblems, rupeesToPaise, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
+  accountFormSchema, categoryFormSchema, fieldProblems, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
 } from "./formSchemas";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/formSchemas.test.ts
 
 const money = (p: number) => `₹${(p / 100).toFixed(2)}`;
-
-test("rupeesToPaise: blank is zero, typos and negatives are refused", () => {
-  assert.equal(rupeesToPaise(""), 0);
-  assert.equal(rupeesToPaise(" 12.5 "), 1250);
-  assert.equal(rupeesToPaise("12,000"), null);
-  assert.equal(rupeesToPaise("-5"), null);
-});
 
 test("category: a name is needed", () => {
   assert.deepEqual(fieldProblems(categoryFormSchema, { name: "  " }), { name: "Give the category a name" });
@@ -58,4 +51,16 @@ test("account: name and every amount field checked together", () => {
   });
   assert.deepEqual(fieldProblems(accountFormSchema, { ...blank, worth: "x", invested: "y" }), {});
   assert.deepEqual(fieldProblems(accountFormSchema, { ...blank, isInvestment: true, worth: "x", invested: "1" }), { worth: "Enter amounts as numbers, or leave them blank." });
+});
+
+test("account: amounts are read like every other money field", () => {
+  const blank = { name: "HDFC", opening: "", actual: "", isInvestment: true, worth: "", invested: "" };
+  // Grouped, with ₹, zero and blank: all fine (the old Number() refused the first three).
+  for (const text of ["1,50,000", "₹ 52,400.50", "12,5", "0", " 12.5 ", ""]) {
+    assert.deepEqual(fieldProblems(accountFormSchema, { ...blank, opening: text, actual: text, worth: text, invested: text }), {}, JSON.stringify(text));
+  }
+  // Not one amount: refused on every field (the old Number() took "1e3" as ₹1,000 and "12.345" as ₹12.35).
+  for (const text of ["1.2.3", "1e3", "12.345", "0x10", "-5", "abc"]) {
+    assert.deepEqual(Object.keys(fieldProblems(accountFormSchema, { ...blank, opening: text, actual: text, worth: text, invested: text })), ["opening", "actual", "worth", "invested"], JSON.stringify(text));
+  }
 });

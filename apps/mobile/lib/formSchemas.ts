@@ -4,20 +4,13 @@
 // field at once. Pure, so the rules are tested under node (lib/formSchemas.test.ts).
 import { z } from "zod/v4";
 import { NAME_MAX, NAME_MIN } from "@save-n-spend/types";
+import { moneyField, parseMoney } from "./format/moneyInput";
 
 const name = (empty: string) =>
   z.string().trim().min(NAME_MIN, empty).max(NAME_MAX, `Keep it to ${NAME_MAX} characters`);
 
-/** Rupees typed by a person → integer paise; blank is zero, a typo or a negative is null. */
-export const rupeesToPaise = (rupees: string): number | null => {
-  const trimmed = rupees.trim();
-  if (trimmed === "") return 0;
-  const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0) return null;
-  return Math.round(value * 100);
-};
-
-const rupees = (message: string) => z.string().refine((v) => rupeesToPaise(v) !== null, message);
+/** An amount that may be zero or blank (blank counts as zero). */
+const rupees = (message: string) => moneyField(message, { min: 0, blank: 0 });
 
 export const categoryFormSchema = z.object({
   name: name("Give the category a name"),
@@ -66,8 +59,8 @@ export const accountFormSchema = z
   })
   .superRefine((a, ctx) => {
     if (!a.isInvestment) return;
-    if (rupeesToPaise(a.worth) === null) ctx.addIssue({ code: "custom", path: ["worth"], message: "Enter amounts as numbers, or leave them blank." });
-    if (rupeesToPaise(a.invested) === null) ctx.addIssue({ code: "custom", path: ["invested"], message: "Enter amounts as numbers, or leave them blank." });
+    if (Number.isNaN(parseMoney(a.worth, { blank: 0 }))) ctx.addIssue({ code: "custom", path: ["worth"], message: "Enter amounts as numbers, or leave them blank." });
+    if (Number.isNaN(parseMoney(a.invested, { blank: 0 }))) ctx.addIssue({ code: "custom", path: ["invested"], message: "Enter amounts as numbers, or leave them blank." });
   });
 
 /** Every problem a schema finds, by its first path segment (the field's name). */

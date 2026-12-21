@@ -7,7 +7,7 @@ import Button from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
 import { syncAccountBalance } from "@/lib/accounts";
 import { holderFor } from "@/lib/idempotency";
-import formatMoney, { usePrivacyMask } from "@/lib/money";
+import formatMoney, { parseMoney, usePrivacyMask } from "@/lib/money";
 import { count } from "@/lib/format/count";
 import { toast } from "@/store/toast";
 import { spacing, colors, withAlpha } from "@/theme";
@@ -30,14 +30,6 @@ export type RevalueHolding = {
 type Props = {
   holdings: RevalueHolding[];
   onSaved?: () => void;
-};
-
-// Rupees a human typed → integer paise, or null if unparseable. A holding can't be worth
-// less than nothing, so negatives are refused.
-const toPaise = (rupees: string): number | null => {
-  const value = Number(rupees.replace(/[₹,\s]/g, ""));
-  if (!Number.isFinite(value) || value < 0) return null;
-  return Math.round(value * 100);
 };
 
 // The monthly "what's it worth today" pass. Each row shows what was invested and the growth
@@ -69,8 +61,8 @@ const RevalueSheet = forwardRef<BottomSheetModal, Props>(({ holdings, onSaved },
     for (const h of holdings) {
       const raw = values[h.accountId]?.trim();
       if (!raw) continue; // left blank — unchanged
-      const paise = toPaise(raw);
-      if (paise === null) {
+      const paise = parseMoney(raw);
+      if (Number.isNaN(paise)) {
         fail(`Enter ${h.name}'s value as a number, or leave it blank.`);
         return;
       }
@@ -126,9 +118,9 @@ const RevalueSheet = forwardRef<BottomSheetModal, Props>(({ holdings, onSaved },
       </View>
 
       {holdings.map((h) => {
-        const raw = values[h.accountId]?.trim();
-        const entered = raw ? toPaise(raw) : null;
-        const growth = entered !== null ? entered - h.invested : null;
+        // NaN while the row is blank or not an amount: then no growth line.
+        const entered = parseMoney(values[h.accountId] ?? "");
+        const growth = Number.isNaN(entered) ? null : entered - h.invested;
         return (
           <View key={h.accountId} style={styles.row}>
             <View style={styles.rowText}>
