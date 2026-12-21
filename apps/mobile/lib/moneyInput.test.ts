@@ -40,6 +40,16 @@ test("anything else is NaN, never a different amount", () => {
   for (const text of bad) assert.ok(Number.isNaN(parseMoney(text)), JSON.stringify(text));
 });
 
+// The amount fields open a number pad, but pasted text and an external keyboard can still bring letters.
+test("letters, words and other digit scripts are NaN", () => {
+  const letters = [
+    "a", "abc", "Rs 500", "Rs. 500", "INR 500", "500 rupees", "five hundred", "₹five",
+    "12a", "a12", "12.5a", "1O0", "l00", "1,2a0",
+    "१२३", "١٢٣", "１２３",
+  ];
+  for (const text of letters) assert.ok(Number.isNaN(parseMoney(text)), JSON.stringify(text));
+});
+
 test("a blank field is NaN, as before", () => {
   for (const text of ["", "   ", "₹", "₹ "]) assert.ok(Number.isNaN(parseMoney(text)), JSON.stringify(text));
 });
