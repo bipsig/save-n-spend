@@ -33,6 +33,15 @@ type Props = {
 // "Mark returned" (wr-return-done): the day, and the refund if it came, prefilled with the
 // full price and the account it was paid from. One write: the purchase is marked and the
 // refund logged together, with an Idempotency-Key, so a retry can't log two refunds.
+/** What stops the refund from saving, or null. `amount` is NaN when the field is blank or a typo. */
+const refundProblemFor = (wantsRefund: boolean, amount: number, price: number, account: string | null): string | null => {
+  if (!wantsRefund) return null;
+  if (Number.isNaN(amount) || amount <= 0) return "Enter the refund";
+  if (amount > price) return "The refund can't be more than the price";
+  if (!account) return "Pick where it went back to";
+  return null;
+};
+
 const MarkReturnedSheet = forwardRef<BottomSheetModal, Props>(({ transaction, purchaseDay, todayKey, onSaved }, ref) => {
   const innerRef = useRef<BottomSheetModal>(null);
   useImperativeHandle(ref, () => innerRef.current as BottomSheetModal);
@@ -49,7 +58,7 @@ const MarkReturnedSheet = forwardRef<BottomSheetModal, Props>(({ transaction, pu
   const account = useAccountById(form.account);
   const amount = parseMoney(form.amount);
   const price = transaction?.amount ?? 0;
-  const refundProblem = !form.refund ? null : amount <= 0 ? "Enter the refund" : amount > price ? "The refund can't be more than the price" : !form.account ? "Pick where it went back to" : null;
+  const refundProblem = refundProblemFor(form.refund, amount, price, form.account);
   const valid = !!transaction && !!form.day && !refundProblem;
 
   const save = async () => {

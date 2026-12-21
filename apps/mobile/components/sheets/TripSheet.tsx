@@ -105,6 +105,10 @@ const TripSheet = forwardRef<BottomSheetModal, Props>(({ trip, onSaved, onDelete
 
   const save = () => submit(async () => {
     const budgetPaise = budget.trim() ? parseMoney(budget) : null;
+    if (Number.isNaN(budgetPaise)) {
+      fail("Enter the budget as an amount, or leave it blank.");
+      return;
+    }
     setBusy(true);
     clearError();
     try {
