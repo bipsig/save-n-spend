@@ -13,7 +13,7 @@ import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
 import ProgressBar from "@/components/data/ProgressBar";
-import formatMoney, { formatRemaining, parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
+import formatMoney, { amountTextSchema, formatRemaining, parseMoney, paiseToAmountText, usePrivacyMask } from "@/lib/money";
 import { formatPct } from "@/lib/format/pct";
 import { useCategoryById } from "@/lib/categories";
 import CategoryName from "@/components/ui/CategoryName";
@@ -46,10 +46,7 @@ type Props = {
 };
 
 const schema = z.object({
-  limit: z
-    .string()
-    .regex(/^\s*₹?\s*[\d,]+(\.\d{1,2})?\s*$/, "Enter a valid amount")
-    .refine((v) => parseMoney(v) > 0, "Enter a valid amount"),
+  limit: amountTextSchema({ message: "Enter a valid amount" }),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -94,13 +91,13 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
 
   // Also on dismiss: reopening on the same budget (same props) must not show a cancelled edit.
   const resetForm = () => {
-    reset({ limit: summary ? paiseToInput(summary.budget.limit) : "" });
+    reset({ limit: summary ? paiseToAmountText(summary.budget.limit) : "" });
     setScope(defaultScope(summary));
     clearError();
   };
 
   useEffect(() => {
-    reset({ limit: summary ? paiseToInput(summary.budget.limit) : "" });
+    reset({ limit: summary ? paiseToAmountText(summary.budget.limit) : "" });
     setScope(defaultScope(summary));
   }, [summary, categoryId, reset]);
 
@@ -116,7 +113,7 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
 
   const step = (delta: number) => {
     const nextPaise = Math.max(0, (hasLimit ? entered : 0) + delta);
-    setValue("limit", nextPaise === 0 ? "" : paiseToInput(nextPaise), { shouldValidate: true });
+    setValue("limit", nextPaise === 0 ? "" : paiseToAmountText(nextPaise), { shouldValidate: true });
   };
 
   const onSave = async (data: FormValues) => {

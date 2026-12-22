@@ -8,7 +8,7 @@ import { AppText } from "@/components/ui/AppText";
 import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import Button from "@/components/ui/Button";
 import { useAccountById, useDefaultAccount } from "@/lib/accounts";
-import formatMoney, { parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
+import formatMoney, { parseMoney, paiseToAmountText, usePrivacyMask } from "@/lib/money";
 import { settleTrip } from "@/lib/trips";
 import { holderFor } from "@/lib/idempotency";
 import { toast } from "@/store/toast";
@@ -51,7 +51,7 @@ const SettleSheet = forwardRef<BottomSheetModal, Props>(({ tripId, member, onSav
   const owed = Math.abs(member?.balance ?? 0);
 
   const resetForm = useCallback(() => {
-    setAmount(owed > 0 ? paiseToInput(owed) : "");
+    setAmount(owed > 0 ? paiseToAmountText(owed) : "");
     setAccountId(defaultAccount?._id ?? null);
     clearError();
   }, [owed, defaultAccount?._id]);

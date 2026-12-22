@@ -14,7 +14,7 @@ import {
 // mask. Files the user asked for use `formatMoneyExact`, which is never masked.
 export { MASKED_MONEY, MINUS, formatMoneyExact, groupIndian, signFor } from "@/lib/format/money";
 export type { MoneyOptions, Sign } from "@/lib/format/money";
-export { parseMoney } from "@/lib/format/moneyInput";
+export { amountTextSchema, parseMoney } from "@/lib/format/moneyInput";
 
 // Whether amounts should currently be hidden. Privacy mode masks; an open peek
 // un-masks it for a few seconds. Both live in the settings store, so this single
@@ -70,7 +70,8 @@ export const formatBalance = (balance: number, type: AccountType): string => {
 export const formatRemaining = (remaining: number): string =>
   `${formatMoney(Math.abs(remaining))} ${remainingWord(remaining)}`;
 
-export const paiseToInput = (paise: number): string => {
+/** Paise to the text an amount field shows, so a saved amount can be edited: 125050 is "1250.50", 5240000 is "52400". */
+export const paiseToAmountText = (paise: number): string => {
   return paise % 100 === 0 ? String(paise/100) : String((paise/100).toFixed(2));
 }
 

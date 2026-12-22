@@ -18,7 +18,7 @@ import { createAccount, syncAccountBalance, updateAccount } from "@/lib/accounts
 import { dayToPicker, formatTxnDate, pickerToDay, startOfToday } from "@/lib/date";
 import { updateInvestmentBasis, type InvestmentBasis } from "@/lib/investments";
 import type { IconName } from "@/lib/icons";
-import formatMoney, { formatBalance, usePrivacyMask } from "@/lib/money";
+import formatMoney, { formatBalance, parseMoney, usePrivacyMask } from "@/lib/money";
 import { formatPct } from "@/lib/format/pct";
 import { holderFor } from "@/lib/idempotency";
 import { toast } from "@/store/toast";
@@ -32,7 +32,7 @@ import { splitIssues } from "@/lib/apiError";
 import { useFormError } from "@/lib/useFormError";
 import SheetFooter from "./SheetFooter";
 import FieldError from "@/components/ui/FieldError";
-import { accountFormSchema, rupeesToPaise } from "@/lib/formSchemas";
+import { accountFormSchema } from "@/lib/formSchemas";
 import { useSchemaForm } from "@/lib/useSchemaForm";
 
 type Props = {
@@ -70,7 +70,12 @@ const SIGN_LABELS: Partial<Record<AccountType, { positive: string; negative: str
   person: { positive: "Owes you", negative: "You owe" },
 };
 
-const toPaise = rupeesToPaise;
+// Blank is 0 and a typo is null, so the `??` fallbacks below never read a typo as a figure;
+// the schema shows the typo's message and stops the save.
+const toPaise = (text: string): number | null => {
+  const paise = parseMoney(text, { blank: 0 });
+  return Number.isNaN(paise) ? null : paise;
+};
 
 // Spec §08 — New / Edit account (Tier-2). One sheet for both; `account === null` is the only
 // branch. Creating sets an opening balance, which can never be edited again; editing offers

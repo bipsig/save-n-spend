@@ -4,20 +4,13 @@
 // field at once. Pure, so the rules are tested under node (lib/formSchemas.test.ts).
 import { z } from "zod/v4";
 import { NAME_MAX, NAME_MIN } from "@save-n-spend/types";
+import { amountTextSchema, parseMoney } from "./format/moneyInput";
 
 const name = (empty: string) =>
   z.string().trim().min(NAME_MIN, empty).max(NAME_MAX, `Keep it to ${NAME_MAX} characters`);
 
-/** Rupees typed by a person → integer paise; blank is zero, a typo or a negative is null. */
-export const rupeesToPaise = (rupees: string): number | null => {
-  const trimmed = rupees.trim();
-  if (trimmed === "") return 0;
-  const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0) return null;
-  return Math.round(value * 100);
-};
-
-const rupees = (message: string) => z.string().refine((v) => rupeesToPaise(v) !== null, message);
+/** Amount text that may be zero or blank (blank counts as zero). */
+const amountTextOrBlank = (message: string) => amountTextSchema({ message, min: 0, blank: 0 });
 
 export const categoryFormSchema = z.object({
   name: name("Give the category a name"),
@@ -37,13 +30,18 @@ export const tripExpenseFormSchema = (money: (paise: number) => string) =>
     .object({
       title: z.string().trim().min(1, "Give it a name."),
       cost: z.number({ error: "Enter the amount." }).refine((n) => n > 0, "Enter the amount."),
-      shares: z.array(z.object({ amount: z.number() })).min(1, "Tick who it's split between."),
+      // A typed share that isn't an amount is NaN; the check below names it under the shares.
+      shares: z.array(z.object({ amount: z.number().or(z.nan()) })).min(1, "Tick who it's split between."),
       paidByMe: z.boolean(),
       paidFrom: z.string().nullable(),
     })
     .superRefine((e, ctx) => {
+      const typo = e.shares.some((s) => Number.isNaN(s.amount));
       const assigned = e.shares.reduce((s, x) => s + x.amount, 0);
-      if (e.cost > 0 && e.shares.length > 0 && assigned !== e.cost) {
+      if (typo) {
+        ctx.addIssue({ code: "custom", path: ["shares"], message: "A share isn't an amount. Fix it, or enter 0." });
+      }
+      else if (e.cost > 0 && e.shares.length > 0 && assigned !== e.cost) {
         ctx.addIssue({ code: "custom", path: ["shares"], message: `The shares add up to ${money(assigned)} — they need to make ${money(e.cost)}.` });
       }
       if (e.paidByMe && !e.paidFrom) ctx.addIssue({ code: "custom", path: ["paidFrom"], message: "Pick the account you paid from." });
@@ -57,17 +55,17 @@ export const settleFormSchema = z.object({
 export const accountFormSchema = z
   .object({
     name: name("Give the account a name"),
-    opening: rupees("Enter the opening balance as a number, or leave it blank for zero."),
+    opening: amountTextOrBlank("Enter the opening balance as a number, or leave it blank for zero."),
     /** The balance correction; blank keeps the balance. */
-    actual: rupees("Enter the balance as a number, or leave it blank to keep the one you have."),
+    actual: amountTextOrBlank("Enter the balance as a number, or leave it blank to keep the one you have."),
     isInvestment: z.boolean(),
     worth: z.string(),
     invested: z.string(),
   })
   .superRefine((a, ctx) => {
     if (!a.isInvestment) return;
-    if (rupeesToPaise(a.worth) === null) ctx.addIssue({ code: "custom", path: ["worth"], message: "Enter amounts as numbers, or leave them blank." });
-    if (rupeesToPaise(a.invested) === null) ctx.addIssue({ code: "custom", path: ["invested"], message: "Enter amounts as numbers, or leave them blank." });
+    if (Number.isNaN(parseMoney(a.worth, { blank: 0 }))) ctx.addIssue({ code: "custom", path: ["worth"], message: "Enter amounts as numbers, or leave them blank." });
+    if (Number.isNaN(parseMoney(a.invested, { blank: 0 }))) ctx.addIssue({ code: "custom", path: ["invested"], message: "Enter amounts as numbers, or leave them blank." });
   });
 
 /** Every problem a schema finds, by its first path segment (the field's name). */

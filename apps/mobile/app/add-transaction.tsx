@@ -19,7 +19,7 @@ import { ListSkeleton } from "@/components/states/ScreenStates";
 import { haptics } from "@/lib/haptics";
 import { toast } from "@/store/toast";
 import { z } from "zod/v4";
-import formatMoney, { formatBalance, paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
+import formatMoney, { amountTextSchema, formatBalance, paiseToAmountText, parseMoney, usePrivacyMask } from "@/lib/money";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Input from "@/components/ui/Input";
@@ -54,10 +54,7 @@ import { dayKey } from "@/lib/zone";
 
 const schema = z.object({
   title: z.string(),
-  amount: z
-    .string()
-    .regex(/^\s*₹?\s*[\d,]+(\.\d{1,2})?\s*$/, "Enter a valid amount")
-    .refine((v) => parseMoney(v) > 0, "Enter a valid amount"),
+  amount: amountTextSchema({ message: "Enter a valid amount" }),
   // "invest" is a UI mode, not a stored type — it posts as a transfer whose destination
   // is an investment account (see onSubmit). It behaves exactly like transfer here.
   type: z.enum(["income", "expense", "transfer", "invest"]),
@@ -186,7 +183,7 @@ const AddTransaction = () => {
   const applyTransactionToForm = (transaction: ITransaction, landOn: Date) => {
     reset({
       title: transaction.title ?? "",
-      amount: paiseToInput(transaction.amount),
+      amount: paiseToAmountText(transaction.amount),
       type: transaction.type as FormValues["type"],
       category: transaction.category ?? "",
       note: transaction.note ?? "",
@@ -255,7 +252,7 @@ const AddTransaction = () => {
     const p = item.payload as Record<string, unknown>;
     reset({
       title: (p.title as string | undefined) ?? "",
-      amount: paiseToInput((p.amount as number | undefined) ?? 0),
+      amount: paiseToAmountText((p.amount as number | undefined) ?? 0),
       type: (p.type as FormValues["type"] | undefined) ?? "expense",
       category: (p.category as string | undefined) ?? "",
       note: (p.note as string | undefined) ?? "",
@@ -365,7 +362,7 @@ const AddTransaction = () => {
     setValue("type", "transfer");
     setAccountId(owesYou ? person._id : (defaultAccount?._id ?? null));
     setToAccountId(owesYou ? (defaultAccount?._id ?? null) : person._id);
-    setValue("amount", paiseToInput(Math.abs(person.balance)));
+    setValue("amount", paiseToAmountText(Math.abs(person.balance)));
   }, [settleAccount, setValue, defaultAccount])
 
   // For the split rows below: `useAccountById` is a hook and can't be called once per row
@@ -415,7 +412,7 @@ const AddTransaction = () => {
     // Rounds down; the remainder stays in the user's own share rather than vanishing —
     // see the share computation in onSubmit, which is `entered` minus this same sum.
     const perPerson = Math.floor(entered / (splitFilledRows.length + 1));
-    const perPersonInput = paiseToInput(perPerson);
+    const perPersonInput = paiseToAmountText(perPerson);
     setSplitRows((rows) => rows.map((r) => (r.accountId ? { ...r, amount: perPersonInput } : r)));
   };
 
