@@ -13,7 +13,7 @@ import PressableScale from "@/components/ui/PressableScale";
 import { AppText } from "@/components/ui/AppText";
 import ProgressBar from "@/components/data/ProgressBar";
 import { haptics } from "@/lib/haptics";
-import formatMoney, { moneyField, parseMoney, usePrivacyMask } from "@/lib/money";
+import formatMoney, { amountTextSchema, parseMoney, usePrivacyMask } from "@/lib/money";
 import { formatPct } from "@/lib/format/pct";
 import Caps from "@/components/ui/Caps";
 import { post } from "@/lib/api";
@@ -59,7 +59,8 @@ const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }
   const schema = useMemo(
     () =>
       z.object({
-        amount: moneyField("Enter a valid amount", {
+        amount: amountTextSchema({
+          message: "Enter a valid amount",
           max: { paise: remaining, message: `Only ${formatMoney(remaining)} left to reach this goal` },
         }),
       }),

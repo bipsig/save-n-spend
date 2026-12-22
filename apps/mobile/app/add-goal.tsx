@@ -19,7 +19,7 @@ import DateField from "@/components/ui/DateField";
 import ErrorState from "@/components/states/ErrorState";
 import NotFoundState from "@/components/states/NotFoundState";
 import SkeletonState from "@/components/states/SkeletonState";
-import formatMoney, { moneyField, paiseToAmountText, parseMoney, usePrivacyMask } from "@/lib/money";
+import formatMoney, { amountTextSchema, paiseToAmountText, parseMoney, usePrivacyMask } from "@/lib/money";
 import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { formatCalendar, localCalendar } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
@@ -39,7 +39,7 @@ import FormError from "@/components/ui/FormError";
 
 const schema = z.object({
   name: z.string().min(NAME_MIN, "Name is required").max(NAME_MAX, `Keep it to ${NAME_MAX} characters`),
-  amount: moneyField("Enter a valid amount"),
+  amount: amountTextSchema({ message: "Enter a valid amount" }),
   icon: z.string(),
   color: z.string(),
 });

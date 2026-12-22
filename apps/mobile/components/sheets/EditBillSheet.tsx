@@ -23,7 +23,7 @@ import { useAccountById } from "@/lib/accounts";
 import { chipTintFor } from "@/theme/gradients";
 import { haptics } from "@/lib/haptics";
 import { updateBill } from "@/lib/bills";
-import { moneyField, paiseToAmountText, parseMoney } from "@/lib/money";
+import { amountTextSchema, paiseToAmountText, parseMoney } from "@/lib/money";
 import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { post } from "@/lib/api";
 import { splitIssues } from "@/lib/apiError";
@@ -71,7 +71,7 @@ type Props = {
 
 const schema = z.object({
   name: z.string().min(NAME_MIN, "Name is required").max(NAME_MAX, `Keep it to ${NAME_MAX} characters`),
-  amount: moneyField("Enter a valid amount"),
+  amount: amountTextSchema({ message: "Enter a valid amount" }),
   frequency: z.enum(["once", "monthly", "yearly"]),
   category: z.string(),
   dueDate: z.date(),

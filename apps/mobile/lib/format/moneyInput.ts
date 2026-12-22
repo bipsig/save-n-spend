@@ -19,7 +19,9 @@ export const parseMoney = (text: string, { blank = NaN }: { blank?: number } = {
   return Number.isSafeInteger(paise) ? paise : NaN;
 };
 
-type MoneyFieldRules = {
+type AmountTextRules = {
+  /** What the field shows when the text isn't an amount, or is under `min`. */
+  message: string;
   /** Fewest paise allowed: 1 by default, so 0 is refused. */
   min?: number;
   /** Most paise allowed, with its own message ("Only ₹500 left"). */
@@ -28,9 +30,10 @@ type MoneyFieldRules = {
   blank?: number;
 };
 
-/** The zod rule for every typed amount. One problem per field: `message` when the text isn't
- *  an amount or is under `min`, else `max.message` when it is over the most allowed. */
-export const moneyField = (message: string, { min = 1, max, blank }: MoneyFieldRules = {}) =>
+/** The zod schema for an amount field's typed text. It only validates: the form keeps the
+ *  text as typed, and the save reads the paise with `parseMoney`. One problem per field:
+ *  `message` when the text isn't an amount or is under `min`, else `max.message` when over. */
+export const amountTextSchema = ({ message, min = 1, max, blank }: AmountTextRules) =>
   z.string().superRefine((text, ctx) => {
     const paise = parseMoney(text, { blank });
     if (Number.isNaN(paise) || paise < min) ctx.addIssue({ code: "custom", message });

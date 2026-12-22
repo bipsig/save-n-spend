@@ -14,7 +14,7 @@ import {
 // mask. Files the user asked for use `formatMoneyExact`, which is never masked.
 export { MASKED_MONEY, MINUS, formatMoneyExact, groupIndian, signFor } from "@/lib/format/money";
 export type { MoneyOptions, Sign } from "@/lib/format/money";
-export { moneyField, parseMoney } from "@/lib/format/moneyInput";
+export { amountTextSchema, parseMoney } from "@/lib/format/moneyInput";
 
 // Whether amounts should currently be hidden. Privacy mode masks; an open peek
 // un-masks it for a few seconds. Both live in the settings store, so this single

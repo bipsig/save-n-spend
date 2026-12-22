@@ -4,13 +4,13 @@
 // field at once. Pure, so the rules are tested under node (lib/formSchemas.test.ts).
 import { z } from "zod/v4";
 import { NAME_MAX, NAME_MIN } from "@save-n-spend/types";
-import { moneyField, parseMoney } from "./format/moneyInput";
+import { amountTextSchema, parseMoney } from "./format/moneyInput";
 
 const name = (empty: string) =>
   z.string().trim().min(NAME_MIN, empty).max(NAME_MAX, `Keep it to ${NAME_MAX} characters`);
 
-/** An amount that may be zero or blank (blank counts as zero). */
-const rupees = (message: string) => moneyField(message, { min: 0, blank: 0 });
+/** Amount text that may be zero or blank (blank counts as zero). */
+const amountTextOrBlank = (message: string) => amountTextSchema({ message, min: 0, blank: 0 });
 
 export const categoryFormSchema = z.object({
   name: name("Give the category a name"),
@@ -55,9 +55,9 @@ export const settleFormSchema = z.object({
 export const accountFormSchema = z
   .object({
     name: name("Give the account a name"),
-    opening: rupees("Enter the opening balance as a number, or leave it blank for zero."),
+    opening: amountTextOrBlank("Enter the opening balance as a number, or leave it blank for zero."),
     /** The balance correction; blank keeps the balance. */
-    actual: rupees("Enter the balance as a number, or leave it blank to keep the one you have."),
+    actual: amountTextOrBlank("Enter the balance as a number, or leave it blank to keep the one you have."),
     isInvestment: z.boolean(),
     worth: z.string(),
     invested: z.string(),

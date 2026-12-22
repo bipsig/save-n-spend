@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { moneyField, parseMoney } from "./format/moneyInput";
+import { amountTextSchema, parseMoney } from "./format/moneyInput";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/moneyInput.test.ts
 
@@ -61,13 +61,13 @@ test("`blank` says what a blank field counts as; a typo stays NaN", () => {
 });
 
 // The message the field shows for `text`, or "ok" when the field accepts it.
-const check = (field: ReturnType<typeof moneyField>, text: string): string => {
+const check = (field: ReturnType<typeof amountTextSchema>, text: string): string => {
   const parsed = field.safeParse(text);
   return parsed.success ? "ok" : parsed.error.issues.map((i) => i.message).join(" | ");
 };
 
-test("moneyField: an amount of at least ₹0.01, else the form's message", () => {
-  const field = moneyField("Enter a valid amount");
+test("amountTextSchema: an amount of at least ₹0.01, else the form's message", () => {
+  const field = amountTextSchema({ message: "Enter a valid amount" });
   const cases: [string, string][] = [
     ["1250", "ok"],
     ["₹ 1,50,000.50", "ok"],
@@ -88,19 +88,19 @@ test("moneyField: an amount of at least ₹0.01, else the form's message", () =>
   for (const [text, want] of cases) assert.equal(check(field, text), want, JSON.stringify(text));
 });
 
-test("moneyField: `min`, `max` and `blank`", () => {
-  const atLeast100 = moneyField("Too small", { min: 10000 });
+test("amountTextSchema: `min`, `max` and `blank`", () => {
+  const atLeast100 = amountTextSchema({ message: "Too small", min: 10000 });
   assert.equal(check(atLeast100, "100"), "ok");
   assert.equal(check(atLeast100, "99.99"), "Too small");
 
   // One problem at a time: a typo says so, and never also "Only ₹500 left".
-  const upTo500 = moneyField("Enter a valid amount", { max: { paise: 50000, message: "Only ₹500 left" } });
+  const upTo500 = amountTextSchema({ message: "Enter a valid amount", max: { paise: 50000, message: "Only ₹500 left" } });
   assert.equal(check(upTo500, "500"), "ok");
   assert.equal(check(upTo500, "500.01"), "Only ₹500 left");
   assert.equal(check(upTo500, "1.2.3"), "Enter a valid amount");
   assert.equal(check(upTo500, "0"), "Enter a valid amount");
 
-  const blankIsZero = moneyField("Enter a number", { min: 0, blank: 0 });
+  const blankIsZero = amountTextSchema({ message: "Enter a number", min: 0, blank: 0 });
   assert.equal(check(blankIsZero, ""), "ok");
   assert.equal(check(blankIsZero, "0"), "ok");
   assert.equal(check(blankIsZero, "1,50,000"), "ok");
