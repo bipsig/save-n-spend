@@ -19,7 +19,7 @@ import DateField from "@/components/ui/DateField";
 import ErrorState from "@/components/states/ErrorState";
 import NotFoundState from "@/components/states/NotFoundState";
 import SkeletonState from "@/components/states/SkeletonState";
-import formatMoney, { moneyField, paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
+import formatMoney, { moneyField, paiseToAmountText, parseMoney, usePrivacyMask } from "@/lib/money";
 import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { formatCalendar, localCalendar } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
@@ -137,7 +137,7 @@ const AddGoal = () => {
         setOriginal(goal);
         reset({
           name: goal.name,
-          amount: paiseToInput(goal.target),
+          amount: paiseToAmountText(goal.target),
           icon: goal.icon ?? "savings",
           color: goal.color ?? "accent",
         });

@@ -17,7 +17,7 @@ import { markReturned } from "@/lib/coverApi";
 import { dayToPicker, pickerToDay } from "@/lib/date";
 import { formatCalendar } from "@/lib/format/date";
 import { sendKeyed } from "@/lib/idempotency";
-import formatMoney, { paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
+import formatMoney, { paiseToAmountText, parseMoney, usePrivacyMask } from "@/lib/money";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { errorText } from "@/lib/apiError";
 import { useFormError } from "@/lib/useFormError";
@@ -49,7 +49,7 @@ const MarkReturnedSheet = forwardRef<BottomSheetModal, Props>(({ transaction, pu
   const gate = useOnlineGate("");
   const accountRef = useRef<BottomSheetModal>(null);
 
-  const fresh = () => ({ day: todayKey, refund: true, amount: transaction ? paiseToInput(transaction.amount) : "", account: transaction?.account ?? null });
+  const fresh = () => ({ day: todayKey, refund: true, amount: transaction ? paiseToAmountText(transaction.amount) : "", account: transaction?.account ?? null });
   const [form, setForm] = useState(fresh);
   const [busy, setBusy] = useState(false);
   const { error, fail, clear } = useFormError();

@@ -13,7 +13,7 @@ import DateField from "@/components/ui/DateField";
 import Input from "@/components/ui/Input";
 import { createAccount, useAccounts } from "@/lib/accounts";
 import { haptics } from "@/lib/haptics";
-import { parseMoney, paiseToInput } from "@/lib/money";
+import { parseMoney, paiseToAmountText } from "@/lib/money";
 import { startOfToday } from "@/lib/date";
 import { TRIP_EMOJIS, TRIP_GRADIENTS, createTrip, pickerToTripDay, reloadAfterTripDelete, reloadTripNames, reopenTrip, tripDayToPicker, updateTrip } from "@/lib/trips";
 import { deleteTarget, deletedMessage, deleteWithUndo, editWithUndo, previousValues } from "@/lib/undo";
@@ -72,7 +72,7 @@ const TripSheet = forwardRef<BottomSheetModal, Props>(({ trip, onSaved, onDelete
     setStart(trip ? tripDayToPicker(trip.startDate) : startOfToday());
     setEnd(trip ? tripDayToPicker(trip.endDate) : startOfToday());
     setMembers(trip?.members ?? []);
-    setBudget(trip?.budget ? paiseToInput(trip.budget) : "");
+    setBudget(trip?.budget ? paiseToAmountText(trip.budget) : "");
     setNewPerson("");
     clearError();
   }, [trip]);

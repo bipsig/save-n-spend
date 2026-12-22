@@ -7,7 +7,7 @@ import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
 import PressableScale from "@/components/ui/PressableScale";
 import { haptics } from "@/lib/haptics";
-import formatMoney, { parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
+import formatMoney, { parseMoney, paiseToAmountText, usePrivacyMask } from "@/lib/money";
 import { reloadAfterTripRowsDelete, savePlan } from "@/lib/trips";
 import { deleteTarget, deleteWithUndo } from "@/lib/undo";
 import { holderFor } from "@/lib/idempotency";
@@ -31,7 +31,7 @@ type Row = { text: string; owes: boolean };
 const rowsFrom = (members: TripMemberBalance[], plan: TripPlan | null): Record<string, Row> =>
   Object.fromEntries(members.map((m) => {
     const saved = plan?.entries.find((e) => e.account === m.account)?.amount ?? 0;
-    return [m.account, { text: saved === 0 ? "" : paiseToInput(Math.abs(saved)), owes: saved >= 0 }];
+    return [m.account, { text: saved === 0 ? "" : paiseToAmountText(Math.abs(saved)), owes: saved >= 0 }];
   }));
 
 // With "simplify debts" on, Splitwise re-routes who pays whom, so what each person will pay you

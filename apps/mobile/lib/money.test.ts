@@ -77,10 +77,10 @@ test("parseMoney is the pure one, re-exported (its cases are in moneyInput.test.
 });
 
 test("paise back into a field", () => {
-  assert.equal(money.paiseToInput(5240000), "52400");
-  assert.equal(money.paiseToInput(125050), "1250.50");
-  assert.equal(money.paiseToInput(5), "0.05");
-  assert.equal(money.parseMoney(money.paiseToInput(125050)), 125050);
+  assert.equal(money.paiseToAmountText(5240000), "52400");
+  assert.equal(money.paiseToAmountText(125050), "1250.50");
+  assert.equal(money.paiseToAmountText(5), "0.05");
+  assert.equal(money.parseMoney(money.paiseToAmountText(125050)), 125050);
 });
 
 /** Lakhs of rupees, in paise. */

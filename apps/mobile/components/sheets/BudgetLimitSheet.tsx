@@ -13,7 +13,7 @@ import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
 import ProgressBar from "@/components/data/ProgressBar";
-import formatMoney, { formatRemaining, moneyField, parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
+import formatMoney, { formatRemaining, moneyField, parseMoney, paiseToAmountText, usePrivacyMask } from "@/lib/money";
 import { formatPct } from "@/lib/format/pct";
 import { useCategoryById } from "@/lib/categories";
 import CategoryName from "@/components/ui/CategoryName";
@@ -91,13 +91,13 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
 
   // Also on dismiss: reopening on the same budget (same props) must not show a cancelled edit.
   const resetForm = () => {
-    reset({ limit: summary ? paiseToInput(summary.budget.limit) : "" });
+    reset({ limit: summary ? paiseToAmountText(summary.budget.limit) : "" });
     setScope(defaultScope(summary));
     clearError();
   };
 
   useEffect(() => {
-    reset({ limit: summary ? paiseToInput(summary.budget.limit) : "" });
+    reset({ limit: summary ? paiseToAmountText(summary.budget.limit) : "" });
     setScope(defaultScope(summary));
   }, [summary, categoryId, reset]);
 
@@ -113,7 +113,7 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
 
   const step = (delta: number) => {
     const nextPaise = Math.max(0, (hasLimit ? entered : 0) + delta);
-    setValue("limit", nextPaise === 0 ? "" : paiseToInput(nextPaise), { shouldValidate: true });
+    setValue("limit", nextPaise === 0 ? "" : paiseToAmountText(nextPaise), { shouldValidate: true });
   };
 
   const onSave = async (data: FormValues) => {

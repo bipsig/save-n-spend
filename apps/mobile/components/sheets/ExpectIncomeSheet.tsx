@@ -19,7 +19,7 @@ import { useAccountById } from "@/lib/accounts";
 import { expectIncome, stopExpectedIncome, updateExpectedIncome, dayLabel } from "@/lib/cashFlow";
 import { occurrences, ordinalDay } from "@/lib/cashFlowView";
 import { holderFor } from "@/lib/idempotency";
-import { paiseToInput, parseMoney, usePrivacyMask } from "@/lib/money";
+import { paiseToAmountText, parseMoney, usePrivacyMask } from "@/lib/money";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { errorText } from "@/lib/apiError";
 import { useFormError } from "@/lib/useFormError";
@@ -39,10 +39,10 @@ type Props = {
 type Draft = { name: string; amount: string; anchorDay: number; account: string | null };
 
 const draftFor = (income: ExpectedIncome | null, lastSeen?: CashFlowLastIncome | null): Draft => {
-  if (income) return { name: income.name, amount: paiseToInput(income.amount), anchorDay: income.anchorDay, account: income.account };
+  if (income) return { name: income.name, amount: paiseToAmountText(income.amount), anchorDay: income.anchorDay, account: income.account };
   const s = lastSeen?.suggestion;
   return s
-    ? { name: s.name, amount: paiseToInput(s.amount), anchorDay: s.anchorDay, account: s.account }
+    ? { name: s.name, amount: paiseToAmountText(s.amount), anchorDay: s.anchorDay, account: s.account }
     : { name: "", amount: "", anchorDay: 1, account: null };
 };
 

@@ -23,7 +23,7 @@ import { useAccountById } from "@/lib/accounts";
 import { chipTintFor } from "@/theme/gradients";
 import { haptics } from "@/lib/haptics";
 import { updateBill } from "@/lib/bills";
-import { moneyField, paiseToInput, parseMoney } from "@/lib/money";
+import { moneyField, paiseToAmountText, parseMoney } from "@/lib/money";
 import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { post } from "@/lib/api";
 import { splitIssues } from "@/lib/apiError";
@@ -94,7 +94,7 @@ const defaults = (bill: IBill | null, draft?: BillDraft | null): FormValues => {
   if (!bill && draft) {
     return {
       name: draft.name,
-      amount: paiseToInput(draft.amount),
+      amount: paiseToAmountText(draft.amount),
       frequency: "monthly",
       category: draft.fundsInvestment ? "" : draft.category ?? "",
       dueDate: draft.dueDate,
@@ -105,7 +105,7 @@ const defaults = (bill: IBill | null, draft?: BillDraft | null): FormValues => {
   }
   return {
     name: bill?.name ?? "",
-    amount: bill ? paiseToInput(bill.amount) : "",
+    amount: bill ? paiseToAmountText(bill.amount) : "",
     frequency: bill ? (bill.recurring ? bill.frequency ?? "monthly" : "once") : "monthly",
     category: bill?.category ?? "",
     dueDate: bill ? dayToPicker(bill.dueDay ?? bill.dueDate) : startOfToday(),

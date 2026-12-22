@@ -18,7 +18,7 @@ import Input from "@/components/ui/Input";
 import { useAccountById, useDefaultAccount } from "@/lib/accounts";
 import { useCategoryById } from "@/lib/categories";
 import { haptics } from "@/lib/haptics";
-import formatMoney, { parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
+import formatMoney, { parseMoney, paiseToAmountText, usePrivacyMask } from "@/lib/money";
 import { addTripExpense, reloadAfterTripRowsDelete, splitEvenly, updateTripExpense } from "@/lib/trips";
 import { deleteTarget, deleteWithUndo, editWithUndo } from "@/lib/undo";
 import { holderFor } from "@/lib/idempotency";
@@ -85,7 +85,7 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
 
   const resetForm = useCallback(() => {
     if (expense) {
-      setAmount(paiseToInput(expense.cost));
+      setAmount(paiseToAmountText(expense.cost));
       setTitle(expense.title);
       setDate(new Date(expense.occurredAt));
       setCategory(expense.category);
@@ -96,7 +96,7 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
       const even = splitEvenly(expense.cost, shared.length);
       const isEven = shared.every((s, i) => s.amount === even[i]);
       setMode(isEven ? "equal" : "custom");
-      setCustom(Object.fromEntries(shared.map((s) => [s.account ?? ME, paiseToInput(s.amount)])));
+      setCustom(Object.fromEntries(shared.map((s) => [s.account ?? ME, paiseToAmountText(s.amount)])));
     }
     else {
       setAmount("");
@@ -266,7 +266,7 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
               // Start custom from the even split, so it's an adjustment rather than a blank.
               const ins = everyone.filter((w) => inSplit.includes(w));
               const parts = splitEvenly(cost > 0 ? cost : 0, ins.length);
-              setCustom(Object.fromEntries(ins.map((w, i) => [w, paiseToInput(parts[i])])));
+              setCustom(Object.fromEntries(ins.map((w, i) => [w, paiseToAmountText(parts[i])])));
               setMode("custom");
             }} />
           </View>

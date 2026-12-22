@@ -91,7 +91,7 @@ Convert only at the edges of the mobile app, using `apps/mobile/lib/money.ts`:
 |---|---|
 | `formatMoney(paise)` (default export) | Paise to a display string with Indian digit grouping. |
 | `parseMoney(text)` | User-entered rupee text to integer paise. |
-| `paiseToInput(paise)` | Paise to the plain rupee string a text field expects. |
+| `paiseToAmountText(paise)` | Paise to the plain rupee string a text field expects. |
 
 **Warning**
 Never send a rupee float to the API. Every amount field is declared

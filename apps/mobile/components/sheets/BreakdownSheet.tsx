@@ -9,7 +9,7 @@ import Icon from "@/components/ui/Icon";
 import Input from "@/components/ui/Input";
 import PressableScale from "@/components/ui/PressableScale";
 import { useCategoryStore } from "@/store/categories";
-import formatMoney, { parseMoney, paiseToInput, usePrivacyMask } from "@/lib/money";
+import formatMoney, { parseMoney, paiseToAmountText, usePrivacyMask } from "@/lib/money";
 import { spacing, colors } from "@/theme";
 import SheetFooter from "./SheetFooter";
 
@@ -39,7 +39,7 @@ const BreakdownSheet = forwardRef<BottomSheetModal, Props>(({ row, initial, onSa
 
   const resetForm = useCallback(() => {
     setParts(initial?.length
-      ? initial.map((p) => ({ title: p.title, category: p.category, amount: paiseToInput(p.cost) }))
+      ? initial.map((p) => ({ title: p.title, category: p.category, amount: paiseToAmountText(p.cost) }))
       : [{ title: "", category: null, amount: "" }, { title: "", category: null, amount: "" }]);
   }, [initial]);
   useEffect(() => { resetForm(); }, [resetForm, row?.title]);
