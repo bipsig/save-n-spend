@@ -40,10 +40,17 @@ export const userLimiter = (req: Request, res: Response, next: NextFunction): vo
     else void userWrites(req, res, next);
 };
 
+/** Export builds a whole file: 10 an hour per user. */
+export const exportLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: byUser, handler: rateLimitHandler(MESSAGES.rateLimitedExport),
+});
+
 /** For tests: forget one user's counts. */
 export const resetUserLimits = (userId: string): void => {
     void userReads.resetKey(`user:${userId}`);
     void userWrites.resetKey(`user:${userId}`);
+    void exportLimiter.resetKey(`user:${userId}`);
 };
 
 /** Refresh and sign-out: a phone refreshes about hourly, so this only stops a flood. 60 per IP per 15 minutes. */
