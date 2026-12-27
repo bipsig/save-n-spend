@@ -11,11 +11,12 @@ import Icon from '@/components/ui/Icon'
 import { messageOf } from '@/lib/api/error'
 import { draftFromMeal, draftProblem, newDraft, readDraft, type MealDraft } from '@/lib/food/draft'
 import { takeEditing } from '@/lib/food/editing'
+import { applyPick, usePick } from '@/lib/food/pick'
 import { itemsFromParsed, totalKcal, type DraftItem } from '@/lib/food/items'
 import { MAX_TEXT, parseMeal } from '@/lib/food/ruleParser'
 import { saveMeal } from '@/lib/food/save'
 import { slotFor } from '@/lib/food/slot'
-import { useFoodTable } from '@/lib/food/table'
+import { useFoodTable } from '@/lib/tables'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
 import { SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
@@ -30,7 +31,7 @@ export default function FoodEntry() {
   usePrivacyMask()
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const offline = useConnectivity((s) => s.offline)
-  const { index, loading: tableLoading, error: tableError, load } = useFoodTable()
+  const { value: index, loading: tableLoading, error: tableError, load } = useFoodTable()
   const [draft, setDraft] = useState<MealDraft>(() => {
     const meal = takeEditing()
     return meal ? draftFromMeal(meal) : newDraft(slotFor(new Date(), timeZone))
@@ -86,6 +87,21 @@ export default function FoodEntry() {
   }
 
   const replaceItem = (item: DraftItem) => setDraft({ ...draft, items: draft.items.map((i) => (i.key === item.key ? item : i)) })
+  // The dish picker's choice: replaces the row it was opened for, or is added.
+  const picked = usePick((p) => p.picked)
+  useEffect(() => {
+    const { forKey } = usePick.getState()
+    if (!picked || !forKey) return
+    setDraft((d) => ({ ...d, parser: d.text.trim() ? d.parser : 'picker', items: applyPick(d.items, forKey, picked) }))
+    setRead(true)
+    usePick.getState().clear()
+  }, [picked])
+  const pickDish = (forKey: string) => {
+    setEditing(null)
+    usePick.getState().open(forKey)
+    router.push('/dish-picker')
+  }
+
   const removeItem = (key: string) => {
     setDraft({ ...draft, items: draft.items.filter((i) => i.key !== key) })
     setEditing(null)
@@ -102,6 +118,11 @@ export default function FoodEntry() {
           <Icon name={read && !draft.mealId ? 'back' : 'close'} size={22} />
         </Pressable>
         <AppText size="lg" weight="black" accessibilityRole="header" style={styles.flex}>{title}</AppText>
+        {read && (
+          <Pressable onPress={() => pickDish('new')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Add item" style={[styles.round, { backgroundColor: c.surface2 }]}>
+            <Icon name="add" size={22} />
+          </Pressable>
+        )}
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.chips}>
@@ -145,7 +166,10 @@ export default function FoodEntry() {
       </ScrollView>
       <View style={styles.footer}>
         {!read ? (
-          <Button label="Read meal" icon="search" onPress={() => void readMeal()} disabled={!draft.text.trim()} loading={tableLoading && !index} />
+          <>
+            <Button label="Read meal" icon="search" onPress={() => void readMeal()} disabled={!draft.text.trim()} loading={tableLoading && !index} />
+            <Button label="or pick dishes yourself" variant="ghost" size="sm" onPress={() => pickDish('new')} />
+          </>
         ) : (
           <>
             {problem && draft.items.length > 0 && <AppText size="xs" color="gray700" style={styles.center}>{problem}</AppText>}
@@ -158,7 +182,7 @@ export default function FoodEntry() {
           </>
         )}
       </View>
-      <ItemEditSheet item={editing} index={index} onClose={() => setEditing(null)} onRemove={removeItem} onDone={(item) => { replaceItem(item); setEditing(null) }} />
+      <ItemEditSheet item={editing} index={index} onClose={() => setEditing(null)} onRemove={removeItem} onPickDish={pickDish} onDone={(item) => { replaceItem(item); setEditing(null) }} />
     </SafeAreaView>
   )
 }

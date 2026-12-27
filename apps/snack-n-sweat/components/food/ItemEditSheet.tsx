@@ -21,6 +21,8 @@ type Props = {
   onClose: () => void
   /** Opens the dish picker for this row; the picker comes in SNW-18. */
   onPickDish?: (key: string) => void
+  /** The dish picker adds rather than edits: "Add · 520 kcal" and Cancel. */
+  adding?: boolean
 }
 
 const Field = ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => {
@@ -35,7 +37,7 @@ const Field = ({ label, value, onChange }: { label: string; value: string; onCha
 
 // Fix one item (mockup 03, state 3): quantity, unit, grams and kcal; kcal follows the food's
 // figure until it is typed by hand.
-export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, onPickDish }: Props) {
+export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, onPickDish, adding = false }: Props) {
   const c = useColors()
   const [draft, setDraft] = useState<DraftItem | null>(item)
   useEffect(() => setDraft(item), [item])
@@ -84,9 +86,9 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
         </Pressable>
       )}
       <View style={styles.actions}>
-        <View style={styles.flex}><Button label="Remove item" variant="secondary" onPress={() => onRemove(draft.key)} /></View>
+        <View style={styles.flex}><Button label={adding ? 'Cancel' : 'Remove item'} variant="secondary" onPress={() => (adding ? onClose() : onRemove(draft.key))} /></View>
         {!draft.unmatched && (
-          <View style={styles.wide}><Button label={`Done · ${formatHealth(draft.kcal, 'kcal')}`} onPress={() => onDone(draft)} /></View>
+          <View style={styles.wide}><Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} onPress={() => onDone(draft)} /></View>
         )}
       </View>
     </Sheet>

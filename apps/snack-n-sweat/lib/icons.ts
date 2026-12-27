@@ -42,6 +42,14 @@ export const iconMap = {
   lock: 'lock-outline',
   boxOn: 'check-box',
   boxOff: 'check-box-outline-blank',
+
+  // Workout kinds
+  walk: 'directions-walk',
+  run: 'directions-run',
+  cycle: 'directions-bike',
+  yoga: 'self-improvement',
+  swim: 'pool',
+  sport: 'sports',
 } as const satisfies Record<string, GlyphName>
 
 export type IconName = keyof typeof iconMap

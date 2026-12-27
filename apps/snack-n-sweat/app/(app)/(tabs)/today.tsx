@@ -14,7 +14,7 @@ import StatTile from '@/components/ui/StatTile'
 import type { DayReply } from '@/lib/api/contract'
 import { burnedLine, countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
-import { useFoodTable } from '@/lib/food/table'
+import { loadTables } from '@/lib/tables'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading, mealsInOrder, ringShare, streakLine, waterBars } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
@@ -31,10 +31,8 @@ export default function Today() {
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const { data: day, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
   const peek = () => masked && useSettings.getState().peek()
-  // The food table is checked at most once a day, when Today opens (design 5.6).
-  useEffect(() => {
-    void useFoodTable.getState().load()
-  }, [])
+  // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
+  useEffect(loadTables, [])
 
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]} edges={['top']}>
@@ -80,9 +78,10 @@ export default function Today() {
             </Pressable>
 
             <View style={styles.tiles}>
-              <StatTile label="Workouts" value={countText(day.workouts.week, day.workouts.goal, masked)} sub="this week" />
+              <StatTile label="Workouts" value={countText(day.workouts.week, day.workouts.goal, masked)} sub="this week" onPress={paused ? undefined : () => router.push('/workout-entry')} />
               <StatTile
                 label="Weight"
+                onPress={paused ? undefined : () => router.push('/add-weight')}
                 value={day.weight.latestG === null ? 'Add' : formatHealth(day.weight.latestG, 'weight')}
                 sub={day.weight.latestG === null ? 'no weight yet' : day.weight.change30dG === null ? 'latest' : `${formatHealth(day.weight.change30dG, 'weightChange')} in 30 days`}
               />

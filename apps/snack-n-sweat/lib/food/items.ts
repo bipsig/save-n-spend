@@ -46,7 +46,8 @@ export const itemForFood = (food: Food, name: string, qty: number, unit: string 
   }
 }
 
-const shortName = (food: Food): string => (food.source === 'recipe' ? food.name : food.name.split(',')[0].toLowerCase())
+/** What a row calls a food: a recipe by its name, a USDA food by the first part of its ("rice"). */
+export const shortName = (food: Food): string => (food.source === 'recipe' ? food.name : food.name.split(',')[0].toLowerCase())
 
 /** Parsed items → rows. A combined dish (rajma chawal) becomes one row per food. */
 export const itemsFromParsed = (parsed: ParsedItem[], index: FoodIndex, mine: MyFood[] = []): DraftItem[] =>

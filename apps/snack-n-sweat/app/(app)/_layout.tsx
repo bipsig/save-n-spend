@@ -16,6 +16,8 @@ export default function AppLayout() {
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
       <Stack.Screen name="food-entry" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="dish-picker" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="workout-entry" options={{ presentation: 'modal' }} />
     </Stack>
   )
 }
