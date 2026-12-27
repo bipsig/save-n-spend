@@ -37,6 +37,11 @@ export const iconMap = {
   info: 'info-outline',
   alert: 'error-outline',
   offline: 'cloud-off',
+  phone: 'smartphone',
+  mail: 'mail-outline',
+  lock: 'lock-outline',
+  boxOn: 'check-box',
+  boxOff: 'check-box-outline-blank',
 } as const satisfies Record<string, GlyphName>
 
 export type IconName = keyof typeof iconMap

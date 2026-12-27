@@ -1,0 +1,27 @@
+// The notice shown at sign-up, and everything about it that waits on Sagnik, in one place
+// (plan-review 1.7, 8). A change to the wording is a new version: bump NOTICE_VERSION here
+// and CURRENT_NOTICE_VERSION in snw-api together.
+import type { IconName } from '@/lib/icons'
+
+/** Must equal snw-api's CURRENT_NOTICE_VERSION; the server refuses any other at sign-up. */
+export const NOTICE_VERSION = 1
+
+/** Shown under the sign-up CTA. */
+export const NOTICE_DATE = '28 Dec 2026'
+
+/** Needs Sagnik: the address data requests go to (design 13, manual step 2). */
+export const DATA_REQUEST_EMAIL = 'snacknsweat@example.com'
+
+/** Needs Sagnik: the wording below is the design's draft (design 2.2), not yet approved. */
+export const NOTICE_SECTIONS: { icon: IconName; title: string; body: string }[] = [
+  { icon: 'meal', title: 'What is kept', body: 'The meals you type and their estimates, workouts, weights, water, goals and your email.' },
+  { icon: 'privacy', title: 'Where', body: "Save n Spend's server (Render) and Snack n Sweat's own database (MongoDB Atlas). Not linked to any Save n Spend account." },
+  { icon: 'phone', title: "What isn't done", body: 'Nothing goes to any other company or AI service. Meals are read on this iPhone. No ads, never shared.' },
+  { icon: 'info', title: 'Estimates', body: 'Calories eaten and burned are estimates, not medical advice.' },
+  { icon: 'delete', title: 'Stop any time', body: `Settings > Account > Delete account and erase removes everything at once. Data requests: ${DATA_REQUEST_EMAIL}, answered within 90 days.` },
+]
+
+/** What a newer notice adds, shown on the "We've updated the notice" screen. Empty in v1. */
+export const NOTICE_CHANGES: { title: string; body: string }[] = []
+
+export const consentCurrentFor = (userNoticeVersion: number): boolean => userNoticeVersion >= NOTICE_VERSION
