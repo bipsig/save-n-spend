@@ -5,19 +5,29 @@
     "version": "0.1.0",
     "scheme": "snacknsweat",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#FFF8F0",
       "dark": {
+        "image": "./assets/splash-icon.png",
         "backgroundColor": "#1C130E"
       }
     },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.bipsig.snacknsweat",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "CFBundleDisplayName": "Snack n Sweat",
+        "LSApplicationQueriesSchemes": ["mailto"]
+      }
     },
     "plugins": [
       "expo-router",
