@@ -8,6 +8,7 @@ import type { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { createSnwApp } from "../src/app";
 import { connectSnwDB, isLoopbackUri, snwConnection } from "../src/config/db";
 import { routeNotFound } from "../src/middleware/errorHandler";
+import { authLimiter, refreshLimiter } from "../src/middleware/rateLimiter";
 import { URI_ENV, startReplSet } from "./mongo";
 
 export type Reply = { status: number; headers: Headers; text: string; json: any };
@@ -28,10 +29,29 @@ export const client = (base: string, token: () => string | null = () => null): S
     return { status: res.status, headers: res.headers, text, json };
 };
 
+export const PASSWORD = "test-pass-1234";
+
+export type TestUser = {
+    id: string;
+    email: string;
+    password: string;
+    accessToken: string;
+    refreshToken: string;
+    /** Sends as this user, with the latest access token (`setTokens` changes it). */
+    send: Send;
+    setTokens: (pair: { accessToken: string; refreshToken: string }) => void;
+};
+
+export const consentBody = { noticeVersion: 1, adult: true, agree: true } as const;
+
 export type TestApi = {
     base: string;
     dbName: string;
     send: Send;
+    /** A new user, signed up through the API. */
+    user: (tag?: string, extra?: Record<string, unknown>) => Promise<TestUser>;
+    /** Forgets every rate-limit hit so far. */
+    resetLimits: () => void;
     /** The raw database, for a test that must read or set up a state no route can (say why in the test). */
     db: () => NonNullable<typeof snwConnection.db>;
     stop: () => Promise<void>;
@@ -67,8 +87,26 @@ export const startTestApi = async (): Promise<TestApi> => {
     const server: Server = await new Promise((resolve) => { const s = outer.listen(0, "127.0.0.1", () => resolve(s)); });
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
+    const resetLimits = () => {
+        for (const key of ["127.0.0.1", "::ffff:127.0.0.1", "::1"]) { void authLimiter.resetKey(key); void refreshLimiter.resetKey(key); }
+    };
+
+    const user: TestApi["user"] = async (tag = "user", extra = {}) => {
+        const email = `${tag}-${Date.now().toString(36)}-${randomBytes(2).toString("hex")}@example.test`;
+        const reg = await client(base)("POST", "/auth/register", { email, password: PASSWORD, name: "Test Runner", timeZone: "Asia/Kolkata", consent: consentBody, ...extra });
+        if (reg.status !== 201) throw new Error(`register: ${reg.status} ${reg.text.slice(0, 300)}`);
+        resetLimits();
+        const u: TestUser = {
+            id: reg.json.data.user._id, email, password: PASSWORD,
+            accessToken: reg.json.data.accessToken, refreshToken: reg.json.data.refreshToken,
+            send: client(base, () => u.accessToken),
+            setTokens: (pair) => { u.accessToken = pair.accessToken; u.refreshToken = pair.refreshToken; },
+        };
+        return u;
+    };
+
     return {
-        base, dbName, send: client(base), db: () => snwConnection.db!,
+        base, dbName, send: client(base), user, resetLimits, db: () => snwConnection.db!,
         stop: async () => {
             await new Promise<void>((resolve) => server.close(() => resolve()));
             server.closeAllConnections?.();

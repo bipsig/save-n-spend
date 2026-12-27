@@ -1,0 +1,31 @@
+import rateLimit, { type Options } from "express-rate-limit";
+import { MESSAGES } from "../utils/messages";
+import { sendError } from "./errorHandler";
+
+// snw-api's own counters: none of them shares a store with Save n Spend's limiters.
+
+/** The 429 every limiter sends: the standard error shape, code `rate_limited`, Retry-After in seconds. */
+export const rateLimitHandler = (message: string): Options["handler"] => (req, res, _next, options) => {
+    const reset = (req as typeof req & { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime;
+    const seconds = reset ? Math.max(1, Math.ceil((reset.getTime() - Date.now()) / 1000)) : Math.ceil(options.windowMs / 1000);
+    const headers: Record<string, string> = res.getHeader("Retry-After") ? {} : { "Retry-After": String(seconds) };
+    sendError(res, { status: 429, code: "rate_limited", message, headers });
+};
+
+/** Sign-up, sign-in, change password and erase: 10 per IP per 15 minutes. */
+export const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitHandler(MESSAGES.rateLimitedAuth),
+});
+
+/** Refresh and sign-out: a phone refreshes about hourly, so this only stops a flood. 60 per IP per 15 minutes. */
+export const refreshLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: rateLimitHandler(MESSAGES.rateLimitedAuth),
+});
