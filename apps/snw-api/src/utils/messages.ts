@@ -1,0 +1,45 @@
+// One sentence per situation, so the same case always reads the same. The rules are Save n
+// Spend's: one plain sentence in sentence case; no "!", no trailing full stop; ". " between two
+// sentences; the app's words; never field names, ids, figures, food names, emails, library or
+// HTTP text.
+
+/** `notFound("meal")` → "That meal doesn't exist any more". For an id in the URL. */
+export const notFound = (thing: string): string => `That ${thing} doesn't exist any more`;
+
+/** A body field naming something that isn't the user's. */
+export const invalidReference = (label: string, things?: string): string =>
+    `${label} isn't one of ${things ? `your ${things}` : "yours"} any more. Pick another`;
+
+/** `duplicate("an account with this email")` → "You already have an account with this email". */
+export const duplicate = (thing: string): string => `You already have ${thing}`;
+
+export const MESSAGES = {
+    internal: "Something went wrong on our side. Please try again",
+    routeNotFound: "This part of the app needs an update",
+    invalidJson: "The request couldn't be read. Please update the app",
+    bodyTooLarge: "That's too big to send",
+    unexpectedField: "This request had something the server didn't expect. Please update the app",
+    duplicateGeneric: "A record with this value already exists",
+    paused: "Snack n Sweat is paused. Your entries are safe",
+    rateLimitedAuth: "Too many tries. Wait a few minutes and try again",
+    rateLimited: "Too many requests. Wait a minute and try again",
+    idempotencyInProgress: "This is still being saved. Wait a moment and try again",
+    idempotencyMismatch: "This doesn't match what was sent before. Please update the app",
+    alreadySaved: "This was already saved",
+} as const;
+
+/** What breaks the message rules, or [] when it reads right. For tests. */
+export const styleProblems = (message: string): string[] => {
+    const out: string[] = [];
+    if (!message.trim()) out.push("empty");
+    if (message.includes("!")) out.push('has "!"');
+    if (/\.\s*$/.test(message)) out.push("ends with a full stop");
+    if (/ [—–-]{1,2} /.test(message)) out.push('uses " — " between sentences');
+    if (!/^[A-Z"“‘']/.test(message)) out.push("doesn't start with a capital");
+    if (/\b[a-f0-9]{24}\b/i.test(message)) out.push("has an id");
+    if (/\b\d{4,}\b/.test(message)) out.push("has a figure");
+    if (/@/.test(message)) out.push("has an email");
+    if (/\b(_id|[a-z]+[A-Z][A-Za-z]*)\b/.test(message)) out.push("has a field name");
+    if (/\b(zod|mongoose|BSON|ObjectId|Cast to|E11000|Expected [a-z]+, received|HTTP|status code)\b/i.test(message)) out.push("has library or HTTP text");
+    return out;
+};

@@ -1,0 +1,7 @@
+// The build the host loads (`main: dist/index.js`). Tests stay out of dist/, and a build that
+// fails to compile writes nothing, so the host never loads a half-written dist.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmitOnError": true },
+  "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+}
