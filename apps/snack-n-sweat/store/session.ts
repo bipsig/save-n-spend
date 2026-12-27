@@ -1,0 +1,56 @@
+// Who is signed in: the token pair (mirrored into the keychain) and the user. Free of any
+// client import, so the client can read it without an import cycle.
+import { create } from 'zustand'
+import * as secure from '@/lib/secure'
+import * as offlineCache from '@/lib/offlineCache'
+import type { TokenPair, User } from '@/lib/api/contract'
+
+/** loading = reading the keychain or checking the saved tokens; guest = signed out. */
+type Status = 'loading' | 'authed' | 'guest'
+
+interface SessionState {
+  status: Status
+  tokens: TokenPair | null
+  user: User | null
+  /** False when a newer notice is out: the app shows it before anything else. */
+  consentCurrent: boolean
+  hydrate: () => Promise<void>
+  signIn: (reply: TokenPair & { user: User; consentCurrent: boolean }) => Promise<void>
+  /** A refresh or a password change hands back a new pair. */
+  setTokens: (pair: TokenPair) => Promise<void>
+  setUser: (user: User, consentCurrent?: boolean) => void
+  signOut: () => Promise<void>
+}
+
+export const useSession = create<SessionState>((set, get) => ({
+  status: 'loading',
+  tokens: null,
+  user: null,
+  consentCurrent: true,
+
+  // Saved tokens stay `loading` until the boot flow's GET /me confirms them.
+  hydrate: async () => {
+    const tokens = await secure.getTokens()
+    set(tokens ? { tokens } : { status: 'guest', tokens: null, user: null })
+  },
+
+  signIn: async ({ accessToken, refreshToken, user, consentCurrent }) => {
+    await secure.setTokens({ accessToken, refreshToken })
+    set({ tokens: { accessToken, refreshToken }, user, consentCurrent, status: 'authed' })
+  },
+
+  setTokens: async (pair) => {
+    await secure.setTokens(pair)
+    set({ tokens: pair })
+  },
+
+  setUser: (user, consentCurrent = get().consentCurrent) => set({ user, consentCurrent, status: 'authed' }),
+
+  // Idempotent: a failed refresh and a sign-out tap may both call it. Saved copies go before
+  // Welcome shows; they are keyed by user anyway.
+  signOut: async () => {
+    await secure.clearTokens()
+    await offlineCache.clearAll()
+    set({ status: 'guest', tokens: null, user: null, consentCurrent: true })
+  },
+}))
