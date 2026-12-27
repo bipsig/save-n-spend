@@ -2,7 +2,7 @@ export { palettes, useColors, schemeOf, withAlpha } from './colors'
 export { spacing, radius, touchTarget } from './spacing'
 export { fontWeight, fontSize, caps } from './typography'
 export { shadows } from './shadows'
-export { gradients } from './gradients'
+export { gradients, slotGradients } from './gradients'
 
 export type { ColorToken, Palette, Scheme } from './colors'
 export type { SpacingToken, RadiusToken } from './spacing'

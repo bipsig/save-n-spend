@@ -1,0 +1,48 @@
+// What Today shows, worked out from GET /day. Pure, so it's tested under node; the screen only
+// lays it out. Times and dates are cut in the account's zone, never the phone's.
+import type { DayReply, Meal, Slot } from '@/lib/api/contract'
+
+export const SLOTS: Slot[] = ['breakfast', 'lunch', 'dinner', 'snack']
+
+export const SLOT_LABEL: Record<Slot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' }
+
+/** How far round the ring goes: 0 to 1, or null when there's no target to measure against. */
+export const ringShare = (eaten: number, target: number | null): number | null =>
+  target && target > 0 ? Math.min(1, Math.max(0, eaten / target)) : null
+
+/** "Poha, chai" — the item names in one line, first letter up. */
+export const itemsLine = (meal: Pick<Meal, 'items'>): string => {
+  const names = meal.items.map((i) => i.name)
+  const line = names.join(', ')
+  return line ? line[0].toUpperCase() + line.slice(1) : ''
+}
+
+/** "8:40 am" in the account's zone. */
+export const timeIn = (iso: string, timeZone: string): string =>
+  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone }).replace(/\s?AM$/, ' am').replace(/\s?PM$/, ' pm')
+
+/** "Monday, 28 Dec" for a `YYYY-MM-DD` day. Built at noon UTC so no zone can move it a day. */
+export const dayHeading = (day: string): string => {
+  const date = new Date(`${day}T12:00:00Z`)
+  const weekday = date.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
+  const rest = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return `${weekday}, ${rest}`
+}
+
+/** Meals in slot order, then by time; the order Today lists them. */
+export const mealsInOrder = (meals: Meal[]): Meal[] =>
+  [...meals].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || a.eatenAt.localeCompare(b.eatenAt))
+
+/** "Logged 6 days in a row"; nothing until there is a streak. */
+export const streakLine = (days: number): string | null => {
+  if (days <= 0) return null
+  return days === 1 ? 'Logged 1 day in a row' : `Logged ${days} days in a row`
+}
+
+/** The water tile's bars: one per glass of the goal (8 when there's none), the first `glasses` filled. */
+export const waterBars = (glasses: number, goal: number | null): boolean[] => {
+  const total = Math.max(goal ?? 8, 1)
+  return Array.from({ length: Math.min(total, 20) }, (_, i) => i < glasses)
+}
+
+export const isEmptyDay = (day: Pick<DayReply, 'meals' | 'workouts'>): boolean => day.meals.length === 0 && day.workouts.today === 0

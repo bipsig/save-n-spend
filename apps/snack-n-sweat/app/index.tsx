@@ -8,5 +8,5 @@ export default function Index() {
   const consentCurrent = useSession((s) => s.consentCurrent)
   if (status !== 'authed') return <Redirect href="/welcome" />
   if (!consentCurrent) return <Redirect href="/notice" />
-  return <Redirect href="/home" />
+  return <Redirect href="/today" />
 }
