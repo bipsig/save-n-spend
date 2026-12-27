@@ -111,7 +111,7 @@ const Button = ({
           ) : (
             <>
               {icon && <Icon name={icon} size={20} color={textColor} />}
-              <AppText weight="bold" size={s.text} color={textColor}>
+              <AppText weight="bold" size={s.text} color={textColor} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {label}
               </AppText>
             </>

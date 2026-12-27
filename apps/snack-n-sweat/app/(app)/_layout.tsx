@@ -13,5 +13,9 @@ export default function AppLayout() {
   const segments = useSegments() as string[]
   if (status !== 'authed') return <Redirect href="/welcome" />
   if (!consentCurrent && !NOTICE_ROUTES.has(segments[segments.length - 1] ?? '')) return <Redirect href="/notice" />
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+      <Stack.Screen name="food-entry" options={{ presentation: 'modal' }} />
+    </Stack>
+  )
 }
