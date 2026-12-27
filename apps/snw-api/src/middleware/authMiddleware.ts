@@ -24,9 +24,9 @@ export const protect = async (req: Request, _res: Response, next: NextFunction):
     const claims = verifyAccessToken(token);
     if (!claims || !isValidObjectId(claims.sub)) return next(AppError.unauthenticated(AUTH_MESSAGES.sessionEnded));
 
-    let user: { tokensValidAfter?: Date | null } | null;
+    let user: { tokensValidAfter?: Date | null; consent?: { noticeVersion?: number } } | null;
     try {
-        user = await User.findById(claims.sub).select("tokensValidAfter").lean();
+        user = await User.findById(claims.sub).select("tokensValidAfter consent.noticeVersion").lean();
     }
     catch (err) {
         return next(err);
@@ -36,6 +36,6 @@ export const protect = async (req: Request, _res: Response, next: NextFunction):
         return next(AppError.unauthenticated(AUTH_MESSAGES.sessionEnded));
     }
 
-    req.snwUser = { userId: claims.sub, loginTime: claims.loginTime };
+    req.snwUser = { userId: claims.sub, loginTime: claims.loginTime, noticeVersion: user.consent?.noticeVersion ?? 0 };
     next();
 };
