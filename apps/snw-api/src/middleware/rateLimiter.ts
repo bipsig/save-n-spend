@@ -1,4 +1,6 @@
+import type { NextFunction, Request, Response } from "express";
 import rateLimit, { type Options } from "express-rate-limit";
+import { USER_READS_PER_MINUTE, USER_WRITES_PER_MINUTE } from "../constants";
 import { MESSAGES } from "../utils/messages";
 import { sendError } from "./errorHandler";
 
@@ -20,6 +22,29 @@ export const authLimiter = rateLimit({
     legacyHeaders: false,
     handler: rateLimitHandler(MESSAGES.rateLimitedAuth),
 });
+
+const byUser = (req: Request): string => `user:${req.snwUser?.userId ?? "none"}`;
+
+const userReads = rateLimit({
+    windowMs: 60 * 1000, limit: USER_READS_PER_MINUTE, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: byUser, handler: rateLimitHandler(MESSAGES.rateLimited),
+});
+const userWrites = rateLimit({
+    windowMs: 60 * 1000, limit: USER_WRITES_PER_MINUTE, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: byUser, handler: rateLimitHandler(MESSAGES.rateLimited),
+});
+
+/** After `protect` on data routes: 120 reads and 30 writes a minute per user, counted apart. */
+export const userLimiter = (req: Request, res: Response, next: NextFunction): void => {
+    if (req.method === "GET" || req.method === "HEAD") void userReads(req, res, next);
+    else void userWrites(req, res, next);
+};
+
+/** For tests: forget one user's counts. */
+export const resetUserLimits = (userId: string): void => {
+    void userReads.resetKey(`user:${userId}`);
+    void userWrites.resetKey(`user:${userId}`);
+};
 
 /** Refresh and sign-out: a phone refreshes about hourly, so this only stops a flood. 60 per IP per 15 minutes. */
 export const refreshLimiter = rateLimit({
