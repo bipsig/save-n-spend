@@ -3,7 +3,8 @@ import path from "path";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import type { ApiOk, FoodTable } from "../../contract";
-import { sendError } from "../../middleware/errorHandler";
+import { dataRoute } from "../../middleware/dataRoute";
+import { byUser, rateLimitHandler } from "../../middleware/rateLimiter";
 import { MESSAGES } from "../../utils/messages";
 
 // src/routes/v1 and dist/routes/v1 sit at the same depth, so this finds the checked-in table
@@ -46,20 +47,20 @@ const sendTable = async (req: Request, res: Response): Promise<void> => {
     res.status(200).type("application/json").send(body);
 };
 
-// shortcut: keyed by IP and with its own 429, because protect (SNW-4) and the shared
-// rateLimitHandler are not on this branch yet; key by user id and use the shared handler then.
-// A 304 is a few hundred bytes, so only full downloads count.
-const foodsLimiter = rateLimit({
+// 10 full downloads an hour per user. A 304 is a few hundred bytes, so it isn't counted.
+export const foodsLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: byUser,
     skip: async (req) => isFresh(req, (await load()).etag),
-    handler: (_req, res) => sendError(res, { status: 429, code: "rate_limited", message: MESSAGES.rateLimited }),
+    handler: rateLimitHandler(MESSAGES.rateLimited),
 });
 
 const router = Router();
 
-router.get("/", foodsLimiter, sendTable);
+// Not on design 4's requireConsent skip list, so it gets the whole data-route chain.
+router.get("/", dataRoute, foodsLimiter, sendTable);
 
 export default router;

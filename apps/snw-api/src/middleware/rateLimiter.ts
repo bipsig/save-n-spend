@@ -23,7 +23,7 @@ export const authLimiter = rateLimit({
     handler: rateLimitHandler(MESSAGES.rateLimitedAuth),
 });
 
-const byUser = (req: Request): string => `user:${req.snwUser?.userId ?? "none"}`;
+export const byUser = (req: Request): string => `user:${req.snwUser?.userId ?? "none"}`;
 
 const userReads = rateLimit({
     windowMs: 60 * 1000, limit: USER_READS_PER_MINUTE, standardHeaders: true, legacyHeaders: false,
