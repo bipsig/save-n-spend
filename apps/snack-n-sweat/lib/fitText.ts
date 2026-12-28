@@ -9,3 +9,9 @@ export const fitFontSize = (naturalWidth: number, boxWidth: number, base: number
   const fit = Math.floor(((base * boxWidth) / naturalWidth) * 2) / 2;
   return Math.max(base * minScale, fit);
 };
+
+/** A tooltip's left edge: centred on the point, kept inside the chart and off a right-hand axis. */
+export const tooltipLeft = (anchorX: number, chartWidth: number, tipWidth: number, rightInset = 0): number => {
+  const max = Math.max(0, chartWidth - rightInset - tipWidth);
+  return Math.min(Math.max(anchorX - tipWidth / 2, 0), max);
+};

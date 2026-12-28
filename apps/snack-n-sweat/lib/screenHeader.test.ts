@@ -10,7 +10,7 @@ import {
   titleFontSize,
   type HeaderAction,
 } from "./screenHeader";
-import { fitFontSize } from "./fitText";
+import { fitFontSize, tooltipLeft } from "./fitText";
 
 const noop = () => {};
 const act = (kind: HeaderAction["kind"], label: string = kind): HeaderAction => ({ kind, label, onPress: noop });
@@ -69,4 +69,11 @@ test("a caption fits its box, or stops at its floor", () => {
   assert.equal(fitFontSize(90, 100, 11.5, 0.8), 11.5);
   assert.equal(fitFontSize(110, 100, 11.5, 0.8), 10, "10.45 rounds down to 10");
   assert.equal(fitFontSize(200, 100, 10, 0.8), 8, "stops at 80%, then ellipsizes");
+});
+
+test("a chart tooltip centres on its point and stays inside the chart and off the axis", () => {
+  assert.equal(tooltipLeft(150, 300, 100), 100);
+  assert.equal(tooltipLeft(10, 300, 100), 0, "clamped at the left edge");
+  assert.equal(tooltipLeft(290, 300, 100, 40), 160, "kept clear of a 40 pt axis on the right");
+  assert.equal(tooltipLeft(50, 80, 100), 0, "a chart narrower than the tip pins it left");
 });
