@@ -11,7 +11,7 @@ import { isValidZone } from "../utils/timezone";
 export const NAME_MIN: typeof SharedNameMin = 1;
 export const NAME_MAX: typeof SharedNameMax = 60;
 
-const OBJECT_ID = /^[a-f0-9]{24}$/i;
+export const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 /**
  * A 24-hex id. In a body or query a bad one is `invalid_reference` (the error handler reads the
@@ -63,6 +63,11 @@ export const lenientDateText = z.string().refine((v) => !Number.isNaN(new Date(v
 
 /** `YYYY-MM`. */
 export const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+/** For `z.preprocess`: line breaks and other control characters become one space, so the text
+ *  stays on one line wherever it is printed (a person's name, a device detail). */
+export const oneLine = (v: unknown): unknown =>
+    (typeof v === "string" ? v.replace(/[\u0000-\u001F\u007F\u0085\u2028\u2029]+/g, " ") : v);
 
 /** A name a person typed, trimmed. `name("The trip's name")`. */
 export const name = (label: string) =>

@@ -3154,21 +3154,24 @@ restore leaves them alone.
 
 ### POST /feedback
 
-Middleware: `protect` → `refuseBlockedReporter` → `feedbackLimiter` → `validate` →
-`withIdempotency()`.
+Middleware: `protect` → `refuseBlockedReporter` → `validate` → `withIdempotency()` →
+`feedbackLimiter`. A replay of a stored report returns before the limiter, so it gets its
+`201` back without using the allowance, also once the 20 are used.
 
 | Field | Type | Constraints |
 |---|---|---|
 | `kind` | enum | Required. `bug`, `idea` or `other`. |
-| `title` | string | Required. 3–100 characters after trimming. |
-| `body` | string | 0–2000 characters; at least 10 for a `bug`. Defaults to `""`. |
+| `title` | string | Required. 3–100 characters after trimming; the minimum counts only visible characters (zero-width ones don't count). |
+| `body` | string | 0–2000 characters; at least 10 visible for a `bug`. Defaults to `""`. |
 | `screen` | enum \| null | Optional. `home`, `activity`, `insights`, `budget`, `bills`, `cashFlow`, `goals`, `investments`, `trips`, `cover`, `reviews`, `accounts`, `categories`, `settings`, `addTransaction`, `signIn`, `elsewhere` (`FeedbackScreen`). |
 | `context` | object | Optional, strict, every field optional: `appVersion` (≤ 20), `build` (≤ 10), `os` (≤ 20), `model` (≤ 40), `timeZone` and `deviceTimeZone` (IANA), `fromScreen` (≤ 120), `recentRefs` (≤ 3 references), `privacyMode`, `offline` (booleans). A detail the user unticked is left out, not sent empty. |
-| `followsUp` | id \| null | Optional. One of the caller's own reports ("Add more to this"); anything else is 400 `invalid_reference`. |
+| `followsUp` | id \| null | Optional. One of the caller's own reports ("Add more to this"); a malformed id is 400 `invalid_input` "The report this adds to isn't valid", a well-formed one that isn't the caller's is 400 `invalid_reference`. |
 | `crashRef` | string \| null | Optional. The six-character Ref the crash screen showed. |
 
-The body is strict. Text fields lose control characters (line breaks are kept) and are
-trimmed. Returns `201` with the report (below) and message `Report sent`.
+The body is strict. Text fields lose control characters (line breaks are kept in `title`
+and `body`) and are trimmed. The `context` strings stay on one line: a line break or other
+control character becomes one space. The same goes for `name` on `PATCH /users/me` and
+`POST /auth/register`. Returns `201` with the report (below) and message `Report sent`.
 
 | Refusal | When |
 |---|---|
