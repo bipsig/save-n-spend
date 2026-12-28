@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
 import type { TextInputProps } from 'react-native'
 import { AppText } from './AppText'
 import Caps from './Caps'
-import { KEYBOARD_DONE_ID } from './KeyboardDoneBar'
+import KeyboardDoneBar from './KeyboardDoneBar'
 import { colors, fontSize, spacing } from '@/theme'
 
 type Size = 'sm' | 'md' | 'lg'
@@ -34,12 +34,12 @@ const Input = ({
   InputComponent = TextInput,
   rightSlot,
   leftSlot,
-  // Every field gets the keyboard's Done strip (KeyboardDoneBar, mounted once at the root) unless
-  // a caller opts out with `undefined`: a sheet reads a swipe down as a close.
-  inputAccessoryViewID = KEYBOARD_DONE_ID,
+  inputAccessoryViewID,
   ...rest
 }: Props) => {
   const [focused, setFocused] = useState(false)
+  // Every field gets its own keyboard Done strip, unless the caller hands in an accessory of its own.
+  const doneBarId = `snw-keyboard-done-${useId()}`
   const s = sizeStyles[size]
   const borderColor = error ? colors.danger : focused ? colors.primary : colors.line
 
@@ -50,7 +50,7 @@ const Input = ({
         <InputComponent
           placeholderTextColor={colors.gray400}
           accessibilityLabel={label}
-          inputAccessoryViewID={inputAccessoryViewID}
+          inputAccessoryViewID={inputAccessoryViewID ?? doneBarId}
           {...rest}
           style={[
             styles.input,
@@ -70,6 +70,8 @@ const Input = ({
         />
         {leftSlot ? <View style={styles.leftSlot} pointerEvents="none">{leftSlot}</View> : null}
         {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
+        {/* After the field: the bar looks for it when it mounts. */}
+        {inputAccessoryViewID ? null : <KeyboardDoneBar nativeID={doneBarId} />}
       </View>
       {error && <AppText size="xs" weight="bold" color="danger">{error}</AppText>}
     </View>

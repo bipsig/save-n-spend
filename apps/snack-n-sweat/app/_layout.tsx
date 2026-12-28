@@ -7,7 +7,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import Toast from '@/components/shell/Toast'
 import WakeGate from '@/components/shell/WakeGate'
-import KeyboardDoneBar from '@/components/ui/KeyboardDoneBar'
 import { boot } from '@/lib/boot'
 import { queryClient } from '@/lib/query/useApiQuery'
 import { useColors } from '@/theme'
@@ -30,8 +29,6 @@ export default function RootLayout() {
           {/* Outside the sheet provider, as in Save n Spend: gorhom draws its sheets after the
               provider's children, so a toast inside would sit under an open sheet. */}
           <Toast />
-          {/* Once for the app: iOS finds the Done bar by its id from every field. */}
-          <KeyboardDoneBar />
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
