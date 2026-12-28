@@ -1,0 +1,47 @@
+import { Schema, type HydratedDocument } from "mongoose";
+import { snwConnection } from "../config/db";
+
+// A Snack n Sweat account. Unrelated to any Save n Spend account: the same email in both apps is
+// two accounts the server never links.
+export interface IUser {
+    email: string;
+    /** bcrypt hash. Never leaves the server. */
+    password: string;
+    name: string | null;
+    timeZone: string;
+    consent: { givenAt: Date; noticeVersion: number; adult: true };
+    goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null };
+    useModel: boolean;
+    /** Access tokens issued at or before this are refused (password change, refresh-token reuse, account closed). */
+    tokensValidAfter: Date | null;
+    /** Set by DELETE /me: the account is closed and its data kept. Signing in again clears it. */
+    deactivatedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+const UserSchema = new Schema<IUser>({
+    email: { type: String, required: true, lowercase: true, trim: true },
+    password: { type: String, required: true },
+    name: { type: String, default: null },
+    timeZone: { type: String, required: true },
+    consent: {
+        givenAt: { type: Date, required: true },
+        noticeVersion: { type: Number, required: true },
+        adult: { type: Boolean, required: true },
+    },
+    goals: {
+        kcalTarget: { type: Number, default: null },
+        workoutsPerWeek: { type: Number, default: null },
+        targetWeightG: { type: Number, default: null },
+        waterGlasses: { type: Number, default: null },
+    },
+    useModel: { type: Boolean, default: true },
+    tokensValidAfter: { type: Date, default: null },
+    deactivatedAt: { type: Date, default: null },
+}, { timestamps: true, versionKey: false });
+
+UserSchema.index({ email: 1 }, { unique: true });
+
+export type UserDoc = HydratedDocument<IUser>;
+export default snwConnection.model<IUser>("User", UserSchema, "snw_users");

@@ -1,8 +1,13 @@
 import dotenv from 'dotenv';
+import type { Server } from 'http';
 import app from './app';
 import connectDB from './config/db';
 import { startReminderJob } from './jobs/reminderJob';
 import { migrateBudgetIndexQuietly } from './services/budgetIndex';
+import { registerCrashHandlers } from './utils/crashHandlers';
+
+let server: Server | undefined;
+registerCrashHandlers(() => server);
 
 dotenv.config();
 
@@ -22,7 +27,7 @@ const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' || proce
 // ready, so a request arriving in the gap waits for the database rather than being told the
 // service does not exist.
 const start = (): void => {
-  app.listen (PORT, HOST, () => {
+  server = app.listen (PORT, HOST, () => {
     console.log (`Server has started on ${HOST}:${PORT}`);
   });
 

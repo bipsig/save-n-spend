@@ -1,0 +1,29 @@
+import { Router } from "express";
+import authRoutes from "./authRoutes";
+import consentRoutes from "./consentRoutes";
+import meRoutes from "./meRoutes";
+import { mealRoutes, myFoodRoutes, usualMealRoutes } from "./mealRoutes";
+import { activityRoutes, workoutRoutes } from "./workoutRoutes";
+import { dayRoutes, goalRoutes, waterRoutes, weightRoutes } from "./dayRoutes";
+import exportRoutes from "./exportRoutes";
+import foodRoutes from "./foodRoutes";
+
+// `/snw/api/v1/...`: one line per area, each area's routes in its own file.
+const router = Router();
+
+router.use("/auth", authRoutes);
+router.use("/me", meRoutes);
+router.use("/consent", consentRoutes);
+router.use("/meals", mealRoutes);
+router.use("/usual-meals", usualMealRoutes);
+router.use("/my-foods", myFoodRoutes);
+router.use("/workouts", workoutRoutes);
+router.use("/activities", activityRoutes);
+router.use("/weights", weightRoutes);
+router.use("/water", waterRoutes);
+router.use("/goals", goalRoutes);
+router.use("/day", dayRoutes);
+router.use("/export", exportRoutes);
+router.use("/foods", foodRoutes);
+
+export default router;

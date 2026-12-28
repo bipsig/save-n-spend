@@ -1,0 +1,105 @@
+# Snack n Sweat API reference
+
+snw-api, the API of the Snack n Sweat app. The types for every request and reply are in `apps/snw-api/src/contract.ts`; the app keeps a verbatim copy. This page says what each route does and what it refuses.
+
+- Base URL: `/snw/api/v1`. Standalone dev server: `http://127.0.0.1:7020/snw/api/v1`. Hosted in Save n Spend's API: the same paths on its host.
+- Liveness: `GET /snw/health` → `{ ok: true, db: "connected" | "connecting" }`, outside the envelope. It answers as soon as the app is up, before the database is open.
+- Separate from Save n Spend: its own accounts, database, secret and audience. A Save n Spend token is refused on every Snack n Sweat route.
+
+## Conventions
+
+| Topic | Rule |
+|---|---|
+| Envelope | `{ success: true, statusCode, message, data }`. A 204 has no body. `GET /export` sends a file. |
+| Errors | `{ success: false, statusCode, code, message, issues?, data: null, requestId }`. `message` is one plain sentence that is safe to show, and never carries a figure, food name or email. `requestId` is also in the `X-Request-Id` header. |
+| Auth | `Authorization: Bearer <accessToken>`, except on `GET /status` and `/auth/register`, `/auth/login`, `/auth/refresh` and `/auth/logout`. |
+| Ids | 24-hex ObjectIds in `_id`. Another user's id is the same 404 as a missing one. A malformed id in the path is 404. |
+| Units | Integers: kcal, grams (`...G`), minutes, MET × 10 (`met10`). |
+| Days | `YYYY-MM-DD`, cut by the server in the user's `timeZone`. Times are ISO 8601 with an offset. |
+| Bodies | Strict: an unknown field is 400 `invalid_input` ("This request had something the server didn't expect"). Bodies must be JSON (`Content-Type: application/json`), at most 1 MB. |
+| Lists | `?page` (from 1) and `?limit` (default 50, at most 100) → `{ items, page, limit, hasNextPage, total }`. Ranges are `?from&to`, inclusive, at most 92 days. |
+| Idempotency | Writes marked (I) take an optional `Idempotency-Key` (`[A-Za-z0-9_-]{1,255}`). The same key and body again gives the stored reply with `Idempotent-Replayed: true`. The same key with another body is 422 `idempotency_mismatch`. While the first is still running it is 409 `idempotency_in_progress` with `Retry-After`. Keys are per user and kept 90 days. |
+| Limits | Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export: 10 an hour per user. Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
+| Consent | While the user agreed to an older notice than `currentNotice`, data routes answer 403 `consent_update_required`. Open anyway: `/auth/*`, `GET /me`, `PUT /consent`, `DELETE /me`, `GET /export`, `GET /status`. |
+| Paused | While snw-api's database is not open, every route except `/snw/health` and `GET /status` answers 503 `paused` with `Retry-After: 5`. When the host has Snack n Sweat switched off, everything under `/snw` answers that 503. |
+
+### Error codes
+
+| Code | Status | When |
+|---|---|---|
+| `invalid_input` | 400 | The body, query or path failed its rules; `issues` lists each field |
+| `invalid_json` | 400 | Not JSON, or not sent as JSON |
+| `invalid_reference` | 400 | A body field names a meal or usual meal that isn't the user's |
+| `wrong_password` | 400 | Change password or delete account with the wrong password |
+| `unauthenticated` | 401 | No token; a bad, expired or revoked one; a reused refresh token; the user is gone |
+| `invalid_credentials` | 401 | Wrong email or password at sign-in (the same for an unknown email) |
+| `consent_update_required` | 403 | A newer notice is out |
+| `not_found` | 404 | The id, day or key in the URL is malformed, missing or someone else's |
+| `route_not_found` | 404 | No such route or method |
+| `duplicate` | 409 | An email already signed up; a meal or workout `clientId` already saved |
+| `limit_reached` | 409 | A count cap (50 meals or 20 workouts a day, 30 usual meals, 500 own figures) |
+| `idempotency_in_progress` | 409 | See Idempotency |
+| `body_too_large` | 413 | Over 1 MB |
+| `idempotency_mismatch` | 422 | See Idempotency |
+| `rate_limited` | 429 | See Limits |
+| `internal` | 500 | Anything unplanned; the request id finds it in the log |
+| `paused` | 503 | See Paused |
+
+## Accounts and tokens
+
+Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = user id, `loginTime`), valid 1 hour. Refresh token: opaque, valid 30 days, **rotated on every refresh**. The server keeps only its SHA-256. Sending a token that was already rotated away ends every session of that user and every access token issued so far. Up to 10 sessions (phones) per user; the oldest goes when an 11th signs in.
+
+| Route | Body | Reply | Notes |
+|---|---|---|---|
+| POST `/auth/register` | `{ email, password (8–128), name?, timeZone, consent: { noticeVersion, adult: true, agree: true } }` | 201 `{ user, accessToken, refreshToken, consentCurrent }` | `noticeVersion` must be the current one. Writes a `given` consent row. Email lower-cased; a taken email is 409 `duplicate`. |
+| POST `/auth/login` | `{ email, password }` | `{ user, accessToken, refreshToken, consentCurrent }` | `consentCurrent: false` → show the new notice first. |
+| POST `/auth/refresh` | `{ refreshToken }` | `{ accessToken, refreshToken }` | Use the new refresh token next time. |
+| POST `/auth/logout` | `{ refreshToken }` | 204 | Ends that phone's session; an unknown token is fine. |
+| POST `/auth/change-password` | `{ currentPassword, newPassword }` | `{ accessToken, refreshToken }` | Signs out every other phone and every older token. |
+| GET `/me` | | `{ user }` | Open while a newer notice waits. |
+| PATCH `/me` (I) | `{ name?: string \| null, timeZone?, useModel? }` | `{ user }` | |
+| PUT `/consent` (I) | `{ noticeVersion, adult: true, agree: true }` | `{ consent }` | Writes an `updated` consent row. |
+| DELETE `/me` | `{ password }` | 204 | Closes the account, as Save n Spend does: sets `deactivatedAt`, moves `tokensValidAfter` to now and ends every session in one transaction, so every access and refresh token issued so far is refused. Nothing is erased. Signing in again with the same email and password reopens the account with all its data. Until then any token gets 401 `unauthenticated` "This account was closed. Sign in to reopen it", and sign-up with that email gets 409 `duplicate`. |
+
+## Data routes
+
+| Route | Body / query | Reply | Notes |
+|---|---|---|---|
+| GET `/status` | (no auth) | `{ available, currentNotice }` | Outside the gate: `available: false` while the database is closed. |
+| PUT `/goals` (I) | `{ kcalTarget, workoutsPerWeek, targetWeightG, waterGlasses }`, each a number or null | `{ goals }` | All four are sent. kcal 1,000–5,000 in steps of 50; workouts 0–14; target 20,000–400,000 g; water 0–20. |
+| GET `/day` | `?date` (default today) | `DayReply` | Eaten vs target; burned beside it (never taken off); that day's meals; workouts today and Monday–Sunday vs the goal; latest weight and its 30-day change; water; streak. |
+| GET `/meals` | `?from&to&page&limit` | `Page<Meal>` | Newest first. |
+| POST `/meals` (I) | `{ clientId, eatenAt, slot, text?, parser, items, usualMealId? }` | 201 `{ meal }` | Server works out `day` and `kcal`. 1–20 items; ≤ 5,000 kcal an item, ≤ 10,000 a meal; text ≤ 300; `eatenAt` ≤ a day ahead; 50 a day. `usualMealId` counts a use. |
+| PATCH `/meals/:id` (I) | any POST field except `clientId`, `usualMealId` | `{ meal }` | Day and total worked out again. |
+| DELETE `/meals/:id` | | 204 | |
+| GET `/usual-meals` | | `{ items }` | Most recently used first. |
+| POST `/usual-meals` (I) | `{ name, items }` or `{ name?, fromMealId }` | 201 `{ usualMeal }` | 30 at most. |
+| DELETE `/usual-meals/:id` | | 204 | |
+| GET `/my-foods` | | `{ items }` | |
+| PUT `/my-foods/:key` (I) | `{ label, unit, grams?, kcalPerUnit }` | `{ myFood }` | `key`: lower-case dish name. Upsert; 500 at most. |
+| DELETE `/my-foods/:key` | | 204 | |
+| GET `/workouts` | `?from&to&page&limit` | `Page<Workout>` | |
+| POST `/workouts` (I) | `{ clientId, at, kind, sport?, minutes, effort, note? }` | 201 `{ workout }` | `sport` only and always with kind `sport`. 1–600 minutes; note ≤ 140; 20 a day. The server picks the Compendium activity and stores `kcalBurned` from the latest weight on or before the day, or null. |
+| PATCH `/workouts/:id` (I) | any POST field except `clientId` | `{ workout }` | Estimate worked out again. |
+| DELETE `/workouts/:id` | | 204 | |
+| GET `/activities` | `If-None-Match` | `ActivityTable` | `ETag: "activities-v1"`; 304 when unchanged. |
+| GET `/weights` | `?range=1m\|3m\|1y\|all` (default all) | `{ items, targetG }` | Oldest first. |
+| PUT `/weights/:day` (I) | `{ weightG }` (20,000–400,000) | `{ weight }` | One a day; at most a day ahead. |
+| DELETE `/weights/:day` | | 204 | |
+| PUT `/water/:day` (I) | `{ glasses }` (0–40) | `{ day, glasses }` | |
+| GET `/foods` | `If-None-Match` | `FoodTable` | The food table. `ETag: "foods-v1"`, `Cache-Control: private, max-age=86400`; 304 when unchanged. Signed in and behind the current notice, like every data route. |
+| GET `/export` | `?format=json\|csv` | a file | JSON: `ExportFile`. CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
+
+## Calories burned
+
+kcal = MET × kg × hours, rounded to the nearest 10. MET comes from one 2024 Adult Compendium activity per kind, sport and effort (`src/data/activities.v1.json`). The weight is the latest entry on or before the workout's day; with none there is no estimate. The estimate is stored with the workout, so a later weight doesn't change it; editing the workout works it out again.
+
+## Scripts
+
+| Script | What |
+|---|---|
+| `npm run dev` | Standalone server on `SNW_PORT` (7020), 127.0.0.1 outside production |
+| `npm test` | All tests, on an in-memory replica set, `snack-n-sweat-test-*` databases |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run build` | `dist/` for the host (`noEmitOnError`) |
+| `npm run seed` | Dry run; `-- --write` writes `demo@snack-n-sweat.test`. Refuses production. |

@@ -1,0 +1,492 @@
+// The wire contract of snw-api: every route's request and reply, the envelope and the error
+// codes. Types only. The app keeps a verbatim copy in apps/snack-n-sweat/lib/api/contract.ts
+// (no import across the two packages); a change here is a change there, in the same PR pair.
+//
+// Conventions:
+// - Base URL `/snw/api/v1`. Liveness is `GET /snw/health` (outside the envelope).
+// - `Authorization: Bearer <accessToken>` on every route except GET /status and /auth/register,
+//   /auth/login, /auth/refresh, /auth/logout.
+// - Writes marked (I) take an optional `Idempotency-Key` header (`[A-Za-z0-9_-]{1,255}`).
+//   Same key and body again: the stored reply, with `Idempotent-Replayed: true`.
+// - Ids are Mongo ObjectIds as 24-character hex strings, in `_id`.
+// - Integer units: kcal, grams (`...G`), minutes, MET × 10 (`met10`).
+// - `DayKey` is `YYYY-MM-DD` cut in the user's time zone. Times are ISO 8601 strings.
+// - A 204 has no body. Every other reply is `ApiOk<T>` or `ApiErrorBody`.
+
+export type Id = string;
+export type DayKey = string;
+export type IsoDateTime = string;
+
+// ── Envelope ──────────────────────────────────────────────────────────────────
+
+export interface ApiOk<T> {
+  success: true;
+  statusCode: number;
+  message: string;
+  data: T;
+}
+
+export type ApiErrorCode =
+  | 'invalid_input'           // 400: the body, query or path failed its rules
+  | 'invalid_json'            // 400: the body isn't JSON, or isn't sent as JSON
+  | 'invalid_reference'       // 400: a body field names something that isn't one of yours
+  | 'wrong_password'          // 400: change-password or DELETE /me with the wrong password
+  | 'unauthenticated'         // 401: no token, a bad, expired or rotated one, the user is gone, or the account is closed
+  | 'invalid_credentials'     // 401: wrong email or password at sign-in
+  | 'consent_update_required' // 403: a newer notice is out; PUT /consent before data routes
+  | 'not_found'               // 404: the id or key in the URL is malformed, missing or someone else's
+  | 'route_not_found'         // 404: no such route or method
+  | 'duplicate'               // 409: a unique value already exists (an email at sign-up, a clientId)
+  | 'conflict'                // 409: the thing's current state doesn't allow this
+  | 'limit_reached'           // 409: a count cap (30 usual meals, 500 own figures, 50 meals a day, ...)
+  | 'idempotency_in_progress' // 409: a request with this Idempotency-Key is still running
+  | 'body_too_large'          // 413
+  | 'idempotency_mismatch'    // 422: this Idempotency-Key was used with a different body
+  | 'rate_limited'            // 429, with Retry-After
+  | 'internal'                // 500
+  | 'paused';                 // 503: Snack n Sweat is switched off or its database isn't ready
+
+export interface ApiIssue {
+  /** Dotted path as the client sent it: `items.2.grams`. */
+  path: string;
+  message: string;
+}
+
+export interface ApiErrorBody {
+  success: false;
+  statusCode: number;
+  code: ApiErrorCode;
+  /** One plain sentence, safe to show as is. Never carries a figure, food name or email. */
+  message: string;
+  issues?: ApiIssue[];
+  data: null;
+  /** The request's reference, also in the `X-Request-Id` header. */
+  requestId: string | null;
+}
+
+export type ApiReply<T> = ApiOk<T> | ApiErrorBody;
+
+/** A page of a list. `page` is 1-based; `limit` defaults to 50, at most 100. */
+export interface Page<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  hasNextPage: boolean;
+  total: number;
+}
+
+export interface PageQuery {
+  page?: number;
+  limit?: number;
+}
+
+// ── Shared values ─────────────────────────────────────────────────────────────
+
+export type Slot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+/** Who read the meal: the on-device model, the rule parser, the dish picker, or a usual meal. */
+export type MealParser = 'model' | 'rules' | 'picker' | 'usual';
+/** Where an item's kcal came from: the USDA table, our recipe, the model's rough guess, the user's own figure. */
+export type ItemSource = 'usda' | 'recipe' | 'guess' | 'mine';
+export type WorkoutKind = 'walk' | 'run' | 'cycle' | 'gym' | 'yoga' | 'swim' | 'sport' | 'other';
+export type Sport = 'badminton' | 'cricket' | 'football' | 'tennis' | 'table_tennis' | 'basketball' | 'volleyball';
+export type Effort = 'easy' | 'moderate' | 'hard';
+
+export interface Consent {
+  givenAt: IsoDateTime;
+  noticeVersion: number;
+  adult: true;
+}
+
+/** Every goal is optional; null means not set. */
+export interface Goals {
+  /** 1,000 to 5,000, in steps of 50. */
+  kcalTarget: number | null;
+  /** 0 to 14. */
+  workoutsPerWeek: number | null;
+  /** 20,000 to 400,000. */
+  targetWeightG: number | null;
+  /** 0 to 20. */
+  waterGlasses: number | null;
+}
+
+export interface User {
+  _id: Id;
+  email: string;
+  name: string | null;
+  /** IANA zone, e.g. `Asia/Kolkata`. */
+  timeZone: string;
+  /** When the account was made. */
+  since: IsoDateTime;
+  consent: Consent;
+  goals: Goals;
+  /** Read meals with the on-device model when the phone has it. */
+  useModel: boolean;
+}
+
+// ── 4.1 Accounts and tokens ───────────────────────────────────────────────────
+
+export interface TokenPair {
+  /** JWT, 1 hour. */
+  accessToken: string;
+  /** Opaque, 30 days, rotated on every refresh: send the new one next time. */
+  refreshToken: string;
+}
+
+export interface ConsentInput {
+  noticeVersion: number;
+  adult: true;
+  agree: true;
+}
+
+/** POST /auth/register → 201 AuthReply. */
+export interface RegisterBody {
+  email: string;
+  /** 8 to 128 characters. */
+  password: string;
+  name?: string;
+  timeZone: string;
+  consent: ConsentInput;
+}
+
+/** POST /auth/login → 200 AuthReply. */
+export interface LoginBody {
+  email: string;
+  password: string;
+}
+
+export interface AuthReply extends TokenPair {
+  user: User;
+  /** False when a newer notice is out: show it before anything else. */
+  consentCurrent: boolean;
+}
+
+/** POST /auth/refresh → 200 TokenPair. A rotated token sent again signs out every phone. */
+export interface RefreshBody {
+  refreshToken: string;
+}
+
+/** POST /auth/logout → 204. Ends that phone's session; unknown tokens are fine. */
+export interface LogoutBody {
+  refreshToken: string;
+}
+
+/** POST /auth/change-password → 200 TokenPair; every other session is signed out. */
+export interface ChangePasswordBody {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/** GET /me → 200 MeReply. */
+export interface MeReply {
+  user: User;
+}
+
+/** PATCH /me (I) → 200 MeReply. */
+export interface MePatchBody {
+  name?: string | null;
+  timeZone?: string;
+  useModel?: boolean;
+}
+
+/** PUT /consent (I) → 200 ConsentReply. */
+export type ConsentBody = ConsentInput;
+export interface ConsentReply {
+  consent: Consent;
+}
+
+/**
+ * DELETE /me → 204. Closes the account, as Save n Spend does: every session and access token
+ * ends and nothing is erased. Signing in again with the same email and password reopens it.
+ */
+export interface DeleteMeBody {
+  password: string;
+}
+
+// ── 4.2 Data routes ───────────────────────────────────────────────────────────
+
+/** GET /status (no auth) → 200 StatusReply. */
+export interface StatusReply {
+  available: boolean;
+  currentNotice: number;
+}
+
+/** PUT /goals (I) → 200 GoalsReply. */
+export type GoalsBody = Goals;
+export interface GoalsReply {
+  goals: Goals;
+}
+
+// Meals
+
+export interface MealItem {
+  name: string;
+  /** `fdc:<id>`, `recipe:<id>` or `mine:<key>`; null for a rough guess. */
+  foodId: string | null;
+  source: ItemSource;
+  /** How many units; 0.5 for half. */
+  qty: number;
+  unit: string;
+  grams: number;
+  kcal: number;
+}
+
+export interface Meal {
+  _id: Id;
+  /** Cut by the server from `eatenAt` in the user's zone. */
+  day: DayKey;
+  eatenAt: IsoDateTime;
+  slot: Slot;
+  /** The text as typed, at most 300 characters. */
+  text: string | null;
+  parser: MealParser;
+  /** 1 to 20. */
+  items: MealItem[];
+  /** The sum of the items, worked out by the server. */
+  kcal: number;
+  clientId: string;
+  createdAt: IsoDateTime;
+  updatedAt: IsoDateTime;
+}
+
+/** POST /meals (I) → 201 MealReply. A repeat `clientId` is 409 duplicate. */
+export interface MealBody {
+  /** The phone's own id for this meal, 8 to 64 of `[A-Za-z0-9_-]`. */
+  clientId: string;
+  eatenAt: IsoDateTime;
+  slot: Slot;
+  text?: string | null;
+  parser: MealParser;
+  items: MealItem[];
+  /** When logged from a usual meal: counts a use of it. */
+  usualMealId?: Id;
+}
+
+/** PATCH /meals/:id (I) → 200 MealReply. */
+export type MealPatchBody = Partial<Omit<MealBody, 'clientId' | 'usualMealId'>>;
+
+export interface MealReply {
+  meal: Meal;
+}
+
+/** GET /meals?from&to (at most 92 days, both DayKeys, inclusive) → 200 Page<Meal>, newest first. */
+export interface MealsQuery extends PageQuery {
+  from: DayKey;
+  to: DayKey;
+}
+
+// DELETE /meals/:id → 204.
+
+export interface UsualMeal {
+  _id: Id;
+  name: string;
+  items: MealItem[];
+  kcal: number;
+  uses: number;
+  lastUsedAt: IsoDateTime | null;
+}
+
+/** GET /usual-meals → 200 ListReply<UsualMeal>, most recently used first. */
+export interface ListReply<T> {
+  items: T[];
+}
+
+/** POST /usual-meals (I) → 201 UsualMealReply. Either items, or a logged meal to copy. */
+export type UsualMealBody = { name: string; items: MealItem[] } | { name?: string; fromMealId: Id };
+export interface UsualMealReply {
+  usualMeal: UsualMeal;
+}
+
+// DELETE /usual-meals/:id → 204.
+
+/** A user's own figure for a dish. `key` is the normalised dish name. */
+export interface MyFood {
+  key: string;
+  label: string;
+  unit: string;
+  grams: number | null;
+  kcalPerUnit: number;
+  updatedAt: IsoDateTime;
+}
+
+/** GET /my-foods → 200 ListReply<MyFood>. */
+/** PUT /my-foods/:key (I) → 200 MyFoodReply. `key`: 1 to 80 of lower-case letters, digits, spaces and hyphens. */
+export interface MyFoodBody {
+  label: string;
+  unit: string;
+  grams?: number | null;
+  kcalPerUnit: number;
+}
+export interface MyFoodReply {
+  myFood: MyFood;
+}
+
+// DELETE /my-foods/:key → 204.
+
+// Workouts
+
+export interface Workout {
+  _id: Id;
+  day: DayKey;
+  at: IsoDateTime;
+  kind: WorkoutKind;
+  sport: Sport | null;
+  /** 1 to 600. */
+  minutes: number;
+  effort: Effort;
+  note: string | null;
+  /** The Compendium activity used, e.g. `15030`; null for Other. */
+  activityCode: string | null;
+  met10: number | null;
+  /** The weight the estimate used; null when there was none on or before `day`. */
+  weightGUsed: number | null;
+  /** The day of that weight entry. */
+  weightDayUsed: DayKey | null;
+  /** About this many kcal, rounded to 10; null when there's no estimate. */
+  kcalBurned: number | null;
+  clientId: string;
+  createdAt: IsoDateTime;
+  updatedAt: IsoDateTime;
+}
+
+/** POST /workouts (I) → 201 WorkoutReply. `sport` is required for kind `sport` and refused otherwise. */
+export interface WorkoutBody {
+  clientId: string;
+  at: IsoDateTime;
+  kind: WorkoutKind;
+  sport?: Sport | null;
+  minutes: number;
+  effort: Effort;
+  /** At most 140 characters. */
+  note?: string | null;
+}
+
+/** PATCH /workouts/:id (I) → 200 WorkoutReply; the estimate is worked out again. */
+export type WorkoutPatchBody = Partial<Omit<WorkoutBody, 'clientId'>>;
+
+export interface WorkoutReply {
+  workout: Workout;
+}
+
+/** GET /workouts?from&to (at most 92 days) → 200 Page<Workout>, newest first. */
+export type WorkoutsQuery = MealsQuery;
+
+// DELETE /workouts/:id → 204.
+
+// Weight and water
+
+export interface WeightEntry {
+  day: DayKey;
+  /** 20,000 to 400,000. */
+  weightG: number;
+  at: IsoDateTime;
+}
+
+/** GET /weights?range=1m|3m|1y|all → 200 WeightsReply, oldest first. */
+export type WeightRange = '1m' | '3m' | '1y' | 'all';
+export interface WeightsReply {
+  items: { day: DayKey; weightG: number }[];
+  targetG: number | null;
+}
+
+/** PUT /weights/:day (I) → 200 WeightReply. One a day: a second replaces the first. */
+export interface WeightBody {
+  weightG: number;
+}
+export interface WeightReply {
+  weight: WeightEntry;
+}
+
+// DELETE /weights/:day → 204.
+
+/** PUT /water/:day (I) → 200 WaterReply. 0 to 40 glasses. */
+export interface WaterBody {
+  glasses: number;
+}
+export interface WaterReply {
+  day: DayKey;
+  glasses: number;
+}
+
+// Today
+
+/** GET /day?date=YYYY-MM-DD (default today in the user's zone) → 200 DayReply. */
+export interface DayReply {
+  date: DayKey;
+  kcal: { eaten: number; target: number | null };
+  /** Shown beside the food figure, never taken off it. `workouts` counts the ones with an estimate. */
+  burned: { kcal: number; workouts: number };
+  meals: Meal[];
+  /** `week` counts Monday to Sunday of `date`'s week. */
+  workouts: { today: number; week: number; goal: number | null };
+  /** Latest on or before `date`; `change30dG` against the latest on or before 30 days earlier. */
+  weight: { latestG: number | null; day: DayKey | null; change30dG: number | null };
+  water: { glasses: number; goal: number | null };
+  /** Days in a row, ending `date` (or the day before when `date` has nothing yet), with any meal. */
+  streakDays: number;
+}
+
+// Tables (ETag; send `If-None-Match`, a 304 has no body)
+
+export interface FoodPortion {
+  unit: string;
+  grams: number;
+}
+
+export interface Food {
+  /** `fdc:<fdcId>` or `recipe:<slug>`. */
+  id: string;
+  name: string;
+  kcal100: number;
+  p100: number | null;
+  c100: number | null;
+  f100: number | null;
+  portions: FoodPortion[];
+  source: 'usda' | 'recipe';
+  /** Recipes only: what the figure is based on. */
+  recipe?: { ingredients: { food: string; g: number }[]; cookedYieldG: number; note: string | null };
+}
+
+/** GET /foods → 200 ApiOk<FoodTable>, `ETag: "foods-v<version>"`. */
+export interface FoodTable {
+  version: number;
+  foods: Food[];
+  /** Alias → food ids (more than one for a combined dish). */
+  aliases: Record<string, string[]>;
+  /** Unit → usual grams, used when a food has no portion of its own. */
+  portions: Record<string, number>;
+}
+
+export interface Activity {
+  /** The Compendium's 5-digit code. */
+  code: string;
+  met10: number;
+  /** The Compendium's own words. */
+  description: string;
+  kind: WorkoutKind;
+  sport: Sport | null;
+  effort: Effort;
+}
+
+/** GET /activities → 200 ApiOk<ActivityTable>, `ETag: "activities-v<version>"`. One row per kind, sport and effort. */
+export interface ActivityTable {
+  version: number;
+  activities: Activity[];
+}
+
+// Export
+
+/** GET /export?format=json|csv → a file (`Content-Disposition: attachment`), not the envelope. */
+export type ExportFormat = 'json' | 'csv';
+
+/** The JSON file. No internal ids beyond `_id`, no password hash, no session. */
+export interface ExportFile {
+  exportedAt: IsoDateTime;
+  user: Omit<User, '_id'>;
+  meals: Omit<Meal, '_id'>[];
+  usualMeals: Omit<UsualMeal, '_id'>[];
+  myFoods: MyFood[];
+  workouts: Omit<Workout, '_id'>[];
+  weights: WeightEntry[];
+  water: { day: DayKey; glasses: number }[];
+  consentLog: { action: 'given' | 'updated'; noticeVersion: number; at: IsoDateTime }[];
+}
