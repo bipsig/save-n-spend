@@ -11,7 +11,7 @@ export default function ItemRow({ item, onPress }: Props) {
   const c = useColors()
   usePrivacyMask()
   const tag = SOURCE_TAG[item.source]
-  const from = item.source === 'usda' ? `USDA · ${item.foodName ?? ''}` : item.source === 'recipe' ? 'Snack n Sweat recipe' : null
+  const from = item.source === 'usda' ? (item.foodName ? `USDA · ${item.foodName}` : 'USDA') : item.source === 'recipe' ? 'Snack n Sweat recipe' : null
   return (
     <Pressable
       onPress={onPress}

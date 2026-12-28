@@ -1,4 +1,6 @@
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Fragment } from 'react'
+import { Platform, Pressable, StyleSheet, View } from 'react-native'
+import { FullWindowOverlay } from 'react-native-screens'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeOutUp, SlideInUp } from 'react-native-reanimated'
 import { AppText } from '@/components/ui/AppText'
@@ -7,6 +9,10 @@ import type { IconName } from '@/lib/icons'
 import { useToast, type ToastTone } from '@/store/toast'
 import { radius, spacing, useColors } from '@/theme'
 import type { ColorToken } from '@/theme'
+
+// iOS draws modal screens (food entry, the pickers) over the root tree, so the banner goes in
+// an overlay above them, as Save n Spend's app lock does; otherwise an Undo there is hidden.
+const Layer: React.ElementType<{ children: React.ReactNode }> = Platform.OS === 'ios' ? FullWindowOverlay : Fragment
 
 const LOOK: Record<ToastTone, { icon: IconName; color: ColorToken }> = {
   success: { icon: 'check', color: 'success' },
@@ -24,26 +30,28 @@ export default function Toast() {
   if (!current) return null
   const look = LOOK[current.tone]
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { top: top + spacing.sm }]}>
-      <Animated.View key={current.id} entering={SlideInUp.duration(220)} exiting={FadeOutUp.duration(160)} style={[styles.toast, { backgroundColor: c.sheet, borderColor: c[look.color] }]}>
-        <Icon name={look.icon} size={20} color={look.color} />
-        <AppText size="sm" weight="bold" style={styles.text}>{current.message}</AppText>
-        {current.action && (
-          <Pressable
-            onPress={() => {
-              current.action?.onPress()
-              dismiss()
-            }}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={current.action.label}
-            style={[styles.action, { backgroundColor: c.primarySoft }]}
-          >
-            <AppText size="sm" weight="black" color="primary">{current.action.label}</AppText>
-          </Pressable>
-        )}
-      </Animated.View>
-    </View>
+    <Layer>
+      <View pointerEvents="box-none" style={[styles.wrap, { top: top + spacing.sm }]}>
+        <Animated.View key={current.id} entering={SlideInUp.duration(220)} exiting={FadeOutUp.duration(160)} style={[styles.toast, { backgroundColor: c.sheet, borderColor: c[look.color] }]}>
+          <Icon name={look.icon} size={20} color={look.color} />
+          <AppText size="sm" weight="bold" style={styles.text}>{current.message}</AppText>
+          {current.action && (
+            <Pressable
+              onPress={() => {
+                current.action?.onPress()
+                dismiss()
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={current.action.label}
+              style={[styles.action, { backgroundColor: c.primarySoft }]}
+            >
+              <AppText size="sm" weight="black" color="primary">{current.action.label}</AppText>
+            </Pressable>
+          )}
+        </Animated.View>
+      </View>
+    </Layer>
   )
 }
 
