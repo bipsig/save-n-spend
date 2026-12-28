@@ -7,7 +7,7 @@ import UsualMealModel, { type IUsualMeal } from "../models/UsualMeal";
 import { AppError } from "../utils/AppError";
 import { iso } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
-import { notFound } from "../utils/messages";
+import { MESSAGES, notFound } from "../utils/messages";
 import { dayKeyInZone } from "../utils/timezone";
 
 type WithId<T> = T & { _id: Types.ObjectId };
@@ -24,16 +24,13 @@ export const usualMealDto = (u: WithId<IUsualMeal>): UsualMeal => ({
 });
 export const myFoodDto = (f: IMyFood): MyFood => ({ key: f.key, label: f.label, unit: f.unit, grams: f.grams ?? null, kcalPerUnit: f.kcalPerUnit, updatedAt: f.updatedAt.toISOString() });
 
-const MEALS_A_DAY = `You can log up to ${CAPS.mealsPerDay} meals a day`;
-const MEAL_SAVED = "This meal is already saved";
-
 /**
  * shortcut: the per-day count is read before the write, outside the transaction, so two meals
  * saved at the same instant can pass 50 by one. Fine for a sanity cap; move into the transaction if it matters.
  */
 const checkDayCap = async (userId: Types.ObjectId, day: string, except?: Types.ObjectId): Promise<void> => {
     const n = await MealModel.countDocuments({ userId, day, ...(except ? { _id: { $ne: except } } : {}) });
-    if (n >= CAPS.mealsPerDay) throw AppError.limitReached(MEALS_A_DAY);
+    if (n >= CAPS.mealsPerDay) throw AppError.limitReached(MESSAGES.mealsPerDayCap);
 };
 
 export type MealInput = { clientId: string; eatenAt: Date; slot: IMeal["slot"]; text?: string | null; parser: IMeal["parser"]; items: IMealItem[]; usualMealId?: string };
@@ -57,7 +54,7 @@ export const createMeal = async (userId: Types.ObjectId, zone: string, input: Me
         return mealDto(meal.toObject());
     }
     catch (err) {
-        if ((err as { code?: number }).code === 11000) throw new AppError(409, MEAL_SAVED, { code: "duplicate" });
+        if ((err as { code?: number }).code === 11000) throw new AppError(409, MESSAGES.mealSaved, { code: "duplicate" });
         throw err;
     }
 };
@@ -95,11 +92,10 @@ export const listMeals = async (userId: Types.ObjectId, q: { from: string; to: s
 export const listUsualMeals = async (userId: Types.ObjectId): Promise<UsualMeal[]> =>
     (await UsualMealModel.find({ userId }).sort({ lastUsedAt: -1, createdAt: -1, _id: -1 }).lean()).map(usualMealDto);
 
-const USUAL_CAP = `You can keep up to ${CAPS.usualMeals} usual meals`;
 const SLOT_NAME: Record<IMeal["slot"], string> = { breakfast: "Usual breakfast", lunch: "Usual lunch", dinner: "Usual dinner", snack: "Usual snack" };
 
 export const createUsualMeal = async (userId: Types.ObjectId, input: { name: string; items: IMealItem[] } | { name?: string; fromMealId: string }): Promise<UsualMeal> => {
-    if ((await UsualMealModel.countDocuments({ userId })) >= CAPS.usualMeals) throw AppError.limitReached(USUAL_CAP);
+    if ((await UsualMealModel.countDocuments({ userId })) >= CAPS.usualMeals) throw AppError.limitReached(MESSAGES.usualMealsCap);
     let name: string;
     let items: IMealItem[];
     if ("fromMealId" in input) {
@@ -124,11 +120,9 @@ export const deleteUsualMeal = async (userId: Types.ObjectId, id: string): Promi
 export const listMyFoods = async (userId: Types.ObjectId): Promise<MyFood[]> =>
     (await MyFoodModel.find({ userId }).sort({ label: 1, key: 1 }).lean()).map(myFoodDto);
 
-const MY_FOODS_CAP = `You can keep up to ${CAPS.myFoods} of your own dishes`;
-
 export const putMyFood = async (userId: Types.ObjectId, key: string, input: { label: string; unit: string; grams?: number | null; kcalPerUnit: number }): Promise<MyFood> => {
     const exists = await MyFoodModel.exists({ userId, key });
-    if (!exists && (await MyFoodModel.countDocuments({ userId })) >= CAPS.myFoods) throw AppError.limitReached(MY_FOODS_CAP);
+    if (!exists && (await MyFoodModel.countDocuments({ userId })) >= CAPS.myFoods) throw AppError.limitReached(MESSAGES.myFoodsCap);
     const doc = await MyFoodModel.findOneAndUpdate(
         { userId, key },
         { $set: { label: input.label, unit: input.unit, grams: input.grams ?? null, kcalPerUnit: input.kcalPerUnit } },

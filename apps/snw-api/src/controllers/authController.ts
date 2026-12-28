@@ -12,13 +12,11 @@ import { endSession, rotateSession, startSession } from "../services/sessionServ
 import { AppError } from "../utils/AppError";
 import { userDto } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
+import { MESSAGES } from "../utils/messages";
 import * as reply from "../utils/response";
 
-const EMAIL_TAKEN = "An account with this email already exists. Sign in instead";
-const WRONG_CREDENTIALS = "That email and password don't match";
-
-const emailTaken = () => new AppError(409, EMAIL_TAKEN, { code: "duplicate" });
-const wrongCredentials = () => new AppError(401, WRONG_CREDENTIALS, { code: "invalid_credentials" });
+const emailTaken = () => new AppError(409, MESSAGES.emailTaken, { code: "duplicate" });
+const wrongCredentials = () => new AppError(401, MESSAGES.wrongCredentials, { code: "invalid_credentials" });
 
 /** Compared against when the email is unknown, so a miss takes as long as a wrong password. */
 let dummyHash: string | undefined;
