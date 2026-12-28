@@ -10,6 +10,7 @@ import { toDTO } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
 import { normalizeZone } from "../utils/timezone";
 import { reanchorDays } from "../services/storedDays";
+import { canTriage } from "../middleware/userLists";
 
 // `protect` has already checked the user exists and isn't closed; this covers the moment
 // between that check and the handler.
@@ -22,7 +23,7 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
     throw signInAgain();
   }
 
-  reply.ok(res, toDTO(user), "Profile fetched");
+  reply.ok(res, { ...toDTO(user), canTriage: canTriage(String(user._id)) }, "Profile fetched");
 }
 
 /** The PATCH as one update document. Every field is its own dotted path, so two requests that
@@ -90,7 +91,7 @@ export const updateMe = async (req: Request, res: Response): Promise<void> => {
     throw signInAgain();
   }
 
-  reply.ok(res, toDTO(user), "Profile updated");
+  reply.ok(res, { ...toDTO(user), canTriage: canTriage(String(user._id)) }, "Profile updated");
 }
 
 // Deactivate the account. Nothing is erased.

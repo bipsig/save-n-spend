@@ -1205,7 +1205,7 @@ Set these in `apps/api/.env`.
 | `DISABLE_REMINDERS` | No | `true` stops `startReminderJob` from scheduling. Set it on any instance that shares a database with another one, and locally, so a dev run cannot notify real users. |
 | `EXPO_ACCESS_TOKEN` | No | Required only once push security is enabled in the Expo project. Without it the SDK sends unauthenticated, which works until then. |
 | `FEEDBACK_BLOCKED_USER_IDS` | No | Comma-separated account ids that may not send reports (`POST /feedback` answers 403 `forbidden`); everything else keeps working for them. Read on every request (`middleware/userLists.ts`), so a change on Render needs no release. Unset or empty lists nobody. |
-| `TRIAGE_USER_IDS` | No | Comma-separated account ids that may triage reports, same format and reading. Used from FB-T3 (triage); unset means nobody can. |
+| `TRIAGE_USER_IDS` | No | Comma-separated account ids that may triage reports (`/triage/*`, `canTriage` on the user, the Triage row in Settings), same format and reading. Others get 404 on every triage route. Unset means nobody can. |
 
 There is no `MONGO_URI`. `config/db.ts` assembles the connection string from
 `DB_USERNAME` and `DB_PASSWORD` against a fixed cluster host, then selects the

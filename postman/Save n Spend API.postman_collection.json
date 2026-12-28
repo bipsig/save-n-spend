@@ -1719,6 +1719,54 @@
       ]
     },
     {
+      "name": "Triage",
+      "description": "Report triage (SNS-250). Only accounts on TRIAGE_USER_IDS; everyone else gets 404 route_not_found.",
+      "item": [
+        {
+          "name": "Triage list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{BASE_URL}}/triage/feedback?status=open", "host": ["{{BASE_URL}}"], "path": ["triage", "feedback"], "query": [{ "key": "status", "value": "open" }] },
+            "description": "status: open (default), looking, closed, all. Optional kind, page, limit (max 100). Waiting reports oldest first. Each has reporter { name, email } and ticket; `open` counts reports waiting."
+          },
+          "response": []
+        },
+        {
+          "name": "Triage one report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{BASE_URL}}/triage/feedback/{{feedbackId}}", "host": ["{{BASE_URL}}"], "path": ["triage", "feedback", "{{feedbackId}}"] },
+            "description": "Any user's report, with the reporter."
+          },
+          "response": []
+        },
+        {
+          "name": "Answer a report",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"looking\",\n  \"ticket\": 301,\n  \"reply\": \"Thanks, this is SNS-301 for the next update\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/triage/feedback/{{feedbackId}}", "host": ["{{BASE_URL}}"], "path": ["triage", "feedback", "{{feedbackId}}"] },
+            "description": "Strict: status, fixedIn (X.Y.Z, needed for fixed), reply (needed for wontDo, max 1000), ticket. A status change or reply notifies the reporter, without their text."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark fixed after a release",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"ids\": [\"{{feedbackId}}\"],\n  \"fixedIn\": \"2.9.1\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/triage/feedback/fixed", "host": ["{{BASE_URL}}"], "path": ["triage", "feedback", "fixed"] },
+            "description": "1-50 ids. Waiting ones become fixed in that version; answered or unknown ids are skipped. Returns { updated, skipped }."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
       "name": "Diagnostics",
       "description": "Support tooling behind Settings → Diagnostics.",
       "item": [
