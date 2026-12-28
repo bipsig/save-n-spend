@@ -20,6 +20,9 @@ fake("expo-file-system/legacy", {
   },
 });
 fake("expo-constants", { default: { expoConfig: {} } });
+// lib/account reaches the toast store (pending deletes flush on sign-out), which needs these two.
+fake("react-native", { AccessibilityInfo: { announceForAccessibility: () => {} } });
+fake("expo-haptics", { impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} });
 
 const jwt = (sub: string) => `h.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.s`;
 const user = { _id: "u1", email: "asha@example.com", name: null, timeZone: "Asia/Kolkata", since: "2026-12-28T00:00:00Z", consent: { givenAt: "2026-12-28T00:00:00Z", noticeVersion: 1, adult: true }, goals: {}, useModel: false };
@@ -86,4 +89,23 @@ test("no answer at all with nothing saved is still unreachable", async () => {
   assert.equal(app.wake.getState().phase, "unreachable");
   assert.ok(calls >= 2);
   app.connectivity.getState().reportOnline();
+});
+
+test("Delete account closes it: DELETE /me with the password, signed out here, and Welcome says how to reopen", async () => {
+  const app = load();
+  const { deleteAccount, useFarewell } = require("@/lib/account") as typeof import("@/lib/account");
+  await app.session.getState().signIn({ accessToken: jwt("u1"), refreshToken: "r1", user: user as never, consentCurrent: true });
+  const calls: { url: string; method?: string; body?: string }[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    calls.push({ url: String(url), method: init.method, body: init.body as string });
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  await deleteAccount("my-pass-1");
+  const del = calls.filter((c) => c.method === "DELETE");
+  assert.equal(del.length, 1);
+  assert.match(del[0].url, /\/snw\/api\/v1\/me$/);
+  assert.deepEqual(JSON.parse(del[0].body ?? "{}"), { password: "my-pass-1" });
+  assert.equal(app.session.getState().status, "guest");
+  assert.equal(keychain.has("snw.refreshToken"), false);
+  assert.equal(useFarewell.getState().message, "Account deleted. Sign in again to reopen it.");
 });

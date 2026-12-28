@@ -1,7 +1,7 @@
 // The account actions screens call. Each ends in the session store; the root route then
 // shows the right screen, so no screen navigates after signing in or out.
 import { post, put, request } from '@/lib/api/client'
-import type { AuthReply, ConsentReply, EraseReply } from '@/lib/api/contract'
+import type { AuthReply, ConsentReply } from '@/lib/api/contract'
 import { sendKeyed } from '@/lib/idempotency'
 import { NOTICE_VERSION } from '@/lib/notice'
 import { loginBody, phoneZone, registerBody, type SignUpFields } from '@/lib/signUp'
@@ -38,10 +38,12 @@ export const signOut = async (): Promise<void> => {
   await useSession.getState().signOut()
 }
 
-/** Withdraws consent: deletes the account and erases its data (design 2.8). */
-export const deleteAccount = async (password: string): Promise<EraseReply> => {
-  const { data: reply } = await request<EraseReply>('DELETE', '/me', { password })
-  useFarewell.setState({ message: 'Account deleted and your data erased' })
+/**
+ * Closes the account, as Save n Spend does: the server ends every session and keeps the data,
+ * and signing in again with the same email and password reopens it.
+ */
+export const deleteAccount = async (password: string): Promise<void> => {
+  await request<null>('DELETE', '/me', { password })
+  useFarewell.setState({ message: 'Account deleted. Sign in again to reopen it.' })
   await useSession.getState().signOut()
-  return reply
 }
