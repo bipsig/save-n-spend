@@ -20,7 +20,7 @@ snw-api, the API of the Snack n Sweat app. The types for every request and reply
 | Lists | `?page` (from 1) and `?limit` (default 50, at most 100) → `{ items, page, limit, hasNextPage, total }`. Ranges are `?from&to`, inclusive, at most 92 days. |
 | Idempotency | Writes marked (I) take an optional `Idempotency-Key` (`[A-Za-z0-9_-]{1,255}`). The same key and body again gives the stored reply with `Idempotent-Replayed: true`. The same key with another body is 422 `idempotency_mismatch`. While the first is still running it is 409 `idempotency_in_progress` with `Retry-After`. Keys are per user and kept 90 days. |
 | Limits | Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export: 10 an hour per user. Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
-| Consent | While the user agreed to an older notice than `currentNotice`, data routes answer 403 `consent_update_required`. Open anyway: `/auth/*`, `GET /me`, `PUT /consent`, `DELETE /me`, `GET /status`. |
+| Consent | While the user agreed to an older notice than `currentNotice`, data routes answer 403 `consent_update_required`. Open anyway: `/auth/*`, `GET /me`, `PUT /consent`, `DELETE /me`, `GET /export`, `GET /status`. |
 | Paused | While snw-api's database is not open, every route except `/snw/health` and `GET /status` answers 503 `paused` with `Retry-After: 5`. When the host has Snack n Sweat switched off, everything under `/snw` answers that 503. |
 
 ### Error codes

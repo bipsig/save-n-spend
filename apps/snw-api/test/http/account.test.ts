@@ -85,6 +85,20 @@ describe("consent", () => {
         const logs = await api.db().collection("snw_consentlogs").find({ userId: oid(u.id) }).sort({ at: 1 }).toArray();
         assert.deepEqual(logs.map((l) => l.action), ["given", "updated"]);
     });
+
+    it("keeps GET /export open while a newer notice waits, and still needs sign-in", async () => {
+        const u = await api.user("notice-export");
+        await u.send("PUT", "/water/2026-12-20", { glasses: 6 });
+        await api.db().collection("snw_users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
+        assert.equal((await u.send("GET", "/day?date=2026-12-20")).json.code, "consent_update_required", "other data routes stay held");
+        const json = await u.send("GET", "/export");
+        assert.equal(json.status, 200, json.text);
+        assert.equal(json.json.user.email, u.email);
+        assert.equal(json.json.water.length, 1);
+        assert.equal((await u.send("GET", "/export?format=csv")).status, 200);
+        // No consent at all can't happen: sign-up refuses without it, so the only way in is a token.
+        assert.equal((await api.send("GET", "/export")).status, 401);
+    });
 });
 
 describe("change password", () => {

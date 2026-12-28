@@ -18,6 +18,7 @@ This is the real order, as the code runs it.
             ├─ /me                      protect → (PATCH: requireConsent → validate → withIdempotency)
             │                           (DELETE: authLimiter → protect → validate → deleteMe: closes, never erases)
             ├─ /consent                 protect → validate → withIdempotency
+            ├─ GET /export              protect → userLimiter → exportLimiter → validate (no requireConsent: open while a newer notice waits)
             └─ data routes              dataRoute = protect → userLimiter → requireConsent
                                         → validate → withIdempotency (writes) → controller → service → model
                  └─ GET /foods          dataRoute → foodsLimiter → the table, read once (ETag, 304)

@@ -6,8 +6,9 @@ export const CONSENT_MESSAGE = "The notice has changed. Read it and agree to kee
 
 /**
  * After `protect`: 403 `consent_update_required` while the user agreed to an older notice than
- * the current one. Not on `/auth/*`, GET /me, PUT /consent, DELETE /me or GET /status, so the
- * person can always read their account, agree again, or leave.
+ * the current one. Not on `/auth/*`, GET /me, PUT /consent, DELETE /me, GET /export or
+ * GET /status, so the person can always read their account, take a copy of their data, agree
+ * again, or leave.
  */
 export const requireConsent = (req: Request, _res: Response, next: NextFunction): void => {
     if ((req.snwUser?.noticeVersion ?? 0) < CURRENT_NOTICE_VERSION) {
