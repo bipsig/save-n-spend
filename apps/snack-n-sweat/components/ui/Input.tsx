@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
 import type { TextInputProps } from 'react-native'
 import { AppText } from './AppText'
-import { caps, fontSize, spacing, useColors } from '@/theme'
+import Caps from './Caps'
+import { KEYBOARD_DONE_ID } from './KeyboardDoneBar'
+import { colors, fontSize, spacing } from '@/theme'
 
 type Size = 'sm' | 'md' | 'lg'
 
@@ -16,34 +18,41 @@ type Props = TextInputProps & {
   rightSlot?: React.ReactNode
 }
 
-const SIZE: Record<Size, { padV: number; text: number }> = {
-  sm: { padV: spacing.sm, text: fontSize.sm },
-  md: { padV: spacing.md, text: fontSize.md },
-  lg: { padV: spacing.lg, text: fontSize.lg },
+const sizeStyles: Record<Size, { paddingVertical: number; fontSize: number }> = {
+  sm: { paddingVertical: spacing.sm, fontSize: fontSize.sm },
+  md: { paddingVertical: spacing.md, fontSize: fontSize.md },
+  lg: { paddingVertical: spacing.lg, fontSize: fontSize.lg },
 }
 
-const Input = ({ label, error, size = 'md', style, InputComponent = TextInput, rightSlot, ...rest }: Props) => {
-  const c = useColors()
+const Input = ({
+  label,
+  error,
+  size = 'md',
+  style,
+  InputComponent = TextInput,
+  rightSlot,
+  // Every field gets the keyboard's Done strip (KeyboardDoneBar, mounted once at the root) unless
+  // a caller opts out with `undefined`: a sheet reads a swipe down as a close.
+  inputAccessoryViewID = KEYBOARD_DONE_ID,
+  ...rest
+}: Props) => {
   const [focused, setFocused] = useState(false)
-  const s = SIZE[size]
-  const borderColor = error ? c.danger : focused ? c.primary : c.fieldBorder
+  const s = sizeStyles[size]
+  const borderColor = error ? colors.danger : focused ? colors.primary : colors.line
 
   return (
     <View style={styles.wrapper}>
-      {label && (
-        <AppText weight="bold" color="inkDim" style={[styles.caps, caps.md]}>
-          {label}
-        </AppText>
-      )}
+      {label && <Caps>{label}</Caps>}
       <View style={styles.field}>
         <InputComponent
-          placeholderTextColor={c.gray500}
+          placeholderTextColor={colors.gray400}
           accessibilityLabel={label}
+          inputAccessoryViewID={inputAccessoryViewID}
           {...rest}
           style={[
             styles.input,
-            { borderColor, color: c.ink, backgroundColor: c.card, paddingVertical: s.padV, fontSize: s.text },
-            rightSlot ? styles.withSlot : null,
+            { borderColor, paddingVertical: s.paddingVertical, fontSize: s.fontSize },
+            rightSlot ? styles.inputWithSlot : null,
             style,
           ]}
           onFocus={(e) => {
@@ -57,21 +66,25 @@ const Input = ({ label, error, size = 'md', style, InputComponent = TextInput, r
         />
         {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
       </View>
-      {error && (
-        <AppText size="xs" weight="bold" color="danger">
-          {error}
-        </AppText>
-      )}
+      {error && <AppText size="xs" weight="bold" color="danger">{error}</AppText>}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   wrapper: { gap: spacing.sm, width: '100%' },
-  caps: { textTransform: 'uppercase' },
-  input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, fontWeight: '600' },
+  // Radius 16, a faint warm-white fill, hairline border.
+  input: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    fontWeight: '600',
+    color: colors.ink,
+    backgroundColor: 'rgba(255,220,200,0.07)',
+  },
+  // Around just the field, so rightSlot centres on the input, not the label and error.
   field: { position: 'relative', justifyContent: 'center' },
-  withSlot: { paddingRight: 46 },
+  inputWithSlot: { paddingRight: 46 },
   rightSlot: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
 })
 

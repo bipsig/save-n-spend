@@ -1,6 +1,6 @@
 import { Switch } from 'react-native'
 import { haptics } from '@/lib/haptics'
-import { useColors } from '@/theme'
+import { colors } from '@/theme'
 
 type Props = {
   value: boolean
@@ -11,22 +11,21 @@ type Props = {
 }
 
 // The platform switch in Snack n Sweat's colours, so drag and VoiceOver behave as the OS does.
-const Toggle = ({ value, onValueChange, disabled = false, label }: Props) => {
-  const c = useColors()
-  return (
-    <Switch
-      value={value}
-      onValueChange={(next) => {
-        haptics.toggle()
-        onValueChange(next)
-      }}
-      disabled={disabled}
-      accessibilityLabel={label}
-      trackColor={{ false: c.track, true: c.brandDeep }}
-      thumbColor={c.surface}
-      ios_backgroundColor={c.track}
-    />
-  )
-}
+// Every toggle buzzes from here, so a switch whose handler then fails still acknowledged the flip.
+const Toggle = ({ value, onValueChange, disabled = false, label }: Props) => (
+  <Switch
+    value={value}
+    onValueChange={(next) => {
+      haptics.toggle()
+      onValueChange(next)
+    }}
+    disabled={disabled}
+    accessibilityLabel={label}
+    // Both set on iOS: the default grey off-track reads as a light-mode leftover on this ground.
+    trackColor={{ false: colors.glassBorder, true: colors.accent }}
+    thumbColor={colors.surface}
+    ios_backgroundColor={colors.glassBorder}
+  />
+)
 
 export default Toggle
