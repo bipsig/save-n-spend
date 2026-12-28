@@ -20,6 +20,7 @@ This is the real order, as the code runs it.
             ├─ /consent                 protect → validate → withIdempotency
             └─ data routes              dataRoute = protect → userLimiter → requireConsent
                                         → validate → withIdempotency (writes) → controller → service → model
+                 └─ GET /foods          dataRoute → foodsLimiter → the table, read once (ETag, 304)
   routeNotFound → errorHandler          snw-api's own, so a /snw error never reaches the host's
 ```
 
