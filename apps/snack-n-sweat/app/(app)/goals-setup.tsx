@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { router } from 'expo-router'
-import Screen from '@/components/shell/Screen'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import GoalStepper from '@/components/goals/GoalStepper'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import FormError from '@/components/ui/FormError'
 import type { Goals } from '@snack-n-sweat/types'
 import { useFirstRun } from '@/lib/account'
 import { messageOf } from '@/lib/api/error'
@@ -45,20 +46,21 @@ export default function GoalsSetup() {
   }
 
   return (
-    <Screen
+    <ScreenScaffold
       title="Your goals"
+      peek={false}
       footer={(
         <>
+          <FormError message={error} />
           <Button label="Save goals" onPress={() => void save()} disabled={!valid || !anySet} loading={busy} />
           <Button label="Skip for now" variant="ghost" size="sm" onPress={done} disabled={busy} />
         </>
       )}
     >
-      <AppText size="sm" color="gray700">Set what suits you. {'You can change these any time in More > Goals, or skip them.'}</AppText>
+      <AppText size="sm" color="inkDim">Set what suits you. {'You can change these any time in More > Goals, or skip them.'}</AppText>
       {GOAL_FIELDS.map((f) => (
         <GoalStepper key={f.key} field={f} text={text[f.key]} onChangeText={(t) => setText((prev) => ({ ...prev, [f.key]: t }))} />
       ))}
-      {error && <AppText size="sm" weight="bold" color="danger">{error}</AppText>}
-    </Screen>
+    </ScreenScaffold>
   )
 }
