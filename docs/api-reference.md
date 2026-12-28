@@ -3236,8 +3236,9 @@ values again sends nothing. The words never include what the reporter typed:
 |---|---|---|
 | `looking` | `We're looking at your bug report` | `Open My reports to see it` |
 | `fixed` | `Your bug report is fixed in 2.9.1` (an idea: `Your idea is in 2.9.1`) | `Update from What's new to get it` |
-| `wontDo`, or a reply alone | `Sagnik replied to your bug report` | `Open My reports to read it` |
+| `wontDo`, or a new reply with any other change (back to `received` included) | `Sagnik replied to your bug report` | `Open My reports to read it` |
 
+Going back to `received` without a reply sends nothing.
 (`idea` and `report` replace `bug report` for those kinds.) An app older than 2.9.1, or one that
 sends no `X-App-Version`, gets `feedbackUpdate` rows in `GET /notifications` as
 `type: "billReminder"`, words unchanged: the 2.9.0 feed has no look for the new type.

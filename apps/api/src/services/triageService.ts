@@ -49,7 +49,10 @@ export const getTriage = async (id: string): Promise<ITriageFeedback | null> => 
 const NOUN: Record<FeedbackKind, string> = { bug: "bug report", idea: "idea", other: "report" };
 
 /** What the reporter's phone shows. Never the report's own words. */
-export const reporterNotice = (kind: FeedbackKind, status: FeedbackStatus, fixedIn: string | null, statusChanged: boolean): { title: string; body: string } | null => {
+/** What the reporter's phone shows, or null for nothing to tell. Never the report's own words.
+ *  A status of its own (looking, fixed) wins; otherwise a new reply is the news, so going back
+ *  to Received with a reply still tells them. */
+export const reporterNotice = (kind: FeedbackKind, status: FeedbackStatus, fixedIn: string | null, statusChanged: boolean, newReply: boolean): { title: string; body: string } | null => {
     const noun = NOUN[kind];
     if (statusChanged) {
         if (status === "looking") return { title: `We're looking at your ${noun}`, body: "Open My reports to see it" };
@@ -58,10 +61,9 @@ export const reporterNotice = (kind: FeedbackKind, status: FeedbackStatus, fixed
                 ? { title: `Your idea is in ${fixedIn}`, body: "Update from What's new to get it" }
                 : { title: `Your ${noun} is fixed in ${fixedIn}`, body: "Update from What's new to get it" };
         }
-        if (status === "wontDo") return { title: `Sagnik replied to your ${noun}`, body: "Open My reports to read it" };
-        return null;
     }
-    return { title: `Sagnik replied to your ${noun}`, body: "Open My reports to read it" };
+    if (newReply || (statusChanged && status === "wontDo")) return { title: `Sagnik replied to your ${noun}`, body: "Open My reports to read it" };
+    return null;
 };
 
 const needsVersion = () => new AppError(400, MESSAGES.feedbackFixedNeedsVersion, { code: "invalid_input", issues: [{ path: "fixedIn", message: MESSAGES.feedbackFixedNeedsVersion }] });
@@ -89,7 +91,7 @@ const save = async (c: Change, now: Date): Promise<void> => {
     const statusChangedAt = c.statusChanged ? now : c.doc.statusChangedAt;
     const repliedAt = c.replyChanged ? (c.reply ? now : null) : c.doc.repliedAt;
     await Feedback.updateOne({ _id: c.doc._id }, { $set: { status: c.status, fixedIn: c.fixedIn, reply: c.reply, ticket: c.ticket, statusChangedAt, repliedAt } });
-    const notice = (c.statusChanged || (c.replyChanged && c.reply)) ? reporterNotice(c.doc.kind, c.status, c.fixedIn, c.statusChanged) : null;
+    const notice = reporterNotice(c.doc.kind, c.status, c.fixedIn, c.statusChanged, c.replyChanged && Boolean(c.reply));
     if (!notice) return;
     // After the write: a notification never decides whether the change landed.
     await notifyUserId(c.doc.userId, {

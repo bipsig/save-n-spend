@@ -76,8 +76,8 @@ const TriageScreen = () => {
   const copyOpen = async () => {
     try {
       const open = await fetchOpenReports();
-      if (!open.length) { toast.info("No open reports to copy"); return; }
-      await Share.share({ message: triageMarkdown(open, formatCalendar(calendarToday(appZone()), "dayYear")) });
+      if (!open.items.length) { toast.info("No open reports to copy"); return; }
+      await Share.share({ message: triageMarkdown(open.items, formatCalendar(calendarToday(appZone()), "dayYear"), open.total) });
     }
     catch (err) {
       toast.fromError(err, "Couldn't load the open reports");

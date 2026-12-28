@@ -8,9 +8,12 @@ export const useTriageList = (filter: TriageFilter) =>
 export const useTriageReport = (id: string | undefined) =>
   useApiQuery<ITriageFeedback>(id ? `/triage/feedback/${id}` : null, { errorMessage: "Couldn't load the report" });
 
-/** Every waiting report, fresh from the server, for "Copy open reports". */
-export const fetchOpenReports = async (): Promise<ITriageFeedback[]> =>
-  (await get<TriageList>("/triage/feedback?status=open&limit=100", { cache: false })).items;
+/** The waiting reports, oldest first and fresh from the server, for "Copy open reports": at most
+ *  the route's 100, with `total` saying how many are waiting in all. */
+export const fetchOpenReports = async (): Promise<{ items: ITriageFeedback[]; total: number }> => {
+  const { items, total } = await get<TriageList>("/triage/feedback?status=open&limit=100", { cache: false });
+  return { items, total };
+};
 
 export const saveTriage = (id: string, body: TriageUpdateBody) => patch<ITriageFeedback>(`/triage/feedback/${id}`, body);
 

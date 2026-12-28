@@ -145,6 +145,15 @@ test("PATCH: a status change or reply tells the reporter once, without their wor
     // Moved off fixed, the version goes with it.
     const back = await sagnik.send("PATCH", path, { status: "looking" });
     assert.equal(back.json.data.fixedIn, null);
+
+    // Back to Received with a new reply: the reply is the news. Back to Received alone: nothing.
+    const before = (await mine()).length;
+    assert.equal((await sagnik.send("PATCH", path, { status: "received", reply: "Reopened: it came back in 2.9.1" })).status, 200);
+    assert.deepEqual((await mine()).slice(before).map((n) => n.title), ["Sagnik replied to your bug report"]);
+    await sagnik.send("PATCH", path, { status: "looking" });
+    const quiet = (await mine()).length;
+    await sagnik.send("PATCH", path, { status: "received" });
+    assert.equal((await mine()).length, quiet, "a status with nothing to say sends nothing");
 });
 
 test("an idea that ships is 'in 2.9.1'; won't do is a reply", async () => {

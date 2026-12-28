@@ -15,10 +15,10 @@ test("markdown: one section per report with its Ref and facts, the user's words 
   assert.equal(md, [
     "# Open reports, 28 Dec 2026",
     "",
-    "2 reports. Titles and descriptions are what users typed, inside fences.",
+    "2 reports. Titles and descriptions are what users typed, inside fences; each facts line is inline code.",
     "",
     "## 1. Ref F7K2QX",
-    "bug · Received · Cash flow · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · error Ref 7K2QXB",
+    "`bug · Received · Cash flow · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · error Ref 7K2QXB`",
     "",
     "Title:",
     "```text",
@@ -31,7 +31,7 @@ test("markdown: one section per report with its Ref and facts, the user's words 
     "```",
     "",
     "## 2. Ref 9QW4ZC",
-    "idea · Looking at it · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · SNS-301",
+    "`idea · Looking at it · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · SNS-301`",
     "",
     "Title:",
     "```text",
@@ -54,9 +54,29 @@ test("markdown: pipes, hashes and backticks in what someone typed stay inside a 
     if (open) { if (line === open) open = null; continue; }
     const m = /^(`{3,})text$/.exec(line);
     if (m) { open = m[1]; continue; }
-    assert.ok(line === "" || /^(# Open reports|## \d+\. Ref |bug|idea|other|\d+ report|Title:|Description:)/.test(line), `stray line outside a fence: ${line}`);
+    assert.ok(line === "" || /^(# Open reports|## \d+\. Ref |`bug|`idea|`other|\d+ report|The oldest|Title:|Description:)/.test(line), `stray line outside a fence: ${line}`);
   }
   assert.equal(open, null, "every fence closes");
+});
+
+test("markdown: a forged name or device detail stays inside one inline-code facts line", () => {
+  // The independent check's payload, as an old server would have stored it (newlines kept).
+  const forged = report({
+    ref: "95E5V4",
+    context: { appVersion: "2.9.0\n# H", os: "iOS | # 1", model: "x\n\n## 98. Ref FAKE11\n", build: "`28`" },
+    reporter: { name: "Eve\n## 99. Ref FAKE00\nTitle:", email: "eve@example.test" },
+  });
+  const md = triageMarkdown([forged], "28 Dec 2026");
+  const lines = md.split("\n");
+  const at = lines.indexOf("## 1. Ref 95E5V4");
+  assert.equal(lines[at + 1], "``bug · Received · Cash flow · app 2.9.0 # H (`28`) · x ## 98. Ref FAKE11 · iOS | # 1 · Eve ## · sent 2026-12-26 · error Ref 7K2QXB``");
+  assert.deepEqual(lines.filter((l) => l.startsWith("#")), ["# Open reports, 28 Dec 2026", "## 1. Ref 95E5V4"], "no forged heading");
+});
+
+test("markdown: a copy capped by the page says how many are waiting in all", () => {
+  const md = triageMarkdown([report(), report({ _id: "a2", ref: "9QW4ZC" })], "28 Dec 2026", 130);
+  assert.ok(md.startsWith("# Open reports, 28 Dec 2026\n\nThe oldest 2 of 130 open reports; the rest aren't in this copy."), md.slice(0, 120));
+  assert.ok(triageMarkdown([report()], "28 Dec 2026", 1).includes("\n1 report."));
 });
 
 test("a new-report notice opens triage; Fixed in starts at the next patch", async () => {
