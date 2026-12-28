@@ -13,6 +13,7 @@ import { MESSAGES } from '../utils/messages';
 import { inTransaction } from '../utils/inTransaction';
 import { toDTO } from '../utils/dto';
 import Account from '../models/Account';
+import Session from '../models/Session';
 import { defaultCategories } from '../data/defaultCategories';
 import Category from '../models/Category';
 
@@ -155,11 +156,25 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 }
 
 // For a phone updated from 2.9.0, so the update doesn't sign it out when its 7-day token ends.
+// Once per 7-day token: repeating it would pile up sessions and, past MAX_SESSIONS, evict the
+// owner's phones.
+// shortcut: the mark lives on the session it made, so once that session ends (sign out, 30 idle
+// days, evicted) the same token can move again. Keep moved tokens on the user if that matters.
 export const startSessionFromToken = async (req: Request, res: Response): Promise<void> => {
-  if (req.user?.sid) throw new AppError(409, MESSAGES.alreadyRenews, { code: "conflict" });
+  const alreadyRenews = () => new AppError(409, MESSAGES.alreadyRenews, { code: "conflict" });
+  const movedFrom = req.user?.loginTime;
+  if (req.user?.sid || !movedFrom) throw alreadyRenews();
   const user = await User.findById(req.user?.userId).select("name email");
   if (!user) throw signInAgain();
-  reply.ok(res, await startSession(user), "Session started");
+  if (await Session.exists({ userId: user._id, movedFrom })) throw alreadyRenews();
+  try {
+    reply.ok(res, await startSession(user, { movedFrom }), "Session started");
+  }
+  catch (err) {
+    // The same token moved by a request running alongside this one.
+    if (isDuplicateKey(err)) throw alreadyRenews();
+    throw err;
+  }
 }
 
 // A closed account never gets here: `protect` turns it away on every route, this one

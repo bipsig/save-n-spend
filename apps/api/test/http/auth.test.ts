@@ -130,6 +130,28 @@ test("refresh: a token sent again within the grace window gets a pair (the phone
     assert.equal((await sessionsOf(u)).find((s) => String(s._id) === sid)!.tokenHash, sha256(retry.json.data.refreshToken));
 });
 
+test("refresh: the grace is one use; the same token a second time, still within the window, is a replay", async () => {
+    const pair = await signIn(u);
+    const sid = claims(pair.accessToken).sid!;
+    assert.equal((await refresh(pair.refreshToken)).status, 200);
+    const retry = await refresh(pair.refreshToken);
+    assert.equal(retry.status, 200, retry.text);
+
+    failed(await refresh(pair.refreshToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    assert.ok(!(await sessionsOf(u)).some((s) => String(s._id) === sid), "a second grace use left the session");
+    failed(await refresh(retry.json.data.refreshToken), 401, "unauthenticated");
+    failed(await call("GET", "/accounts", undefined, retry.json.data.accessToken), 401, "unauthenticated");
+});
+
+test("refresh: parallel grace uses of one token: one gets a pair, the other is a replay", async () => {
+    const pair = await signIn(u);
+    const sid = claims(pair.accessToken).sid!;
+    assert.equal((await refresh(pair.refreshToken)).status, 200);
+    const replies = await par(2, () => refresh(pair.refreshToken));
+    assert.deepEqual(replies.map((r) => r.status).sort(), [200, 401], replies.map((r) => r.text).join("\n"));
+    assert.ok(!(await sessionsOf(u)).some((s) => String(s._id) === sid));
+});
+
 test("refresh: a replayed token after the grace window ends that session and every access token so far, not the other sessions", async () => {
     const other = await signIn(u);
     const pair = await signIn(u);
@@ -161,13 +183,19 @@ test("refresh: unknown, expired and malformed tokens are 401 and end nothing", a
     failed(await refresh(pair.refreshToken), 401, "unauthenticated");
 });
 
-test("refresh: parallel refreshes with one token leave exactly one of the pairs current", async () => {
+test("refresh: two parallel refreshes with the current token both get a pair; exactly one pair stays current", async () => {
     const pair = await signIn(u);
     const sid = claims(pair.accessToken).sid!;
-    const replies = await par(5, () => refresh(pair.refreshToken));
+    const replies = await par(2, () => refresh(pair.refreshToken));
     for (const r of replies) assert.equal(r.status, 200, r.text);
+    for (const r of replies) assert.equal((await call("GET", "/accounts", undefined, r.json.data.accessToken)).status, 200);
     const current = (await sessionsOf(u)).find((s) => String(s._id) === sid)!.tokenHash;
-    assert.equal(replies.filter((r) => sha256(r.json.data.refreshToken) === current).length, 1);
+    const isCurrent = (r: Reply) => sha256(r.json.data.refreshToken) === current;
+    assert.equal(replies.filter(isCurrent).length, 1);
+    const spent = replies.find((r) => !isCurrent(r))!;
+    // The other pair's refresh token is spent: using it is a replay.
+    failed(await refresh(spent.json.data.refreshToken), 401, "unauthenticated");
+    assert.ok(!(await sessionsOf(u)).some((s) => String(s._id) === sid));
 });
 
 test("refresh: a closed account can't refresh, and its sessions go", async () => {
@@ -242,6 +270,35 @@ test("POST /auth/session: a 7-day token gets a session; a session token is 409; 
     assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200, "the 7-day token still works");
     failed(await call("POST", "/auth/session", {}, r.json.data.accessToken), 409, "conflict", { message: MESSAGES.alreadyRenews });
     failed(await call("POST", "/auth/session", {}), 401, "unauthenticated");
+});
+
+test("POST /auth/session moves one 7-day token once: a repeat is 409 and evicts no phone; another 7-day token still moves", async () => {
+    const v = await api.user("auth-move-once");
+    const phone = await signIn(v);
+    const first = await call("POST", "/auth/session", {}, v.token);
+    assert.equal(first.status, 200, first.text);
+    for (let i = 0; i < 10; i++) {
+        failed(await call("POST", "/auth/session", {}, v.token), 409, "conflict", { message: MESSAGES.alreadyRenews });
+    }
+    api.resetLimits();
+    assert.equal((await sessionsOf(v)).length, 2);
+    assert.equal((await refresh(phone.refreshToken)).status, 200, "a repeated move evicted a phone");
+    assert.equal((await refresh(first.json.data.refreshToken)).status, 200);
+    assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200, "a refused move ends the 7-day token");
+
+    const legacy = await call("POST", "/auth/login", { email: v.email, password: v.password });
+    api.resetLimits();
+    const other = await call("POST", "/auth/session", {}, legacy.json.data.accessToken);
+    assert.equal(other.status, 200, other.text);
+    assert.equal((await sessionsOf(v)).length, 3);
+});
+
+test("POST /auth/session: parallel moves of one 7-day token make one session", async () => {
+    const v = await api.user("auth-move-race");
+    const replies = await par(4, () => call("POST", "/auth/session", {}, v.token));
+    assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409, 409, 409], replies.map((r) => r.text).join("\n"));
+    for (const r of replies.filter((x) => x.status === 409)) failed(r, 409, "conflict", { message: MESSAGES.alreadyRenews });
+    assert.equal((await sessionsOf(v)).length, 1);
 });
 
 test("at most 10 sessions per user: the oldest goes", async () => {

@@ -33,11 +33,15 @@ export const accessFor = (user: Signer, sid: string, loginTime: Date): Pick<Auth
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
 });
 
-/** A new session for a phone that just signed in. Past MAX_SESSIONS the oldest go. */
-export const startSession = async (user: Signer, { session }: { session?: ClientSession } = {}): Promise<AuthTokens> => {
+/**
+ * A new session for a phone that just signed in. Past MAX_SESSIONS the oldest go. `movedFrom`
+ * (POST /auth/session) is unique per user, so a second move of one 7-day token throws a
+ * duplicate key before anything is evicted.
+ */
+export const startSession = async (user: Signer, { session, movedFrom }: { session?: ClientSession; movedFrom?: string } = {}): Promise<AuthTokens> => {
     const now = new Date();
     const { token, hash } = newRefreshToken();
-    const [created] = await Session.create([{ userId: user._id, tokenHash: hash, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) }], { session });
+    const [created] = await Session.create([{ userId: user._id, tokenHash: hash, movedFrom: movedFrom ?? null, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) }], { session });
     const extra = await Session.find({ userId: user._id }, { _id: 1 }, { session }).sort({ createdAt: -1, _id: -1 }).skip(MAX_SESSIONS).lean();
     if (extra.length) await Session.deleteMany({ _id: { $in: extra.map((s) => s._id) } }, { session });
     return tokensFor(user, created._id, token, now);
@@ -57,10 +61,13 @@ export const wipeSessions = async (userId: Types.ObjectId | string, { except, se
 export type RotateResult = { ok: true; tokens: AuthTokens } | { ok: false; replayed: boolean };
 
 /**
- * Swaps a refresh token for a new pair (design 5.3): the current token rotates in one write, so
- * two refreshes with it can't both win; the token just replaced is still taken for a couple of
- * minutes, for a phone whose reply was lost; any older token of the session is a replay, which
- * ends the session and every access token issued so far.
+ * Swaps a refresh token for a new pair (design 5.3): the current token rotates in one write; the
+ * token just replaced is still taken once within a couple of minutes, for a phone whose reply
+ * was lost; any older token of the session, or that one a second time, is a replay, which ends
+ * the session and every access token issued so far. Two refreshes racing with the current token
+ * both get 200 (the second through the grace use) and exactly one of the two pairs stays
+ * current; the other pair's refresh token is then a replay if it is ever sent. A third racing
+ * refresh is a replay. The app sends one refresh at a time, so this only matters to a copy.
  *
  * shortcut: only the last RETIRED_TOKENS_KEPT tokens per session are remembered; an older one is
  * "unknown" (401 without ending the session). Keep every hash if hourly refreshes make that matter.
@@ -81,12 +88,13 @@ export const rotateSession = async (refreshToken: string): Promise<RotateResult>
     ).lean();
 
     // From the token nobody received, retired in the same write (a pipeline stage reads the
-    // document as it was). `rotatedAt` stays, so retries don't stretch the window.
+    // document as it was). Clearing `previousHash` makes this a one-time use: the same token
+    // again is then only in `retiredHashes`, so it reads as a replay.
     rotated ??= await Session.findOneAndUpdate(
         { previousHash: hash, rotatedAt: { $gt: new Date(now.getTime() - REFRESH_GRACE_SECONDS * 1000) }, ...live },
         [{
             $set: {
-                tokenHash: next.hash, lastUsedAt: now, expiresAt: expiry(now),
+                tokenHash: next.hash, previousHash: null, lastUsedAt: now, expiresAt: expiry(now),
                 retiredHashes: { $slice: [{ $concatArrays: ["$retiredHashes", ["$tokenHash"]] }, -RETIRED_TOKENS_KEPT] },
             },
         }],

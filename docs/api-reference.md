@@ -308,8 +308,8 @@ sent is spent; send the newest one next time.
 | Case | Response |
 |---|---|
 | The session's current refresh token | A new pair. |
-| The token it just replaced, within 2 minutes of that refresh | A new pair (the phone never got the last reply). |
-| An older token of a session | `401` `unauthenticated`, `Your session has ended. Please sign in again`. Taken as a copied token: the session ends, and every access token of the user issued so far stops working. The user's other sessions go on and refresh normally. |
+| The token it just replaced, within 2 minutes of that refresh, the first time | A new pair (the phone never got the last reply). |
+| An older token of a session, or the replaced one a second time | `401` `unauthenticated`, `Your session has ended. Please sign in again`. Taken as a copied token: the session ends, and every access token of the user issued so far stops working. The user's other sessions go on and refresh normally. |
 | Unknown, expired, or the account is closed | `401` `unauthenticated`, same message. |
 
 ### POST /auth/logout
@@ -322,8 +322,10 @@ No bearer token. Body `{ refreshToken }`. Ends that session. `200`, message
 Bearer token required, body `{}`. For an app updated from 2.9.0 that holds a
 7-day token and no refresh token: starts a session and answers
 `{ accessToken, refreshToken, expiresIn }`, message `Session started`. The
-7-day token keeps working until it expires. A token that already belongs to a
-session is a `409` `conflict`, `This sign-in already renews itself`.
+7-day token keeps working until it expires. Each 7-day token moves once: a
+token that already belongs to a session, or a 7-day token already moved (while
+the session it made lasts), is a `409` `conflict`, `This sign-in already renews
+itself`. Nothing changes on a 409.
 
 ### GET /auth/me
 
