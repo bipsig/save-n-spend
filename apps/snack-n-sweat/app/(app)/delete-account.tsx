@@ -9,14 +9,15 @@ import { messageOf } from '@/lib/api/error'
 import { haptics } from '@/lib/haptics'
 import { spacing } from '@/theme'
 
-// Withdraw consent: delete the account and erase everything (design 2.8). Two taps, the
-// password and a hold: the password stops someone holding an unlocked phone from erasing it.
+// Delete account closes it and erases nothing, as in Save n Spend: signing in again reopens it.
+// Two taps, the password and a hold: the password stops someone holding an unlocked phone from
+// closing it.
 export default function DeleteAccount() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const erase = async () => {
+  const close = async () => {
     setError(null)
     setBusy(true)
     try {
@@ -33,10 +34,10 @@ export default function DeleteAccount() {
     <Screen
       title="Delete account"
       back
-      footer={<HoldButton label={busy ? 'Deleting...' : 'Hold to delete'} onHeld={() => void erase()} disabled={!password || busy} />}
+      footer={<HoldButton label={busy ? 'Deleting...' : 'Hold to delete'} onHeld={() => void close()} disabled={!password || busy} />}
     >
       <AppText size="sm" color="gray700">
-        Deletes your Snack n Sweat account and erases every meal, workout, weight, water entry and goal. It can't be undone.
+        You'll be signed out on every phone. Nothing is erased: sign in again with the same email and password and every meal, workout, weight and goal comes back as it was.
       </AppText>
       <AppText size="sm" color="gray700">
         A Save n Spend account with the same email is a different account and is not touched.

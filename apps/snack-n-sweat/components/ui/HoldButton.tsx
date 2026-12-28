@@ -13,7 +13,7 @@ type Props = {
   holdMs?: number
 }
 
-// "Hold to delete": the action runs only after a full hold, so one tap can't erase an account
+// "Hold to delete": the action runs only after a full hold, so one tap can't close an account
 // (design 2.8). Letting go early cancels it. VoiceOver users get a double-tap action instead.
 export default function HoldButton({ label, onHeld, disabled = false, holdMs = 1500 }: Props) {
   const c = useColors()

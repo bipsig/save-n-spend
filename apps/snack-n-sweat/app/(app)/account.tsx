@@ -40,9 +40,9 @@ export default function Account() {
       <AppText size="xs" color="inkDim">Member since {since} · notice version {user.consent.noticeVersion}</AppText>
       <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
         <Action icon="signOut" label="Sign out" onPress={() => void signOut()} />
-        <Action icon="delete" label="Delete account and erase" danger onPress={() => router.push('/delete-account')} />
+        <Action icon="delete" label="Delete account" danger onPress={() => router.push('/delete-account')} />
       </View>
-      <AppText size="xs" color="inkDim">Deleting the account is how consent is withdrawn: everything it holds is erased at once.</AppText>
+      <AppText size="xs" color="inkDim">Deleting signs you out on every phone and closes the account. Nothing is erased: sign in again to reopen it.</AppText>
     </Screen>
   )
 }
