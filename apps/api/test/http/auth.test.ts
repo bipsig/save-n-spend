@@ -25,7 +25,8 @@ const signIn = async (u: TestUser): Promise<Pair> => {
     return r.json.data;
 };
 const refresh = (refreshToken: string) => call("POST", "/auth/refresh", { refreshToken });
-const sessionsOf = (u: TestUser) => api.ro.col("sessions").find<{ _id: ObjectId; tokenHash: string; retiredHashes: string[] }>({ userId: new ObjectId(u.id) });
+const sessionsOf = (u: TestUser) => api.ro.col("sessions").find<{ _id: ObjectId; tokenHash: string; retiredHashes: string[]; restartedHashes: string[]; createdAt: Date }>({ userId: new ObjectId(u.id) });
+const cutoffOf = async (u: TestUser) => (await api.ro.col("users").find<{ tokensValidAfter?: Date | null }>({ _id: new ObjectId(u.id) }))[0].tokensValidAfter ?? null;
 /** Moves a session's last rotation back, to stand for a token sent again after the grace window. */
 const ageRotation = (sid: string, seconds: number) =>
     api.db().collection("sessions").updateOne({ _id: new ObjectId(sid) }, { $set: { rotatedAt: new Date(Date.now() - seconds * 1000) } });
@@ -291,7 +292,7 @@ test("POST /auth/session repeated before the first refresh gets the same session
     api.resetLimits();
     assert.equal((await sessionsOf(v)).length, 2);
     assert.equal((await refresh(phone.refreshToken)).status, 200, "a repeated move evicted a phone");
-    failed(await refresh(first.json.data.refreshToken), 401, "unauthenticated");
+    assert.equal((await sessionsOf(v)).find((s) => String(s._id) === sid)!.restartedHashes.length, 10);
     assert.equal((await refresh(last.json.data.refreshToken)).status, 200);
     assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200, "a move ends the 7-day token");
 
@@ -306,20 +307,108 @@ test("POST /auth/session: lost reply end to end; the next launch moves again, th
     const v = await api.user("auth-move-lost");
     const lost = await move(v.token);
     assert.equal(lost.status, 200, lost.text);
+    const [made] = await sessionsOf(v);
     const launch = await move(v.token);
     assert.equal(launch.status, 200, launch.text);
     const [session] = await sessionsOf(v);
     assert.equal((await sessionsOf(v)).length, 1);
     assert.equal(session.tokenHash, sha256(launch.json.data.refreshToken));
     assert.deepEqual(session.retiredHashes, []);
+    assert.deepEqual(session.restartedHashes, [sha256(lost.json.data.refreshToken)], "the replaced token is kept as dead");
+    assert.deepEqual(session.createdAt, made.createdAt, "a restart keeps the sign-in time");
 
-    // The unreceived refresh token is unknown, not a replay: 401, and the phone's session goes on.
-    failed(await refresh(lost.json.data.refreshToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    // The phone never got the lost reply, so it never sends that refresh token: its pair carries on.
     assert.equal((await call("GET", "/accounts", undefined, launch.json.data.accessToken)).status, 200);
     const renewed = await refresh(launch.json.data.refreshToken);
     assert.equal(renewed.status, 200, renewed.text);
     assert.equal((await call("GET", "/accounts", undefined, renewed.json.data.accessToken)).status, 200);
+    assert.equal((await refresh(renewed.json.data.refreshToken)).status, 200);
     assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200);
+    assert.equal(await cutoffOf(v), null);
+    assert.equal((await sessionsOf(v)).length, 1);
+});
+
+test("POST /auth/session: a copy that restarts the owner's unrefreshed session days later is a replay once the owner refreshes", async () => {
+    const v = await api.user("auth-move-copy");
+    const phone = await signIn(v);
+    const owner = await move(v.token);
+    assert.equal(owner.status, 200, owner.text);
+    const sid = claims(owner.json.data.accessToken).sid;
+    // The owner hasn't opened the app since the move: no refresh for 3 days.
+    const old = new Date(Date.now() - 3 * 86_400_000);
+    await api.db().collection("sessions").updateOne({ _id: new ObjectId(sid) }, { $set: { createdAt: old, lastUsedAt: old } });
+
+    const copy = await move(v.token);
+    assert.equal(copy.status, 200, copy.text);
+    assert.equal(claims(copy.json.data.accessToken).sid, sid);
+
+    failed(await refresh(owner.json.data.refreshToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    assert.ok(!(await sessionsOf(v)).some((s) => String(s._id) === sid), "the copy's session survived the owner's refresh");
+    assert.ok(await cutoffOf(v), "tokensValidAfter was not stamped");
+    failed(await refresh(copy.json.data.refreshToken), 401, "unauthenticated");
+    failed(await call("GET", "/accounts", undefined, copy.json.data.accessToken), 401, "unauthenticated");
+    failed(await call("GET", "/accounts", undefined, v.token), 401, "unauthenticated", { message: SESSION_ENDED });
+    failed(await move(v.token), 401, "unauthenticated");
+    api.resetLimits();
+    assert.equal((await sessionsOf(v)).length, 1, "the 7-day token made a session after the replay");
+
+    // The owner's other phone carries on.
+    const renewed = await refresh(phone.refreshToken);
+    assert.equal(renewed.status, 200, renewed.text);
+    assert.equal((await call("GET", "/accounts", undefined, renewed.json.data.accessToken)).status, 200);
+});
+
+test("POST /auth/session: the owner restarting after a copy moved first makes the copy's refresh a replay", async () => {
+    const v = await api.user("auth-move-copy-first");
+    const copy = await move(v.token);
+    const owner = await move(v.token);
+    assert.equal(owner.status, 200, owner.text);
+    failed(await refresh(copy.json.data.refreshToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    assert.equal((await sessionsOf(v)).length, 0);
+    assert.ok(await cutoffOf(v));
+    failed(await refresh(owner.json.data.refreshToken), 401, "unauthenticated");
+    failed(await call("GET", "/accounts", undefined, v.token), 401, "unauthenticated");
+});
+
+test("POST /auth/session racing the session's first refresh: refresh first is a 409, restart first makes that refresh a replay", async () => {
+    const outcome = async (v: TestUser, m: Reply, r: Reply) => {
+        const sessions = await sessionsOf(v);
+        const cut = await cutoffOf(v);
+        if (m.status === 409) {
+            failed(m, 409, "conflict", { message: MESSAGES.alreadyRenews });
+            assert.equal(r.status, 200, r.text);
+            assert.equal(sessions.length, 1);
+            assert.equal(sessions[0].tokenHash, sha256(r.json.data.refreshToken));
+            assert.equal(cut, null);
+            assert.equal((await refresh(r.json.data.refreshToken)).status, 200);
+            return "refresh first";
+        }
+        assert.equal(m.status, 200, m.text);
+        failed(r, 401, "unauthenticated", { message: SESSION_ENDED });
+        assert.equal(sessions.length, 0);
+        assert.ok(cut);
+        failed(await refresh(m.json.data.refreshToken), 401, "unauthenticated");
+        failed(await call("GET", "/accounts", undefined, v.token), 401, "unauthenticated");
+        return "restart first";
+    };
+
+    const a = await api.user("auth-move-race-refresh-first");
+    const aPair = (await move(a.token)).json.data as Pair;
+    const aRefresh = await refresh(aPair.refreshToken);
+    assert.equal(await outcome(a, await move(a.token), aRefresh), "refresh first");
+
+    const b = await api.user("auth-move-race-restart-first");
+    const bPair = (await move(b.token)).json.data as Pair;
+    const bMove = await move(b.token);
+    assert.equal(await outcome(b, bMove, await refresh(bPair.refreshToken)), "restart first");
+
+    for (let trial = 0; trial < 10; trial++) {
+        const v = await api.user(`auth-move-race-refresh-${trial}`);
+        const pair = (await move(v.token)).json.data as Pair;
+        const [m, r] = await Promise.all([move(v.token), refresh(pair.refreshToken)]);
+        await outcome(v, m, r);
+        api.resetLimits();
+    }
 });
 
 test("POST /auth/session after the moved session's first refresh is 409 and changes nothing", async () => {

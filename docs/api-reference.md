@@ -309,7 +309,7 @@ sent is spent; send the newest one next time.
 |---|---|
 | The session's current refresh token | A new pair. |
 | The token it just replaced, within 2 minutes of that refresh, the first time | A new pair (the phone never got the last reply). |
-| An older token of a session, or the replaced one a second time | `401` `unauthenticated`, `Your session has ended. Please sign in again`. Taken as a copied token: the session ends, and every access token of the user issued so far stops working. The user's other sessions go on and refresh normally. |
+| An older token of a session, the replaced one a second time, or one that a repeated `POST /auth/session` replaced | `401` `unauthenticated`, `Your session has ended. Please sign in again`. Taken as a copied token: the session ends, and every access token of the user issued so far stops working. The user's other sessions go on and refresh normally. |
 | Unknown, expired, or the account is closed | `401` `unauthenticated`, same message. |
 
 ### POST /auth/logout
@@ -324,12 +324,17 @@ Bearer token required, body `{}`. For an app updated from 2.9.0 that holds a
 `{ accessToken, refreshToken, expiresIn }`, message `Session started`. The
 7-day token keeps working until it expires. Each 7-day token has one session
 (while that session lasts). Sent again before that session's first refresh, as
-after a lost reply, it answers `200` with new tokens for the same session; the
-earlier refresh token then gets `401`, and the earlier access token lasts out
-its hour. A token that already belongs to a session, or a 7-day token whose
+after a lost reply, it answers `200` with new tokens for the same session, and
+the earlier access token lasts out its hour. The earlier refresh token is kept
+as replaced: the phone that lost the reply never sends it, so a refresh with it
+means someone else also holds the 7-day token, and it is treated as a copied
+token (see [POST /auth/refresh](#post-authrefresh)): `401`, the session ends,
+and every access token of the user issued so far stops working, the 7-day token
+included. A token that already belongs to a session, or a 7-day token whose
 session was refreshed, is a `409` `conflict`, `This sign-in already renews
 itself`. Nothing changes on a 409. Parallel moves of one token make one
-session; only the pair written last is current.
+session; only the pair written last is current, and the others' refresh
+tokens count as replaced.
 
 ### GET /auth/me
 

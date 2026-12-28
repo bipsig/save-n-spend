@@ -50,14 +50,21 @@ export const startSession = async (user: Signer, { session, movedFrom }: { sessi
 /**
  * A repeated POST /auth/session whose earlier reply never reached the phone: gives the session
  * that move made a new token, in one write, if it was never refreshed. Null when there is none
- * or it was refreshed (the phone got that reply). The unreceived refresh token is then unknown.
+ * or it was refreshed (the phone got that reply). The replaced token goes to `restartedHashes`:
+ * the phone that lost the reply never sends it, so a refresh with it means a second holder of
+ * the 7-day token (a copy, or the owner a copy displaced), and rotateSession ends the session.
  */
 export const restartMove = async (user: Signer, movedFrom: string): Promise<AuthTokens | null> => {
     const now = new Date();
     const { token, hash } = newRefreshToken();
     const restarted = await Session.findOneAndUpdate(
         { userId: user._id, movedFrom, rotatedAt: null, retiredHashes: { $size: 0 } },
-        { $set: { tokenHash: hash, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) } },
+        [{
+            $set: {
+                tokenHash: hash, lastUsedAt: now, expiresAt: expiry(now),
+                restartedHashes: { $slice: [{ $concatArrays: [{ $ifNull: ["$restartedHashes", []] }, ["$tokenHash"]] }, -RETIRED_TOKENS_KEPT] },
+            },
+        }],
         { new: true, projection: { _id: 1 } },
     ).lean();
     return restarted && tokensFor(user, restarted._id, token, now);
@@ -79,14 +86,16 @@ export type RotateResult = { ok: true; tokens: AuthTokens } | { ok: false; repla
 /**
  * Swaps a refresh token for a new pair (design 5.3): the current token rotates in one write; the
  * token just replaced is still taken once within a couple of minutes, for a phone whose reply
- * was lost; any older token of the session, or that one a second time, is a replay, which ends
- * the session and every access token issued so far. Two refreshes racing with the current token
- * both get 200 (the second through the grace use) and exactly one of the two pairs stays
- * current; the other pair's refresh token is then a replay if it is ever sent. A third racing
- * refresh is a replay. The app sends one refresh at a time, so this only matters to a copy.
+ * was lost; any older token of the session, that one a second time, or one a restarted move
+ * replaced is a replay, which ends the session and every access token issued so far. Two
+ * refreshes racing with the current token both get 200 (the second through the grace use) and
+ * exactly one of the two pairs stays current; the other pair's refresh token is then a replay if
+ * it is ever sent. A third racing refresh is a replay. The app sends one refresh at a time, so
+ * this only matters to a copy.
  *
- * shortcut: only the last RETIRED_TOKENS_KEPT tokens per session are remembered; an older one is
- * "unknown" (401 without ending the session). Keep every hash if hourly refreshes make that matter.
+ * shortcut: only the last RETIRED_TOKENS_KEPT tokens of each kind per session are remembered; an
+ * older one is "unknown" (401 without ending the session). Keep every hash if hourly refreshes
+ * make that matter.
  */
 export const rotateSession = async (refreshToken: string): Promise<RotateResult> => {
     const now = new Date();
@@ -126,7 +135,7 @@ export const rotateSession = async (refreshToken: string): Promise<RotateResult>
         return { ok: true, tokens: tokensFor(user, rotated._id, next.token, now) };
     }
 
-    const replayed = await Session.findOne({ retiredHashes: hash }, { userId: 1 }).lean();
+    const replayed = await Session.findOne({ $or: [{ retiredHashes: hash }, { restartedHashes: hash }] }, { userId: 1 }).lean();
     if (replayed) {
         await Session.deleteOne({ _id: replayed._id });
         const cutoff = new Date(Date.now() + 1);
