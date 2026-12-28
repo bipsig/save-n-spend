@@ -24,8 +24,11 @@ const run = async (): Promise<void> => {
   }
   catch (err) {
     if (err instanceof ApiError && err.status === 401) return // the client already signed out
-    // Paused with nothing saved stays on the gate's paused screen.
-    if (useWake.getState().phase !== 'paused') useWake.setState({ phase: 'unreachable' })
+    // A 503 paused from any call means paused, not unreachable: with its database away, the
+    // server's /snw/health still answers 200 (db connecting) while /me answers paused. With
+    // nothing saved, the gate shows its paused screen.
+    if (err instanceof ApiError && err.paused) useWake.setState({ phase: 'paused' })
+    else if (useWake.getState().phase !== 'paused') useWake.setState({ phase: 'unreachable' })
   }
 }
 

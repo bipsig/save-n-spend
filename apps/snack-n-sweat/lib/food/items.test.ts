@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fake } from "../../test/node";
 import { indexFoods } from "../api/data/findFood";
 import type { Food, FoodTable } from "../api/contract";
-import { itemsFromParsed, portionLine, totalKcal, withGrams, withQty } from "./items";
+import { itemsFromParsed, portionLine, toMealItem, totalKcal, withGrams, withQty } from "./items";
 import { parseMeal } from "./ruleParser";
 import { slotFor } from "./slot";
 
@@ -19,8 +19,8 @@ const table: FoodTable = {
   foods: [
     food("fdc:1", "Bread, chapati or roti", 297, [{ unit: "serving", grams: 40 }, { unit: "large roti", grams: 52 }, { unit: "piece", grams: 40 }]),
     food("recipe:dal-makhani", "dal makhani", 170, [{ unit: "katori", grams: 150 }], "recipe"),
-    food("fdc:2", "Rice, white, cooked", 130, [{ unit: "serving", grams: 118 }, { unit: "plate", grams: 180 }]),
-    food("recipe:rajma", "rajma", 140, [{ unit: "katori", grams: 150 }], "recipe"),
+    food("fdc:2", "Rice, white, cooked", 130, [{ unit: "serving", grams: 118 }, { unit: "plate", grams: 180 }, { unit: "bowl", grams: 150 }]),
+    food("recipe:rajma", "rajma", 140, [{ unit: "katori", grams: 150 }, { unit: "bowl", grams: 200 }], "recipe"),
   ],
   aliases: { roti: ["fdc:1"], rice: ["fdc:2"], "dal makhani": ["recipe:dal-makhani"], "rajma chawal": ["recipe:rajma", "fdc:2"] },
   portions: { piece: 50, plate: 250, katori: 150, bowl: 150, cup: 150 },
@@ -46,13 +46,34 @@ test("a combined dish is one row per food; an unknown dish waits for a pick", ()
 
 test("with no unit typed, a food is counted in the app's own units, not USDA servings", () => {
   const [roti, rice] = itemsFromParsed(parseMeal("2 roti and rice"), index);
-  assert.deepEqual([roti.unit, roti.grams, rice.unit, rice.grams], ["piece", 80, "plate", 180]);
+  assert.deepEqual([roti.unit, roti.grams, rice.unit, rice.grams], ["piece", 80, "bowl", 150]);
 });
 
 test("a unit the food has no portion for uses the table default and says it was guessed", () => {
-  const [row] = itemsFromParsed(parseMeal("1 bowl rice"), index);
+  const [row] = itemsFromParsed(parseMeal("1 cup rice"), index);
   assert.equal(row.grams, 150);
   assert.equal(row.portionGuessed, true);
+});
+
+// Portions as the real table has them: rajma by katori or bowl, rice also by plate.
+test("a combined dish takes the typed unit for each part that has it: 1 bowl rajma chawal", () => {
+  const rows = itemsFromParsed(parseMeal("1 bowl rajma chawal"), index);
+  assert.deepEqual(rows.map((r) => [r.name, r.qty, r.unit, r.grams, r.unitNotUsed]), [
+    ["rajma", 1, "bowl", 200, undefined],
+    ["rice", 1, "bowl", 150, undefined],
+  ]);
+});
+
+test("a part with no portion in the typed unit keeps its usual unit and is flagged: rajma chawal one plate with pickle", () => {
+  const rows = itemsFromParsed(parseMeal("rajma chawal one plate with pickle"), index);
+  assert.deepEqual(rows.map((r) => [r.name, r.qty, r.unit, r.grams, r.unitNotUsed ?? null, r.unmatched ?? false]), [
+    ["rajma", 1, "katori", 150, "plate", false],
+    ["rice", 1, "plate", 180, null, false],
+    ["pickle", 1, "serving", 0, null, true],
+  ]);
+  // Choosing a unit by hand clears the flag; the body sent never carries it.
+  assert.equal(withQty(rows[0], 1, "bowl", index).unitNotUsed, undefined);
+  assert.equal("unitNotUsed" in toMealItem(rows[0]), false);
 });
 
 test("editing quantity, unit or grams works the kcal out again from the food", () => {

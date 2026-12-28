@@ -36,6 +36,9 @@ export const useSession = create<SessionState>((set, get) => ({
 
   signIn: async ({ accessToken, refreshToken, user, consentCurrent }) => {
     await secure.setTokens({ accessToken, refreshToken })
+    // The saved copy of GET /me, as if it had been read: a relaunch while the server is paused
+    // or away then opens on saved copies instead of the gate. Owner = the token's sub = the user.
+    await offlineCache.write('/me', { user }, user._id)
     set({ tokens: { accessToken, refreshToken }, user, consentCurrent, status: 'authed' })
   },
 
