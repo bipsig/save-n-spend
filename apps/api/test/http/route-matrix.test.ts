@@ -71,7 +71,7 @@ const PUBLIC = new Set([
 
 type Ctx = {
     user: TestUser; bank: string; person: string; invest: string; cat: string; myCat: string; tx: string; bill: string;
-    budget: string; goal: string; notification: string; trip: string; tripExpense: string; income: string; backup: Record<string, unknown>;
+    budget: string; goal: string; notification: string; trip: string; tripExpense: string; income: string; feedback: string; backup: Record<string, unknown>;
 };
 type IdKey = Exclude<keyof Ctx, "user" | "backup">;
 
@@ -89,6 +89,8 @@ const CSV = (me: string, friend: string) => [
     `Date,Description,Category,Cost,Currency,${me},${friend}`, "",
     `${iso(-1).slice(0, 10)},Matrix cab,Taxi,600.00,INR,-300.00,300.00`,
 ].join("\n");
+
+const report = (title: string) => ({ kind: "idea", title });
 
 const created = async (u: TestUser, path: string, body: unknown): Promise<string> => {
     const r = await u.send("POST", path, body);
@@ -113,6 +115,7 @@ const seed = async (u: TestUser): Promise<Ctx> => {
     c.trip = await created(u, "/trips", tripDraft(c));
     c.tripExpense = await created(u, `/trips/${c.trip}/expenses`, youPaid(c));
     c.income = await created(u, "/cash-flow/income", { name: "Matrix salary", amount: 100_000, anchorDay: 28, account: bank });
+    c.feedback = await created(u, "/feedback", report("Matrix report"));
     c.backup = (await u.send("GET", "/backup")).json.data;
     return c;
 };
@@ -121,6 +124,7 @@ const seed = async (u: TestUser): Promise<Ctx> => {
 const OWNER: Record<string, IdKey> = {
     accounts: "bank", categories: "myCat", category: "myCat", transactions: "tx", bills: "bill", budgets: "budget",
     goals: "goal", notifications: "notification", investments: "invest", trips: "trip", expenses: "tripExpense", income: "income",
+    feedback: "feedback",
 };
 const ownerOf = (r: Route, param: string): IdKey => {
     const parts = r.path.split("/");
@@ -348,6 +352,13 @@ const SPECS: Record<string, Spec> = {
     "POST /api/v1/diagnostics/client-errors": { body: () => ({ message: "Matrix probe" }) },
     "GET /api/v1/diagnostics/requests": {},
 
+    "POST /api/v1/feedback": {
+        body: () => report("Matrix report 2"),
+        keyed: async () => ({ path: "/feedback", body: report("Keyed report"), other: { body: report("Keyed report 2") } }),
+    },
+    "GET /api/v1/feedback": {},
+    "GET /api/v1/feedback/:id": {},
+
     "GET /api/v1/trips": {},
     "POST /api/v1/trips": {
         body: (c) => tripDraft(c),
@@ -429,7 +440,7 @@ const SPECS: Record<string, Spec> = {
 const OWNED: [Parameters<TestApi["ro"]["col"]>[0], string][] = [
     ["users", "_id"], ["accounts", "userId"], ["transactions", "userId"], ["categories", "userId"], ["goals", "userId"],
     ["goalcontributionlogs", "userId"], ["bills", "userId"], ["budgets", "userId"], ["trips", "userId"], ["tripexpenses", "userId"],
-    ["notifications", "userId"], ["highlightlogs", "userId"], ["recurringdismissals", "userId"], ["idempotencyrecords", "userId"], ["expectedincomes", "userId"],
+    ["notifications", "userId"], ["highlightlogs", "userId"], ["recurringdismissals", "userId"], ["idempotencyrecords", "userId"], ["expectedincomes", "userId"], ["feedbacks", "userId"],
 ];
 /** Everything stored for one user, sorted, as text. Request logs are left out: they are written after the reply. */
 const snapshot = async (userId: string) => JSON.stringify(await Promise.all(OWNED.map(async ([col, field]) =>
@@ -502,7 +513,7 @@ test("signed out: every route but the allowlist is 401 with the error shape; the
 });
 
 test("lists and reports: another user's records never appear in a GET", async () => {
-    const theirs = [a.user.email, a.user.id, a.bank, a.person, a.invest, a.myCat, a.tx, a.bill, a.budget, a.goal, a.notification, a.trip, a.tripExpense, a.income];
+    const theirs = [a.user.email, a.user.id, a.bank, a.person, a.invest, a.myCat, a.tx, a.bill, a.budget, a.goal, a.notification, a.trip, a.tripExpense, a.income, a.feedback];
     for (const r of ROUTES.filter((x) => x.method === "GET" && !isPublic(x) && !params(x).length)) {
         const res = await b.user.send("GET", rel(r.path));
         assert.equal(res.status, 200, `${r.key}: ${res.status} ${res.text.slice(0, 300)}`);

@@ -18,9 +18,9 @@ const _everyScreen: Exclude<FeedbackScreen, (typeof FEEDBACK_SCREENS)[number]> e
 void _everyScreen;
 
 /** Text a person typed: control characters dropped (line breaks kept), then trimmed. */
-const typed = (max: number, min = 0) => z.preprocess(
+const typed = (max: number, min = 0, maxMessage?: string) => z.preprocess(
     (v) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "") : v),
-    z.string().trim().min(min).max(max),
+    z.string().trim().min(min).max(max, maxMessage),
 );
 
 const short = (max: number) => typed(max).optional();
@@ -42,7 +42,8 @@ export const createFeedbackSchemas = {
     body: z.object({
         kind: z.enum(["bug", "idea", "other"]),
         title: typed(TITLE_MAX, TITLE_MIN),
-        body: typed(BODY_MAX).default(""),
+        // Its own sentence: the error map's "at most 2000" reads as an amount to the message rules.
+        body: typed(BODY_MAX, 0, "Description can be at most 2,000 characters").default(""),
         screen: z.enum(FEEDBACK_SCREENS).nullable().optional(),
         context: context.optional(),
         followsUp: objectId("The report this adds to", "reports").nullable().optional(),

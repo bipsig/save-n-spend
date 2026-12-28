@@ -226,7 +226,7 @@ requestId }` (codes and messages: [API reference → Errors](api-reference.md#er
 
 | Error | Status and `code` | Message the client sees |
 |---|---|---|
-| `AppError` | `err.statusCode`; `err.code`, or one from the status (400 `invalid_input`, 401 `unauthenticated`, or `invalid_credentials` on `/auth/login` and `/auth/change-password`, 404 `not_found`, 409 `conflict`) | `err.message` |
+| `AppError` | `err.statusCode`; `err.code`, or one from the status (400 `invalid_input`, 401 `unauthenticated`, or `invalid_credentials` on `/auth/login` and `/auth/change-password`, 403 `forbidden`, 404 `not_found`, 409 `conflict`) | `err.message` |
 | zod error, v3 or v4 (recognised by `name`) | 400 `invalid_input`, or `invalid_reference` for a bad id from `objectId()` | The first issue's message; every issue in `issues`. Messages come from one error map (`schemas/errorMap.ts`), installed for both zod versions by `schemas/z.ts`. |
 | body-parser: broken JSON, bad encoding | 400 `invalid_json` | `The request couldn't be read. Please update the app` |
 | body-parser: over 25 MB | 413 `body_too_large` | `That's too big to send` |
@@ -293,7 +293,8 @@ Authorization: Bearer <token>
 one yields `401 Invalid or expired token`.
 
 `POST /auth/register` and `POST /auth/login` are additionally rate-limited by
-`middleware/rateLimiter.ts`. The API sets `trust proxy 1` so the limiter keys
+`middleware/rateLimiter.ts`. `POST /feedback` has its own limit, keyed by account
+(20 sent reports a day), so it sits after `protect`. The API sets `trust proxy 1` so the limiter keys
 off the real client IP rather than the hosting proxy's.
 
 On the client, the token lives in `store/session.ts`, persisted with
@@ -1203,6 +1204,8 @@ Set these in `apps/api/.env`.
 | `DB_NAME` | No | Overrides the resolved database name — for a throwaway test database. |
 | `DISABLE_REMINDERS` | No | `true` stops `startReminderJob` from scheduling. Set it on any instance that shares a database with another one, and locally, so a dev run cannot notify real users. |
 | `EXPO_ACCESS_TOKEN` | No | Required only once push security is enabled in the Expo project. Without it the SDK sends unauthenticated, which works until then. |
+| `FEEDBACK_BLOCKED_USER_IDS` | No | Comma-separated account ids that may not send reports (`POST /feedback` answers 403 `forbidden`); everything else keeps working for them. Read on every request (`middleware/userLists.ts`), so a change on Render needs no release. Unset or empty lists nobody. |
+| `TRIAGE_USER_IDS` | No | Comma-separated account ids that may triage reports, same format and reading. Used from FB-T3 (triage); unset means nobody can. |
 
 There is no `MONGO_URI`. `config/db.ts` assembles the connection string from
 `DB_USERNAME` and `DB_PASSWORD` against a fixed cluster host, then selects the
