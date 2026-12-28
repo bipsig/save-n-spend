@@ -19,7 +19,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <StatusBar style="auto" />
+          <StatusBar style="light" />
           <WakeGate>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
           </WakeGate>

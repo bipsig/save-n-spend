@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fake } from "../test/node";
+import fs from "fs";
+import path from "path";
+import "../test/node";
 
-fake("react-native", { useColorScheme: () => "light" });
-const { palettes, schemeOf } = require("@/theme/colors") as typeof import("@/theme/colors");
+const { colors } = require("@/theme/colors") as typeof import("@/theme/colors");
 
 const rgb = (value: string): number[] => {
   const n = parseInt(value.slice(1, 7), 16);
@@ -21,33 +22,33 @@ const contrast = (a: string, b: string): number => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-test("Daylight and Night carry the same tokens", () => {
-  assert.deepEqual(Object.keys(palettes.night).sort(), Object.keys(palettes.day).sort());
-});
-
 test("every token is a #RRGGBB or an rgba() colour", () => {
-  for (const palette of Object.values(palettes)) {
-    for (const [token, value] of Object.entries(palette)) {
-      assert.match(value, /^(#[0-9A-F]{6}|rgba\(\d+,\d+,\d+,(0|1|0?\.\d+)\))$/, token);
-    }
+  for (const [token, value] of Object.entries(colors)) {
+    assert.match(value, /^(#[0-9A-F]{6}|rgba\(\d+,\d+,\d+,(0|1|0?\.\d+)\))$/, token);
   }
 });
 
-test("text reads on the ground and on cards in both palettes (WCAG AA)", () => {
-  for (const [name, p] of Object.entries(palettes)) {
-    for (const ground of [p.bg, p.card]) {
-      assert.ok(contrast(p.ink, ground) >= 4.5, `${name} ink`);
-      assert.ok(contrast(p.primary, ground) >= 4.5, `${name} primary`);
-    }
+test("text reads on the ground and on cards (WCAG AA)", () => {
+  for (const ground of [colors.bg, colors.card]) {
+    assert.ok(contrast(colors.ink, ground) >= 4.5, "ink");
+    assert.ok(contrast(colors.primary, ground) >= 4.5, "primary");
   }
 });
 
 test("white on the brand gradient's deep stop passes for bold CTA text (3:1)", () => {
-  assert.ok(contrast(palettes.day.onBrand, palettes.day.brandDeep) >= 3);
+  assert.ok(contrast(colors.onBrand, colors.brandDeep) >= 3);
 });
 
-test("the phone's dark appearance picks Night, anything else Daylight", () => {
-  assert.equal(schemeOf("dark"), "night");
-  assert.equal(schemeOf("light"), "day");
-  assert.equal(schemeOf(null), "day");
+test("dark only, like Save n Spend: the app never follows the phone's appearance", () => {
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "app.json"), "utf8")).expo;
+  assert.equal(app.userInterfaceStyle, "dark");
+  assert.equal(app.splash.dark, undefined, "one splash");
+  assert.equal(app.splash.backgroundColor, colors.bg);
+  const root = path.join(__dirname, "..");
+  const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? files(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) && !e.name.endsWith(".test.ts") ? [path.join(dir, e.name)] : []);
+  const following = ["app", "components", "lib", "store", "theme"].flatMap((d) => files(path.join(root, d)))
+    .filter((f) => /useColorScheme|\bAppearance\b/.test(fs.readFileSync(f, "utf8")))
+    .map((f) => path.relative(root, f));
+  assert.deepEqual(following, []);
 });
