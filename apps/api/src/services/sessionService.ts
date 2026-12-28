@@ -53,16 +53,22 @@ export const startSession = async (user: Signer, { session, movedFrom }: { sessi
  * or it was refreshed (the phone got that reply). The replaced token goes to `restartedHashes`:
  * the phone that lost the reply never sends it, so a refresh with it means a second holder of
  * the 7-day token (a copy, or the owner a copy displaced), and rotateSession ends the session.
+ * Once RETIRED_TOKENS_KEPT tokens are kept, a repeat misses and gets the caller's 409, so a copy
+ * can't push the owner's token out of the list. No phone loses that many replies in a row.
  */
 export const restartMove = async (user: Signer, movedFrom: string): Promise<AuthTokens | null> => {
     const now = new Date();
     const { token, hash } = newRefreshToken();
     const restarted = await Session.findOneAndUpdate(
-        { userId: user._id, movedFrom, rotatedAt: null, retiredHashes: { $size: 0 } },
+        {
+            userId: user._id, movedFrom, rotatedAt: null, retiredHashes: { $size: 0 },
+            [`restartedHashes.${RETIRED_TOKENS_KEPT - 1}`]: { $exists: false },
+        },
+        // One stage, so "$tokenHash" reads the token being replaced, not the new one.
         [{
             $set: {
                 tokenHash: hash, lastUsedAt: now, expiresAt: expiry(now),
-                restartedHashes: { $slice: [{ $concatArrays: [{ $ifNull: ["$restartedHashes", []] }, ["$tokenHash"]] }, -RETIRED_TOKENS_KEPT] },
+                restartedHashes: { $concatArrays: [{ $ifNull: ["$restartedHashes", []] }, ["$tokenHash"]] },
             },
         }],
         { new: true, projection: { _id: 1 } },
@@ -93,9 +99,9 @@ export type RotateResult = { ok: true; tokens: AuthTokens } | { ok: false; repla
  * it is ever sent. A third racing refresh is a replay. The app sends one refresh at a time, so
  * this only matters to a copy.
  *
- * shortcut: only the last RETIRED_TOKENS_KEPT tokens of each kind per session are remembered; an
- * older one is "unknown" (401 without ending the session). Keep every hash if hourly refreshes
- * make that matter.
+ * shortcut: only the last RETIRED_TOKENS_KEPT retired tokens per session are remembered; an older
+ * one is "unknown" (401 without ending the session). Keep every hash if hourly refreshes make
+ * that matter. Restarted tokens are never dropped: restartMove stops at RETIRED_TOKENS_KEPT.
  */
 export const rotateSession = async (refreshToken: string): Promise<RotateResult> => {
     const now = new Date();

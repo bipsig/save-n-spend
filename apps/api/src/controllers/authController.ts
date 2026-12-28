@@ -157,7 +157,8 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 // For a phone updated from 2.9.0, so the update doesn't sign it out when its 7-day token ends.
 // One session per 7-day token: repeating it would pile up sessions and, past MAX_SESSIONS, evict
 // the owner's phones. A repeat before that session's first refresh is a phone whose reply was
-// lost, so it gets that session again with new tokens; after the first refresh it is a 409.
+// lost, so it gets that session again with new tokens, up to 20 times; after the first refresh
+// it is a 409.
 // The refresh token a restart replaces is kept as dead: that phone never got it, so whoever
 // sends it also holds the 7-day token (a copy that displaced the owner, or the owner displaced
 // by a copy), and the refresh is a replay that ends the session and cuts the 7-day token.

@@ -330,9 +330,10 @@ as replaced: the phone that lost the reply never sends it, so a refresh with it
 means someone else also holds the 7-day token, and it is treated as a copied
 token (see [POST /auth/refresh](#post-authrefresh)): `401`, the session ends,
 and every access token of the user issued so far stops working, the 7-day token
-included. A token that already belongs to a session, or a 7-day token whose
-session was refreshed, is a `409` `conflict`, `This sign-in already renews
-itself`. Nothing changes on a 409. Parallel moves of one token make one
+included. A token that already belongs to a session, a 7-day token whose
+session was refreshed, or a 21st repeat before that first refresh (20 replaced
+refresh tokens are kept, and none is dropped) is a `409` `conflict`, `This
+sign-in already renews itself`. Nothing changes on a 409. Parallel moves of one token make one
 session; only the pair written last is current, and the others' refresh
 tokens count as replaced.
 
