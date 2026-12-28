@@ -5,8 +5,11 @@ import { AppError } from '../utils/AppError';
 import * as reply from '../utils/response';
 import type { Valid } from '../middleware/validate';
 import { AUTH_MESSAGES } from '../middleware/authMiddleware';
-import { changePasswordSchemas, loginSchemas, registerSchemas } from '../schemas/authSchema';
+import type { ChangePasswordReply, LoginReply } from '@save-n-spend/types';
+import { changePasswordSchemas, loginSchemas, logoutSchemas, refreshSchemas, registerSchemas } from '../schemas/authSchema';
+import { accessFor, endSession, rotateSession, startSession, wipeSessions } from '../services/sessionService';
 import { generateAccessToken } from '../utils/generateAccessToken';
+import { MESSAGES } from '../utils/messages';
 import { inTransaction } from '../utils/inTransaction';
 import { toDTO } from '../utils/dto';
 import Account from '../models/Account';
@@ -104,7 +107,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 }
 
 export const login = async (req: Request, res: Response): Promise<void> => {
-  const { body: { email, password } } = req.valid as Valid<typeof loginSchemas>;
+  const { body: { email, password, session } } = req.valid as Valid<typeof loginSchemas>;
 
   const user = await User.findOne({
     email
@@ -129,16 +132,34 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     await user.save();
   }
 
-  const accessToken: string = generateAccessToken (user);
-  const responseData = {
-    accessToken,
-    userData: {
-      name: user.name,
-      email: user.email
-    }
-  };
+  const userData = { name: user.name, email: user.email };
+  const responseData: LoginReply = session
+    ? { ...(await startSession(user)), userData }
+    : { accessToken: generateAccessToken(user), userData };
 
   reply.ok(res, responseData, "User signed in");
+}
+
+export const refresh = async (req: Request, res: Response): Promise<void> => {
+  const { body: { refreshToken } } = req.valid as Valid<typeof refreshSchemas>;
+  const result = await rotateSession(refreshToken);
+  if (!result.ok) throw new AppError(401, AUTH_MESSAGES.sessionEnded, { code: "unauthenticated" });
+  reply.ok(res, result.tokens, "Session renewed");
+}
+
+// 200 for any token: an unknown or spent one has no session left to end.
+export const logout = async (req: Request, res: Response): Promise<void> => {
+  const { body: { refreshToken } } = req.valid as Valid<typeof logoutSchemas>;
+  await endSession(refreshToken);
+  reply.noContent(res, "Signed out");
+}
+
+// For a phone updated from 2.9.0, so the update doesn't sign it out when its 7-day token ends.
+export const startSessionFromToken = async (req: Request, res: Response): Promise<void> => {
+  if (req.user?.sid) throw new AppError(409, MESSAGES.alreadyRenews, { code: "conflict" });
+  const user = await User.findById(req.user?.userId).select("name email");
+  if (!user) throw signInAgain();
+  reply.ok(res, await startSession(user), "Session started");
 }
 
 // A closed account never gets here: `protect` turns it away on every route, this one
@@ -180,11 +201,15 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
   const saltRounds: number = Number(process.env.SALT_ROUNDS) || 12;
   user.password = await bcrypt.hash(newPassword, saltRounds);
 
-  // Every other login ends (gaps row 42). This phone keeps its session: it gets a fresh token
-  // (2.8.6 stores it), and the token it sent stays valid too, since 2.8.5 ignores the reply.
-  user.tokensValidAfter = new Date();
+  // Every other login ends (gaps row 42), refresh sessions included. This phone keeps its
+  // session: it gets a fresh token (2.8.6 stores it), and the token it sent stays valid too,
+  // since 2.8.5 ignores the reply.
+  const sid = req.user?.sid;
+  const cutoff = await wipeSessions(user._id, { except: sid });
+  user.tokensValidAfter = cutoff;
   user.tokenKept = req.user?.loginTime ?? null;
   await user.save();
 
-  reply.ok(res, { accessToken: generateAccessToken(user) }, "Password changed");
+  const data: ChangePasswordReply = sid ? accessFor(user, sid, cutoff) : { accessToken: generateAccessToken(user, { loginTime: cutoff }) };
+  reply.ok(res, data, "Password changed");
 }

@@ -23,6 +23,16 @@ export const authLimiter = rateLimit({
   handler: rateLimitHandler(MESSAGES.rateLimitedAuth),
 });
 
+// Refresh, sign-out and moving a 7-day sign-in to a session. A phone refreshes about hourly, so
+// this only stops a flood: 60 per IP per 15 minutes.
+export const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitHandler(MESSAGES.rateLimitedAuth),
+});
+
 // Guards the one endpoint that can wipe an account's own data. A real restore is a rare,
 // deliberate act, so this is tighter than login's — 5 per IP per hour.
 export const restoreLimiter = rateLimit({
