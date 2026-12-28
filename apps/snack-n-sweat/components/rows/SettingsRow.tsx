@@ -77,7 +77,7 @@ const SettingsRow = (props: SettingsRowProps) => {
         />
       )}
 
-      <View style={styles.text}>
+      <View style={[styles.text, props.kind === "value" && styles.textBesideValue]}>
         <AppText size="sm" weight="bold" color={danger ? "danger" : "ink"}>
           {label}
         </AppText>
@@ -95,7 +95,7 @@ const SettingsRow = (props: SettingsRowProps) => {
       )}
 
       {props.kind === "value" && (
-        <AppText size="xs" weight="semibold" color="inkDim" numberOfLines={1}>
+        <AppText size="xs" weight="semibold" color="inkDim" numberOfLines={1} style={styles.value}>
           {props.value}
         </AppText>
       )}
@@ -147,6 +147,9 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  // A long value (an email) truncates; the label keeps its width instead of wrapping "Em/ail".
+  textBesideValue: { flex: 0, flexShrink: 0 },
+  value: { flex: 1, textAlign: "right" },
 });
 
 export default SettingsRow;
