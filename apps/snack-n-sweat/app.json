@@ -29,7 +29,8 @@
       "expo-router",
       "expo-font",
       "expo-secure-store",
-      "./plugins/withPodDeploymentFloor"
+      "./plugins/withPodDeploymentFloor",
+      "./plugins/withSceneLifecycle"
     ]
   }
 }
