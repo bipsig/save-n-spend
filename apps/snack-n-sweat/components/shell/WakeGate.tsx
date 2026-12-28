@@ -19,7 +19,8 @@ export default function WakeGate({ children }: { children: React.ReactNode }) {
   const c = useColors()
   const phase = useWake((s) => s.phase)
   const status = useSession((s) => s.status)
-  if (phase === 'awake' && status !== 'loading') return <>{children}</>
+  // Paused with a saved session: the app opens on saved copies and says it is paused (design 2.1).
+  if ((phase === 'awake' && status !== 'loading') || (phase === 'paused' && status === 'authed')) return <>{children}</>
 
   const quiet = phase === 'probing' || phase === 'awake'
   return (
@@ -44,7 +45,9 @@ export default function WakeGate({ children }: { children: React.ReactNode }) {
           ) : (
             <>
               <AppText size="sm" weight="bold" color="inkSecondary" style={styles.note}>
-                Can't reach Snack n Sweat. Check your connection and try again.
+                {phase === 'paused'
+                  ? 'Snack n Sweat is paused. Your entries are safe and will be back soon.'
+                  : "Can't reach Snack n Sweat. Check your connection and try again."}
               </AppText>
               <View style={styles.cta}>
                 <Button label="Try again" onPress={() => void retry()} />
