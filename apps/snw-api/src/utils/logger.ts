@@ -3,7 +3,7 @@ import { isSnwReady } from "../config/db";
 import RequestLog from "../models/RequestLog";
 
 // One JSON line per entry on stdout (tagged `app: "snack-n-sweat"`, since Render's log view is
-// shared with Save n Spend), and the same entry saved to snw-api's own `requestlogs`. Nothing here
+// shared with Save n Spend), and the same entry saved to snw-api's own `snw_requestlogs`. Nothing here
 // throws or slows a request: a log that can't be written is dropped.
 
 export type LogEntry = {

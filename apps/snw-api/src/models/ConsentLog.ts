@@ -23,4 +23,4 @@ const ConsentLogSchema = new Schema<IConsentLog>({
 
 ConsentLogSchema.index({ userId: 1, at: 1 });
 
-export default snwConnection.model<IConsentLog>("ConsentLog", ConsentLogSchema);
+export default snwConnection.model<IConsentLog>("ConsentLog", ConsentLogSchema, "snw_consentlogs");

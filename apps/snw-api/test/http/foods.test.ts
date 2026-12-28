@@ -89,7 +89,7 @@ describe("GET /foods sign-in", () => {
     it("holds the table behind a newer notice, like every data route", async () => {
         const u = await api.user("foods-notice");
         // No route can lower a notice version; set it as an older sign-up would have it.
-        await api.db().collection("users").updateOne({ _id: new Types.ObjectId(u.id) }, { $set: { "consent.noticeVersion": 0 } });
+        await api.db().collection("snw_users").updateOne({ _id: new Types.ObjectId(u.id) }, { $set: { "consent.noticeVersion": 0 } });
         for (const headers of [{}, { "If-None-Match": ETAG }] as Record<string, string>[]) {
             const r = await u.send("GET", "/foods", undefined, headers);
             assert.deepEqual([r.status, r.json.code, r.json.message], [403, "consent_update_required", CONSENT_MESSAGE], JSON.stringify(headers));

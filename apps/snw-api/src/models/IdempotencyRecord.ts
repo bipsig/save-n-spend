@@ -40,4 +40,4 @@ const IdempotencyRecordSchema = new Schema<IIdempotencyRecord>({
 IdempotencyRecordSchema.index({ userId: 1, key: 1 }, { unique: true });
 IdempotencyRecordSchema.index({ createdAt: 1 }, { expireAfterSeconds: IDEMPOTENCY_TTL_SECONDS });
 
-export default snwConnection.model<IIdempotencyRecord>("IdempotencyRecord", IdempotencyRecordSchema);
+export default snwConnection.model<IIdempotencyRecord>("IdempotencyRecord", IdempotencyRecordSchema, "snw_idempotencyrecords");

@@ -25,4 +25,4 @@ const UsualMealSchema = new Schema<IUsualMeal>({
 
 UsualMealSchema.index({ userId: 1, lastUsedAt: -1 });
 
-export default snwConnection.model<IUsualMeal>("UsualMeal", UsualMealSchema);
+export default snwConnection.model<IUsualMeal>("UsualMeal", UsualMealSchema, "snw_usualmeals");

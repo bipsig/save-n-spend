@@ -33,4 +33,4 @@ const RequestLogSchema = new Schema<IRequestLog>({
 RequestLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: LOG_RETENTION_SECONDS });
 RequestLogSchema.index({ requestId: 1 });
 
-export default snwConnection.model<IRequestLog>("RequestLog", RequestLogSchema);
+export default snwConnection.model<IRequestLog>("RequestLog", RequestLogSchema, "snw_requestlogs");

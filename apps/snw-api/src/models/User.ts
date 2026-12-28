@@ -41,4 +41,4 @@ const UserSchema = new Schema<IUser>({
 UserSchema.index({ email: 1 }, { unique: true });
 
 export type UserDoc = HydratedDocument<IUser>;
-export default snwConnection.model<IUser>("User", UserSchema);
+export default snwConnection.model<IUser>("User", UserSchema, "snw_users");

@@ -3,9 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
+import mongoose from "mongoose";
+import { snwConnection } from "../src/config/db";
 
 // snw-api stands alone: nothing here imports Save n Spend, and models are built only on
-// snw-api's own connection. The other direction (apps/api imports only through snwHost.ts) is
+// snw-api's own connection, each in a collection named snw_*. The other direction (apps/api imports only through snwHost.ts) is
 // checked in apps/api.
 
 const ROOT = path.resolve(__dirname, "..");
@@ -38,6 +40,16 @@ test("models use snwConnection.model, never mongoose.model or mongoose.connect",
     for (const f of files(path.join(ROOT, "src/models"))) {
         assert.match(fs.readFileSync(f, "utf8"), /snwConnection\.model</, path.relative(ROOT, f));
     }
+});
+
+test("every model is on snwConnection and every collection name starts with snw_", () => {
+    const modelFiles = files(path.join(ROOT, "src/models"));
+    for (const f of modelFiles) require(f);
+    const names = snwConnection.modelNames();
+    assert.equal(names.length, modelFiles.length, "one model per file in src/models");
+    assert.deepEqual(mongoose.modelNames(), [], "nothing on mongoose's default connection");
+    const bad = names.map((n) => snwConnection.model(n).collection.collectionName).filter((c) => !/^snw_[a-z]+$/.test(c));
+    assert.deepEqual(bad, []);
 });
 
 test("the package declares no Save n Spend dependency", () => {

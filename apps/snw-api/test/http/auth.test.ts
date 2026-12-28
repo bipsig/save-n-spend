@@ -10,7 +10,7 @@ import { hashToken } from "../../src/utils/tokens";
 
 const api = useTestApi();
 const secret = () => process.env.SNW_JWT_SECRET!;
-const sessions = (userId: string) => api.db().collection("sessions").countDocuments({ userId: new ObjectId(userId) });
+const sessions = (userId: string) => api.db().collection("snw_sessions").countDocuments({ userId: new ObjectId(userId) });
 
 describe("sign-up", () => {
     it("creates the account, a session and a 'given' consent row, and the token opens /me", async () => {
@@ -24,10 +24,10 @@ describe("sign-up", () => {
         assert.equal(user.consent.noticeVersion, 1);
         assert.equal(consentCurrent, true);
         assert.ok(accessToken && refreshToken);
-        const stored = await api.db().collection("users").findOne({ email: email.toLowerCase() });
+        const stored = await api.db().collection("snw_users").findOne({ email: email.toLowerCase() });
         assert.ok(stored && stored.password !== PASSWORD && String(stored.password).startsWith("$2"));
-        assert.equal(await api.db().collection("consentlogs").countDocuments({ userId: stored._id, action: "given", noticeVersion: 1 }), 1);
-        const s = await api.db().collection("sessions").findOne({ userId: stored._id });
+        assert.equal(await api.db().collection("snw_consentlogs").countDocuments({ userId: stored._id, action: "given", noticeVersion: 1 }), 1);
+        const s = await api.db().collection("snw_sessions").findOne({ userId: stored._id });
         assert.equal(s?.tokenHash, hashToken(refreshToken));
         assert.equal(JSON.stringify(s).includes(refreshToken), false);
         const me = await client(api.base, () => accessToken)("GET", "/me");
@@ -53,7 +53,7 @@ describe("sign-up", () => {
             assert.deepEqual([r.status, r.json.code, r.json.message], [400, "invalid_input", message], JSON.stringify(body));
             api.resetLimits();
         }
-        assert.equal(await api.db().collection("users").countDocuments({ email: base.email }), 0);
+        assert.equal(await api.db().collection("snw_users").countDocuments({ email: base.email }), 0);
     });
 
     it("says an email is taken whatever its case", async () => {
@@ -130,7 +130,7 @@ describe("refresh rotation", () => {
 
     it("refuses an expired, unknown or empty refresh token", async () => {
         const u = await api.user("expired");
-        await api.db().collection("sessions").updateOne({ userId: new ObjectId(u.id) }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+        await api.db().collection("snw_sessions").updateOne({ userId: new ObjectId(u.id) }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
         assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: u.refreshToken })).status, 401);
         assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: randomBytes(32).toString("base64url") })).status, 401);
         assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: "" })).status, 400);
@@ -193,7 +193,7 @@ describe("token separation", () => {
 
     it("refuses the token of a user who is gone", async () => {
         const u = await api.user("gone");
-        await api.db().collection("users").deleteOne({ _id: new ObjectId(u.id) });
+        await api.db().collection("snw_users").deleteOne({ _id: new ObjectId(u.id) });
         assert.equal((await u.send("GET", "/me")).status, 401);
         assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: u.refreshToken })).status, 401);
         assert.equal(await sessions(u.id), 0);

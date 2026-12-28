@@ -42,4 +42,4 @@ const WorkoutSchema = new Schema<IWorkout>({
 WorkoutSchema.index({ userId: 1, day: -1 });
 WorkoutSchema.index({ userId: 1, clientId: 1 }, { unique: true });
 
-export default snwConnection.model<IWorkout>("Workout", WorkoutSchema);
+export default snwConnection.model<IWorkout>("Workout", WorkoutSchema, "snw_workouts");

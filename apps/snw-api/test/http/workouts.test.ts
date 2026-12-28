@@ -14,7 +14,7 @@ const workout = (extra: Record<string, unknown> = {}) => ({ clientId: cid(), at:
 
 /** A weight straight in: the weight route is SNW-10, the next step. */
 const weigh = (u: TestUser, day: string, weightG: number) =>
-    api.db().collection("weights").insertOne({ userId: oid(u.id), day, weightG, at: new Date() });
+    api.db().collection("snw_weights").insertOne({ userId: oid(u.id), day, weightG, at: new Date() });
 
 describe("the activity table", () => {
     it("has one Compendium activity per kind, sport and effort, and none for Other", () => {
@@ -122,7 +122,7 @@ describe("workouts", () => {
         const u = await api.user("cap");
         const other = await api.user("cap-other");
         // Twenty rows straight in, to stay under the per-user write limit.
-        await api.db().collection("workouts").insertMany(Array.from({ length: 20 }, (_, i) => ({ userId: oid(u.id), day: "2026-12-20", clientId: `seed-${i}-xxxx`, minutes: 10 })));
+        await api.db().collection("snw_workouts").insertMany(Array.from({ length: 20 }, (_, i) => ({ userId: oid(u.id), day: "2026-12-20", clientId: `seed-${i}-xxxx`, minutes: 10 })));
         const r = await u.send("POST", "/workouts", workout());
         assert.deepEqual([r.status, r.json.code, r.json.message], [409, "limit_reached", "You can log up to 20 workouts a day"]);
         const theirs = (await other.send("POST", "/workouts", workout())).json.data.workout;

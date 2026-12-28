@@ -24,7 +24,7 @@ test("library errors never reach the client", () => {
     assert.deepEqual([big.status, big.code], [413, "body_too_large"]);
     const cast = toFailure({ name: "CastError", kind: "ObjectId", value: "nope", message: "Cast to ObjectId failed" }, req("/snw/api/v1/workouts/nope"));
     assert.deepEqual([cast.status, cast.code, cast.message], [404, "not_found", "That workout doesn't exist any more"]);
-    const dup = toFailure({ code: 11000, message: "E11000 duplicate key error collection: users index: email_1 dup key: { email: \"a@b.c\" }" }, req("/snw/api/v1/auth/register"));
+    const dup = toFailure({ code: 11000, message: "E11000 duplicate key error collection: snack-n-sweat-dev.snw_users index: email_1 dup key: { email: \"a@b.c\" }" }, req("/snw/api/v1/auth/register"));
     assert.deepEqual([dup.status, dup.code, dup.message], [409, "duplicate", MESSAGES.duplicateGeneric]);
     assert.doesNotMatch(dup.logMessage ?? "", /@/);
     const boom = toFailure(new Error("socket hang up"), req("/snw/api/v1/day"));

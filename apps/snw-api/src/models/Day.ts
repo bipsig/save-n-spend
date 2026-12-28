@@ -16,4 +16,4 @@ const DaySchema = new Schema<IDay>({
 
 DaySchema.index({ userId: 1, day: 1 }, { unique: true });
 
-export default snwConnection.model<IDay>("Day", DaySchema);
+export default snwConnection.model<IDay>("Day", DaySchema, "snw_days");
