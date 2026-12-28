@@ -148,6 +148,19 @@ test("a 7-day token moves to a refresh session once; no answer leaves it for nex
   assert.equal(calls.filter((c) => c.path === "/auth/session").length, 1, "a session isn't moved again");
 });
 
+test("a 409 from moving a 7-day token (already moved) keeps it and stays signed in", async () => {
+  const app = await launch({ "sns.accessToken": jwt(1) });
+  answer = (c) => (c.path === "/auth/session" ? fail(409, "conflict") : ok([]));
+  await app.api.moveToSession();
+  await settle();
+  assert.notEqual(app.session.getState().status, "guest");
+  assert.equal(app.session.getState().token, jwt(1));
+  assert.equal(keychain.get("sns.accessToken"), jwt(1));
+  assert.equal(keychain.has("sns.refreshToken"), false);
+  await app.api.get("/accounts");
+  assert.equal(calls.at(-1)!.auth, `Bearer ${jwt(1)}`, "the 7-day token carries on");
+});
+
 test("a password change keeps the refresh token", async () => {
   const app = await launch(signedIn);
   await app.session.getState().signIn(jwt(3));
