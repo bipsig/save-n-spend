@@ -9,7 +9,9 @@ import Icon from '@/components/ui/Icon'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import { request } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
-import type { DayReply, Effort, Sport, WorkoutBody, WorkoutKind, WorkoutReply } from '@/lib/api/contract'
+import type { DayReply, Effort, Sport, WorkoutBody, WorkoutKind, WorkoutPatchBody, WorkoutReply } from '@/lib/api/contract'
+import { deleteWorkout } from '@/lib/deletes'
+import { takeEditingWorkout } from '@/lib/workout/editing'
 import { todayIn } from '@/lib/days'
 import { usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
@@ -33,11 +35,13 @@ export default function WorkoutEntry() {
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const { value: table, load } = useActivityTable()
   const { data: day } = useApiQuery<DayReply>('/day')
-  const [kind, setKind] = useState<WorkoutKind>('walk')
-  const [sport, setSport] = useState<Sport | null>(null)
-  const [minutes, setMinutes] = useState(30)
-  const [custom, setCustom] = useState(false)
-  const [effort, setEffort] = useState<Effort>('moderate')
+  // Editing a logged workout (from Today) or adding one (SNW-27).
+  const [editing] = useState(takeEditingWorkout)
+  const [kind, setKind] = useState<WorkoutKind>(editing?.kind ?? 'walk')
+  const [sport, setSport] = useState<Sport | null>(editing?.sport ?? null)
+  const [minutes, setMinutes] = useState(editing?.minutes ?? 30)
+  const [custom, setCustom] = useState(!!editing && !MINUTE_CHIPS.includes(editing.minutes))
+  const [effort, setEffort] = useState<Effort>(editing?.effort ?? 'moderate')
   const [clientId] = useState(makeIdempotencyKey)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -56,7 +60,13 @@ export default function WorkoutEntry() {
     setBusy(true)
     const body: WorkoutBody = { clientId, at: new Date().toISOString(), kind, sport: kind === 'sport' ? sport : null, minutes, effort }
     try {
-      await sendKeyed(`workout:new:${clientId}`, 'POST', '/workouts', body, (idempotencyKey) => request<WorkoutReply>('POST', '/workouts', body, { idempotencyKey }))
+      if (editing) {
+        // The time stays as logged; the server works the estimate out again.
+        const patch: WorkoutPatchBody = { kind, sport: body.sport, minutes, effort }
+        const path = `/workouts/${editing._id}`
+        await sendKeyed(`workout:${editing._id}:edit`, 'PATCH', path, patch, (idempotencyKey) => request<WorkoutReply>('PATCH', path, patch, { idempotencyKey }))
+      }
+      else await sendKeyed(`workout:new:${clientId}`, 'POST', '/workouts', body, (idempotencyKey) => request<WorkoutReply>('POST', '/workouts', body, { idempotencyKey }))
       haptics.success()
       router.back()
     }
@@ -73,7 +83,7 @@ export default function WorkoutEntry() {
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, { backgroundColor: c.surface2 }]}>
           <Icon name="close" size={22} />
         </Pressable>
-        <AppText size="lg" weight="black" accessibilityRole="header">Add a workout</AppText>
+        <AppText size="lg" weight="black" accessibilityRole="header">{editing ? 'Edit workout' : 'Add a workout'}</AppText>
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.kinds}>
@@ -146,7 +156,18 @@ export default function WorkoutEntry() {
       </ScrollView>
       <View style={styles.footer}>
         <Button label={`Save workout · ${minutes} min`} onPress={() => void save()} disabled={!valid} loading={busy} />
-        {day?.workouts.goal ? (
+        {editing && (
+          <Button
+            label="Delete workout"
+            variant="secondary"
+            disabled={busy}
+            onPress={() => {
+              deleteWorkout(editing)
+              router.back()
+            }}
+          />
+        )}
+        {day?.workouts.goal && !editing ? (
           <AppText size="xs" color="inkDim" style={styles.center}>{masked ? 'Workouts this week hidden' : `${day.workouts.week} of ${day.workouts.goal} this week before this one`}</AppText>
         ) : null}
       </View>

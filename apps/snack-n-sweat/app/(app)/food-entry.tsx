@@ -11,6 +11,7 @@ import Icon from '@/components/ui/Icon'
 import { messageOf } from '@/lib/api/error'
 import { draftFromMeal, draftProblem, newDraft, readDraft, type MealDraft } from '@/lib/food/draft'
 import { takeEditing } from '@/lib/food/editing'
+import { deleteMeal } from '@/lib/deletes'
 import { applyPick, usePick } from '@/lib/food/pick'
 import { itemsFromParsed, totalKcal, type DraftItem } from '@/lib/food/items'
 import { MAX_TEXT, parseMeal } from '@/lib/food/ruleParser'
@@ -179,6 +180,18 @@ export default function FoodEntry() {
               disabled={!!problem}
               loading={busy}
             />
+            {draft.mealId && (
+              <Button
+                label="Delete meal"
+                variant="secondary"
+                disabled={busy}
+                onPress={() => {
+                  // Hidden at once with Undo on the toast; sent after 5 seconds (SNW-27).
+                  deleteMeal({ _id: draft.mealId as string, slot: draft.slot })
+                  router.back()
+                }}
+              />
+            )}
           </>
         )}
       </View>

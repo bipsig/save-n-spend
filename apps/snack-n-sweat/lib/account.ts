@@ -6,6 +6,7 @@ import { sendKeyed } from '@/lib/idempotency'
 import { NOTICE_VERSION } from '@/lib/notice'
 import { loginBody, phoneZone, registerBody, type SignUpFields } from '@/lib/signUp'
 import { create } from 'zustand'
+import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useSession } from '@/store/session'
 
 /** A line Welcome shows once after the account is gone. */
@@ -30,6 +31,8 @@ export const agreeToNotice = async (): Promise<void> => {
 
 /** Ends this phone's session on the server too; signs out here whatever the server says. */
 export const signOut = async (): Promise<void> => {
+  // A delete still in its undo window goes now, while there is a token to send it with.
+  await usePendingDeletes.getState().flushAll()
   const refreshToken = useSession.getState().tokens?.refreshToken
   if (refreshToken) await post('/auth/logout', { refreshToken }).catch(() => {})
   await useSession.getState().signOut()

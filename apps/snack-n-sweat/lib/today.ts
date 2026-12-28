@@ -1,6 +1,6 @@
 // What Today shows, worked out from GET /day. Pure, so it's tested under node; the screen only
 // lays it out. Times and dates are cut in the account's zone, never the phone's.
-import type { DayReply, Meal, Slot } from '@/lib/api/contract'
+import type { DayReply, Meal, Slot, Workout } from '@/lib/api/contract'
 
 export const SLOTS: Slot[] = ['breakfast', 'lunch', 'dinner', 'snack']
 
@@ -46,3 +46,24 @@ export const waterBars = (glasses: number, goal: number | null): boolean[] => {
 }
 
 export const isEmptyDay = (day: Pick<DayReply, 'meals' | 'workouts'>): boolean => day.meals.length === 0 && day.workouts.today === 0
+
+/** Today's figures with the entries in their undo window taken out, so the totals drop the
+ *  moment a delete is tapped and match /day once it lands. `workouts` are today's. */
+export const withoutPending = <W extends Pick<Workout, '_id' | 'kcalBurned'>>(
+  day: Pick<DayReply, 'kcal' | 'burned' | 'meals' | 'workouts'>,
+  workouts: W[],
+  pending: Set<string>,
+) => {
+  const gone = day.meals.filter((m) => pending.has(`meal:${m._id}`))
+  const goneWorkouts = workouts.filter((w) => pending.has(`workout:${w._id}`))
+  const burnedGone = goneWorkouts.filter((w) => w.kcalBurned !== null)
+  return {
+    meals: day.meals.filter((m) => !pending.has(`meal:${m._id}`)),
+    workouts: workouts.filter((w) => !pending.has(`workout:${w._id}`)),
+    eaten: day.kcal.eaten - totalOf(gone),
+    burned: { kcal: day.burned.kcal - burnedGone.reduce((s, w) => s + (w.kcalBurned ?? 0), 0), workouts: day.burned.workouts - burnedGone.length },
+    week: day.workouts.week - goneWorkouts.length,
+  }
+}
+
+const totalOf = (meals: Pick<Meal, 'kcal'>[]) => meals.reduce((s, m) => s + m.kcal, 0)
