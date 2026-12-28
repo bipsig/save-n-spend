@@ -1,5 +1,9 @@
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { router } from 'expo-router'
+import Fab from '@/components/ui/Fab'
+import { openForEdit } from '@/lib/food/editing'
+import { useConnectivity } from '@/store/connectivity'
 import MealRow from '@/components/rows/MealRow'
 import StatusStrip from '@/components/shell/StatusStrip'
 import TabHeader from '@/components/shell/TabHeader'
@@ -15,6 +19,7 @@ import { caps, radius, spacing, useColors } from '@/theme'
 export default function Food() {
   const c = useColors()
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
+  const paused = useConnectivity((s) => s.paused)
   const to = todayIn(timeZone)
   const { data, error, refetch, fromCache } = useApiQuery<Page<Meal>>(`/meals?from=${addDays(to, -6)}&to=${to}&limit=100`)
   const byDay = new Map<string, Meal[]>()
@@ -31,11 +36,14 @@ export default function Food() {
           <View key={day} style={styles.gapSm}>
             <AppText weight="bold" color="inkDim" style={[caps.md, styles.caps]} accessibilityRole="header">{day === to ? 'Today' : dayHeading(day)}</AppText>
             <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
-              {mealsInOrder(meals).map((meal) => <MealRow key={meal._id} meal={meal} timeZone={timeZone} />)}
+              {mealsInOrder(meals).map((meal) => (
+                <MealRow key={meal._id} meal={meal} timeZone={timeZone} onPress={paused ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
+              ))}
             </View>
           </View>
         ))}
       </ScrollView>
+      {!paused && <Fab label="Add a meal" onPress={() => router.push('/food-entry')} />}
     </SafeAreaView>
   )
 }

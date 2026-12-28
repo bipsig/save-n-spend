@@ -1,0 +1,91 @@
+// The rule parser (design 5.5): a typed meal → items with a quantity and a unit, for phones
+// without the on-device model. Words only; figures come from the food table afterwards. Pure.
+
+export type ParsedItem = { name: string; qty: number; unit: string | null }
+
+/** The longest meal text the app reads (design 2.4). */
+export const MAX_TEXT = 300
+
+const NUMBER_WORDS: Record<string, number> = {
+  a: 1, an: 1, one: 1, ek: 1,
+  half: 0.5, aadha: 0.5, adha: 0.5, aadhi: 0.5,
+  two: 2, do: 2, three: 3, teen: 3, four: 4, char: 4, chaar: 4, five: 5, paanch: 5, panch: 5,
+  six: 6, che: 6, seven: 7, saat: 7, eight: 8, aath: 8, nine: 9, nau: 9, ten: 10, das: 10,
+}
+
+/** Every spelling of a unit → the unit the app shows. */
+const UNITS: Record<string, string> = {
+  piece: 'piece', pieces: 'piece', pc: 'piece', pcs: 'piece',
+  plate: 'plate', plates: 'plate',
+  bowl: 'bowl', bowls: 'bowl',
+  katori: 'katori', katoris: 'katori', katoras: 'katori',
+  cup: 'cup', cups: 'cup',
+  glass: 'glass', glasses: 'glass',
+  slice: 'slice', slices: 'slice',
+  spoon: 'spoon', spoons: 'spoon', tbsp: 'spoon', tablespoon: 'spoon', tablespoons: 'spoon', tsp: 'spoon', teaspoon: 'spoon', teaspoons: 'spoon',
+  serving: 'serving', servings: 'serving',
+  handful: 'handful', handfuls: 'handful',
+}
+
+// Words between foods eaten separately. "rajma chawal" has none, so it stays one item; the
+// food table's alias splits a combined dish where it should.
+const SEPARATORS = /\s*(?:,|;|\n|\+|&|\band\b|\bwith\b|\baur\b|\bplus\b|\bthen\b)\s*/
+
+const quantity = (word: string | undefined): number | null => {
+  if (!word) return null
+  if (/^\d+(\.\d+)?$/.test(word)) return Number(word)
+  const fraction = /^(\d+)\/(\d+)$/.exec(word)
+  if (fraction && Number(fraction[2]) > 0) return Number(fraction[1]) / Number(fraction[2])
+  return NUMBER_WORDS[word] ?? null
+}
+
+const cleanup = (text: string): string =>
+  text.toLowerCase().replace(/[“”"'()!?]/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/(\d)\s*(?=[a-z])/g, '$1 ').replace(/\s+/g, ' ').trim()
+
+/** One piece of the meal: "2 rotis", "half plate rice", "aloo paratha 2", "a cup of chai". */
+export const parsePiece = (piece: string): ParsedItem | null => {
+  const words = cleanup(piece).split(' ').filter(Boolean)
+  let qty: number | null = null
+  let unit: string | null = null
+
+  // Leading: [qty] [unit] [of] name
+  const lead = quantity(words[0])
+  if (lead !== null && words.length > 1) {
+    qty = lead
+    words.shift()
+  }
+  if (words.length > 1 && UNITS[words[0]]) {
+    unit = UNITS[words.shift() as string]
+    if (words[0] === 'of' && words.length > 1) words.shift()
+  }
+  // Trailing: name [qty] [unit], when nothing led.
+  if (qty === null && words.length > 1) {
+    const lastUnit = UNITS[words[words.length - 1]]
+    const beforeUnit = quantity(words[words.length - 2])
+    if (lastUnit && beforeUnit !== null && words.length > 2) {
+      unit ??= lastUnit
+      qty = beforeUnit
+      words.splice(-2)
+    }
+    else {
+      const last = quantity(words[words.length - 1])
+      if (last !== null) {
+        qty = last
+        words.pop()
+      }
+    }
+  }
+
+  const name = words.join(' ').trim()
+  if (!name || UNITS[name] || quantity(name) !== null) return null
+  return { name, qty: qty !== null && qty > 0 ? qty : 1, unit }
+}
+
+/** The whole meal, at most 20 items (the server's cap), in the order typed. */
+export const parseMeal = (text: string): ParsedItem[] =>
+  text
+    .slice(0, MAX_TEXT)
+    .split(SEPARATORS)
+    .map(parsePiece)
+    .filter((item): item is ParsedItem => item !== null)
+    .slice(0, 20)

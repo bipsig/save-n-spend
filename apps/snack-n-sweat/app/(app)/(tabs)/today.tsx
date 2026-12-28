@@ -1,15 +1,20 @@
+import { useEffect } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { router } from 'expo-router'
 import StatusStrip from '@/components/shell/StatusStrip'
 import TabHeader from '@/components/shell/TabHeader'
 import MealRow from '@/components/rows/MealRow'
 import KcalRing from '@/components/today/KcalRing'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import Fab from '@/components/ui/Fab'
 import Icon from '@/components/ui/Icon'
 import StatTile from '@/components/ui/StatTile'
 import type { DayReply } from '@/lib/api/contract'
 import { burnedLine, countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
+import { openForEdit } from '@/lib/food/editing'
+import { useFoodTable } from '@/lib/food/table'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading, mealsInOrder, ringShare, streakLine, waterBars } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
@@ -26,6 +31,10 @@ export default function Today() {
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const { data: day, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
   const peek = () => masked && useSettings.getState().peek()
+  // The food table is checked at most once a day, when Today opens (design 5.6).
+  useEffect(() => {
+    void useFoodTable.getState().load()
+  }, [])
 
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]} edges={['top']}>
@@ -94,10 +103,13 @@ export default function Today() {
               <View style={[styles.card, styles.empty, { backgroundColor: c.card, borderColor: c.line }]}>
                 <AppText size="sm" weight="bold">Nothing logged today</AppText>
                 <AppText size="xs" color="gray700">Meals you add show here with their estimates.</AppText>
+                {!paused && <Button label="Add a meal" variant="ghost" size="sm" onPress={() => router.push('/food-entry')} />}
               </View>
             ) : (
               <View style={[styles.card, styles.list, { backgroundColor: c.card, borderColor: c.line }]}>
-                {mealsInOrder(day.meals).map((meal) => <MealRow key={meal._id} meal={meal} timeZone={timeZone} />)}
+                {mealsInOrder(day.meals).map((meal) => (
+                  <MealRow key={meal._id} meal={meal} timeZone={timeZone} onPress={paused ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
+                ))}
               </View>
             )}
 
@@ -111,6 +123,7 @@ export default function Today() {
           </View>
         )}
       </ScrollView>
+      {!paused && <Fab label="Add a meal" onPress={() => router.push('/food-entry')} />}
     </SafeAreaView>
   )
 }
