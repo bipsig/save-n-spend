@@ -272,6 +272,35 @@ test("POST /auth/session: a 7-day token gets a session; a session token is 409; 
     failed(await call("POST", "/auth/session", {}), 401, "unauthenticated");
 });
 
+test("POST /auth/session moves one 7-day token once: a repeat is 409 and evicts no phone; another 7-day token still moves", async () => {
+    const v = await api.user("auth-move-once");
+    const phone = await signIn(v);
+    const first = await call("POST", "/auth/session", {}, v.token);
+    assert.equal(first.status, 200, first.text);
+    for (let i = 0; i < 10; i++) {
+        failed(await call("POST", "/auth/session", {}, v.token), 409, "conflict", { message: MESSAGES.alreadyRenews });
+    }
+    api.resetLimits();
+    assert.equal((await sessionsOf(v)).length, 2);
+    assert.equal((await refresh(phone.refreshToken)).status, 200, "a repeated move evicted a phone");
+    assert.equal((await refresh(first.json.data.refreshToken)).status, 200);
+    assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200, "a refused move ends the 7-day token");
+
+    const legacy = await call("POST", "/auth/login", { email: v.email, password: v.password });
+    api.resetLimits();
+    const other = await call("POST", "/auth/session", {}, legacy.json.data.accessToken);
+    assert.equal(other.status, 200, other.text);
+    assert.equal((await sessionsOf(v)).length, 3);
+});
+
+test("POST /auth/session: parallel moves of one 7-day token make one session", async () => {
+    const v = await api.user("auth-move-race");
+    const replies = await par(4, () => call("POST", "/auth/session", {}, v.token));
+    assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409, 409, 409], replies.map((r) => r.text).join("\n"));
+    for (const r of replies.filter((x) => x.status === 409)) failed(r, 409, "conflict", { message: MESSAGES.alreadyRenews });
+    assert.equal((await sessionsOf(v)).length, 1);
+});
+
 test("at most 10 sessions per user: the oldest goes", async () => {
     const v = await api.user("auth-many");
     const first = await signIn(v);

@@ -33,11 +33,15 @@ export const accessFor = (user: Signer, sid: string, loginTime: Date): Pick<Auth
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
 });
 
-/** A new session for a phone that just signed in. Past MAX_SESSIONS the oldest go. */
-export const startSession = async (user: Signer, { session }: { session?: ClientSession } = {}): Promise<AuthTokens> => {
+/**
+ * A new session for a phone that just signed in. Past MAX_SESSIONS the oldest go. `movedFrom`
+ * (POST /auth/session) is unique per user, so a second move of one 7-day token throws a
+ * duplicate key before anything is evicted.
+ */
+export const startSession = async (user: Signer, { session, movedFrom }: { session?: ClientSession; movedFrom?: string } = {}): Promise<AuthTokens> => {
     const now = new Date();
     const { token, hash } = newRefreshToken();
-    const [created] = await Session.create([{ userId: user._id, tokenHash: hash, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) }], { session });
+    const [created] = await Session.create([{ userId: user._id, tokenHash: hash, movedFrom: movedFrom ?? null, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) }], { session });
     const extra = await Session.find({ userId: user._id }, { _id: 1 }, { session }).sort({ createdAt: -1, _id: -1 }).skip(MAX_SESSIONS).lean();
     if (extra.length) await Session.deleteMany({ _id: { $in: extra.map((s) => s._id) } }, { session });
     return tokensFor(user, created._id, token, now);

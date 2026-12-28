@@ -10,6 +10,8 @@ export interface ISession {
     rotatedAt: Date | null;
     /** Earlier tokens of this session, newest last, so one sent again is known as a replay. */
     retiredHashes: string[];
+    /** The `loginTime` of the 7-day token POST /auth/session moved here, so it moves only once. */
+    movedFrom: string | null;
     createdAt: Date;
     lastUsedAt: Date;
     expiresAt: Date;
@@ -21,6 +23,7 @@ const SessionSchema = new Schema<ISession>({
     previousHash: { type: String, default: null },
     rotatedAt: { type: Date, default: null },
     retiredHashes: { type: [String], default: [] },
+    movedFrom: { type: String, default: null },
     createdAt: { type: Date, default: () => new Date() },
     lastUsedAt: { type: Date, default: () => new Date() },
     expiresAt: { type: Date, required: true },
@@ -30,6 +33,7 @@ SessionSchema.index({ tokenHash: 1 }, { unique: true });
 SessionSchema.index({ previousHash: 1 }, { partialFilterExpression: { previousHash: { $type: "string" } } });
 SessionSchema.index({ retiredHashes: 1 });
 SessionSchema.index({ userId: 1, createdAt: 1 });
+SessionSchema.index({ userId: 1, movedFrom: 1 }, { unique: true, partialFilterExpression: { movedFrom: { $type: "string" } } });
 SessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.model<ISession>("Session", SessionSchema);
