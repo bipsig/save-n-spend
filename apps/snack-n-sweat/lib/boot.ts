@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api/error'
 import type { MeReply } from '@/lib/api/contract'
 import { useSession } from '@/store/session'
 import { useWake } from '@/store/wake'
+import { consentCurrentFor } from '@/lib/notice'
 
 let running: Promise<void> | null = null
 
@@ -16,7 +17,7 @@ const run = async (): Promise<void> => {
   if (!useSession.getState().tokens || useSession.getState().user) return
   try {
     const { user } = await get<MeReply>('/me')
-    useSession.getState().setUser(user)
+    useSession.getState().setUser(user, consentCurrentFor(user.consent.noticeVersion))
   }
   catch (err) {
     if (err instanceof ApiError && err.status === 401) return // the client already signed out

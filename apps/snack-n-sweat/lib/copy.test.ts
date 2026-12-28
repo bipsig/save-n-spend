@@ -1,0 +1,23 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { ROOT_DIR } from "../test/node";
+
+// Trust rules for the app's copy (design 7, 11.7): no advice or reward words, and the notice
+// names no other company as a recipient.
+const BANNED = /\b(healthy|unhealthy|ideal weight|earned|burn off|cheat meal|guilt)\b/i;
+
+const files = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return files(path);
+    return /\.tsx?$/.test(name) && !name.endsWith(".test.ts") ? [path] : [];
+  });
+
+test("no screen or copy file uses advice or reward words", () => {
+  const offenders = ["app", "components", "lib"]
+    .flatMap((d) => files(join(ROOT_DIR, d)))
+    .filter((f) => BANNED.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, []);
+});

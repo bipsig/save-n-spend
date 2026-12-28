@@ -144,6 +144,8 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
 
   const err = errorFromResponse(res.status, text, res.headers.get('Retry-After'))
   if (err.paused) connectivity.reportPaused(true)
+  // A newer notice is out: the root route shows it before anything else (design 2.2).
+  if (err.code === 'consent_update_required') useSession.setState({ consentCurrent: false })
   // A paused server or a waking gateway: a read shows its saved copy; a write still fails.
   if (err.paused || isWaking(err)) {
     const saved = await fromCache()
