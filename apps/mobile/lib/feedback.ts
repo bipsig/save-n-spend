@@ -105,17 +105,23 @@ export const screenFromPath = (path: string | null | undefined): FeedbackScreen 
 export type FeedbackForm = { kind: FeedbackKind; title: string; body: string };
 export type FormErrors = { title?: string; body?: string };
 
+const visibleLength = (v: string): number => v.replace(/\p{Cf}/gu, "").trim().length;
+
 /** What's wrong with the form, field by field; empty when it can be sent. */
 export const formErrors = ({ kind, title, body }: FeedbackForm): FormErrors => {
   const errors: FormErrors = {};
-  const t = title.trim().length;
-  const b = body.trim().length;
-  if (t < TITLE_MIN) errors.title = `Give it a title of at least ${TITLE_MIN} characters`;
-  else if (t > TITLE_MAX) errors.title = `Keep the title to ${TITLE_MAX} characters`;
-  if (b > BODY_MAX) errors.body = "Keep it to 2,000 characters";
-  else if (kind === "bug" && b < BUG_BODY_MIN) errors.body = `Say a little more: what you did and what happened (at least ${BUG_BODY_MIN} characters)`;
+  // The minimums count what you can see, as the server does: zero-width characters don't.
+  if (visibleLength(title) < TITLE_MIN) errors.title = `Give it a title of at least ${TITLE_MIN} characters`;
+  else if (title.trim().length > TITLE_MAX) errors.title = `Keep the title to ${TITLE_MAX} characters`;
+  if (body.trim().length > BODY_MAX) errors.body = "Keep it to 2,000 characters";
+  else if (kind === "bug" && visibleLength(body) < BUG_BODY_MIN) errors.body = `Say a little more: what you did and what happened (at least ${BUG_BODY_MIN} characters)`;
   return errors;
 };
+
+/** The last three failed calls' Refs, for a bug's "Recent errors". Only calls the server answered
+ *  (400 and up): an offline call (status 0) has no request log row, so its Ref finds nothing. */
+export const failedRefs = (entries: readonly { requestId: string; status: number }[]): string[] =>
+  entries.filter((e) => e.status >= 400).map((e) => e.requestId).filter((id) => /^[2-9A-HJKMNP-Z]{6}$/.test(id)).slice(0, 3);
 
 /** "132 / 2000" once the text is near the cap, else null. */
 export const counter = (text: string, max: number, from: number): string | null =>

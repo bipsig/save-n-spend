@@ -1,5 +1,5 @@
 import { z } from "./z";
-import { objectId, timeZone } from "./fields";
+import { objectId, oneLine, timeZone } from "./fields";
 
 const notifications = z.object({
     enabled: z.boolean().optional(),
@@ -19,7 +19,7 @@ export const updateMeSchemas = {
         // The display name, edited from Settings → Edit profile. Email is not
         // editable: it is the login identity and the unique index, so changing it
         // would need a verification flow we don't have yet.
-        name: z.string().trim().min(2, "Name needs at least 2 characters").max(60, "Name can be at most 60 characters").optional(),
+        name: z.preprocess(oneLine, z.string().trim().min(2, "Name needs at least 2 characters").max(60, "Name can be at most 60 characters")).optional(),
         // Nullable so signing out can detach this device: leaving a stale token on the
         // account would keep pushing this user's reminders to a phone somebody else is
         // now signed in on.

@@ -20,7 +20,17 @@ export type FeedbackDraft = {
   signature: string | null;
 };
 
-type Saved = { draft: FeedbackDraft | null; seen: SeenMap };
+/** `plain`: the form opened from a menu. `linked`: opened for a crash Ref or "Add more to this".
+ *  Two slots, so a prefilled open never replaces text typed in a plain one. */
+export type DraftSlot = "plain" | "linked";
+
+/** Whether a saved linked draft is for the error or report this open is for. */
+export const sameLink = (d: FeedbackDraft, p: { crashRef?: string; followsUp?: string }): boolean =>
+  d.crashRef === (p.crashRef ?? null) && d.followsUp === (p.followsUp ?? null);
+
+type Saved = { draft: FeedbackDraft | null; linked: FeedbackDraft | null; seen: SeenMap };
+
+const SLOT_FIELD = { plain: "draft", linked: "linked" } as const;
 
 const fileFor = (userId: string) => `${FileSystem.documentDirectory}feedback-${userId}.json`;
 const WRITE_DELAY_MS = 400;
@@ -42,23 +52,26 @@ type FeedbackState = Saved & {
   userId: string | null;
   hydrated: boolean;
   hydrate: (userId: string) => Promise<void>;
-  saveDraft: (draft: FeedbackDraft) => void;
-  clearDraft: () => void;
+  saveDraft: (draft: FeedbackDraft, slot?: DraftSlot) => void;
+  clearDraft: (slot?: DraftSlot) => void;
   markSeen: (id: string, stamp: string) => void;
 };
+
+const savedOf = ({ draft, linked, seen }: Saved): Saved => ({ draft, linked, seen });
 
 export const useFeedbackStore = create<FeedbackState>((set, get) => ({
   userId: null,
   hydrated: false,
   draft: null,
+  linked: null,
   seen: {},
 
   hydrate: async (userId) => {
     if (get().userId === userId && get().hydrated) return;
-    let saved: Saved = { draft: null, seen: {} };
+    let saved: Saved = { draft: null, linked: null, seen: {} };
     try {
       const parsed = JSON.parse(await FileSystem.readAsStringAsync(fileFor(userId))) as Partial<Saved>;
-      saved = { draft: parsed.draft ?? null, seen: parsed.seen ?? {} };
+      saved = { draft: parsed.draft ?? null, linked: parsed.linked ?? null, seen: parsed.seen ?? {} };
     }
     catch {
       // No file yet.
@@ -66,24 +79,23 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
     set({ ...saved, userId, hydrated: true });
   },
 
-  saveDraft: (draft) => {
-    set({ draft });
-    const { userId, seen } = get();
-    if (userId) write(userId, { draft, seen });
+  saveDraft: (draft, slot = "plain") => {
+    set({ [SLOT_FIELD[slot]]: draft });
+    const { userId } = get();
+    if (userId) write(userId, savedOf(get()));
   },
 
-  clearDraft: () => {
-    set({ draft: null });
-    const { userId, seen } = get();
-    if (userId) write(userId, { draft: null, seen }, true);
+  clearDraft: (slot = "plain") => {
+    set({ [SLOT_FIELD[slot]]: null });
+    const { userId } = get();
+    if (userId) write(userId, savedOf(get()), true);
   },
 
   markSeen: (id, stamp) => {
     if (get().seen[id] === stamp) return;
-    const seen = { ...get().seen, [id]: stamp };
-    set({ seen });
-    const { userId, draft } = get();
-    if (userId) write(userId, { draft, seen });
+    set({ seen: { ...get().seen, [id]: stamp } });
+    const { userId } = get();
+    if (userId) write(userId, savedOf(get()));
   },
 }));
 
@@ -91,6 +103,6 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
 export const clearFeedbackFor = async (userId: string): Promise<void> => {
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
-  useFeedbackStore.setState({ userId: null, hydrated: false, draft: null, seen: {} });
+  useFeedbackStore.setState({ userId: null, hydrated: false, draft: null, linked: null, seen: {} });
   await FileSystem.deleteAsync(fileFor(userId), { idempotent: true }).catch(() => {});
 };
