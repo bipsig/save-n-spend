@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Snack n Sweat",
+    "slug": "snack-n-sweat",
+    "version": "0.1.0",
+    "scheme": "snacknsweat",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#FFF8F0",
+      "dark": {
+        "backgroundColor": "#1C130E"
+      }
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.bipsig.snacknsweat",
+      "buildNumber": "1"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      "./plugins/withPodDeploymentFloor"
+    ]
+  }
+}

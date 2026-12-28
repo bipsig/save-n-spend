@@ -1,0 +1,18 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+.metro-health-check*
+*.tsbuildinfo
+.env*.local
+
+# generated native folders
+/ios
+/android
+
+# Xcode build output and app archives
+/build/
+*.ipa
+*.app
+*.xcarchive
+*.dSYM
