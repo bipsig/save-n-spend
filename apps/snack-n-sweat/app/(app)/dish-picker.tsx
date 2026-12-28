@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Keyboard, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import Card from '@/components/data/Card'
@@ -74,7 +74,11 @@ export default function DishPicker() {
               return (
                 <PressableScale
                   key={food.id}
-                  onPress={() => setChosen(row)}
+                  onPress={() => {
+                    // Else the Add sheet opens under the search keyboard, its button hidden.
+                    Keyboard.dismiss()
+                    setChosen(row)
+                  }}
                   scaleTo={0.985}
                   accessibilityLabel={`${food.name}, ${portionLine(row)}, ${formatHealth(row.kcal, 'kcal')}${tag ? `, ${tag}` : ''}`}
                   style={[styles.row, i > 0 && styles.divider]}
