@@ -9,10 +9,9 @@ export const NOTICE_VERSION = 1
 /** Shown under the sign-up CTA. */
 export const NOTICE_DATE = '28 Dec 2026'
 
-/** Needs Sagnik: the address data requests go to (design 13, manual step 2). */
-export const DATA_REQUEST_EMAIL = 'snacknsweat@example.com'
+/** Where data and password requests go. */
+export const DATA_REQUEST_EMAIL = 'sagnik.rik.das@gmail.com'
 
-/** Needs Sagnik: the wording below is the design's draft (design 2.2), not yet approved. */
 export const NOTICE_SECTIONS: { icon: IconName; title: string; body: string }[] = [
   { icon: 'meal', title: 'What is kept', body: 'The meals you type and their estimates, workouts, weights, water, goals and your email.' },
   { icon: 'privacy', title: 'Where', body: "Save n Spend's server (Render) and Snack n Sweat's own database (MongoDB Atlas). Not linked to any Save n Spend account." },
