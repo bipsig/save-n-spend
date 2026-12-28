@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import TabHeader from '@/components/shell/TabHeader'
@@ -9,6 +9,7 @@ import Icon from '@/components/ui/Icon'
 import Toggle from '@/components/ui/Toggle'
 import { signOut } from '@/lib/account'
 import type { IconName } from '@/lib/icons'
+import { mailUs } from '@/lib/mail'
 import { DATA_REQUEST_EMAIL } from '@/lib/notice'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -53,7 +54,7 @@ export default function More() {
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
           <Row icon="export" label="Export my data" sub="JSON or CSV, to your share sheet" onPress={() => setExporting(true)} />
           <Row icon="info" label="About the figures" sub="USDA FoodData Central, our recipes, 2024 Adult Compendium" onPress={() => router.push('/about')} />
-          <Row icon="mail" label="Data requests" sub={`${DATA_REQUEST_EMAIL} · answered within 90 days`} onPress={() => void Linking.openURL(`mailto:${DATA_REQUEST_EMAIL}?subject=Snack%20n%20Sweat%20data%20request`)} />
+          <Row icon="mail" label="Data requests" sub={`${DATA_REQUEST_EMAIL} · answered within 90 days`} onPress={() => void mailUs('Snack n Sweat data request')} />
         </View>
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
           <Row icon="signOut" label="Sign out" onPress={() => void signOut()} />

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { router } from 'expo-router'
 import Screen from '@/components/shell/Screen'
@@ -10,7 +10,7 @@ import Input from '@/components/ui/Input'
 import { signIn } from '@/lib/account'
 import { messageOf } from '@/lib/api/error'
 import { haptics } from '@/lib/haptics'
-import { DATA_REQUEST_EMAIL } from '@/lib/notice'
+import { mailUs } from '@/lib/mail'
 import { canSignIn } from '@/lib/signUp'
 import { gradients, radius, spacing } from '@/theme'
 
@@ -48,7 +48,7 @@ export default function SignIn() {
       {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
       <Button label="Sign in" onPress={() => void submit()} disabled={!canSignIn(email, password)} loading={busy} />
       <Button label="Create an account instead" variant="ghost" size="sm" onPress={() => router.replace('/sign-up')} />
-      <Pressable onPress={() => void Linking.openURL(`mailto:${DATA_REQUEST_EMAIL}?subject=Snack%20n%20Sweat%20password`)} accessibilityRole="link" style={styles.forgot}>
+      <Pressable onPress={() => void mailUs('Snack n Sweat password')} accessibilityRole="link" style={styles.forgot}>
         <AppText size="xs" color="inkDim" style={styles.center}>
           Forgot your password? <AppText size="xs" weight="bold" color="primary">Email us.</AppText> This is not your Save n Spend password unless you chose the same one.
         </AppText>
