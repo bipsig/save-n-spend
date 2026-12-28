@@ -4,6 +4,8 @@ import { router } from 'expo-router'
 import Fab from '@/components/ui/Fab'
 import { openForEdit } from '@/lib/food/editing'
 import { useConnectivity } from '@/store/connectivity'
+import { usePendingDeletes } from '@/store/pendingDeletes'
+import { mealKey } from '@/lib/deletes'
 import MealRow from '@/components/rows/MealRow'
 import StatusStrip from '@/components/shell/StatusStrip'
 import TabHeader from '@/components/shell/TabHeader'
@@ -22,8 +24,9 @@ export default function Food() {
   const paused = useConnectivity((s) => s.paused)
   const to = todayIn(timeZone)
   const { data, error, refetch, fromCache } = useApiQuery<Page<Meal>>(`/meals?from=${addDays(to, -6)}&to=${to}&limit=100`)
+  const pending = usePendingDeletes((p) => p.keys)
   const byDay = new Map<string, Meal[]>()
-  for (const meal of data?.items ?? []) byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal])
+  for (const meal of (data?.items ?? []).filter((m) => !pending.has(mealKey(m._id)))) byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal])
 
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]} edges={['top']}>

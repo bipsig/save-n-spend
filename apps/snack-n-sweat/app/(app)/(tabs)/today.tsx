@@ -5,18 +5,21 @@ import { router } from 'expo-router'
 import StatusStrip from '@/components/shell/StatusStrip'
 import TabHeader from '@/components/shell/TabHeader'
 import MealRow from '@/components/rows/MealRow'
+import WorkoutRow from '@/components/rows/WorkoutRow'
 import KcalRing from '@/components/today/KcalRing'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Fab from '@/components/ui/Fab'
 import Icon from '@/components/ui/Icon'
 import StatTile from '@/components/ui/StatTile'
-import type { DayReply } from '@/lib/api/contract'
+import type { DayReply, Page, Workout } from '@/lib/api/contract'
 import { burnedLine, countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
 import { loadTables } from '@/lib/tables'
 import { useApiQuery } from '@/lib/query/useApiQuery'
-import { dayHeading, mealsInOrder, ringShare, streakLine, waterBars } from '@/lib/today'
+import { dayHeading, mealsInOrder, ringShare, streakLine, waterBars, withoutPending } from '@/lib/today'
+import { openWorkoutForEdit } from '@/lib/workout/editing'
+import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -29,7 +32,15 @@ export default function Today() {
   const masked = usePrivacyMask()
   const paused = useConnectivity((s) => s.paused)
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
-  const { data: day, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
+  const { data: served, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
+  const { data: workoutPage } = useApiQuery<Page<Workout>>(served ? `/workouts?from=${served.date}&to=${served.date}` : null)
+  // Entries in their undo window are already gone from every figure here (SNW-27).
+  const pending = usePendingDeletes((p) => p.keys)
+  const shown = served ? withoutPending(served, workoutPage?.items ?? [], pending) : null
+  const day = served && shown
+    ? { ...served, meals: shown.meals, kcal: { ...served.kcal, eaten: shown.eaten }, burned: shown.burned, workouts: { ...served.workouts, week: shown.week } }
+    : served
+  const todaysWorkouts = shown?.workouts ?? []
   const peek = () => masked && useSettings.getState().peek()
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
@@ -110,6 +121,17 @@ export default function Today() {
                   <MealRow key={meal._id} meal={meal} timeZone={timeZone} onPress={paused ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
                 ))}
               </View>
+            )}
+
+            {todaysWorkouts.length > 0 && (
+              <>
+                <AppText weight="bold" color="inkDim" style={[caps.md, styles.caps]} accessibilityRole="header">Workouts today</AppText>
+                <View style={[styles.card, styles.list, { backgroundColor: c.card, borderColor: c.line }]}>
+                  {todaysWorkouts.map((w) => (
+                    <WorkoutRow key={w._id} workout={w} timeZone={timeZone} onPress={paused ? undefined : () => { openWorkoutForEdit(w); router.push('/workout-entry') }} />
+                  ))}
+                </View>
+              </>
             )}
 
             {streakLine(day.streakDays) && (
