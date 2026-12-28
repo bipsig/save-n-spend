@@ -35,6 +35,7 @@ export default function ItemRow({ item, onPress }: Props) {
             <AppText size="xs" color="gray700">{portionLine(item)}</AppText>
             {from && <AppText size="xs" color="inkDim" numberOfLines={1}>{from}</AppText>}
             {item.portionGuessed && <AppText size="xs" color="warning">Portion guessed, check the grams</AppText>}
+            {item.unitNotUsed && <AppText size="xs" color="warning">No {item.unitNotUsed} portion for {item.name}, check the amount</AppText>}
           </>
         )}
       </View>

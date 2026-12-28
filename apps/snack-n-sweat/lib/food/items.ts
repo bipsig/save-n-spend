@@ -11,6 +11,9 @@ export type DraftItem = MealItem & {
   unmatched?: boolean
   /** Grams came from a unit default, not the food's own portion: "Portion guessed, check the grams". */
   portionGuessed?: boolean
+  /** A combined dish's part has no portion in the unit typed ("plate"): the row uses the
+   *  food's usual unit and says so, so the meal doesn't quietly save smaller than typed. */
+  unitNotUsed?: string
   /** The table food's own name, shown under the row ("USDA · Bread, chapati or roti"). */
   foodName?: string
 }
@@ -59,7 +62,13 @@ export const itemsFromParsed = (parsed: ParsedItem[], index: FoodIndex, mine: My
       return [{ key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: m.unit, grams: Math.round((m.grams ?? 0) * p.qty), kcal: Math.round(m.kcalPerUnit * p.qty) }]
     }
     if (hit.foods.length === 1) return [itemForFood(hit.foods[0], typed, p.qty, p.unit, index.table.portions)]
-    return hit.foods.map((food) => itemForFood(food, shortName(food), p.qty, null, index.table.portions))
+    // A combined dish (rajma chawal): each part takes the typed unit when it has a portion in
+    // that unit, else its usual unit, flagged.
+    return hit.foods.map((food) => {
+      const fits = p.unit !== null && food.portions.some((portion) => portion.unit === p.unit)
+      const row = itemForFood(food, shortName(food), p.qty, fits ? p.unit : null, index.table.portions)
+      return p.unit && !fits ? { ...row, unitNotUsed: p.unit } : row
+    })
   })
 
 /** An item after the user changed its quantity or unit: grams follow the unit, kcal follows grams. */
@@ -73,13 +82,13 @@ export const withQty = (item: DraftItem, qty: number, unit: string, index: FoodI
   }
   const { grams, guessed } = unitGrams(food, unit, index?.table.portions ?? {})
   const total = Math.max(1, Math.round(qty * grams))
-  return { ...item, qty, unit, grams: total, kcal: kcalFor(food.kcal100, total), portionGuessed: guessed || undefined }
+  return { ...item, qty, unit, grams: total, kcal: kcalFor(food.kcal100, total), portionGuessed: guessed || undefined, unitNotUsed: undefined }
 }
 
 /** Grams typed by hand: kcal follows when the row has a table food. */
 export const withGrams = (item: DraftItem, grams: number, index: FoodIndex | null): DraftItem => {
   const food = item.foodId ? index?.byId.get(item.foodId) : undefined
-  return { ...item, grams, portionGuessed: undefined, ...(food ? { kcal: kcalFor(food.kcal100, grams) } : {}) }
+  return { ...item, grams, portionGuessed: undefined, unitNotUsed: undefined, ...(food ? { kcal: kcalFor(food.kcal100, grams) } : {}) }
 }
 
 export const totalKcal = (items: Pick<MealItem, 'kcal'>[]): number => items.reduce((sum, i) => sum + i.kcal, 0)
