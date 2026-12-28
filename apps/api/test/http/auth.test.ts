@@ -130,6 +130,28 @@ test("refresh: a token sent again within the grace window gets a pair (the phone
     assert.equal((await sessionsOf(u)).find((s) => String(s._id) === sid)!.tokenHash, sha256(retry.json.data.refreshToken));
 });
 
+test("refresh: the grace is one use; the same token a second time, still within the window, is a replay", async () => {
+    const pair = await signIn(u);
+    const sid = claims(pair.accessToken).sid!;
+    assert.equal((await refresh(pair.refreshToken)).status, 200);
+    const retry = await refresh(pair.refreshToken);
+    assert.equal(retry.status, 200, retry.text);
+
+    failed(await refresh(pair.refreshToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    assert.ok(!(await sessionsOf(u)).some((s) => String(s._id) === sid), "a second grace use left the session");
+    failed(await refresh(retry.json.data.refreshToken), 401, "unauthenticated");
+    failed(await call("GET", "/accounts", undefined, retry.json.data.accessToken), 401, "unauthenticated");
+});
+
+test("refresh: parallel grace uses of one token: one gets a pair, the other is a replay", async () => {
+    const pair = await signIn(u);
+    const sid = claims(pair.accessToken).sid!;
+    assert.equal((await refresh(pair.refreshToken)).status, 200);
+    const replies = await par(2, () => refresh(pair.refreshToken));
+    assert.deepEqual(replies.map((r) => r.status).sort(), [200, 401], replies.map((r) => r.text).join("\n"));
+    assert.ok(!(await sessionsOf(u)).some((s) => String(s._id) === sid));
+});
+
 test("refresh: a replayed token after the grace window ends that session and every access token so far, not the other sessions", async () => {
     const other = await signIn(u);
     const pair = await signIn(u);
@@ -161,13 +183,19 @@ test("refresh: unknown, expired and malformed tokens are 401 and end nothing", a
     failed(await refresh(pair.refreshToken), 401, "unauthenticated");
 });
 
-test("refresh: parallel refreshes with one token leave exactly one of the pairs current", async () => {
+test("refresh: two parallel refreshes with the current token both get a pair; exactly one pair stays current", async () => {
     const pair = await signIn(u);
     const sid = claims(pair.accessToken).sid!;
-    const replies = await par(5, () => refresh(pair.refreshToken));
+    const replies = await par(2, () => refresh(pair.refreshToken));
     for (const r of replies) assert.equal(r.status, 200, r.text);
+    for (const r of replies) assert.equal((await call("GET", "/accounts", undefined, r.json.data.accessToken)).status, 200);
     const current = (await sessionsOf(u)).find((s) => String(s._id) === sid)!.tokenHash;
-    assert.equal(replies.filter((r) => sha256(r.json.data.refreshToken) === current).length, 1);
+    const isCurrent = (r: Reply) => sha256(r.json.data.refreshToken) === current;
+    assert.equal(replies.filter(isCurrent).length, 1);
+    const spent = replies.find((r) => !isCurrent(r))!;
+    // The other pair's refresh token is spent: using it is a replay.
+    failed(await refresh(spent.json.data.refreshToken), 401, "unauthenticated");
+    assert.ok(!(await sessionsOf(u)).some((s) => String(s._id) === sid));
 });
 
 test("refresh: a closed account can't refresh, and its sessions go", async () => {

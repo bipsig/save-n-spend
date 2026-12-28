@@ -58,9 +58,9 @@ export type RotateResult = { ok: true; tokens: AuthTokens } | { ok: false; repla
 
 /**
  * Swaps a refresh token for a new pair (design 5.3): the current token rotates in one write, so
- * two refreshes with it can't both win; the token just replaced is still taken for a couple of
- * minutes, for a phone whose reply was lost; any older token of the session is a replay, which
- * ends the session and every access token issued so far.
+ * two refreshes with it can't both win; the token just replaced is still taken once within a
+ * couple of minutes, for a phone whose reply was lost; any older token of the session, or that
+ * one a second time, is a replay, which ends the session and every access token issued so far.
  *
  * shortcut: only the last RETIRED_TOKENS_KEPT tokens per session are remembered; an older one is
  * "unknown" (401 without ending the session). Keep every hash if hourly refreshes make that matter.
@@ -81,12 +81,13 @@ export const rotateSession = async (refreshToken: string): Promise<RotateResult>
     ).lean();
 
     // From the token nobody received, retired in the same write (a pipeline stage reads the
-    // document as it was). `rotatedAt` stays, so retries don't stretch the window.
+    // document as it was). Clearing `previousHash` makes this a one-time use: the same token
+    // again is then only in `retiredHashes`, so it reads as a replay.
     rotated ??= await Session.findOneAndUpdate(
         { previousHash: hash, rotatedAt: { $gt: new Date(now.getTime() - REFRESH_GRACE_SECONDS * 1000) }, ...live },
         [{
             $set: {
-                tokenHash: next.hash, lastUsedAt: now, expiresAt: expiry(now),
+                tokenHash: next.hash, previousHash: null, lastUsedAt: now, expiresAt: expiry(now),
                 retiredHashes: { $slice: [{ $concatArrays: ["$retiredHashes", ["$tokenHash"]] }, -RETIRED_TOKENS_KEPT] },
             },
         }],
