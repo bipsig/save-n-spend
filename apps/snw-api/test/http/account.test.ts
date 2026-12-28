@@ -1,0 +1,188 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { Types } from "mongoose";
+import { PASSWORD, client, consentBody, useTestApi, type TestUser } from "../harness";
+import { snwConnection } from "../../src/config/db";
+import { ERASED_COLLECTIONS, KEPT_COLLECTIONS } from "../../src/services/eraseService";
+import { CONSENT_MESSAGE } from "../../src/middleware/requireConsent";
+
+const api = useTestApi();
+const oid = (id: string) => new Types.ObjectId(id);
+
+describe("PATCH /me", () => {
+    it("changes name, zone and the model switch, and nothing else", async () => {
+        const u = await api.user("patch");
+        const r = await u.send("PATCH", "/me", { name: "Ravi", timeZone: "Europe/London", useModel: false });
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual([r.json.data.user.name, r.json.data.user.timeZone, r.json.data.user.useModel], ["Ravi", "Europe/London", false]);
+        assert.equal((await u.send("PATCH", "/me", { name: null })).json.data.user.name, null);
+        assert.equal((await u.send("PATCH", "/me", { timeZone: "Nowhere/Else" })).status, 400);
+        const email = await u.send("PATCH", "/me", { email: "new@example.test" });
+        assert.deepEqual([email.status, email.json.code], [400, "invalid_input"]);
+        const consent = await u.send("PATCH", "/me", { consent: { noticeVersion: 9, adult: true } });
+        assert.equal(consent.status, 400);
+    });
+
+    it("replays a repeated Idempotency-Key and refuses one reused with another body", async () => {
+        const u = await api.user("idem");
+        const first = await u.send("PATCH", "/me", { name: "Meera" }, { "Idempotency-Key": "k-1" });
+        const again = await u.send("PATCH", "/me", { name: "Meera" }, { "Idempotency-Key": "k-1" });
+        assert.equal(again.status, 200);
+        assert.equal(again.headers.get("idempotent-replayed"), "true");
+        assert.equal(again.text, first.text);
+        const other = await u.send("PATCH", "/me", { name: "Someone else" }, { "Idempotency-Key": "k-1" });
+        assert.deepEqual([other.status, other.json.code], [422, "idempotency_mismatch"]);
+        const bad = await u.send("PATCH", "/me", { name: "x" }, { "Idempotency-Key": "has spaces" });
+        assert.deepEqual([bad.status, bad.json.code], [400, "invalid_input"]);
+        // Keys are per user: another user's same key is a fresh request.
+        const v = await api.user("idem2");
+        const theirs = await v.send("PATCH", "/me", { name: "Vikram" }, { "Idempotency-Key": "k-1" });
+        assert.deepEqual([theirs.status, theirs.json.data.user.name, theirs.headers.get("idempotent-replayed")], [200, "Vikram", null]);
+    });
+});
+
+describe("consent", () => {
+    it("holds data routes behind a newer notice until the person agrees again", async () => {
+        const u = await api.user("notice");
+        // No route can lower a notice version; set it as an older sign-up would have it.
+        await api.db().collection("users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
+        const me = await u.send("GET", "/me");
+        assert.deepEqual([me.status, me.json.data.user.consent.noticeVersion], [200, 0]);
+        const blocked = await u.send("PATCH", "/me", { name: "x" });
+        assert.deepEqual([blocked.status, blocked.json.code, blocked.json.message], [403, "consent_update_required", CONSENT_MESSAGE]);
+        const login = await api.send("POST", "/auth/login", { email: u.email, password: PASSWORD });
+        assert.equal(login.json.data.consentCurrent, false);
+        api.resetLimits();
+        assert.equal((await u.send("PUT", "/consent", { noticeVersion: 0, adult: true, agree: true })).status, 400);
+        assert.equal((await u.send("PUT", "/consent", { ...consentBody, agree: false })).status, 400);
+        const agreed = await u.send("PUT", "/consent", consentBody);
+        assert.equal(agreed.status, 200, agreed.text);
+        assert.equal(agreed.json.data.consent.noticeVersion, 1);
+        assert.equal((await u.send("PATCH", "/me", { name: "Back" })).status, 200);
+        const logs = await api.db().collection("consentlogs").find({ userId: oid(u.id) }).sort({ at: 1 }).toArray();
+        assert.deepEqual(logs.map((l) => l.action), ["given", "updated"]);
+    });
+});
+
+describe("change password", () => {
+    it("needs the current password, then signs out every other phone and every old token", async () => {
+        const u = await api.user("pw");
+        const phone2 = await api.send("POST", "/auth/login", { email: u.email, password: PASSWORD });
+        api.resetLimits();
+        const wrong = await u.send("POST", "/auth/change-password", { currentPassword: "not-it-123", newPassword: "brand-new-pass" });
+        assert.deepEqual([wrong.status, wrong.json.code], [400, "wrong_password"]);
+        api.resetLimits();
+        const short = await u.send("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "short" });
+        assert.equal(short.status, 400);
+        api.resetLimits();
+        const r = await u.send("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "brand-new-pass" });
+        assert.equal(r.status, 200, r.text);
+        api.resetLimits();
+        assert.equal((await u.send("GET", "/me")).status, 401, "old access token");
+        assert.equal((await client(api.base, () => phone2.json.data.accessToken)("GET", "/me")).status, 401, "other phone's access token");
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: u.refreshToken })).status, 401, "old refresh token");
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: phone2.json.data.refreshToken })).status, 401, "other phone's refresh token");
+        assert.equal((await client(api.base, () => r.json.data.accessToken)("GET", "/me")).status, 200, "the new pair");
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: r.json.data.refreshToken })).status, 200);
+        assert.equal((await api.send("POST", "/auth/login", { email: u.email, password: PASSWORD })).status, 401);
+        assert.equal((await api.send("POST", "/auth/login", { email: u.email, password: "brand-new-pass" })).status, 200);
+        api.resetLimits();
+        assert.equal((await api.send("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "x".repeat(10) })).status, 401, "no token");
+        api.resetLimits();
+    });
+});
+
+describe("DELETE /me", () => {
+    /** One row of every kind for this user. Raw inserts: the meal, workout, weight and water routes come in later steps. */
+    const seed = async (u: TestUser) => {
+        const userId = oid(u.id);
+        const db = api.db();
+        const at = new Date();
+        await db.collection("meals").insertMany([{ userId, day: "2026-12-28", kcal: 420 }, { userId, day: "2026-12-27", kcal: 610 }]);
+        await db.collection("usualmeals").insertOne({ userId, name: "Usual breakfast" });
+        await db.collection("myfoods").insertOne({ userId, key: "poha" });
+        await db.collection("workouts").insertOne({ userId, day: "2026-12-28", minutes: 45 });
+        await db.collection("weights").insertOne({ userId, day: "2026-12-28", weightG: 70000 });
+        await db.collection("days").insertOne({ userId, day: "2026-12-28", waterGlasses: 5 });
+        await db.collection("requestlogs").insertOne({ userId, route: "GET /snw/api/v1/day", createdAt: at });
+        await u.send("PATCH", "/me", { name: "Keyed" }, { "Idempotency-Key": `seed-${u.id}` });
+    };
+    const counts = async (id: string) => {
+        const out: Record<string, number> = {};
+        for (const c of [...Object.values(ERASED_COLLECTIONS), ...KEPT_COLLECTIONS]) out[c] = await api.db().collection(c).countDocuments({ userId: oid(id) });
+        out.users = await api.db().collection("users").countDocuments({ _id: oid(id) });
+        return out;
+    };
+    /** The same, without the request log, which grows with every request. */
+    const dataCounts = async (id: string) => {
+        const { requestlogs: _logs, ...rest } = await counts(id);
+        return rest;
+    };
+
+    it("erases every Snack n Sweat collection of that user, keeps the consent proof, and leaves another user alone", async () => {
+        const A_PASS = "a-own-pass-77";
+        const a = await api.user("erase-a", { password: A_PASS });
+        const b = await api.user("erase-b");
+        await api.send("POST", "/auth/login", { email: a.email, password: A_PASS });
+        api.resetLimits();
+        await seed(a);
+        await seed(b);
+        const before = await dataCounts(b.id);
+
+        const wrong = await a.send("DELETE", "/me", { password: "not-the-one" });
+        assert.deepEqual([wrong.status, wrong.json.code], [400, "wrong_password"]);
+        assert.equal((await counts(a.id)).meals, 2, "nothing erased on a wrong password");
+        api.resetLimits();
+        assert.equal((await a.send("DELETE", "/me", { password: A_PASS, userId: b.id })).status, 400, "no way to name another user");
+        api.resetLimits();
+        assert.equal((await a.send("DELETE", "/me", {})).status, 400);
+        api.resetLimits();
+        assert.equal((await api.send("DELETE", "/me", { password: A_PASS })).status, 401);
+        api.resetLimits();
+        assert.equal((await client(api.base, () => b.accessToken)("DELETE", "/me", { password: A_PASS })).status, 400, "b's token with a's password");
+        api.resetLimits();
+
+        const r = await a.send("DELETE", "/me", { password: A_PASS });
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual(r.json.data, { erased: { meals: 2, usualMeals: 1, myFoods: 1, workouts: 1, weights: 1, days: 1, sessions: 2, idempotencyRecords: 1 } });
+        api.resetLimits();
+
+        const after = await counts(a.id);
+        for (const c of Object.values(ERASED_COLLECTIONS)) assert.equal(after[c], 0, c);
+        assert.equal(after.users, 0);
+        assert.ok(after.requestlogs >= 1, "access log kept (the seeded row plus the real request lines)");
+        const logs = await api.db().collection("consentlogs").find({ userId: oid(a.id) }).sort({ _id: 1 }).toArray();
+        assert.deepEqual(logs.map((l) => l.action), ["given", "withdrawn", "erased"]);
+        for (const l of logs) assert.deepEqual(Object.keys(l).sort(), ["_id", "action", "at", "counts", "noticeVersion", "userId"]);
+        assert.deepEqual(logs[2].counts, r.json.data.erased);
+
+        assert.deepEqual(await dataCounts(b.id), before, "the other user is untouched");
+        assert.equal((await b.send("GET", "/me")).status, 200);
+
+        assert.equal((await a.send("GET", "/me")).status, 401);
+        assert.equal((await a.send("DELETE", "/me", { password: A_PASS })).status, 401, "erasing twice");
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: a.refreshToken })).status, 401);
+        assert.equal((await api.send("POST", "/auth/login", { email: a.email, password: A_PASS })).status, 401);
+        api.resetLimits();
+        const again = await api.send("POST", "/auth/register", { email: a.email, password: PASSWORD, timeZone: "UTC", consent: consentBody });
+        assert.equal(again.status, 201);
+        assert.notEqual(again.json.data.user._id, a.id, "the same email is a new account");
+        api.resetLimits();
+    });
+
+    it("works while a newer notice waits, so leaving is never blocked", async () => {
+        const u = await api.user("leave");
+        await api.db().collection("users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
+        const r = await u.send("DELETE", "/me", { password: PASSWORD });
+        assert.equal(r.status, 200);
+        api.resetLimits();
+    });
+
+    it("covers every collection that holds a user id", () => {
+        const listed = new Set<string>([...Object.values(ERASED_COLLECTIONS), ...KEPT_COLLECTIONS]);
+        for (const name of snwConnection.modelNames()) {
+            const model = snwConnection.model(name);
+            if (model.schema.path("userId")) assert.ok(listed.has(model.collection.collectionName), `${name} (${model.collection.collectionName}) is in neither ERASED_COLLECTIONS nor KEPT_COLLECTIONS`);
+        }
+    });
+});
