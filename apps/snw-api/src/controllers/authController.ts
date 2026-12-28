@@ -56,6 +56,13 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const user = await User.findOne({ email: body.email });
     const match = await bcrypt.compare(body.password, user?.password ?? (await dummy()));
     if (!user || !match) throw wrongCredentials();
+    // Signing in IS the undo for a deleted account (see accountController.deleteMe): the right
+    // email and password are proof enough that the person coming back is the one who left.
+    // Cleared before the tokens are issued, so the account is live by the app's first call.
+    if (user.deactivatedAt) {
+        user.deactivatedAt = null;
+        await user.save();
+    }
     const pair = await startSession(user._id);
     const data: AuthReply = { user: userDto(user), ...pair, consentCurrent: user.consent.noticeVersion >= CURRENT_NOTICE_VERSION };
     reply.ok(res, data, "Signed in");

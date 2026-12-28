@@ -19,7 +19,7 @@ snw-api, the API of the Snack n Sweat app. The types for every request and reply
 | Bodies | Strict: an unknown field is 400 `invalid_input` ("This request had something the server didn't expect"). Bodies must be JSON (`Content-Type: application/json`), at most 1 MB. |
 | Lists | `?page` (from 1) and `?limit` (default 50, at most 100) → `{ items, page, limit, hasNextPage, total }`. Ranges are `?from&to`, inclusive, at most 92 days. |
 | Idempotency | Writes marked (I) take an optional `Idempotency-Key` (`[A-Za-z0-9_-]{1,255}`). The same key and body again gives the stored reply with `Idempotent-Replayed: true`. The same key with another body is 422 `idempotency_mismatch`. While the first is still running it is 409 `idempotency_in_progress` with `Retry-After`. Keys are per user and kept 90 days. |
-| Limits | Sign-up, sign-in, change password and erase: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export: 10 an hour per user. Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
+| Limits | Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export: 10 an hour per user. Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
 | Consent | While the user agreed to an older notice than `currentNotice`, data routes answer 403 `consent_update_required`. Open anyway: `/auth/*`, `GET /me`, `PUT /consent`, `DELETE /me`, `GET /status`. |
 | Paused | While snw-api's database is not open, every route except `/snw/health` and `GET /status` answers 503 `paused` with `Retry-After: 5`. When the host has Snack n Sweat switched off, everything under `/snw` answers that 503. |
 
@@ -30,7 +30,7 @@ snw-api, the API of the Snack n Sweat app. The types for every request and reply
 | `invalid_input` | 400 | The body, query or path failed its rules; `issues` lists each field |
 | `invalid_json` | 400 | Not JSON, or not sent as JSON |
 | `invalid_reference` | 400 | A body field names a meal or usual meal that isn't the user's |
-| `wrong_password` | 400 | Change password or erase with the wrong password |
+| `wrong_password` | 400 | Change password or delete account with the wrong password |
 | `unauthenticated` | 401 | No token; a bad, expired or revoked one; a reused refresh token; the user is gone |
 | `invalid_credentials` | 401 | Wrong email or password at sign-in (the same for an unknown email) |
 | `consent_update_required` | 403 | A newer notice is out |
@@ -59,7 +59,7 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | GET `/me` | | `{ user }` | Open while a newer notice waits. |
 | PATCH `/me` (I) | `{ name?: string \| null, timeZone?, useModel? }` | `{ user }` | |
 | PUT `/consent` (I) | `{ noticeVersion, adult: true, agree: true }` | `{ consent }` | Writes an `updated` consent row. |
-| DELETE `/me` | `{ password }` | `{ erased: { meals, usualMeals, myFoods, workouts, weights, days, sessions, idempotencyRecords } }` | Withdraws consent, deletes the account and erases every Snack n Sweat collection of that user in one transaction. Kept: the consent log (user id, action, notice version, time, counts) and the request log (a week). Nothing outside the Snack n Sweat database is touched. |
+| DELETE `/me` | `{ password }` | 204 | Closes the account, as Save n Spend does: sets `deactivatedAt`, moves `tokensValidAfter` to now and ends every session in one transaction, so every access and refresh token issued so far is refused. Nothing is erased. Signing in again with the same email and password reopens the account with all its data. Until then any token gets 401 `unauthenticated` "This account was closed. Sign in to reopen it", and sign-up with that email gets 409 `duplicate`. |
 
 ## Data routes
 

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { Types } from "mongoose";
 import { PASSWORD, client, consentBody, useTestApi, type TestUser } from "../harness";
 import { snwConnection } from "../../src/config/db";
-import { ERASED_COLLECTIONS, KEPT_COLLECTIONS } from "../../src/services/eraseService";
+import { ERASED_COLLECTIONS, KEPT_COLLECTIONS, eraseUser } from "../../src/services/eraseService";
+import { AUTH_MESSAGES } from "../../src/middleware/authMiddleware";
 import { CONSENT_MESSAGE } from "../../src/middleware/requireConsent";
 
 const api = useTestApi();
@@ -92,7 +93,7 @@ describe("change password", () => {
     });
 });
 
-describe("DELETE /me", () => {
+describe("DELETE /me and eraseUser", () => {
     /** One row of every kind for this user. Raw inserts: the meal, workout, weight and water routes come in later steps. */
     const seed = async (u: TestUser) => {
         const userId = oid(u.id);
@@ -119,19 +120,22 @@ describe("DELETE /me", () => {
         return rest;
     };
 
-    it("erases every Snack n Sweat collection of that user, keeps the consent proof, and leaves another user alone", async () => {
+    it("DELETE /me closes the account and keeps its data; every old token is refused; signing in again reopens it", async () => {
         const A_PASS = "a-own-pass-77";
-        const a = await api.user("erase-a", { password: A_PASS });
-        const b = await api.user("erase-b");
+        const a = await api.user("close-a", { password: A_PASS });
+        const b = await api.user("close-b");
         await api.send("POST", "/auth/login", { email: a.email, password: A_PASS });
         api.resetLimits();
         await seed(a);
         await seed(b);
-        const before = await dataCounts(b.id);
+        const beforeA = await dataCounts(a.id);
+        const beforeB = await dataCounts(b.id);
+        assert.equal(beforeA.snw_sessions, 2);
+        const closedAt = async () => (await api.db().collection("snw_users").findOne({ _id: oid(a.id) }))?.deactivatedAt ?? null;
 
         const wrong = await a.send("DELETE", "/me", { password: "not-the-one" });
         assert.deepEqual([wrong.status, wrong.json.code], [400, "wrong_password"]);
-        assert.equal((await counts(a.id)).snw_meals, 2, "nothing erased on a wrong password");
+        assert.equal(await closedAt(), null, "a wrong password closes nothing");
         api.resetLimits();
         assert.equal((await a.send("DELETE", "/me", { password: A_PASS, userId: b.id })).status, 400, "no way to name another user");
         api.resetLimits();
@@ -143,38 +147,67 @@ describe("DELETE /me", () => {
         api.resetLimits();
 
         const r = await a.send("DELETE", "/me", { password: A_PASS });
-        assert.equal(r.status, 200, r.text);
-        assert.deepEqual(r.json.data, { erased: { meals: 2, usualMeals: 1, myFoods: 1, workouts: 1, weights: 1, days: 1, sessions: 2, idempotencyRecords: 1 } });
+        assert.equal(r.status, 204, r.text);
         api.resetLimits();
-
-        const after = await counts(a.id);
-        for (const c of Object.values(ERASED_COLLECTIONS)) assert.equal(after[c], 0, c);
-        assert.equal(after.users, 0);
-        assert.ok(after.snw_requestlogs >= 1, "access log kept (the seeded row plus the real request lines)");
-        const logs = await api.db().collection("snw_consentlogs").find({ userId: oid(a.id) }).sort({ _id: 1 }).toArray();
-        assert.deepEqual(logs.map((l) => l.action), ["given", "withdrawn", "erased"]);
-        for (const l of logs) assert.deepEqual(Object.keys(l).sort(), ["_id", "action", "at", "counts", "noticeVersion", "userId"]);
-        assert.deepEqual(logs[2].counts, r.json.data.erased);
-
-        assert.deepEqual(await dataCounts(b.id), before, "the other user is untouched");
+        assert.ok(await closedAt() instanceof Date);
+        assert.deepEqual(await dataCounts(a.id), { ...beforeA, snw_sessions: 0 }, "every row kept; only the sessions go");
+        assert.deepEqual(await dataCounts(b.id), beforeB, "the other user is untouched");
         assert.equal((await b.send("GET", "/me")).status, 200);
 
-        assert.equal((await a.send("GET", "/me")).status, 401);
-        assert.equal((await a.send("DELETE", "/me", { password: A_PASS })).status, 401, "erasing twice");
-        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: a.refreshToken })).status, 401);
-        assert.equal((await api.send("POST", "/auth/login", { email: a.email, password: A_PASS })).status, 401);
+        const me = await a.send("GET", "/me");
+        assert.deepEqual([me.status, me.json.code, me.json.message], [401, "unauthenticated", AUTH_MESSAGES.closed]);
+        assert.equal((await a.send("GET", "/day?date=2026-12-28")).status, 401);
+        assert.equal((await a.send("DELETE", "/me", { password: A_PASS })).status, 401, "closing twice");
         api.resetLimits();
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: a.refreshToken })).status, 401, "old refresh token");
         const again = await api.send("POST", "/auth/register", { email: a.email, password: PASSWORD, timeZone: "UTC", consent: consentBody });
-        assert.equal(again.status, 201);
-        assert.notEqual(again.json.data.user._id, a.id, "the same email is a new account");
+        assert.deepEqual([again.status, again.json.code], [409, "duplicate"], "the email still belongs to the closed account");
+        api.resetLimits();
+
+        const login = await api.send("POST", "/auth/login", { email: a.email, password: A_PASS });
+        assert.equal(login.status, 200, login.text);
+        assert.equal(login.json.data.user._id, a.id, "the same account, reopened");
+        api.resetLimits();
+        assert.equal(await closedAt(), null);
+        const fresh = client(api.base, () => login.json.data.accessToken);
+        assert.equal((await fresh("GET", "/me")).json.data.user.name, "Keyed");
+        assert.deepEqual(await dataCounts(a.id), { ...beforeA, snw_sessions: 1 }, "everything back, one new session");
+        const old = await a.send("GET", "/me");
+        assert.deepEqual([old.status, old.json.message], [401, AUTH_MESSAGES.sessionEnded], "an access token from before the close stays dead");
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: a.refreshToken })).status, 401, "so does the old refresh token");
+        const logs = await api.db().collection("snw_consentlogs").find({ userId: oid(a.id) }).toArray();
+        assert.deepEqual(logs.map((l) => l.action), ["given"], "closing is not an erase");
         api.resetLimits();
     });
 
-    it("works while a newer notice waits, so leaving is never blocked", async () => {
+    it("DELETE /me works while a newer notice waits, so leaving is never blocked", async () => {
         const u = await api.user("leave");
         await api.db().collection("snw_users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
         const r = await u.send("DELETE", "/me", { password: PASSWORD });
-        assert.equal(r.status, 200);
+        assert.equal(r.status, 204);
+        api.resetLimits();
+    });
+
+    // eraseUser is for the dev seed and an erase asked for by email; no route calls it.
+    it("eraseUser erases every Snack n Sweat collection of that user, keeps the consent proof, and leaves another user alone", async () => {
+        const a = await api.user("erase-a");
+        const b = await api.user("erase-b");
+        await seed(a);
+        await seed(b);
+        const before = await dataCounts(b.id);
+
+        const r = await eraseUser(oid(a.id));
+        assert.deepEqual(r, { erased: { meals: 2, usualMeals: 1, myFoods: 1, workouts: 1, weights: 1, days: 1, sessions: 1, idempotencyRecords: 1 } });
+        const after = await counts(a.id);
+        for (const c of Object.values(ERASED_COLLECTIONS)) assert.equal(after[c], 0, c);
+        assert.equal(after.users, 0);
+        assert.ok(after.snw_requestlogs >= 1, "access log kept");
+        const logs = await api.db().collection("snw_consentlogs").find({ userId: oid(a.id) }).sort({ _id: 1 }).toArray();
+        assert.deepEqual(logs.map((l) => l.action), ["given", "withdrawn", "erased"]);
+        for (const l of logs) assert.deepEqual(Object.keys(l).sort(), ["_id", "action", "at", "counts", "noticeVersion", "userId"]);
+        assert.deepEqual(logs[2].counts, r.erased);
+        assert.deepEqual(await dataCounts(b.id), before, "the other user is untouched");
+        assert.equal((await a.send("GET", "/me")).status, 401);
         api.resetLimits();
     });
 

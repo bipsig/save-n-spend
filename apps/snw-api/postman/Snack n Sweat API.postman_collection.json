@@ -415,7 +415,7 @@
           }
         },
         {
-          "name": "Delete account and erase",
+          "name": "Delete account (closes it; signing in again reopens it)",
           "request": {
             "method": "DELETE",
             "header": [

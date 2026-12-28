@@ -14,7 +14,7 @@ export const rateLimitHandler = (message: string): Options["handler"] => (req, r
     sendError(res, { status: 429, code: "rate_limited", message, headers });
 };
 
-/** Sign-up, sign-in, change password and erase: 10 per IP per 15 minutes. */
+/** Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. */
 export const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,

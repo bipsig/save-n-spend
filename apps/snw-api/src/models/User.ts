@@ -12,8 +12,10 @@ export interface IUser {
     consent: { givenAt: Date; noticeVersion: number; adult: true };
     goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null };
     useModel: boolean;
-    /** Access tokens issued at or before this are refused (password change, refresh-token reuse). */
+    /** Access tokens issued at or before this are refused (password change, refresh-token reuse, account closed). */
     tokensValidAfter: Date | null;
+    /** Set by DELETE /me: the account is closed and its data kept. Signing in again clears it. */
+    deactivatedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -36,6 +38,7 @@ const UserSchema = new Schema<IUser>({
     },
     useModel: { type: Boolean, default: true },
     tokensValidAfter: { type: Date, default: null },
+    deactivatedAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });
 
 UserSchema.index({ email: 1 }, { unique: true });
