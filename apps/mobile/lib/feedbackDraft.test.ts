@@ -44,6 +44,31 @@ test("draft round-trip: what was typed comes back after a relaunch, only for its
   assert.equal([...fs.files.keys()].filter((f) => f.includes("feedback-u1")).length, 0);
 });
 
+test("a crash or follow-up draft has its own slot: the plain draft survives it, and it comes back only for the same link", async () => {
+  const fs = memoryFileSystem();
+  let app = launch(fs);
+  await app.useFeedbackStore.getState().hydrate("u4");
+  const plain = { kind: "idea" as const, title: "Dark widgets", body: "Half typed", screen: null, unticked: [], followsUp: null, crashRef: null, key: "k1", signature: null };
+  const crash = { ...plain, kind: "bug" as const, title: "It crashed", body: "Opened Insights", crashRef: "Y8GUXG", key: "k2" };
+  app.useFeedbackStore.getState().saveDraft(plain);
+  app.useFeedbackStore.getState().saveDraft(crash, "linked");
+  await settle();
+
+  app = launch(fs);
+  await app.useFeedbackStore.getState().hydrate("u4");
+  const s = app.useFeedbackStore.getState();
+  assert.deepEqual([s.draft, s.linked], [plain, crash]);
+  assert.equal(app.sameLink(crash, { crashRef: "Y8GUXG" }), true);
+  assert.equal(app.sameLink(crash, { crashRef: "QBCHUW" }), false, "another crash starts blank");
+  assert.equal(app.sameLink(crash, { followsUp: "abc" }), false);
+
+  s.clearDraft("linked");
+  await settle();
+  app = launch(fs);
+  await app.useFeedbackStore.getState().hydrate("u4");
+  assert.deepEqual([app.useFeedbackStore.getState().draft, app.useFeedbackStore.getState().linked], [plain, null], "sending the crash report leaves the plain draft");
+});
+
 test("a missing or broken file is an empty start, never a crash", async () => {
   const fs = memoryFileSystem();
   fs.files.set(`${fs.documentDirectory}feedback-u3.json`, "{not json");
