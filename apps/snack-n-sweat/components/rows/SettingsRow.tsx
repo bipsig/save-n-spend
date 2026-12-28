@@ -27,6 +27,8 @@ type Base = {
   dimmed?: boolean;
   /** A small tag just before the value, such as a NEW badge. */
   tag?: React.ReactNode;
+  /** Read in place of label and value, e.g. when the value is masked. Snack n Sweat only. */
+  accessibilityLabel?: string;
 };
 
 // Four row shapes, and TypeScript narrows the props to exactly one of them: a
@@ -50,7 +52,7 @@ const SettingsRow = (props: SettingsRowProps) => {
   const faded = locked || dimmed;
   // VoiceOver reads the row as one element: "Time zone, Asia/Kolkata". A toggle row stays
   // apart, so its switch is the element that says on or off.
-  const a11yLabel = [label, props.kind === "value" ? props.value : null, sub].filter(Boolean).join(", ");
+  const a11yLabel = props.accessibilityLabel ?? [label, props.kind === "value" ? props.value : null, sub].filter(Boolean).join(", ");
 
   const body = (
     <View style={[styles.row, !first && styles.divider, faded && styles.faded]}>

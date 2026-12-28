@@ -48,6 +48,7 @@ export const iconMap = {
   mail: 'mail-outline',
   export: 'ios-share',
   lock: 'lock-outline',
+  globe: 'public',
   boxOn: 'check-box',
   boxOff: 'check-box-outline-blank',
 

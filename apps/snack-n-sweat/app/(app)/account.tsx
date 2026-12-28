@@ -1,57 +1,40 @@
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { router } from 'expo-router'
-import Screen from '@/components/shell/Screen'
+import Card from '@/components/data/Card'
+import SettingsRow from '@/components/rows/SettingsRow'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
-import Icon from '@/components/ui/Icon'
 import { signOut } from '@/lib/account'
-import type { IconName } from '@/lib/icons'
 import { useSession } from '@/store/session'
-import { radius, spacing, useColors } from '@/theme'
-
-const Line = ({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) => (
-  <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]} accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={`${label}, ${value}`}>
-    <AppText size="sm" color="gray700" style={styles.flex}>{label}</AppText>
-    <AppText size="sm" weight="semibold" numberOfLines={1} style={styles.value}>{value}</AppText>
-    {onPress && <Icon name="chevronRight" size={20} color="gray500" />}
-  </Pressable>
-)
-
-const Action = ({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) => (
-  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
-    <Icon name={icon} size={22} color={danger ? 'danger' : 'inkSecondary'} />
-    <AppText size="sm" weight="semibold" color={danger ? 'danger' : 'ink'} style={styles.flex}>{label}</AppText>
-    <Icon name="chevronRight" size={20} color="gray500" />
-  </Pressable>
-)
+import { spacing } from '@/theme'
 
 // Settings > Account (design 2.8, mockup 09): who is signed in, the time zone, the password,
-// and the two ways out.
+// and the two ways out. Delete account sits alone in its own card, as Save n Spend's Log out does.
 export default function Account() {
-  const c = useColors()
   const user = useSession((s) => s.user)
   if (!user) return null
   const since = new Date(user.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: user.timeZone })
   return (
-    <Screen title="Account" back>
-      <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
-        <Line label="Email" value={user.email} />
-        {user.name && <Line label="Name" value={user.name} />}
-        <Line label="Time zone" value={user.timeZone} onPress={() => router.push('/time-zone')} />
-      </View>
-      <AppText size="xs" color="inkDim">Member since {since} · notice version {user.consent.noticeVersion}</AppText>
-      <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
-        <Action icon="lock" label="Change password" onPress={() => router.push('/change-password')} />
-        <Action icon="signOut" label="Sign out" onPress={() => void signOut()} />
-        <Action icon="delete" label="Delete account" danger onPress={() => router.push('/delete-account')} />
-      </View>
-      <AppText size="xs" color="inkDim">Deleting signs you out on every phone and closes the account. Nothing is erased: sign in again to reopen it.</AppText>
-    </Screen>
+    <ScreenScaffold title="Account" back peek={false}>
+      <Card padded={false} style={styles.group}>
+        <SettingsRow kind="value" first icon="mail" tint="blue" label="Email" value={user.email} />
+        {user.name && <SettingsRow kind="value" icon="account" tint="orange" label="Name" value={user.name} />}
+        <SettingsRow kind="value" icon="globe" tint="teal" label="Time zone" value={user.timeZone} onPress={() => router.push('/time-zone')} />
+      </Card>
+      <AppText size="xs" color="inkDim" style={styles.note}>Member since {since} · notice version {user.consent.noticeVersion}</AppText>
+      <Card padded={false} style={styles.group}>
+        <SettingsRow kind="nav" first icon="lock" tint="violet" label="Change password" onPress={() => router.push('/change-password')} />
+        <SettingsRow kind="nav" icon="signOut" tint="amber" label="Sign out" sub="This phone only" onPress={() => void signOut()} />
+      </Card>
+      <Card padded={false} style={styles.group}>
+        <SettingsRow kind="danger" first icon="delete" label="Delete account" onPress={() => router.push('/delete-account')} />
+      </Card>
+      <AppText size="xs" color="inkDim" style={styles.note}>Deleting signs you out on every phone and closes the account. Nothing is erased: sign in again to reopen it.</AppText>
+    </ScreenScaffold>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  card: { borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52 },
-  value: { maxWidth: '65%' },
+  group: { paddingVertical: 2 },
+  note: { paddingHorizontal: 2, marginTop: -spacing.sm },
 })
