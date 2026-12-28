@@ -16,6 +16,8 @@ type Props = TextInputProps & {
   InputComponent?: React.ComponentType<TextInputProps>
   /** Pinned to the right inside the field (a password eye). */
   rightSlot?: React.ReactNode
+  /** Pinned to the left inside the field (a search glyph). Snack n Sweat only. */
+  leftSlot?: React.ReactNode
 }
 
 const sizeStyles: Record<Size, { paddingVertical: number; fontSize: number }> = {
@@ -31,6 +33,7 @@ const Input = ({
   style,
   InputComponent = TextInput,
   rightSlot,
+  leftSlot,
   // Every field gets the keyboard's Done strip (KeyboardDoneBar, mounted once at the root) unless
   // a caller opts out with `undefined`: a sheet reads a swipe down as a close.
   inputAccessoryViewID = KEYBOARD_DONE_ID,
@@ -53,6 +56,7 @@ const Input = ({
             styles.input,
             { borderColor, paddingVertical: s.paddingVertical, fontSize: s.fontSize },
             rightSlot ? styles.inputWithSlot : null,
+            leftSlot ? styles.inputWithLeftSlot : null,
             style,
           ]}
           onFocus={(e) => {
@@ -64,6 +68,7 @@ const Input = ({
             rest.onBlur?.(e)
           }}
         />
+        {leftSlot ? <View style={styles.leftSlot} pointerEvents="none">{leftSlot}</View> : null}
         {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
       </View>
       {error && <AppText size="xs" weight="bold" color="danger">{error}</AppText>}
@@ -86,6 +91,8 @@ const styles = StyleSheet.create({
   field: { position: 'relative', justifyContent: 'center' },
   inputWithSlot: { paddingRight: 46 },
   rightSlot: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
+  inputWithLeftSlot: { paddingLeft: 44 },
+  leftSlot: { position: 'absolute', left: 14, top: 0, bottom: 0, justifyContent: 'center' },
 })
 
 export default Input

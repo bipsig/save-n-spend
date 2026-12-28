@@ -78,6 +78,14 @@ export const barGradients: Record<ChipTint, readonly [string, string]> = {
   indigo: ['#A5B4FC', '#5B6EF0'],
 }
 
+/** Each meal slot's chip tint, for `Icon gradient`. */
+export const slotTints: Record<keyof typeof slotGradients, ChipTint> = {
+  breakfast: 'amber',
+  lunch: 'orange',
+  dinner: 'violet',
+  snack: 'pink',
+}
+
 // The brand roles take orange here, where Save n Spend's take violet.
 const TINT_BY_TOKEN: Partial<Record<ColorToken, ChipTint>> = {
   success: 'green',

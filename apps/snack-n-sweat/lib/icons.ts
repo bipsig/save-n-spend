@@ -12,6 +12,7 @@ export const iconMap = {
 
   // Actions
   add: 'add',
+  remove: 'remove',
   close: 'close',
   back: 'chevron-left',
   chevronLeft: 'chevron-left',

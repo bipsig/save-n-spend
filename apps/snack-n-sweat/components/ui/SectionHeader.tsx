@@ -9,12 +9,22 @@ type Props = {
   label: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Plain text on the right, in place of the link: "Estimates", a day's total. Snack n Sweat
+   *  only; Save n Spend's sections only link. */
+  detail?: string;
+  /** Read in place of `detail`, e.g. when the figure in it is masked. */
+  detailLabel?: string;
 };
 
-// An uppercase tracked section label, with an optional "View all ›" link on the right.
-const SectionHeader = ({ label, actionLabel = "View all", onAction }: Props) => (
+// An uppercase tracked section label, with an optional "View all ›" link or a plain detail on the right.
+const SectionHeader = ({ label, actionLabel = "View all", onAction, detail, detailLabel }: Props) => (
   <View style={styles.row}>
     <Caps header>{label}</Caps>
+    {!onAction && !!detail && (
+      <AppText size="xs" weight="semibold" color="inkDim" accessibilityLabel={detailLabel}>
+        {detail}
+      </AppText>
+    )}
     {onAction && (
       // Deep: two words and a chevron have no surface to shrink.
       <PressableScale
