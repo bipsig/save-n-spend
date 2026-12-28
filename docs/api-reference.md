@@ -1,8 +1,8 @@
 # API reference
 
 All endpoints are mounted under `/api/v1`. Every endpoint except
-`POST /auth/register`, `POST /auth/login` and `POST /diagnostics/client-errors`
-requires a bearer token; so does nothing outside `/api/v1` but
+`POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`
+and `POST /diagnostics/client-errors` requires a bearer token; so does nothing outside `/api/v1` but
 [`GET /health`](#get-health). `apps/api/test/http/route-matrix.test.ts` reads
 every mounted route from the Express router and fails if any other route answers
 without a token.
@@ -49,7 +49,7 @@ Every monetary field is an **integer number of paise**. See
 
 | Header | Value | Required |
 |---|---|---|
-| `Authorization` | `Bearer <token>` | Yes, except on `/auth/register`, `/auth/login` and `/diagnostics/client-errors`. |
+| `Authorization` | `Bearer <token>` | Yes, except on `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` and `/diagnostics/client-errors`. |
 | `Content-Type` | `application/json` | Yes, on requests with a body. |
 | `Idempotency-Key` | 1–255 characters, `A–Z a–z 0–9 _ -` | No. On the writes listed under [Idempotency-Key](#idempotency-key). |
 | `If-Match` | An ISO instant, the record's `updatedAt` (ETag quotes allowed) | No. On the edits listed under [If-Match](#if-match). |
@@ -177,7 +177,7 @@ code to branch on; `issues` lists every field at fault.
 | 400 | `invalid_json` | The body isn't valid JSON, or is sent without `Content-Type: application/json`. A request with no body needs no content type. |
 | 400 | `invalid_reference` | A body or query field names something that isn't one of yours: malformed, missing, someone else's, archived or the wrong kind. |
 | 400 | `wrong_password` | Change-password with the wrong current password. |
-| 401 | `unauthenticated` | No token, a bad or expired one, or the user is gone or closed. Carries `WWW-Authenticate: Bearer`. The apps sign out on any 401 outside `/auth/`. |
+| 401 | `unauthenticated` | No token, a bad or expired one, or the user is gone or closed. Carries `WWW-Authenticate: Bearer`. The app refreshes once on a 401 when it holds a refresh token, and signs out when that fails or when it has none. |
 | 401 | `invalid_credentials` | Wrong email or password, only under `/auth/`. |
 | 404 | `not_found` | The id in the URL is malformed, missing or someone else's. Ownership is answered as 404, never 403. |
 | 404 | `route_not_found` | No such route or method. |
@@ -222,7 +222,10 @@ reworded messages arrive as each area is converted.
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/auth/register` | Creates a user, a default account, and the default categories. |
-| `POST` | `/auth/login` | Exchanges credentials for an access token. |
+| `POST` | `/auth/login` | Exchanges credentials for an access token, and a refresh token when asked. |
+| `POST` | `/auth/refresh` | Swaps a refresh token for a new pair. |
+| `POST` | `/auth/logout` | Ends the session a refresh token belongs to. |
+| `POST` | `/auth/session` | Moves a 7-day sign-in to a refresh session. |
 | `GET` | `/auth/me` | Returns the authenticated user. |
 | `POST` | `/auth/change-password` | Changes the caller's password. |
 
@@ -233,6 +236,9 @@ routes use the same limiter instance, they draw on one counter per IP. Over the
 limit, the response is `429` `rate_limited` with a `Retry-After` header and the
 message `Too many tries. Wait a few minutes and try again`. On
 `/auth/change-password` the limiter runs before the token check.
+
+`/auth/refresh`, `/auth/logout` and `/auth/session` share `refreshLimiter`: 60
+requests per IP per 15 minutes, with the same `429` answer and message.
 
 A validation failure on any Auth or Users endpoint is a `400` `invalid_input`
 whose `message` is the first issue's message (see [Errors](#errors)).
@@ -269,12 +275,16 @@ and `__v`, `pushToken`, `googleId`, `totpEnabled`, `authProvider` and
 
 Exchanges credentials for an access token. `email` must be a valid email;
 `password` only has to be non-empty, so sign-in never reveals the password rules.
+`session: true` (optional, gaps row 249) asks for a refresh session; any other
+value is a `400`.
 
 **Response** — `200`, message `User signed in`.
 
 | Field | Type | Description |
 |---|---|---|
-| `accessToken` | string | JWT, valid for 7 days. The payload carries `userId`, `name`, `email` and `loginTime`. |
+| `accessToken` | string | JWT. The payload carries `userId`, `name`, `email` and `loginTime`. Without `session`, valid for 7 days (the 2.9.0 app). With it, valid for 1 hour, and the payload also carries `sid`, the session's id. |
+| `refreshToken` | string | With `session` only. 43 characters, opaque. Valid for 30 days from its last use; only its SHA-256 is stored. |
+| `expiresIn` | number | With `session` only. Seconds the access token lives: `3600`. |
 | `userData` | object | `{ name, email }`. Not the full user — call `GET /auth/me` for that. |
 
 An unknown email, an account with no password (a Google account), and a wrong
@@ -285,9 +295,35 @@ exist.
 Signing in to a deactivated account clears `deactivatedAt` before the token is
 issued. See [DELETE /users/me](#delete-usersme).
 
-**Note**
-Tokens are valid for 7 days. There is no refresh endpoint; the app signs the
-user out on the first 401 and they log in again.
+A user has at most 10 sessions; signing in past that ends the oldest.
+
+### POST /auth/refresh
+
+No bearer token. Body `{ refreshToken }` (1 to 200 characters).
+
+**Response** — `200`, message `Session renewed`, `data` `{ accessToken, refreshToken, expiresIn }`:
+a new 1-hour access token for the same session, and a new refresh token. The one
+sent is spent; send the newest one next time.
+
+| Case | Response |
+|---|---|
+| The session's current refresh token | A new pair. |
+| The token it just replaced, within 2 minutes of that refresh | A new pair (the phone never got the last reply). |
+| An older token of a session | `401` `unauthenticated`, `Your session has ended. Please sign in again`. Taken as a copied token: the session ends, and every access token of the user issued so far stops working. The user's other sessions go on and refresh normally. |
+| Unknown, expired, or the account is closed | `401` `unauthenticated`, same message. |
+
+### POST /auth/logout
+
+No bearer token. Body `{ refreshToken }`. Ends that session. `200`, message
+`Signed out`, `data: null`, also when the token is unknown.
+
+### POST /auth/session
+
+Bearer token required, body `{}`. For an app updated from 2.9.0 that holds a
+7-day token and no refresh token: starts a session and answers
+`{ accessToken, refreshToken, expiresIn }`, message `Session started`. The
+7-day token keeps working until it expires. A token that already belongs to a
+session is a `409` `conflict`, `This sign-in already renews itself`.
 
 ### GET /auth/me
 
@@ -316,8 +352,15 @@ current password.
 | `currentPassword` | string | Required, at least 1 character. |
 | `newPassword` | string | At least 8 characters. Must differ from `currentPassword`. |
 
-**Response** — `200`, message `Password changed`, `data: null`. The old
-password stops working at once; the new one signs in.
+**Response** — `200`, message `Password changed`. The old password stops working
+at once; the new one signs in. Every other sign-in ends: their refresh sessions
+are deleted and their access tokens refused. This phone stays signed in: the
+token it sent keeps working, and `data` carries a fresh one.
+
+| Token sent | `data` |
+|---|---|
+| A session's (has `sid`) | `{ accessToken, expiresIn }`: a 1-hour token for the same session, which keeps its refresh token. |
+| A 7-day token | `{ accessToken }`: a 7-day token, as before. |
 
 | Case | Response |
 |---|---|
@@ -327,9 +370,6 @@ password stops working at once; the new one signs in.
 | `newPassword` equals `currentPassword` | `400` `invalid_input`, `Choose a password different from your current one`. |
 | `newPassword` under 8 characters | `400` `invalid_input`, issue path `newPassword`. |
 
-**Warning**
-Existing tokens are not revoked. They are stateless JWTs with no server-side
-record, so sessions on other devices stay signed in after the change.
 
 ## Users
 
@@ -400,12 +440,13 @@ message `Account deactivated` and `data: null`. It is not a `204`: every
 | Consequence | When |
 |---|---|
 | Every signed-in route returns `401` `unauthenticated`, `This account was closed. Sign in to reopen it` | Immediately, for every token issued before or after. |
+| Every refresh session is deleted, so no phone can renew its sign-in | Immediately. |
 | Reminders and digests stop | Immediately (`reminderJob` filters on `deactivatedAt: null`). |
 | Transactions, budgets, bills, goals, accounts, categories | Untouched, indefinitely. |
 
 Signing in again with the same credentials clears `deactivatedAt` before the
 token is issued, and the account is live with all of its data. Tokens from
-before the close work again too.
+before the close stay ended: only the new sign-in counts.
 
 `protect` reads the user by primary key on every request, so a token for a
 closed or deleted user stops working everywhere, not only on `/auth/me`. A
