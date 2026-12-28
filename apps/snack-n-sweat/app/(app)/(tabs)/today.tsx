@@ -155,7 +155,7 @@ export default function Today() {
               <Icon name="meal" size={22} containerSize={44} containerRadius={14} container="square" gradient="orange" />
               <AppText size="sm" weight="bold">Nothing logged today</AppText>
               <AppText size="xs" color="inkDim" style={styles.center}>Meals you add show here with their estimates.</AppText>
-              {!paused && <Button label="Add a meal" pill icon="add" size="sm" onPress={() => router.push('/food-entry')} />}
+              {!paused && <View style={styles.centredPill}><Button label="Add a meal" pill icon="add" size="sm" onPress={() => router.push('/food-entry')} /></View>}
             </Card>
           ) : (
             <Card padded={false}>
@@ -198,5 +198,7 @@ const styles = StyleSheet.create({
   barFull: { backgroundColor: barGradients.blue[1] },
   empty: { alignItems: 'center', gap: spacing.xs },
   center: { textAlign: 'center' },
+  // Button's pill wrapper aligns itself to the start, for header actions.
+  centredPill: { alignSelf: 'center' },
   fabRoom: { height: 64 },
 })
