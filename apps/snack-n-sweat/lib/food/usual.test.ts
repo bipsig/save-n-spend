@@ -22,7 +22,8 @@ test("a usual meal chip names it and its kcal, masked in privacy mode", () => {
 });
 
 test("a usual meal fills the draft and the POST counts a use of it", () => {
-  const d = usual.draftWithUsual(newDraft("lunch"), office);
+  const d = usual.draftWithUsual({ ...newDraft("lunch"), text: "poha" }, office);
+  assert.equal(mealBody(d).text, null, "half-typed text isn't saved with a usual meal");
   assert.equal(d.parser, "usual");
   assert.equal(d.items.length, 1);
   assert.ok(d.items[0].key);

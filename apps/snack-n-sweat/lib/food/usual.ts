@@ -23,6 +23,8 @@ export const usualChipLabel = (u: Pick<UsualMeal, 'name' | 'kcal'>, masked: bool
 /** A usual meal as the draft on the entry screen: its items, ready to check and save. */
 export const draftWithUsual = (draft: MealDraft, usual: UsualMeal): MealDraft => ({
   ...draft,
+  // The meal is the usual one's items, so any half-typed text isn't saved with it.
+  text: '',
   parser: 'usual',
   usualMealId: usual._id,
   items: usual.items.map((item, i) => ({ ...item, key: `${usual._id}:${i}:${Date.now().toString(36)}` })),
