@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { AppText } from './AppText'
 import { haptics } from '@/lib/haptics'
-import { gradients, touchTarget, useColors } from '@/theme'
+import { colors, gradients, touchTarget } from '@/theme'
 
 type Segment<T extends string> = {
   key: T
@@ -16,7 +16,9 @@ type Props<T extends string> = {
   segments: Segment<T>[]
   value: T
   onChange: (key: T) => void
+  /** `sm` for a range or a pair of tabs inside a screen. */
   size?: 'md' | 'sm'
+  /** Names the whole control for VoiceOver, e.g. "Effort". */
   accessibilityLabel?: string
 }
 
@@ -26,16 +28,12 @@ const SIZE = {
   sm: { padV: 6, text: 'xs' as const, slop: (touchTarget - 28) / 2 },
 }
 
-// Pick one of up to four; longer sets are Chips.
+// One glass track; the selected segment carries the brand gradient and glow. Pick one of up to
+// four; longer or scrolling sets are Chips.
 const SegmentedControl = <T extends string>({ segments, value, onChange, size = 'md', accessibilityLabel }: Props<T>) => {
-  const c = useColors()
   const s = SIZE[size]
   return (
-    <View
-      style={[styles.track, { backgroundColor: c.surface2, borderColor: c.line }]}
-      accessibilityRole="tablist"
-      accessibilityLabel={accessibilityLabel}
-    >
+    <View style={styles.track} accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}>
       {segments.map((segment) => {
         const selected = segment.key === value
         return (
@@ -50,14 +48,20 @@ const SegmentedControl = <T extends string>({ segments, value, onChange, size = 
             accessibilityRole="tab"
             accessibilityLabel={segment.accessibilityLabel ?? segment.label}
             accessibilityState={{ selected }}
-            style={[styles.segment, { paddingVertical: s.padV }, selected && { ...styles.on, shadowColor: c.glow }]}
+            style={[styles.segment, { paddingVertical: s.padV }, selected && styles.segmentOn]}
           >
             {selected && (
+              // Fades in on the segment it moved to; a slider would need measured positions.
               <Animated.View entering={FadeIn.duration(160)} style={styles.fill}>
                 <LinearGradient colors={[...gradients.brand]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.fill} />
               </Animated.View>
             )}
-            <AppText size={s.text} weight={selected ? 'bold' : 'semibold'} color={selected ? 'onBrand' : 'inkDim'} numberOfLines={1}>
+            <AppText
+              size={s.text}
+              weight={selected || size === 'sm' ? 'bold' : 'semibold'}
+              color={selected ? 'surface' : 'inkDim'}
+              numberOfLines={1}
+            >
               {segment.label}
             </AppText>
           </Pressable>
@@ -68,9 +72,23 @@ const SegmentedControl = <T extends string>({ segments, value, onChange, size = 
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', padding: 4, borderRadius: 999, borderWidth: 1, gap: 4 },
+  track: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,220,200,0.05)',
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: 4,
+  },
   segment: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
-  on: { shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
+  segmentOn: {
+    shadowColor: colors.glow,
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+  },
   fill: { ...StyleSheet.absoluteFillObject, borderRadius: 999 },
 })
 
