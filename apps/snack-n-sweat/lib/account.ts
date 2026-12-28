@@ -12,8 +12,12 @@ import { useSession } from '@/store/session'
 /** A line Welcome shows once after the account is gone. */
 export const useFarewell = create<{ message: string | null }>(() => ({ message: null }))
 
+/** Set by sign-up: the goals screen comes once before Today (design 2.2 step 3). */
+export const useFirstRun = create<{ goals: boolean }>(() => ({ goals: false }))
+
 export const signUp = async (fields: SignUpFields): Promise<void> => {
   const reply = await post<AuthReply>('/auth/register', registerBody(fields, phoneZone()))
+  useFirstRun.setState({ goals: true })
   await useSession.getState().signIn({ ...reply, consentCurrent: true })
 }
 

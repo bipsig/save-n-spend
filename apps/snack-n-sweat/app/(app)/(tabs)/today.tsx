@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
@@ -12,17 +12,22 @@ import Button from '@/components/ui/Button'
 import Fab from '@/components/ui/Fab'
 import Icon from '@/components/ui/Icon'
 import StatTile from '@/components/ui/StatTile'
-import type { DayReply, Page, Workout } from '@snack-n-sweat/types'
+import type { DayReply, Page, WaterBody, WaterReply, Workout } from '@snack-n-sweat/types'
+import { put } from '@/lib/api/client'
 import { burnedLine, countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
+import { haptics } from '@/lib/haptics'
+import { sendKeyed } from '@/lib/idempotency'
 import { loadTables } from '@/lib/tables'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading, mealsInOrder, ringShare, streakLine, waterBars, withoutPending } from '@/lib/today'
+import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
+import { toast } from '@/store/toast'
 import { caps, radius, spacing, useColors } from '@/theme'
 
 // The home tab (design 2.3, mockup 02). Burned kcal sits under the ring and is never taken
@@ -44,6 +49,34 @@ export default function Today() {
   const peek = () => masked && useSettings.getState().peek()
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
+
+  // Water: the tapped count shows at once and stays until the writes are done and /day is read again.
+  const [glassesShown, setGlassesShown] = useState<number | null>(null)
+  const refetchRef = useRef(refetch)
+  refetchRef.current = refetch
+  const taps = useRef(0)
+  const water = useMemo(() => createWaterQueue(
+    async (date, glasses) => {
+      const body: WaterBody = { glasses }
+      await sendKeyed(`water:${date}`, 'PUT', `/water/${date}`, body, (idempotencyKey) => put<WaterReply>(`/water/${date}`, body, { idempotencyKey }))
+    },
+    (err) => toast.fromError(err, "Couldn't save water. Try again"),
+    () => {
+      const at = taps.current
+      void refetchRef.current().finally(() => taps.current === at && setGlassesShown(null))
+    },
+  ), [])
+  const glasses = glassesShown ?? day?.water.glasses ?? 0
+  const changeWater = (dir: 1 | -1) => {
+    if (!day) return
+    const next = nextGlasses(glasses, dir)
+    if (next === glasses) return haptics.warning()
+    if (dir === 1) haptics.tap()
+    else haptics.select()
+    taps.current++
+    setGlassesShown(next)
+    water.push(day.date, next)
+  }
 
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]} edges={['top']}>
@@ -96,9 +129,18 @@ export default function Today() {
                 value={day.weight.latestG === null ? 'Add' : formatHealth(day.weight.latestG, 'weight')}
                 sub={day.weight.latestG === null ? 'no weight yet' : day.weight.change30dG === null ? 'latest' : `${formatHealth(day.weight.change30dG, 'weightChange')} in 30 days`}
               />
-              <StatTile label="Water" value={countText(day.water.glasses, day.water.goal, masked)} sub="glasses">
+              <StatTile
+                label="Water"
+                value={countText(glasses, day.water.goal, masked)}
+                sub="glasses"
+                onPress={paused ? undefined : () => changeWater(1)}
+                onLongPress={paused ? undefined : () => changeWater(-1)}
+                accessibilityHint={paused ? undefined : 'Adds a glass. Long press takes one off'}
+                adjust={paused ? undefined : { increment: () => changeWater(1), decrement: () => changeWater(-1) }}
+                accessibilityLabel={masked ? `Water, ${HIDDEN_LABEL}` : `Water, ${countText(glasses, day.water.goal, false)} glasses`}
+              >
                 <View style={styles.bars}>
-                  {waterBars(masked ? 0 : day.water.glasses, day.water.goal).map((full, i) => (
+                  {waterBars(masked ? 0 : glasses, day.water.goal).map((full, i) => (
                     <View key={i} style={[styles.bar, { backgroundColor: full ? c.brandDeep : c.track }]} />
                   ))}
                 </View>
