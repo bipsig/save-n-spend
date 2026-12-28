@@ -5,6 +5,7 @@ import meRoutes from "./meRoutes";
 import { mealRoutes, myFoodRoutes, usualMealRoutes } from "./mealRoutes";
 import { activityRoutes, workoutRoutes } from "./workoutRoutes";
 import { dayRoutes, goalRoutes, waterRoutes, weightRoutes } from "./dayRoutes";
+import exportRoutes from "./exportRoutes";
 
 // `/snw/api/v1/...`: one line per area, each area's routes in its own file.
 const router = Router();
@@ -21,5 +22,6 @@ router.use("/weights", weightRoutes);
 router.use("/water", waterRoutes);
 router.use("/goals", goalRoutes);
 router.use("/day", dayRoutes);
+router.use("/export", exportRoutes);
 
 export default router;
