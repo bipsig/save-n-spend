@@ -6,16 +6,12 @@
     "scheme": "snacknsweat",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFF8F0",
-      "dark": {
-        "image": "./assets/splash-icon.png",
-        "backgroundColor": "#1C130E"
-      }
+      "backgroundColor": "#1C130E"
     },
     "ios": {
       "supportsTablet": false,

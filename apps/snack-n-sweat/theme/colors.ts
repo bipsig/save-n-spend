@@ -1,47 +1,7 @@
-import { useColorScheme } from 'react-native'
+// Snack n Sweat's palette, named by role. Dark only, like Save n Spend: a warm charcoal ground
+// with coral and amber, its own identity next to Save n Spend's Midnight Glass.
 
-// Snack n Sweat's palette, named by role. Daylight is the default; Night follows the phone.
-// Both palettes carry the same tokens, so a screen never asks which one it is on.
-
-const day = {
-  ink: '#2B1B12',
-  inkSecondary: '#4A3426',
-  inkDim: 'rgba(43,27,18,0.60)',
-  gray700: '#5C4436',
-  gray500: '#8A7062',
-  line: 'rgba(120,60,20,0.12)',
-  lineSoft: 'rgba(120,60,20,0.07)',
-
-  bg: '#FFF8F0',
-  bgDeep: '#FFEFE3',
-  card: '#FFFFFF',
-  sheet: '#FFFFFF',
-  surface: '#FFFFFF',
-  surface2: 'rgba(120,60,20,0.05)',
-  fieldBorder: 'rgba(120,60,20,0.16)',
-  track: 'rgba(120,60,20,0.10)',
-  tabBar: 'rgba(255,250,244,0.96)',
-  scrim: 'rgba(43,27,18,0.28)',
-
-  primary: '#C2410C',
-  primarySoft: 'rgba(234,88,12,0.10)',
-  onBrand: '#FFFFFF',
-  brandLight: '#FF9A5A',
-  brandDeep: '#F0603C',
-  glow: '#F0603C',
-
-  success: '#0E9F6E',
-  successSoft: 'rgba(14,159,110,0.12)',
-  danger: '#D93A45',
-  dangerSoft: 'rgba(217,58,69,0.10)',
-  warning: '#B86E00',
-  warningSoft: 'rgba(184,110,0,0.12)',
-} as const
-
-export type ColorToken = keyof typeof day
-export type Palette = Record<ColorToken, string>
-
-const night: Palette = {
+export const colors = {
   ink: '#FBEFE6',
   inkSecondary: '#E9D6C8',
   inkDim: 'rgba(251,239,230,0.60)',
@@ -74,16 +34,16 @@ const night: Palette = {
   dangerSoft: 'rgba(255,107,116,0.16)',
   warning: '#FFB15C',
   warningSoft: 'rgba(255,177,92,0.16)',
-}
+} as const
 
-export const palettes: { day: Palette; night: Palette } = { day, night }
+export type ColorToken = keyof typeof colors
+export type Palette = Record<ColorToken, string>
 
-export type Scheme = keyof typeof palettes
-
-export const schemeOf = (system: string | null | undefined): Scheme => (system === 'dark' ? 'night' : 'day')
-
-/** The palette for the phone's current appearance. */
-export const useColors = (): Palette => palettes[schemeOf(useColorScheme())]
+/**
+ * The palette. shortcut: kept as a hook so the screens that call it didn't change with the
+ * dark-only ruling; Save n Spend's screens import `colors` directly, switch these when folding.
+ */
+export const useColors = (): Palette => colors
 
 /** A colour at an alpha: `withAlpha(c.primary, 0.55)`. Takes `#RRGGBB`. */
 export const withAlpha = (hex: string, alpha: number): string => {

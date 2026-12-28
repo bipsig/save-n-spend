@@ -32,7 +32,7 @@ A Debug build for the simulator: `npx expo prebuild --platform ios`, then `npm r
 | `lib/format/health.ts` | `formatHealth`: every figure, masked in privacy mode |
 | `lib/notice.ts` | the notice, its version and the data-request address (placeholders until Sagnik approves) |
 | `store/` | zustand: session, connectivity (offline, paused), wake, settings |
-| `theme/` | Daylight and Night palettes with the same tokens; `useColors()` picks one from the phone |
+| `theme/` | one dark palette (warm charcoal, coral and amber), dark only like Save n Spend; screens read it with `useColors()` |
 | `scripts/` | `build-ipa.sh`, `build-icons.sh` |
 
 ## Rules the code keeps
