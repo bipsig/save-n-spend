@@ -1,10 +1,10 @@
 import { z } from "./z";
-import { timeZone } from "./fields";
+import { oneLine, timeZone } from "./fields";
 
 // Sign-up keeps its own 2-character name rule (NAME_MIN is 1 for people, bills and trips).
 // `.min()` runs before `.trim()`, as it always has, so the same names pass as before.
 const registerBody = z.object({
-  name: z.string().min(2, "Name needs at least 2 characters").trim(),
+  name: z.preprocess(oneLine, z.string().min(2, "Name needs at least 2 characters").trim()),
   email: z.string().email("Enter a valid email"),
   password: z.string().min(8, "Password needs at least 8 characters"),
   // The signing-up device's own zone, so the very first month the user looks at is
