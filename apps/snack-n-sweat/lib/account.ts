@@ -5,7 +5,11 @@ import type { AuthReply, ConsentReply, EraseReply } from '@/lib/api/contract'
 import { sendKeyed } from '@/lib/idempotency'
 import { NOTICE_VERSION } from '@/lib/notice'
 import { loginBody, phoneZone, registerBody, type SignUpFields } from '@/lib/signUp'
+import { create } from 'zustand'
 import { useSession } from '@/store/session'
+
+/** A line Welcome shows once after the account is gone. */
+export const useFarewell = create<{ message: string | null }>(() => ({ message: null }))
 
 export const signUp = async (fields: SignUpFields): Promise<void> => {
   const reply = await post<AuthReply>('/auth/register', registerBody(fields, phoneZone()))
@@ -34,6 +38,7 @@ export const signOut = async (): Promise<void> => {
 /** Withdraws consent: deletes the account and erases its data (design 2.8). */
 export const deleteAccount = async (password: string): Promise<EraseReply> => {
   const { data: reply } = await request<EraseReply>('DELETE', '/me', { password })
+  useFarewell.setState({ message: 'Account deleted and your data erased' })
   await useSession.getState().signOut()
   return reply
 }

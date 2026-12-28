@@ -19,7 +19,7 @@ const Row = ({ icon, label, onPress, danger }: { icon: IconName; label: string; 
   </Pressable>
 )
 
-// More (design 2.1): privacy mode, account. Goals, export and the rest of Settings come after M1.
+// More (design 2.1): privacy mode, Account, sign out. Goals, export and the rest of Settings come after M1.
 export default function More() {
   const c = useColors()
   const user = useSession((s) => s.user)
@@ -39,8 +39,8 @@ export default function More() {
           </View>
         </View>
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
+          <Row icon="account" label="Account" onPress={() => router.push('/account')} />
           <Row icon="signOut" label="Sign out" onPress={() => void signOut()} />
-          <Row icon="delete" label="Delete account and erase" danger onPress={() => router.push('/delete-account')} />
         </View>
       </ScrollView>
     </SafeAreaView>

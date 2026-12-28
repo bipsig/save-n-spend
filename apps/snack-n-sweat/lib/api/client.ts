@@ -138,7 +138,8 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
     }
     connectivity.reportPaused(false)
     if (cacheable && res.status !== 304) void offlineCache.write(path, parsed.data, owner)
-    if (method !== 'GET') onWrite(path)
+    // Signing out and erasing the account end the session: nothing is left to refetch.
+    if (method !== 'GET' && !path.startsWith('/auth/') && !(method === 'DELETE' && path === '/me')) onWrite(path)
     return { data: parsed.data as T, fetchedAt: Date.now(), fromCache: false, status: res.status, headers: res.headers }
   }
 

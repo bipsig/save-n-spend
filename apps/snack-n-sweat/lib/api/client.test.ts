@@ -135,6 +135,20 @@ test("a 204 reads as null and an Idempotency-Key is sent when given", async () =
   assert.equal(seen["Idempotency-Key"], "k1");
 });
 
+test("a write marks reads stale, except signing out and erasing the account", async () => {
+  const { setOnWrite } = require("@/lib/api/client") as typeof import("@/lib/api/client");
+  const seen: string[] = [];
+  setOnWrite((path) => seen.push(path));
+  answer = () => ok({ meal: {} }, 201);
+  await post("/meals", {});
+  answer = () => ok({ erased: {} });
+  await request("DELETE", "/me", { password: "pw" });
+  answer = () => new Response(null, { status: 204 });
+  await post("/auth/logout", { refreshToken: "r1" });
+  assert.deepEqual(seen, ["/meals"]);
+  setOnWrite(() => {});
+});
+
 test("tokenOwner reads the token's sub, and nothing from a malformed token", () => {
   assert.equal(tokenOwner(jwt("abc", 1)), "abc");
   assert.equal(tokenOwner("not-a-token"), null);

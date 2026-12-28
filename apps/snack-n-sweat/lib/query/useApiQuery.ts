@@ -24,6 +24,12 @@ setOnWrite(() => {
   void queryClient.invalidateQueries()
 })
 
+// Signed out (or the account deleted): drop every answer, so nothing refetches without a token
+// and the next account starts empty.
+useSession.subscribe((state, prev) => {
+  if (prev.status === 'authed' && state.status !== 'authed') queryClient.clear()
+})
+
 // Back online: what's on screen refetches once.
 useConnectivity.subscribe((state, prev) => {
   if (prev.offline && !state.offline) void queryClient.invalidateQueries()
