@@ -1,0 +1,118 @@
+import { createHash, randomBytes } from "crypto";
+import type { ClientSession, Types } from "mongoose";
+import type { AuthTokens } from "@save-n-spend/types";
+import {
+    ACCESS_TOKEN_TTL_SECONDS, MAX_SESSIONS, REFRESH_GRACE_SECONDS, REFRESH_TOKEN_TTL_DAYS, RETIRED_TOKENS_KEPT,
+} from "../constants";
+import Session from "../models/Session";
+import User, { type IUser } from "../models/User";
+import { generateAccessToken } from "../utils/generateAccessToken";
+
+// Refresh sessions (gaps row 249, .audit/design-sns-249-refresh.md section 5).
+
+export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex");
+
+export const newRefreshToken = (): { token: string; hash: string } => {
+    const token = randomBytes(32).toString("base64url");
+    return { token, hash: hashToken(token) };
+};
+
+const expiry = (from: Date): Date => new Date(from.getTime() + REFRESH_TOKEN_TTL_DAYS * 86_400_000);
+
+type Signer = Pick<IUser, "_id" | "name" | "email">;
+
+const tokensFor = (user: Signer, sid: Types.ObjectId, refreshToken: string, loginTime: Date): AuthTokens => ({
+    accessToken: generateAccessToken(user, { sid: String(sid), loginTime }),
+    refreshToken,
+    expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+});
+
+/** An access token for a session that keeps its refresh token (change password). */
+export const accessFor = (user: Signer, sid: string, loginTime: Date): Pick<AuthTokens, "accessToken" | "expiresIn"> => ({
+    accessToken: generateAccessToken(user, { sid, loginTime }),
+    expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+});
+
+/** A new session for a phone that just signed in. Past MAX_SESSIONS the oldest go. */
+export const startSession = async (user: Signer, { session }: { session?: ClientSession } = {}): Promise<AuthTokens> => {
+    const now = new Date();
+    const { token, hash } = newRefreshToken();
+    const [created] = await Session.create([{ userId: user._id, tokenHash: hash, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) }], { session });
+    const extra = await Session.find({ userId: user._id }, { _id: 1 }, { session }).sort({ createdAt: -1, _id: -1 }).skip(MAX_SESSIONS).lean();
+    if (extra.length) await Session.deleteMany({ _id: { $in: extra.map((s) => s._id) } }, { session });
+    return tokensFor(user, created._id, token, now);
+};
+
+/**
+ * Deletes the user's sessions (all, or all but `except`), then returns the cutoff to stamp as
+ * `tokensValidAfter`. Read after the delete and 1 ms on, because protect's test is strict: a
+ * refresh that wrote before the delete signed its token with an earlier time, so it is refused.
+ * Tokens the caller issues itself should be signed with the cutoff.
+ */
+export const wipeSessions = async (userId: Types.ObjectId | string, { except, session }: { except?: string; session?: ClientSession } = {}): Promise<Date> => {
+    await Session.deleteMany({ userId, ...(except ? { _id: { $ne: except } } : {}) }, { session });
+    return new Date(Date.now() + 1);
+};
+
+export type RotateResult = { ok: true; tokens: AuthTokens } | { ok: false; replayed: boolean };
+
+/**
+ * Swaps a refresh token for a new pair (design 5.3): the current token rotates in one write, so
+ * two refreshes with it can't both win; the token just replaced is still taken for a couple of
+ * minutes, for a phone whose reply was lost; any older token of the session is a replay, which
+ * ends the session and every access token issued so far.
+ *
+ * shortcut: only the last RETIRED_TOKENS_KEPT tokens per session are remembered; an older one is
+ * "unknown" (401 without ending the session). Keep every hash if hourly refreshes make that matter.
+ */
+export const rotateSession = async (refreshToken: string): Promise<RotateResult> => {
+    const now = new Date();
+    const hash = hashToken(refreshToken);
+    const next = newRefreshToken();
+    const live = { expiresAt: { $gt: now } };
+
+    let rotated = await Session.findOneAndUpdate(
+        { tokenHash: hash, ...live },
+        {
+            $set: { tokenHash: next.hash, previousHash: hash, rotatedAt: now, lastUsedAt: now, expiresAt: expiry(now) },
+            $push: { retiredHashes: { $each: [hash], $slice: -RETIRED_TOKENS_KEPT } },
+        },
+        { new: true },
+    ).lean();
+
+    // From the token nobody received, retired in the same write (a pipeline stage reads the
+    // document as it was). `rotatedAt` stays, so retries don't stretch the window.
+    rotated ??= await Session.findOneAndUpdate(
+        { previousHash: hash, rotatedAt: { $gt: new Date(now.getTime() - REFRESH_GRACE_SECONDS * 1000) }, ...live },
+        [{
+            $set: {
+                tokenHash: next.hash, lastUsedAt: now, expiresAt: expiry(now),
+                retiredHashes: { $slice: [{ $concatArrays: ["$retiredHashes", ["$tokenHash"]] }, -RETIRED_TOKENS_KEPT] },
+            },
+        }],
+        { new: true },
+    ).lean();
+
+    if (rotated) {
+        const user = await User.findById(rotated.userId).select("name email deactivatedAt").lean();
+        if (!user || user.deactivatedAt) {
+            await Session.deleteMany({ userId: rotated.userId });
+            return { ok: false, replayed: false };
+        }
+        return { ok: true, tokens: tokensFor(user, rotated._id, next.token, now) };
+    }
+
+    const replayed = await Session.findOne({ retiredHashes: hash }, { userId: 1 }).lean();
+    if (replayed) {
+        await Session.deleteOne({ _id: replayed._id });
+        const cutoff = new Date(Date.now() + 1);
+        await User.updateOne({ _id: replayed.userId }, { $set: { tokensValidAfter: cutoff, tokenKept: null } });
+        return { ok: false, replayed: true };
+    }
+    return { ok: false, replayed: false };
+};
+
+/** Ends the session this refresh token is the current token of, if any. */
+export const endSession = async (refreshToken: string): Promise<void> => {
+    await Session.deleteOne({ tokenHash: hashToken(refreshToken) });
+};
