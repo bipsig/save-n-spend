@@ -6,9 +6,31 @@ import { snwConnection } from "../../src/config/db";
 import { ERASED_COLLECTIONS, KEPT_COLLECTIONS, eraseUser } from "../../src/services/eraseService";
 import { AUTH_MESSAGES } from "../../src/middleware/authMiddleware";
 import { CONSENT_MESSAGE } from "../../src/middleware/requireConsent";
+import Session from "../../src/models/Session";
+import { rotateSession, type RotateResult } from "../../src/services/sessionService";
 
 const api = useTestApi();
 const oid = (id: string) => new Types.ObjectId(id);
+
+/**
+ * Runs `during` once, right before the next `Session.deleteMany`: a refresh from another phone
+ * that lands while a sign-out-everywhere (close, change password) is in flight. Deterministic:
+ * the refresh always runs at that point, no timing involved.
+ */
+const beforeNextSessionWipe = (during: () => Promise<void>): void => {
+    const original = Session.deleteMany;
+    const patched = async function (this: unknown, ...args: unknown[]) {
+        Session.deleteMany = original;
+        await during();
+        return (original as (...a: unknown[]) => unknown).apply(Session, args);
+    };
+    Session.deleteMany = patched as unknown as typeof Session.deleteMany;
+};
+
+/** Refreshes `refreshToken` straight through the service, as POST /auth/refresh does. */
+const refreshInto = (refreshToken: string, out: { result?: RotateResult }) => async () => {
+    out.result = await rotateSession(refreshToken);
+};
 
 describe("PATCH /me", () => {
     it("changes name, zone and the model switch, and nothing else", async () => {
@@ -89,6 +111,23 @@ describe("change password", () => {
         assert.equal((await api.send("POST", "/auth/login", { email: u.email, password: "brand-new-pass" })).status, 200);
         api.resetLimits();
         assert.equal((await api.send("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "x".repeat(10) })).status, 401, "no token");
+        api.resetLimits();
+    });
+
+    it("a refresh from another phone that lands during the change is signed out too", async () => {
+        const u = await api.user("pw-race");
+        const phone2 = await api.send("POST", "/auth/login", { email: u.email, password: PASSWORD });
+        api.resetLimits();
+        const raced: { result?: RotateResult } = {};
+        beforeNextSessionWipe(refreshInto(phone2.json.data.refreshToken, raced));
+        const r = await u.send("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "brand-new-pass" });
+        assert.equal(r.status, 200, r.text);
+        api.resetLimits();
+        assert.ok(raced.result?.ok, "the refresh won the race");
+        const pair = raced.result.ok ? raced.result.pair : { accessToken: "", refreshToken: "" };
+        assert.equal((await client(api.base, () => pair.accessToken)("GET", "/me")).status, 401, "its access token falls before the cutoff");
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: pair.refreshToken })).status, 401, "its session is gone");
+        assert.equal((await client(api.base, () => r.json.data.accessToken)("GET", "/me")).status, 200, "the changing phone keeps its new pair");
         api.resetLimits();
     });
 });
@@ -177,6 +216,36 @@ describe("DELETE /me and eraseUser", () => {
         assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: a.refreshToken })).status, 401, "so does the old refresh token");
         const logs = await api.db().collection("snw_consentlogs").find({ userId: oid(a.id) }).toArray();
         assert.deepEqual(logs.map((l) => l.action), ["given"], "closing is not an erase");
+        api.resetLimits();
+    });
+
+    it("DELETE /me: a refresh that lands during the close gets a token that stays dead after the reopen", async () => {
+        const A_PASS = "a-own-pass-78";
+        const a = await api.user("close-race", { password: A_PASS });
+        const raced: { result?: RotateResult } = {};
+        beforeNextSessionWipe(refreshInto(a.refreshToken, raced));
+        const r = await a.send("DELETE", "/me", { password: A_PASS });
+        assert.equal(r.status, 204, r.text);
+        api.resetLimits();
+        assert.ok(raced.result?.ok, "the refresh won the race");
+        const pair = raced.result.ok ? raced.result.pair : { accessToken: "", refreshToken: "" };
+        const raceToken = client(api.base, () => pair.accessToken);
+        assert.equal((await raceToken("GET", "/me")).json.message, AUTH_MESSAGES.closed, "refused while closed");
+
+        const login = await api.send("POST", "/auth/login", { email: a.email, password: A_PASS });
+        assert.equal(login.status, 200, login.text);
+        api.resetLimits();
+        const after = await raceToken("GET", "/me");
+        assert.deepEqual([after.status, after.json.message], [401, AUTH_MESSAGES.sessionEnded], "still refused after the reopen");
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: pair.refreshToken })).status, 401, "its session is gone");
+        api.resetLimits();
+    });
+
+    it("a refresh on a closed account is refused even if its session were still there", async () => {
+        const u = await api.user("closed-refresh");
+        await api.db().collection("snw_users").updateOne({ _id: oid(u.id) }, { $set: { deactivatedAt: new Date() } });
+        assert.deepEqual(await rotateSession(u.refreshToken), { ok: false, reused: false });
+        assert.equal((await api.send("POST", "/auth/refresh", { refreshToken: u.refreshToken })).status, 401);
         api.resetLimits();
     });
 
