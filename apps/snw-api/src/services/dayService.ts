@@ -6,15 +6,13 @@ import UserModel from "../models/User";
 import WeightModel from "../models/Weight";
 import WorkoutModel from "../models/Workout";
 import { AppError } from "../utils/AppError";
-import { notFound } from "../utils/messages";
+import { MESSAGES, notFound } from "../utils/messages";
 import { addDays, dayKeyInZone, isoWeekday } from "../utils/timezone";
 import { mealDto } from "./mealService";
 
-const FUTURE = "That date is in the future";
-
 /** Today in the zone; a day after it is refused (one day of slack for a phone across a date line). */
 export const refuseFuture = (day: string, zone: string): void => {
-    if (day > addDays(dayKeyInZone(new Date(), zone), 1)) throw new AppError(400, FUTURE, { code: "invalid_input", issues: [{ path: "day", message: FUTURE }] });
+    if (day > addDays(dayKeyInZone(new Date(), zone), 1)) throw new AppError(400, MESSAGES.futureDay, { code: "invalid_input", issues: [{ path: "day", message: MESSAGES.futureDay }] });
 };
 
 export const putWeight = async (userId: Types.ObjectId, zone: string, day: string, weightG: number): Promise<WeightEntry> => {

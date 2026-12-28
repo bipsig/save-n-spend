@@ -11,10 +11,10 @@ import { cutoffAfterWipe, startSession } from "../services/sessionService";
 import { AppError } from "../utils/AppError";
 import { userDto } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
+import { MESSAGES } from "../utils/messages";
 import * as reply from "../utils/response";
 
-const WRONG_PASSWORD = "That password isn't right";
-const wrongPassword = (path: string) => new AppError(400, WRONG_PASSWORD, { code: "wrong_password", issues: [{ path, message: WRONG_PASSWORD }] });
+const wrongPassword = (path: string) => new AppError(400, MESSAGES.wrongPassword, { code: "wrong_password", issues: [{ path, message: MESSAGES.wrongPassword }] });
 
 /** The signed-in user with the password hash, for the routes that check it. */
 const loadUser = async (req: Request) => {

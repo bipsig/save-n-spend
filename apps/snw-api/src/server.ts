@@ -1,6 +1,6 @@
 import "./config/env";
 import express from "express";
-import { createSnwApp } from "./app";
+import app from "./app";
 import { connectSnwDB } from "./config/db";
 import { routeNotFound } from "./middleware/errorHandler";
 
@@ -14,7 +14,7 @@ const HOST = process.env.HOST || (process.env.NODE_ENV === "production" || proce
 
 const server = express();
 server.set("trust proxy", 1);
-server.use("/snw", createSnwApp());
+server.use("/snw", app);
 server.use(routeNotFound);
 
 // Listen first, then connect (never rejects; retries until the database answers).

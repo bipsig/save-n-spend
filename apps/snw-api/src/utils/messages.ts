@@ -3,6 +3,8 @@
 // sentences; the app's words; never field names, ids, figures, food names, emails, library or
 // HTTP text.
 
+import { CAPS } from "../constants";
+
 /** `notFound("meal")` → "That meal doesn't exist any more". For an id in the URL. */
 export const notFound = (thing: string): string => `That ${thing} doesn't exist any more`;
 
@@ -27,6 +29,16 @@ export const MESSAGES = {
     idempotencyInProgress: "This is still being saved. Wait a moment and try again",
     idempotencyMismatch: "This doesn't match what was sent before. Please update the app",
     alreadySaved: "This was already saved",
+    emailTaken: "An account with this email already exists. Sign in instead",
+    wrongCredentials: "That email and password don't match",
+    wrongPassword: "That password isn't right",
+    futureDay: "That date is in the future",
+    mealSaved: "This meal is already saved",
+    workoutSaved: "This workout is already saved",
+    mealsPerDayCap: `You can log up to ${CAPS.mealsPerDay} meals a day`,
+    usualMealsCap: `You can keep up to ${CAPS.usualMeals} usual meals`,
+    myFoodsCap: `You can keep up to ${CAPS.myFoods} of your own dishes`,
+    workoutsPerDayCap: `You can log up to ${CAPS.workoutsPerDay} workouts a day`,
 } as const;
 
 /** What breaks the message rules, or [] when it reads right. For tests. */

@@ -5,7 +5,7 @@ import WeightModel from "../models/Weight";
 import WorkoutModel, { type IWorkout } from "../models/Workout";
 import { SPORT_NEEDED, SPORT_ONLY_FOR_SPORT } from "../schemas/workoutSchema";
 import { AppError } from "../utils/AppError";
-import { notFound } from "../utils/messages";
+import { MESSAGES, notFound } from "../utils/messages";
 import { dayKeyInZone } from "../utils/timezone";
 import { activityFor, burnedKcal } from "./activities";
 
@@ -40,12 +40,9 @@ export const estimate = async (userId: Types.ObjectId, w: Shape): Promise<Pick<I
     };
 };
 
-const PER_DAY = `You can log up to ${CAPS.workoutsPerDay} workouts a day`;
-const SAVED = "This workout is already saved";
-
 const checkDayCap = async (userId: Types.ObjectId, day: string, except?: Types.ObjectId): Promise<void> => {
     const n = await WorkoutModel.countDocuments({ userId, day, ...(except ? { _id: { $ne: except } } : {}) });
-    if (n >= CAPS.workoutsPerDay) throw AppError.limitReached(PER_DAY);
+    if (n >= CAPS.workoutsPerDay) throw AppError.limitReached(MESSAGES.workoutsPerDayCap);
 };
 
 export type WorkoutInput = { clientId: string; at: Date; kind: WorkoutKind; sport?: Sport | null; minutes: number; effort: Effort; note?: string | null };
@@ -61,7 +58,7 @@ export const createWorkout = async (userId: Types.ObjectId, zone: string, input:
         return workoutDto(doc.toObject());
     }
     catch (err) {
-        if ((err as { code?: number }).code === 11000) throw new AppError(409, SAVED, { code: "duplicate" });
+        if ((err as { code?: number }).code === 11000) throw new AppError(409, MESSAGES.workoutSaved, { code: "duplicate" });
         throw err;
     }
 };

@@ -5,7 +5,6 @@ import type { Server } from "http";
 import { after, before } from "node:test";
 import express from "express";
 import type { MongoMemoryReplSet } from "mongodb-memory-server-core";
-import { createSnwApp } from "../src/app";
 import { connectSnwDB, isLoopbackUri, snwConnection } from "../src/config/db";
 import { routeNotFound } from "../src/middleware/errorHandler";
 import { authLimiter, refreshLimiter } from "../src/middleware/rateLimiter";
@@ -78,11 +77,14 @@ export const startTestApi = async (): Promise<TestApi> => {
     process.env.SNW_MONGO_URI = await mongoUri();
     const dbName = `snack-n-sweat-test-${process.pid}-${randomBytes(3).toString("hex")}`;
     process.env.SNW_DB_NAME = dbName;
+    // Loaded here, not at the top: app.ts checks the database settings on import, so they are
+    // set first. Before the index build below, so every model is registered.
+    const { default: app } = await import("../src/app");
     await connectSnwDB();
     await Promise.all(snwConnection.modelNames().map((n) => snwConnection.model(n).init()));
 
     const outer = express();
-    outer.use("/snw", createSnwApp());
+    outer.use("/snw", app);
     outer.use(routeNotFound);
     const server: Server = await new Promise((resolve) => { const s = outer.listen(0, "127.0.0.1", () => resolve(s)); });
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
