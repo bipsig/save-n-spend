@@ -7,6 +7,7 @@ import apiRouter from './routes/router';
 import { errorHandler, routeNotFound } from './middleware/errorHandler';
 import { requireJsonBody } from './middleware/requireJsonBody';
 import { requestLogger } from './middleware/requestLogger';
+import { mountSnw } from './snwHost';
 
 // The Express app without a port or a database: server.ts listens and connects; the tests
 // mount it on an in-memory database (test/harness.ts).
@@ -15,6 +16,7 @@ const app = express();
 // Render (and most hosts) sit behind a proxy — trust the first hop so
 // express-rate-limit keys off the real client IP, not the proxy's.
 app.set('trust proxy', 1);
+mountSnw(app);
 
 // Exposed so the app can read the reference off a response and put it in an error message.
 app.use (cors({ exposedHeaders: ['X-Request-Id'] }));
