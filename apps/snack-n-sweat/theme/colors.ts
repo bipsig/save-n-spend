@@ -10,6 +10,7 @@ export const colors = {
   line: 'rgba(255,220,200,0.10)',
   lineSoft: 'rgba(255,220,200,0.06)',
 
+  gray400: '#7D695B',
   bg: '#1C130E',
   bgDeep: '#140D09',
   card: '#271B14',
@@ -19,10 +20,26 @@ export const colors = {
   fieldBorder: 'rgba(255,220,200,0.14)',
   track: 'rgba(255,220,200,0.10)',
   tabBar: 'rgba(23,15,11,0.96)',
-  scrim: 'rgba(8,5,3,0.55)',
+  scrim: '#080503',
+
+  // Save n Spend's roles in this palette: glass cards, gradient plates, the ambient glow.
+  glass: 'rgba(255,220,200,0.10)',
+  glassBorder: 'rgba(255,220,200,0.14)',
+  onGradientDim: 'rgba(255,255,255,0.72)',
+  sheetTop: '#33241A',
+  sheetBottom: '#1F160F',
+  stripBg: '#2A1D15',
+  toastTop: '#36271D',
+  toastBottom: '#22180F',
+  glowDeep: '#E2502E',
+  glowAccent: '#F59A2D',
 
   primary: '#FF8A5B',
   primarySoft: 'rgba(255,138,91,0.16)',
+  primaryInk: '#7A2A12',
+  accent: '#F0603C',
+  accentLight: '#FF9A5A',
+  accentSoft: 'rgba(255,138,91,0.18)',
   onBrand: '#FFFFFF',
   brandLight: '#FF9A5A',
   brandDeep: '#F0603C',
@@ -30,8 +47,10 @@ export const colors = {
 
   success: '#34E0A1',
   successSoft: 'rgba(52,224,161,0.16)',
+  successDeep: '#12B981',
   danger: '#FF6B74',
   dangerSoft: 'rgba(255,107,116,0.16)',
+  dangerDeep: '#F5525C',
   warning: '#FFB15C',
   warningSoft: 'rgba(255,177,92,0.16)',
 } as const
