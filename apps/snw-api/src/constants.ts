@@ -11,3 +11,22 @@ export const REFRESH_TOKEN_TTL_DAYS = 30;
 export const MAX_SESSIONS = 10;
 /** Rotated refresh tokens remembered per session for reuse detection. */
 export const RETIRED_TOKENS_KEPT = 20;
+
+/** Caps (design 3). Each is a zod check or a count, with a plain message. */
+export const CAPS = {
+    itemsPerMeal: 20,
+    mealText: 300,
+    itemKcal: 5_000,
+    mealKcal: 10_000,
+    mealsPerDay: 50,
+    usualMeals: 30,
+    myFoods: 500,
+    workoutsPerDay: 20,
+    workoutNote: 140,
+    /** Longest range a list reads at once. */
+    listDays: 92,
+} as const;
+
+/** Per-user limits on data routes, a minute each. */
+export const USER_READS_PER_MINUTE = 120;
+export const USER_WRITES_PER_MINUTE = 30;

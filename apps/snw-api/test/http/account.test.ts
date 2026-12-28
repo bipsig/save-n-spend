@@ -98,10 +98,10 @@ describe("DELETE /me", () => {
         const userId = oid(u.id);
         const db = api.db();
         const at = new Date();
-        await db.collection("meals").insertMany([{ userId, day: "2026-12-28", kcal: 420 }, { userId, day: "2026-12-27", kcal: 610 }]);
+        await db.collection("meals").insertMany([{ userId, day: "2026-12-28", kcal: 420, clientId: "seed-meal-1" }, { userId, day: "2026-12-27", kcal: 610, clientId: "seed-meal-2" }]);
         await db.collection("usualmeals").insertOne({ userId, name: "Usual breakfast" });
         await db.collection("myfoods").insertOne({ userId, key: "poha" });
-        await db.collection("workouts").insertOne({ userId, day: "2026-12-28", minutes: 45 });
+        await db.collection("workouts").insertOne({ userId, day: "2026-12-28", minutes: 45, clientId: "seed-workout-1" });
         await db.collection("weights").insertOne({ userId, day: "2026-12-28", weightG: 70000 });
         await db.collection("days").insertOne({ userId, day: "2026-12-28", waterGlasses: 5 });
         await db.collection("requestlogs").insertOne({ userId, route: "GET /snw/api/v1/day", createdAt: at });
