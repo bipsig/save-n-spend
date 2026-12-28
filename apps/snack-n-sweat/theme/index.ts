@@ -1,11 +1,23 @@
-export { colors, useColors, withAlpha } from './colors'
-export { spacing, radius, touchTarget } from './spacing'
-export { fontWeight, fontSize, caps } from './typography'
-export { shadows } from './shadows'
-export { gradients, slotGradients } from './gradients'
+import { colors, useColors, withAlpha } from './colors'
+import { spacing, radius, touchTarget } from './spacing'
+import { fontWeight, fontSize, caps } from './typography'
+import { shadows } from './shadows'
+import { gradients, slotGradients, chipGradients, chipInk, chipGlow, barGradients, chipTintFor } from './gradients'
+
+export const theme = {
+  colors,
+  spacing,
+  radius,
+  fontWeight,
+  fontSize,
+  shadows,
+  gradients,
+} as const
+
+export { colors, useColors, withAlpha, spacing, radius, touchTarget, fontWeight, fontSize, caps, shadows, gradients, slotGradients, chipGradients, chipInk, chipGlow, barGradients, chipTintFor }
 
 export type { ColorToken, Palette } from './colors'
 export type { SpacingToken, RadiusToken } from './spacing'
 export type { FontWeightToken, FontSizeToken, CapsSize } from './typography'
 export type { ShadowToken } from './shadows'
-export type { GradientToken } from './gradients'
+export type { GradientToken, ChipTint } from './gradients'

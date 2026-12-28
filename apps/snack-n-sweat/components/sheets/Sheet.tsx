@@ -1,6 +1,6 @@
 import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { radius, spacing, useColors } from '@/theme'
+import { radius, spacing, useColors, withAlpha } from '@/theme'
 
 type Props = { visible: boolean; onClose: () => void; children: React.ReactNode; label: string }
 
@@ -11,7 +11,7 @@ export default function Sheet({ visible, onClose, children, label }: Props) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <Pressable style={[styles.flex, { backgroundColor: c.scrim }]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        <Pressable style={[styles.flex, { backgroundColor: withAlpha(c.scrim, 0.55) }]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <View style={[styles.sheet, { backgroundColor: c.sheet, paddingBottom: insets.bottom + spacing.lg }]} accessibilityViewIsModal accessibilityLabel={label}>
           <View style={[styles.grip, { backgroundColor: c.track }]} />
           {children}
