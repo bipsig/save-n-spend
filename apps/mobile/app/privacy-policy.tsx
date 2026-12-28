@@ -27,6 +27,7 @@ const SECTIONS: Section[] = [
     body: [
       "Your name, email, and the money data you enter: accounts, transactions, categories, budgets, bills, and goals. That's it — we don't ask for a phone number, an address, or a date of birth, because none of them make the app work.",
       "We never connect to your bank. Every figure in the app is one you typed, which is also why nothing here can be read from your bank without you.",
+      "Reports you send from Report a problem: what you wrote and the device details you left ticked. Only the developer reads them.",
     ],
   },
   {

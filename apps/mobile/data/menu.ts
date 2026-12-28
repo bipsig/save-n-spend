@@ -29,6 +29,8 @@ export const screenTitles = {
   categories: "Categories",
   settings: "Settings",
   help: "Help & FAQ",
+  feedback: "Report a problem",
+  myReports: "My reports",
 } as const;
 
 // YOUR MONEY — the destinations that live off the tab bar.
@@ -49,6 +51,7 @@ export const moneyItems: MoreItem[] = [
 export const appItems: MoreItem[] = [
   { key: "settings", label: screenTitles.settings, icon: "settings", tint: "blue", path: "/settings" },
   { key: "help", label: screenTitles.help, icon: "help", tint: "teal", path: "/help" },
+  { key: "feedback", label: screenTitles.feedback, icon: "feedback", tint: "pink", path: "/feedback" },
 ];
 
 export default moneyItems;

@@ -41,6 +41,7 @@ import { useCategoryStore } from "@/store/categories";
 import { useSession } from "@/store/session";
 import { AUTO_LOCK_DELAYS, autoLockLabel, useSettings, type AutoLockSeconds } from "@/store/settings";
 import { APP_VERSION, useWhatsNewState } from "@/store/whatsNew";
+import { useRepliesLabel } from "@/lib/feedbackApi";
 import { toast } from "@/store/toast";
 import { spacing, colors, withAlpha } from "@/theme";
 import type { BillReminderLead } from "@save-n-spend/types";
@@ -181,6 +182,8 @@ const SettingsScreen = () => {
   // The NEW tag clears once this version's notes are seen: by opening What's new or
   // dismissing the post-update sheet.
   const { showNewTag } = useWhatsNewState(APP_VERSION);
+  const replies = useRepliesLabel();
+  const openFeedback = () => router.push({ pathname: "/feedback", params: { from: "/settings" } });
   const diagnostics = useSettings((s) => s.diagnostics);
 
   return (
@@ -462,6 +465,26 @@ const SettingsScreen = () => {
           label={screenTitles.help}
           onPress={() => router.push("/help")}
         />
+        {replies ? (
+          <SettingsRow
+            kind="value"
+            icon="feedback"
+            tint="pink"
+            label={screenTitles.feedback}
+            sub="Something broken, or something you'd like"
+            value={replies}
+            onPress={openFeedback}
+          />
+        ) : (
+          <SettingsRow
+            kind="nav"
+            icon="feedback"
+            tint="pink"
+            label={screenTitles.feedback}
+            sub="Something broken, or something you'd like"
+            onPress={openFeedback}
+          />
+        )}
         <SettingsRow
           kind="nav"
           icon="policy"

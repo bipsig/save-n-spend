@@ -9,6 +9,8 @@ import { haptics } from "@/lib/haptics";
 import type { IconName } from "@/lib/icons";
 import type { ChipTint } from "@/theme/gradients";
 import { screenTitles } from "@/data/menu";
+import { router } from "expo-router";
+import Button from "@/components/ui/Button";
 import { spacing, colors } from "@/theme";
 
 type Faq = {
@@ -160,8 +162,17 @@ const HelpScreen = () => (
     </Card>
 
     <AppText size="xs" color="inkDim" style={styles.footer}>
-      Still stuck? Email sagnik.rik.das@gmail.com and describe what you expected to
-      happen — that&apos;s usually enough to find it.
+      Still stuck? Tell us what you expected to happen. That&apos;s usually enough to find it.
+    </AppText>
+    <Button
+      label={screenTitles.feedback}
+      icon="feedback"
+      variant="secondary"
+      onPress={() => router.push({ pathname: "/feedback", params: { from: "/help" } })}
+    />
+    {/* For the one case the form can't serve: reports are sent signed in. */}
+    <AppText size="xs" color="inkDim" style={styles.footer}>
+      Can&apos;t sign in? Email sagnik.rik.das@gmail.com
     </AppText>
   </ScreenScaffold>
 );

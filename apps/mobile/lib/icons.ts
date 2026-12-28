@@ -77,6 +77,11 @@ export const iconMap = {
 
   // More / settings hub
   help: 'help-outline',
+  feedback: 'feedback',
+  bug: 'bug-report',
+  list: 'list',
+  inbox: 'inbox',
+  layers: 'layers',
   logout: 'logout',
   star: 'star-border',
 

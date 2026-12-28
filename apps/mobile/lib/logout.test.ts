@@ -20,6 +20,7 @@ const launch = (opts: { deleteFails?: boolean; flushFails?: boolean } = {}) => {
   fake("@/store/pendingDeletes", { usePendingDeletes: { getState: () => ({ flushAll: async () => { order.push("flush"); if (opts.flushFails) throw new Error("x"); } }) } });
   fake("@/lib/push", { detachPush: async () => { order.push("detachPush"); } });
   fake("@/lib/perUser", { clearPerUser: async (id: string) => { order.push(`clearSeen ${id}`); } });
+  fake("@/store/feedback", { clearFeedbackFor: async (id: string) => { order.push(`clearFeedback ${id}`); } });
   fake("@/lib/zone", { deviceZone: () => "Asia/Kolkata" });
   fake("@/lib/api", {
     del: async (path: string) => { order.push(`DELETE ${path}`); if (opts.deleteFails) throw new Error("offline"); return null; },
@@ -32,19 +33,19 @@ const launch = (opts: { deleteFails?: boolean; flushFails?: boolean } = {}) => {
 test("logOut sends held deletes and detaches push while the token works, then signs out", async () => {
   const app = launch();
   await app.profile.logOut();
-  assert.deepEqual(app.order, ["flush", "detachPush", "clearSeen u1", "signOut"]);
+  assert.deepEqual(app.order, ["flush", "detachPush", "clearSeen u1", "clearFeedback u1", "signOut"]);
 });
 
 test("a failed flush never blocks signing out", async () => {
   const app = launch({ flushFails: true });
   await app.profile.logOut();
-  assert.deepEqual(app.order, ["flush", "detachPush", "clearSeen u1", "signOut"]);
+  assert.deepEqual(app.order, ["flush", "detachPush", "clearSeen u1", "clearFeedback u1", "signOut"]);
 });
 
 test("deleting the account goes the same way, and stays signed in when the delete fails", async () => {
   const ok = launch();
   await ok.profile.deleteAccount();
-  assert.deepEqual(ok.order, ["flush", "detachPush", "DELETE /users/me", "clearSeen u1", "signOut"]);
+  assert.deepEqual(ok.order, ["flush", "detachPush", "DELETE /users/me", "clearSeen u1", "clearFeedback u1", "signOut"]);
   const bad = launch({ deleteFails: true });
   await assert.rejects(bad.profile.deleteAccount());
   assert.deepEqual(bad.order, ["flush", "detachPush", "DELETE /users/me"]);

@@ -77,6 +77,7 @@ test("menu rows use the screens' own short names (D3)", () => {
     reviews: "Reviews",
     settings: "Settings",
     help: "Help & FAQ",
+    feedback: "Report a problem",
   });
   assert.equal(screenTitles.activity, "Activity");
   assert.equal(screenTitles.accounts, "Accounts");
