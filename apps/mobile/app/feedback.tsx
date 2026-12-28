@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Device from "expo-device";
 import Constants from "expo-constants";
@@ -7,7 +7,6 @@ import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { FeedbackKind, FeedbackScreen, IFeedback } from "@save-n-spend/types";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import AppSheet from "@/components/sheets/AppSheet";
-import OptionSheet from "@/components/sheets/OptionSheet";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
 import Caps from "@/components/ui/Caps";
@@ -38,7 +37,8 @@ import { useSettings } from "@/store/settings";
 import { APP_VERSION } from "@/store/whatsNew";
 import { colors, radius, spacing } from "@/theme";
 
-type Params = { kind?: string; from?: string; screen?: string; crashRef?: string; followsUp?: string; title?: string };
+// `about`, not `screen`: React Navigation reads a `screen` param as a nested route and drops it.
+type Params = { kind?: string; from?: string; about?: string; crashRef?: string; followsUp?: string; title?: string };
 
 const KIND_KEYS = KINDS.map((k) => k.key);
 const isKind = (v: unknown): v is FeedbackKind => KIND_KEYS.includes(v as FeedbackKind);
@@ -47,7 +47,7 @@ const isScreen = (v: unknown): v is FeedbackScreen => SCREENS.some((s) => s.key 
 /** A new draft from the route's params: the crash screen and "Add more to this" fill it in. */
 const draftFrom = (p: Params): FeedbackDraft => {
   const kind = isKind(p.kind) ? p.kind : "bug";
-  const screen = isScreen(p.screen) ? p.screen : kind === "idea" ? null : screenFromPath(p.from);
+  const screen = isScreen(p.about) ? p.about : kind === "idea" ? null : screenFromPath(p.from);
   return {
     kind, title: p.title ?? "", body: "", screen, unticked: [],
     followsUp: p.followsUp ?? null, crashRef: p.crashRef ?? null, key: makeIdempotencyKey(), signature: null,
@@ -60,7 +60,11 @@ const failedRefs = (entries: { requestId: string; status: number }[]) =>
 const FeedbackScreenView = () => {
   const params = useLocalSearchParams<Params>();
   const userId = useSession((s) => s.user?._id ?? null);
-  const { hydrated, hydrate, draft: saved, saveDraft, clearDraft } = useFeedbackStore();
+  const hydrated = useFeedbackStore((s) => s.hydrated);
+  const hydrate = useFeedbackStore((s) => s.hydrate);
+  const saved = useFeedbackStore((s) => s.draft);
+  const saveDraft = useFeedbackStore((s) => s.saveDraft);
+  const clearDraft = useFeedbackStore((s) => s.clearDraft);
   const offline = useConnectivity((s) => s.offline);
   const privacyMode = useSettings((s) => s.privacyMode);
   const requests = useRequestLog((s) => s.entries);
@@ -77,12 +81,10 @@ const FeedbackScreenView = () => {
   }, [hydrated, draft, prefilled, saved, params]);
 
   const update = (patch: Partial<FeedbackDraft>) => {
-    setDraft((d) => {
-      if (!d) return d;
-      const next = { ...d, ...patch };
-      saveDraft(next);
-      return next;
-    });
+    if (!draft) return;
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    saveDraft(next);
   };
 
   const wasOffline = useRef(offline);
@@ -142,8 +144,9 @@ const FeedbackScreenView = () => {
 
   if (!draft) return <ScreenScaffold {...header}>{null}</ScreenScaffold>;
 
-  const errors = { ...formErrors(draft), ...serverErrors };
-  const valid = !formErrors(draft).title && !formErrors(draft).body;
+  const local = formErrors(draft);
+  const errors = { title: serverErrors.title ?? local.title, body: serverErrors.body ?? local.body };
+  const valid = !local.title && !local.body;
   const items = contextItems(facts, kind);
   const screenName = screenLabel(draft.screen);
 
@@ -185,7 +188,7 @@ const FeedbackScreenView = () => {
         accessibilityLabel="Type of report"
         segments={KINDS}
         value={kind}
-        onChange={(next) => update({ kind: next, ...(next === "idea" && draft.kind !== "idea" && !params.screen ? { screen: null } : {}) })}
+        onChange={(next) => update({ kind: next })}
       />
 
       <ScrollView
@@ -264,15 +267,31 @@ const FeedbackScreenView = () => {
         )}
       </View>
 
-      <OptionSheet
-        ref={screenRef}
-        icon="layers"
-        title={copy.screenLabel}
-        subtitle="Where it happened, or what the idea is about."
-        options={SCREENS.map((s, i) => ({ value: i, label: s.label }))}
-        value={SCREENS.findIndex((s) => s.key === draft.screen)}
-        onPick={(i) => { haptics.select(); update({ screen: SCREENS[i].key }); }}
-      />
+      {/* A list, not OptionSheet's chip row: seventeen choices don't fit one row of chips. */}
+      <AppSheet ref={screenRef} scrollable snapPoints={["70%"]}>
+        <View style={styles.sheetHead}>
+          <AppText size="md" weight="black">{copy.screenLabel}</AppText>
+          <AppText size="sm" color="inkDim">Where it happened, or what the idea is about.</AppText>
+        </View>
+        <View style={styles.items}>
+          {SCREENS.map((s, i) => {
+            const on = s.key === draft.screen;
+            return (
+              <Pressable
+                key={s.key}
+                onPress={() => { haptics.select(); update({ screen: on ? null : s.key }); screenRef.current?.dismiss(); }}
+                style={[styles.item, i > 0 && styles.itemDivider]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={s.label}
+              >
+                <AppText size="sm" weight={on ? "bold" : "regular"} style={styles.flex}>{s.label}</AppText>
+                {on && <Icon name="check" size={18} color="primary" />}
+              </Pressable>
+            );
+          })}
+        </View>
+      </AppSheet>
 
       <AppSheet
         ref={contextRef}

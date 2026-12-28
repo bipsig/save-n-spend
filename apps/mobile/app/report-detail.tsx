@@ -83,7 +83,7 @@ const ReportDetail = ({ report }: { report: IFeedback }) => {
         variant="secondary"
         onPress={() => router.push({
           pathname: "/feedback",
-          params: { kind: report.kind, followsUp: report._id, title: followUpTitle(report.title), ...(report.screen ? { screen: report.screen } : {}) },
+          params: { kind: report.kind, followsUp: report._id, title: followUpTitle(report.title), ...(report.screen ? { about: report.screen } : {}) },
         })}
       />
     </>
