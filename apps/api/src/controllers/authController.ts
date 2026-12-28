@@ -158,9 +158,12 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 // One session per 7-day token: repeating it would pile up sessions and, past MAX_SESSIONS, evict
 // the owner's phones. A repeat before that session's first refresh is a phone whose reply was
 // lost, so it gets that session again with new tokens; after the first refresh it is a 409.
+// The refresh token a restart replaces is kept as dead: that phone never got it, so whoever
+// sends it also holds the 7-day token (a copy that displaced the owner, or the owner displaced
+// by a copy), and the refresh is a replay that ends the session and cuts the 7-day token.
 // shortcut: the mark lives on the session it made, so once that session ends (sign out, 30 idle
 // days, evicted) the same token can move again. Keep moved tokens on the user if that matters.
-// shortcut: a restart drops the unreceived refresh token, but its access token lives out its hour
+// shortcut: a restart kills the unreceived refresh token, but its access token lives out its hour
 // (protect doesn't look up sessions). Stamp a per-session cutoff if that matters.
 export const startSessionFromToken = async (req: Request, res: Response): Promise<void> => {
   const alreadyRenews = () => new AppError(409, MESSAGES.alreadyRenews, { code: "conflict" });

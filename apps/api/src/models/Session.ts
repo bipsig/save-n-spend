@@ -10,6 +10,9 @@ export interface ISession {
     rotatedAt: Date | null;
     /** Earlier tokens of this session, newest last, so one sent again is known as a replay. */
     retiredHashes: string[];
+    /** Tokens a repeated POST /auth/session replaced before any refresh. Only someone who got that
+     *  reply can send one, so it is a replay too. */
+    restartedHashes: string[];
     /** The `loginTime` of the 7-day token POST /auth/session moved here, so it makes only one session. */
     movedFrom: string | null;
     createdAt: Date;
@@ -23,6 +26,7 @@ const SessionSchema = new Schema<ISession>({
     previousHash: { type: String, default: null },
     rotatedAt: { type: Date, default: null },
     retiredHashes: { type: [String], default: [] },
+    restartedHashes: { type: [String], default: [] },
     movedFrom: { type: String, default: null },
     createdAt: { type: Date, default: () => new Date() },
     lastUsedAt: { type: Date, default: () => new Date() },
@@ -32,6 +36,7 @@ const SessionSchema = new Schema<ISession>({
 SessionSchema.index({ tokenHash: 1 }, { unique: true });
 SessionSchema.index({ previousHash: 1 }, { partialFilterExpression: { previousHash: { $type: "string" } } });
 SessionSchema.index({ retiredHashes: 1 });
+SessionSchema.index({ restartedHashes: 1 });
 SessionSchema.index({ userId: 1, createdAt: 1 });
 SessionSchema.index({ userId: 1, movedFrom: 1 }, { unique: true, partialFilterExpression: { movedFrom: { $type: "string" } } });
 SessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
