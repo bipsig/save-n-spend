@@ -16,7 +16,6 @@ import Fab from '@/components/ui/Fab'
 import HoldButton from '@/components/ui/HoldButton'
 import IconButton from '@/components/ui/IconButton'
 import Input from '@/components/ui/Input'
-import KeyboardDoneBar from '@/components/ui/KeyboardDoneBar'
 import SectionHeader from '@/components/ui/SectionHeader'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import StatTile from '@/components/ui/StatTile'
@@ -117,7 +116,6 @@ export default function LookPreview() {
         </View>
         <Input label="Grams" value="80" keyboardType="number-pad" onChangeText={noop} />
       </AppSheet>
-      <KeyboardDoneBar />
     </BottomSheetModalProvider>
   )
 }
