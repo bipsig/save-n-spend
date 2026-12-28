@@ -20,9 +20,6 @@ type Props = {
   /** A second line under the label, read after it. */
   hint?: string
   onComplete?: () => void
-  /** Snack n Sweat's older names for `onComplete` and `durationMs`. */
-  onHeld?: () => void
-  holdMs?: number
 }
 
 // The one action that outranks a tap (Delete account): a second or so during which the
@@ -31,17 +28,15 @@ export default function HoldButton({
   label,
   holdingLabel,
   icon,
-  durationMs,
-  holdMs,
+  durationMs = 1500,
   loading = false,
   disabled = false,
   accessibilityLabel,
   hint,
   onComplete,
-  onHeld,
 }: Props) {
-  const duration = durationMs ?? holdMs ?? 1500
-  const complete = () => (onComplete ?? onHeld)?.()
+  const duration = durationMs
+  const complete = () => onComplete?.()
   const progress = useRef(new Animated.Value(0)).current
   const [holding, setHolding] = useState(false)
   // Only the callback matching the current press counts, never a stale animation's.

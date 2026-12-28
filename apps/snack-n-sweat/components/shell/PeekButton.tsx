@@ -7,8 +7,7 @@ import { useSettings } from "@/store/settings"
 // tap puts the mask back. Absent with privacy mode off, so ScreenHeader can draw it on every
 // screen. The glyph shows what a tap does: an open eye while figures are hidden.
 //
-// Privacy mode itself is switched in More, as in Save n Spend; Snack n Sweat's TabHeader eye
-// toggled the mode instead, until the screens move onto ScreenHeader.
+// Privacy mode itself is switched in More, as in Save n Spend.
 const PeekButton = () => {
   const privacyMode = useSettings((s) => s.privacyMode)
   const peeking = useSettings((s) => s.peeking)

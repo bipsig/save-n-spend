@@ -38,7 +38,7 @@ export default function DeleteAccount() {
       footer={
         <>
           <FormError message={error} />
-          <HoldButton label={busy ? 'Deleting...' : 'Hold to delete'} onComplete={() => void close()} disabled={!password || busy} />
+          <HoldButton label={busy ? 'Deleting...' : 'Hold to delete'} holdingLabel="Keep holding..." accessibilityLabel="Delete account" onComplete={() => void close()} disabled={!password || busy} />
           <AppText size="xs" color="inkDim" style={styles.center}>Hold for a second and a half</AppText>
         </>
       }

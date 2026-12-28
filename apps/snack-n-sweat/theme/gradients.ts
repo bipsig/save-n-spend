@@ -1,5 +1,6 @@
 // Stops for expo-linear-gradient. They sit under white text.
 
+import type { Slot } from '@snack-n-sweat/types'
 import type { ColorToken } from './colors'
 
 export const gradients = {
@@ -9,14 +10,6 @@ export const gradients = {
 } as const
 
 export type GradientToken = keyof typeof gradients
-
-/** The icon chip for each meal slot (mockup 02). */
-export const slotGradients = {
-  breakfast: ['#FFCE7E', '#F59A2D'],
-  lunch: ['#FF9A5A', '#F0603C'],
-  dinner: ['#B0A2FF', '#7C66FF'],
-  snack: ['#F9A8D4', '#EC4899'],
-} as const
 
 // Icon chips, as in Save n Spend: a vivid gradient, a deep-ink glyph and a glow in the chip's
 // own hue. `chipTintFor` maps the role tokens onto a tint.
@@ -79,7 +72,7 @@ export const barGradients: Record<ChipTint, readonly [string, string]> = {
 }
 
 /** Each meal slot's chip tint, for `Icon gradient`. */
-export const slotTints: Record<keyof typeof slotGradients, ChipTint> = {
+export const slotTints: Record<Slot, ChipTint> = {
   breakfast: 'amber',
   lunch: 'orange',
   dinner: 'violet',
