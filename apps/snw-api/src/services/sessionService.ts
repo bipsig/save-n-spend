@@ -38,7 +38,8 @@ export const rotateSession = async (refreshToken: string): Promise<RotateResult>
         { new: true },
     ).lean();
     if (updated) {
-        const user = await User.exists({ _id: updated.userId });
+        // A closed account has no sessions, but refuse it here too rather than rely on that.
+        const user = await User.exists({ _id: updated.userId, deactivatedAt: null });
         if (!user) {
             await Session.deleteMany({ userId: updated.userId });
             return { ok: false, reused: false };
@@ -53,11 +54,22 @@ export const rotateSession = async (refreshToken: string): Promise<RotateResult>
     return { ok: false, reused: false };
 };
 
+/**
+ * Deletes every session of the user, then returns the time to stamp as `tokensValidAfter`. In
+ * that order on purpose: a refresh that wins against the wipe signs its access token with a time
+ * read before it wrote its session, so before the wipe, so at or before this cutoff, and
+ * `protect` refuses it. With the time read first, that token would fall after the cutoff and
+ * outlive the sign-out (rulings check D1).
+ */
+export const cutoffAfterWipe = async (userId: Types.ObjectId, session?: ClientSession): Promise<Date> => {
+    await Session.deleteMany({ userId }, { session });
+    return new Date();
+};
+
 /** Signs the user out everywhere: every session goes, and every access token issued so far is refused. */
-export const endEverySession = async (userId: Types.ObjectId, session?: ClientSession): Promise<number> => {
-    await User.updateOne({ _id: userId }, { $set: { tokensValidAfter: new Date() } }, { session });
-    const r = await Session.deleteMany({ userId }, { session });
-    return r.deletedCount;
+export const endEverySession = async (userId: Types.ObjectId, session?: ClientSession): Promise<void> => {
+    const cutoff = await cutoffAfterWipe(userId, session);
+    await User.updateOne({ _id: userId }, { $set: { tokensValidAfter: cutoff } }, { session });
 };
 
 /** Ends the session this refresh token belongs to, if any. */

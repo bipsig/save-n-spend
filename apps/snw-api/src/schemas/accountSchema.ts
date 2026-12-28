@@ -13,9 +13,9 @@ const changePasswordBody = z.object({
     newPassword,
 });
 
-const eraseBody = z.object({ password: anyPassword });
+const deleteMeBody = z.object({ password: anyPassword });
 
 export const mePatchSchemas = { body: mePatchBody };
 export const consentSchemas = { body: consentInput };
 export const changePasswordSchemas = { body: changePasswordBody };
-export const eraseSchemas = { body: eraseBody };
+export const deleteMeSchemas = { body: deleteMeBody };

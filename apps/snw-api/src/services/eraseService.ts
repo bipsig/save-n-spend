@@ -1,13 +1,20 @@
 import type { Types } from "mongoose";
-import type { EraseReply } from "../contract";
 import { snwConnection } from "../config/db";
 import { CURRENT_NOTICE_VERSION } from "../constants";
 import ConsentLog from "../models/ConsentLog";
 import User from "../models/User";
 import { inTransaction } from "../utils/inTransaction";
 
-/** Every collection that holds a user's data, by the name the erase reply uses. */
-export const ERASED_COLLECTIONS: Record<keyof EraseReply["erased"], string> = {
+// Erasing is not an app action: DELETE /me only closes the account (accountController.deleteMe).
+// This is for the dev seed and for an erase asked for through the data-requests address.
+
+export type ErasedCounts = {
+    meals: number; usualMeals: number; myFoods: number; workouts: number;
+    weights: number; days: number; sessions: number; idempotencyRecords: number;
+};
+
+/** Every collection that holds a user's data, by the name the counts use. */
+export const ERASED_COLLECTIONS: Record<keyof ErasedCounts, string> = {
     meals: "snw_meals",
     usualMeals: "snw_usualmeals",
     myFoods: "snw_myfoods",
@@ -31,11 +38,11 @@ export const KEPT_COLLECTIONS = ["snw_consentlogs", "snw_requestlogs"] as const;
  * user, then the user. Writes `withdrawn` and `erased` consent rows. Touches nothing of any
  * other user, and nothing outside the Snack n Sweat database.
  */
-export const eraseUser = async (userId: Types.ObjectId): Promise<EraseReply> =>
+export const eraseUser = async (userId: Types.ObjectId): Promise<{ erased: ErasedCounts }> =>
     inTransaction(async (session) => {
         const db = snwConnection.db!;
-        const erased = {} as EraseReply["erased"];
-        for (const [name, collection] of Object.entries(ERASED_COLLECTIONS) as [keyof EraseReply["erased"], string][]) {
+        const erased = {} as ErasedCounts;
+        for (const [name, collection] of Object.entries(ERASED_COLLECTIONS) as [keyof ErasedCounts, string][]) {
             const r = await db.collection(collection).deleteMany({ userId }, { session });
             erased[name] = r.deletedCount;
         }

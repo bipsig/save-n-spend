@@ -1,15 +1,13 @@
 import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
-import type { ConsentReply, EraseReply, MeReply, TokenPair } from "../contract";
+import type { ConsentReply, MeReply, TokenPair } from "../contract";
 import { snwSaltRounds } from "../config/env";
 import type { Valid } from "../middleware/validate";
 import { AUTH_MESSAGES } from "../middleware/authMiddleware";
 import ConsentLog from "../models/ConsentLog";
-import Session from "../models/Session";
 import User from "../models/User";
-import { changePasswordSchemas, consentSchemas, eraseSchemas, mePatchSchemas } from "../schemas/accountSchema";
-import { eraseUser } from "../services/eraseService";
-import { startSession } from "../services/sessionService";
+import { changePasswordSchemas, consentSchemas, deleteMeSchemas, mePatchSchemas } from "../schemas/accountSchema";
+import { cutoffAfterWipe, startSession } from "../services/sessionService";
 import { AppError } from "../utils/AppError";
 import { userDto } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
@@ -59,21 +57,35 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
     const user = await loadUser(req);
     if (!(await bcrypt.compare(body.currentPassword, user.password))) throw wrongPassword("currentPassword");
     const hash = await bcrypt.hash(body.newPassword, snwSaltRounds());
-    const cutoff = new Date();
     const pair: TokenPair = await inTransaction(async (session) => {
+        const cutoff = await cutoffAfterWipe(user._id, session);
         await User.updateOne({ _id: user._id }, { $set: { password: hash, tokensValidAfter: cutoff } }, { session });
-        await Session.deleteMany({ userId: user._id }, { session });
         // Issued after the cutoff, so this phone's new token survives it.
         return startSession(user._id, { session, loginTime: new Date(cutoff.getTime() + 1) });
     });
     reply.ok(res, pair, "Password changed");
 };
 
-/** DELETE /me: withdraw consent, delete the account, erase its data. Needs the password. */
+// Deactivate the account, as Save n Spend does. Nothing is erased.
+//
+// The common reason to tap this is "I'm done with this app for now", and months of meals and
+// workouts are not recoverable from anywhere else. So the user and everything it owns stay put,
+// and signing in again clears `deactivatedAt` and hands it all back (see authController.login).
+//
+// What does happen at once, in one transaction:
+//   - every session goes, so no refresh token can get a new pair.
+//   - `deactivatedAt` is stamped, which makes `protect` turn away every request with a token.
+//   - `tokensValidAfter` moves to the same time, so no access token issued so far comes back
+//     when the account is reopened. The time is read after the sessions are gone (see
+//     `cutoffAfterWipe`).
+// Needs the password, so a person holding an unlocked phone can't close the account.
 export const deleteMe = async (req: Request, res: Response): Promise<void> => {
-    const { body } = req.valid as Valid<typeof eraseSchemas>;
+    const { body } = req.valid as Valid<typeof deleteMeSchemas>;
     const user = await loadUser(req);
     if (!(await bcrypt.compare(body.password, user.password))) throw wrongPassword("password");
-    const data: EraseReply = await eraseUser(user._id);
-    reply.ok(res, data, "Account deleted and your data erased");
+    await inTransaction(async (session) => {
+        const at = await cutoffAfterWipe(user._id, session);
+        await User.updateOne({ _id: user._id }, { $set: { deactivatedAt: at, tokensValidAfter: at } }, { session });
+    });
+    reply.noContent(res);
 };

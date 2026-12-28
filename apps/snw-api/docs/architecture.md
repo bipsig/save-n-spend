@@ -16,7 +16,7 @@ This is the real order, as the code runs it.
             ├─ /auth/*                  authLimiter | refreshLimiter → validate → authController
             │    └─ /change-password    authLimiter → protect → validate → accountController
             ├─ /me                      protect → (PATCH: requireConsent → validate → withIdempotency)
-            │                           (DELETE: authLimiter → protect → validate → eraseService)
+            │                           (DELETE: authLimiter → protect → validate → deleteMe: closes, never erases)
             ├─ /consent                 protect → validate → withIdempotency
             └─ data routes              dataRoute = protect → userLimiter → requireConsent
                                         → validate → withIdempotency (writes) → controller → service → model
@@ -30,7 +30,7 @@ This is the real order, as the code runs it.
 
 ## Layers
 
-`routes/v1/*Routes.ts` → `controllers/*Controller.ts` (read `req.valid`, shape the reply) → `services/*` (rules, totals, estimates, erase) → `models/*` (each built with `snwConnection.model`). Schemas in `schemas/`, the wire types in `contract.ts`, caps and notice version in `constants.ts`.
+`routes/v1/*Routes.ts` → `controllers/*Controller.ts` (read `req.valid`, shape the reply) → `services/*` (rules, totals, estimates) → `models/*` (each built with `snwConnection.model`). Schemas in `schemas/`, the wire types in `contract.ts`, caps and notice version in `constants.ts`.
 
 ## Isolation from Save n Spend
 
@@ -48,6 +48,6 @@ This is the real order, as the code runs it.
 
 `npm test` runs `test/**/*.test.ts` and `src/**/*.test.ts` with `node:test` on one in-memory replica set (`test/globalSetup.cjs`). Each file gets its own `snack-n-sweat-test-*` database, dropped at the end. `test/env.ts` removes every Atlas setting first. `test/harness.ts` mounts the app at `/snw` on a free 127.0.0.1 port, and `api.user()` signs a user up through the API.
 
-## Erase
+## Delete account and erase
 
-`services/eraseService.ts` lists every collection that holds a user's data (`ERASED_COLLECTIONS`) and the two kept on purpose (`KEPT_COLLECTIONS`: `snw_consentlogs` and `snw_requestlogs`). A test fails when a model with `userId` is in neither list.
+DELETE `/me` never erases: it closes the account (`deactivatedAt`, `tokensValidAfter`, every session gone) and keeps the data, as Save n Spend does, and signing in again reopens it. `services/eraseService.ts` is for the dev seed and for an erase asked for through the data-requests address; no route calls it. It lists every collection that holds a user's data (`ERASED_COLLECTIONS`) and the two kept on purpose (`KEPT_COLLECTIONS`: `snw_consentlogs` and `snw_requestlogs`). A test fails when a model with `userId` is in neither list.

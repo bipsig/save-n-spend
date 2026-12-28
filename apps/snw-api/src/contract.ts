@@ -31,7 +31,7 @@ export type ApiErrorCode =
   | 'invalid_json'            // 400: the body isn't JSON, or isn't sent as JSON
   | 'invalid_reference'       // 400: a body field names something that isn't one of yours
   | 'wrong_password'          // 400: change-password or DELETE /me with the wrong password
-  | 'unauthenticated'         // 401: no token, a bad, expired or rotated one, or the user is gone
+  | 'unauthenticated'         // 401: no token, a bad, expired or rotated one, the user is gone, or the account is closed
   | 'invalid_credentials'     // 401: wrong email or password at sign-in
   | 'consent_update_required' // 403: a newer notice is out; PUT /consent before data routes
   | 'not_found'               // 404: the id or key in the URL is malformed, missing or someone else's
@@ -194,23 +194,12 @@ export interface ConsentReply {
   consent: Consent;
 }
 
-/** DELETE /me → 200 EraseReply. Withdraws consent, deletes the account and erases its data. */
-export interface EraseBody {
+/**
+ * DELETE /me → 204. Closes the account, as Save n Spend does: every session and access token
+ * ends and nothing is erased. Signing in again with the same email and password reopens it.
+ */
+export interface DeleteMeBody {
   password: string;
-}
-
-/** What was erased, by collection. The consent log keeps only the erased user's id, the action and the time. */
-export interface EraseReply {
-  erased: {
-    meals: number;
-    usualMeals: number;
-    myFoods: number;
-    workouts: number;
-    weights: number;
-    days: number;
-    sessions: number;
-    idempotencyRecords: number;
-  };
 }
 
 // ── 4.2 Data routes ───────────────────────────────────────────────────────────
