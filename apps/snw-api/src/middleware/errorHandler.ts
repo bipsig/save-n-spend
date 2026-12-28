@@ -1,9 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
-import type { ApiErrorBody, ApiErrorCode, ApiIssue } from "../contract";
+import type { ApiErrorBody, ApiErrorCode, ApiIssue } from "@snack-n-sweat/types";
 import { AppError } from "../utils/AppError";
 import { MESSAGES, notFound } from "../utils/messages";
 
-// Every error snw-api sends has one shape (contract.ts `ApiErrorBody`), Save n Spend's:
+// Every error snw-api sends has one shape (@snack-n-sweat/types `ApiErrorBody`), Save n Spend's:
 //   { success: false, statusCode, code, message, issues?, data: null, requestId }
 // Library text never gets through. The real message and, for a 500, the stack go to the request
 // log through res.locals, never to the client.

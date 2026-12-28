@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import * as secure from '@/lib/secure'
 import * as offlineCache from '@/lib/offlineCache'
-import type { TokenPair, User } from '@/lib/api/contract'
+import type { TokenPair, User } from '@snack-n-sweat/types'
 
 /** loading = reading the keychain or checking the saved tokens; guest = signed out. */
 type Status = 'loading' | 'authed' | 'guest'

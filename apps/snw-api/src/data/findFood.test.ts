@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
-import type { FoodTable, MyFood } from "../contract";
+import type { FoodTable, MyFood } from "@snack-n-sweat/types";
 import { TABLE_FILE } from "../scripts/buildFoods";
 import { findFood, indexFoods, normalizeName, searchFoods, singularName } from "./findFood";
 

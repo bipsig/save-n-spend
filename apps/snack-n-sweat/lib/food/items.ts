@@ -1,7 +1,7 @@
 // Parsed words → meal items with grams and kcal from the food table (design 5.4, 5.5). The app
 // works every table-backed kcal out itself from the food and the grams. Pure, so it's tested.
 import { findFood, normalizeName, singularName, type FoodIndex } from '@/lib/api/data/findFood'
-import type { Food, MealItem, MyFood } from '@/lib/api/contract'
+import type { Food, MealItem, MyFood } from '@snack-n-sweat/types'
 import type { ParsedItem } from './ruleParser'
 
 /** A row on the entry screen: a meal item, or a name the table doesn't have yet. */

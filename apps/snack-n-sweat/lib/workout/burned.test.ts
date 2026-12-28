@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fake } from "../../test/node";
-import type { Activity, ActivityTable } from "../api/contract";
+import type { Activity, ActivityTable } from "@snack-n-sweat/types";
 
 fake("expo-secure-store", { getItemAsync: async () => null, setItemAsync: async () => {} });
 const { activityFor, burnedKcal, burnedPreview, effortDoesNotChange } = require("./burned") as typeof import("./burned");

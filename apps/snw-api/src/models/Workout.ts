@@ -1,6 +1,6 @@
 import { Schema, type Types } from "mongoose";
 import { snwConnection } from "../config/db";
-import type { Effort, Sport, WorkoutKind } from "../contract";
+import type { Effort, Sport, WorkoutKind } from "@snack-n-sweat/types";
 
 export interface IWorkout {
     userId: Types.ObjectId;

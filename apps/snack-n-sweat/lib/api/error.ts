@@ -1,6 +1,6 @@
-// One error type for every failed request, read from the server's envelope (contract.ts).
+// One error type for every failed request, read from the server's envelope (@snack-n-sweat/types).
 // Pure, so it's tested under node.
-import type { ApiErrorBody, ApiErrorCode, ApiIssue, ApiOk } from './contract'
+import type { ApiErrorBody, ApiErrorCode, ApiIssue, ApiOk } from '@snack-n-sweat/types'
 
 /** Status 0 means nothing answered: offline, or a reply that wasn't the API's. */
 export class ApiError extends Error {

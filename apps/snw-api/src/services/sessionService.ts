@@ -1,5 +1,5 @@
 import type { ClientSession, Types } from "mongoose";
-import type { TokenPair } from "../contract";
+import type { TokenPair } from "@snack-n-sweat/types";
 import { MAX_SESSIONS, REFRESH_TOKEN_TTL_DAYS, RETIRED_TOKENS_KEPT } from "../constants";
 import Session from "../models/Session";
 import User from "../models/User";

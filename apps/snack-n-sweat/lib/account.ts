@@ -1,7 +1,7 @@
 // The account actions screens call. Each ends in the session store; the root route then
 // shows the right screen, so no screen navigates after signing in or out.
 import { post, put, request } from '@/lib/api/client'
-import type { AuthReply, ConsentReply } from '@/lib/api/contract'
+import type { AuthReply, ConsentReply } from '@snack-n-sweat/types'
 import { sendKeyed } from '@/lib/idempotency'
 import { NOTICE_VERSION } from '@/lib/notice'
 import { loginBody, phoneZone, registerBody, type SignUpFields } from '@/lib/signUp'

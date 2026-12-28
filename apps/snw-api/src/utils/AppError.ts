@@ -1,4 +1,4 @@
-import type { ApiErrorCode, ApiIssue } from "../contract";
+import type { ApiErrorCode, ApiIssue } from "@snack-n-sweat/types";
 import { duplicate, invalidReference } from "./messages";
 
 /** An error the API answers on purpose. `code` defaults from the status (errorHandler `defaultCode`). */

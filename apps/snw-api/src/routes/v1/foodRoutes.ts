@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import type { ApiOk, FoodTable } from "../../contract";
+import type { ApiOk, FoodTable } from "@snack-n-sweat/types";
 import { dataRoute } from "../../middleware/dataRoute";
 import { byUser, rateLimitHandler } from "../../middleware/rateLimiter";
 import { MESSAGES } from "../../utils/messages";

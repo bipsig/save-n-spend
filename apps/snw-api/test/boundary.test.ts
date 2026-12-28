@@ -30,6 +30,20 @@ test("nothing under apps/snw-api imports Save n Spend", () => {
     assert.deepEqual(bad, []);
 });
 
+// Render runs dist/ with no build of packages/snw-types, so the contract must vanish at compile time.
+test("@snack-n-sweat/types holds only types and is imported only with import type", () => {
+    const contract = fs.readFileSync(require.resolve("@snack-n-sweat/types"), "utf8");
+    const values = contract.split("\n").filter((l) => /^export\s/.test(l) && !/^export (type|interface) /.test(l));
+    assert.deepEqual(values, []);
+    const bad: string[] = [];
+    for (const f of files(path.join(ROOT, "src"))) {
+        for (const m of fs.readFileSync(f, "utf8").matchAll(/\b(import|export)\b([^;"']*?)from\s*["']@snack-n-sweat\/types["']/g)) {
+            if (!/^\s+type\b/.test(m[2])) bad.push(path.relative(ROOT, f));
+        }
+    }
+    assert.deepEqual(bad, []);
+});
+
 test("models use snwConnection.model, never mongoose.model or mongoose.connect", () => {
     const bad: string[] = [];
     for (const f of files(path.join(ROOT, "src"))) {

@@ -7,7 +7,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { request } from '@/lib/api/client'
 import { indexFoods, type FoodIndex } from '@/lib/api/data/findFood'
-import type { ActivityTable, FoodTable } from '@/lib/api/contract'
+import type { ActivityTable, FoodTable } from '@snack-n-sweat/types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

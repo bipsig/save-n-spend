@@ -3,7 +3,7 @@
 // treated as saved.
 import { request } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/error'
-import type { MealPatchBody, MealReply } from '@/lib/api/contract'
+import type { MealPatchBody, MealReply } from '@snack-n-sweat/types'
 import { sendKeyed } from '@/lib/idempotency'
 import { clearDraft, mealBody, saveDraft, type MealDraft } from './draft'
 

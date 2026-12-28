@@ -1,5 +1,5 @@
 import { Types, type ClientSession } from "mongoose";
-import type { Meal, MealItem, MyFood, Page, UsualMeal } from "../contract";
+import type { Meal, MealItem, MyFood, Page, UsualMeal } from "@snack-n-sweat/types";
 import { CAPS } from "../constants";
 import MealModel, { type IMeal, type IMealItem } from "../models/Meal";
 import MyFoodModel, { type IMyFood } from "../models/MyFood";

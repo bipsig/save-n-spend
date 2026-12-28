@@ -1,7 +1,7 @@
 import type { Response } from "express";
-import type { ApiOk } from "../contract";
+import type { ApiOk } from "@snack-n-sweat/types";
 
-// The success envelope (contract.ts `ApiOk`), the same shape as Save n Spend's.
+// The success envelope (@snack-n-sweat/types `ApiOk`), the same shape as Save n Spend's.
 const send = (res: Response, statusCode: number, message: string, data: unknown): void => {
     const body: ApiOk<unknown> = { success: true, statusCode, message, data };
     res.status(statusCode).json(body);

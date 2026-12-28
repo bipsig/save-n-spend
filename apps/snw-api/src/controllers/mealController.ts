@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
-import type { ListReply, MealReply, MyFoodReply, UsualMealReply } from "../contract";
+import type { ListReply, MealReply, MyFoodReply, UsualMealReply } from "@snack-n-sweat/types";
 import type { Valid } from "../middleware/validate";
 import { createMealSchemas, createUsualSchemas, listMealSchemas, mealIdSchemas, myFoodKeySchemas, patchMealSchemas, putMyFoodSchemas } from "../schemas/mealSchema";
 import * as meals from "../services/mealService";

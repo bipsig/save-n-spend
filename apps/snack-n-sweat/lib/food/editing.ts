@@ -1,6 +1,6 @@
 // Hands a logged meal from the row that was tapped to the entry screen, without putting the
 // meal in the URL. Read once by the screen that opens.
-import type { Meal } from '@/lib/api/contract'
+import type { Meal } from '@snack-n-sweat/types'
 
 let editing: Meal | null = null
 

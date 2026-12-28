@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fake } from "../../test/node";
 import { indexFoods } from "../api/data/findFood";
-import type { Food, FoodTable } from "../api/contract";
+import type { Food, FoodTable } from "@snack-n-sweat/types";
 import { itemsFromParsed, portionLine, toMealItem, totalKcal, withGrams, withQty } from "./items";
 import { parseMeal } from "./ruleParser";
 import { slotFor } from "./slot";

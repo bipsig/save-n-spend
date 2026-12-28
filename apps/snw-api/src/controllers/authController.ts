@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
-import type { AuthReply, MeReply } from "../contract";
+import type { AuthReply, MeReply } from "@snack-n-sweat/types";
 import { snwSaltRounds } from "../config/env";
 import { CURRENT_NOTICE_VERSION } from "../constants";
 import type { Valid } from "../middleware/validate";

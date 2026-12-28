@@ -6,7 +6,7 @@ import { useConnectivity } from '@/store/connectivity'
 import * as offlineCache from '@/lib/offlineCache'
 import { BASE_URL } from './base'
 import { ApiError, errorFromResponse, isWaking, offlineError, readSuccessBody } from './error'
-import type { RefreshBody, TokenPair } from './contract'
+import type { RefreshBody, TokenPair } from '@snack-n-sweat/types'
 
 export { ApiError }
 

@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import type { Effort, Page, Sport, Workout, WorkoutKind } from "../contract";
+import type { Effort, Page, Sport, Workout, WorkoutKind } from "@snack-n-sweat/types";
 import { CAPS } from "../constants";
 import WeightModel from "../models/Weight";
 import WorkoutModel, { type IWorkout } from "../models/Workout";

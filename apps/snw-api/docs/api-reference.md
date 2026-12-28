@@ -1,6 +1,6 @@
 # Snack n Sweat API reference
 
-snw-api, the API of the Snack n Sweat app. The types for every request and reply are in `apps/snw-api/src/contract.ts`; the app keeps a verbatim copy. This page says what each route does and what it refuses.
+snw-api, the API of the Snack n Sweat app. The types for every request and reply are in `packages/snw-types/src/index.ts` (`@snack-n-sweat/types`), which the app imports too. This page says what each route does and what it refuses.
 
 - Base URL: `/snw/api/v1`. Standalone dev server: `http://127.0.0.1:7020/snw/api/v1`. Hosted in Save n Spend's API: the same paths on its host.
 - Liveness: `GET /snw/health` → `{ ok: true, db: "connected" | "connecting" }`, outside the envelope. It answers as soon as the app is up, before the database is open.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fake } from "../test/node";
-import type { Meal } from "./api/contract";
+import type { Meal } from "@snack-n-sweat/types";
 
 fake("expo-secure-store", { getItemAsync: async () => null, setItemAsync: async () => {} });
 const { burnedLine, countText, groupDigits, healthText } = require("./format/health") as typeof import("./format/health");

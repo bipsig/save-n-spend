@@ -2,7 +2,7 @@
 
 The Expo app for Snack n Sweat: food, workouts, weight and water for yourself. Its own app, ipa, icon, palette and accounts, beside Save n Spend in this repository. It shares no code with Save n Spend (`apps/mobile`): it copies patterns, never imports (checked by `lib/boundary.test.ts`).
 
-The API it talks to is `apps/snw-api` (its own docs live there); the wire types are a verbatim copy of `apps/snw-api/src/contract.ts` in `lib/api/contract.ts`, and the food search a verbatim copy of `apps/snw-api/src/data/findFood.ts` in `lib/api/data/findFood.ts`. Change them on both sides together.
+The API it talks to is `apps/snw-api` (its own docs live there); the wire types come from `packages/snw-types` (`@snack-n-sweat/types`, types only, shared with the API), and the food search is a verbatim copy of `apps/snw-api/src/data/findFood.ts` in `lib/api/data/findFood.ts`. Change the two copies together.
 
 ## Run it
 

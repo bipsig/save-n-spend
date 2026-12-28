@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import type { DayReply, Goals, WeightEntry, WeightRange, WeightsReply } from "../contract";
+import type { DayReply, Goals, WeightEntry, WeightRange, WeightsReply } from "@snack-n-sweat/types";
 import DayModel from "../models/Day";
 import MealModel from "../models/Meal";
 import UserModel from "../models/User";

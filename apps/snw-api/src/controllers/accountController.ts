@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
-import type { ConsentReply, MeReply, TokenPair } from "../contract";
+import type { ConsentReply, MeReply, TokenPair } from "@snack-n-sweat/types";
 import { snwSaltRounds } from "../config/env";
 import type { Valid } from "../middleware/validate";
 import { AUTH_MESSAGES } from "../middleware/authMiddleware";

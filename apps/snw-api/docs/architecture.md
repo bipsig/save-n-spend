@@ -31,7 +31,7 @@ This is the real order, as the code runs it.
 
 ## Layers
 
-`routes/v1/*Routes.ts` → `controllers/*Controller.ts` (read `req.valid`, shape the reply) → `services/*` (rules, totals, estimates) → `models/*` (each built with `snwConnection.model`). Schemas in `schemas/`, the wire types in `contract.ts`, caps and notice version in `constants.ts`.
+`routes/v1/*Routes.ts` → `controllers/*Controller.ts` (read `req.valid`, shape the reply) → `services/*` (rules, totals, estimates) → `models/*` (each built with `snwConnection.model`). Schemas in `schemas/`, the wire types in `@snack-n-sweat/types` (`packages/snw-types`), caps and notice version in `constants.ts`.
 
 ## Isolation from Save n Spend
 

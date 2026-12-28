@@ -1,4 +1,4 @@
-import type { User } from "../contract";
+import type { User } from "@snack-n-sweat/types";
 import type { IUser } from "../models/User";
 
 /** The user as the contract sends it: no password hash, no revocation time. */

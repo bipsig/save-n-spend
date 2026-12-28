@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
-import type { DayReply, GoalsReply, StatusReply, WaterReply, WeightReply, WeightsReply } from "../contract";
+import type { DayReply, GoalsReply, StatusReply, WaterReply, WeightReply, WeightsReply } from "@snack-n-sweat/types";
 import { isSnwReady } from "../config/db";
 import { CURRENT_NOTICE_VERSION } from "../constants";
 import type { Valid } from "../middleware/validate";

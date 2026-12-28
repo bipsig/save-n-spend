@@ -1,7 +1,7 @@
 // The token pair in the keychain. Snack n Sweat's own keys and its own app sandbox, so nothing
 // here is visible to Save n Spend (design 2.1).
 import * as SecureStore from 'expo-secure-store'
-import type { TokenPair } from '@/lib/api/contract'
+import type { TokenPair } from '@snack-n-sweat/types'
 
 const ACCESS = 'snw.accessToken'
 const REFRESH = 'snw.refreshToken'

@@ -1,5 +1,5 @@
 // The meal slot picked from the time of day in the account's zone; the user can change it.
-import type { Slot } from '@/lib/api/contract'
+import type { Slot } from '@snack-n-sweat/types'
 
 export const hourIn = (at: Date, timeZone: string): number =>
   Number(at.toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone })) % 24

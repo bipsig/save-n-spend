@@ -1,4 +1,4 @@
-import type { Activity, ActivityTable, Effort, Sport, WorkoutKind } from "../contract";
+import type { Activity, ActivityTable, Effort, Sport, WorkoutKind } from "@snack-n-sweat/types";
 import table from "../data/activities.v1.json";
 
 // The Compendium activity table (design 11.2, 11.3): one real Compendium activity per kind, sport

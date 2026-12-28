@@ -9,7 +9,7 @@
 
 import fs from "fs";
 import path from "path";
-import type { Food, FoodPortion, FoodTable } from "../contract";
+import type { Food, FoodPortion, FoodTable } from "@snack-n-sweat/types";
 import { normalizeName } from "../data/findFood";
 
 export const TABLE_VERSION = 1;

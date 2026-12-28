@@ -1,6 +1,6 @@
 // The wire contract of snw-api: every route's request and reply, the envelope and the error
-// codes. Types only. The app keeps a verbatim copy in apps/snack-n-sweat/lib/api/contract.ts
-// (no import across the two packages); a change here is a change there, in the same PR pair.
+// codes. Types only, imported with `import type` by apps/snw-api and apps/snack-n-sweat, so
+// nothing of this package exists at run time.
 //
 // Conventions:
 // - Base URL `/snw/api/v1`. Liveness is `GET /snw/health` (outside the envelope).

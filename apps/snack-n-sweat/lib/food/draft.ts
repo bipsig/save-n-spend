@@ -2,7 +2,7 @@
 // the user taps Save back online (design 5.5); the same clientId goes with it, so a save that
 // did reach the server is never logged twice. One draft at a time.
 import * as FileSystem from 'expo-file-system/legacy'
-import type { Meal, MealBody, MealParser, Slot } from '@/lib/api/contract'
+import type { Meal, MealBody, MealParser, Slot } from '@snack-n-sweat/types'
 import { makeIdempotencyKey } from '@/lib/idempotency'
 import { toMealItem, totalKcal, type DraftItem } from './items'
 

@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
-import type { WorkoutReply } from "../contract";
+import type { WorkoutReply } from "@snack-n-sweat/types";
 import type { Valid } from "../middleware/validate";
 import { createWorkoutSchemas, listWorkoutSchemas, patchWorkoutSchemas, workoutIdSchemas } from "../schemas/workoutSchema";
 import { ACTIVITIES_ETAG, ACTIVITY_TABLE } from "../services/activities";

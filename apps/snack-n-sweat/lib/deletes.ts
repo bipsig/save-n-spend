@@ -2,7 +2,7 @@
 // waits for the reads to refetch, so the row doesn't flash back before /day has dropped it.
 import { del } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/error'
-import type { Meal, Workout } from '@/lib/api/contract'
+import type { Meal, Workout } from '@snack-n-sweat/types'
 import { queryClient } from '@/lib/query/useApiQuery'
 import { SLOT_LABEL } from '@/lib/today'
 import { KINDS, SPORTS } from '@/lib/workout/burned'

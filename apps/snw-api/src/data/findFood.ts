@@ -1,8 +1,8 @@
 // The food search (design 5.4), pure and dependency-free so the app can keep a verbatim copy
-// beside its copy of contract.ts. findFood is the meal lookup (one item name → its foods, or
+// (the types come from @snack-n-sweat/types). findFood is the meal lookup (one item name → its foods, or
 // nothing); searchFoods is the dish picker's list. Both read the same FoodTable.
 
-import type { Food, FoodTable, MyFood } from "../contract";
+import type { Food, FoodTable, MyFood } from "@snack-n-sweat/types";
 
 const STOP = new Set(["or", "and", "with", "of", "ns", "nfs", "as", "to", "the", "a", "plain"]);
 

@@ -1,6 +1,6 @@
 // What Today shows, worked out from GET /day. Pure, so it's tested under node; the screen only
 // lays it out. Times and dates are cut in the account's zone, never the phone's.
-import type { DayReply, Meal, Slot, Workout } from '@/lib/api/contract'
+import type { DayReply, Meal, Slot, Workout } from '@snack-n-sweat/types'
 
 export const SLOTS: Slot[] = ['breakfast', 'lunch', 'dinner', 'snack']
 

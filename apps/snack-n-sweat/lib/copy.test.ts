@@ -28,7 +28,6 @@ test("no screen or copy says deleting the account erases data", () => {
   const ALLOWED = /Nothing is erased|erases nothing|have it erased/g;
   const offenders = ["app", "components", "lib"]
     .flatMap((d) => files(join(ROOT_DIR, d)))
-    .filter((f) => !f.endsWith("contract.ts"))
     .filter((f) => /\berase|can't be undone/i.test(readFileSync(f, "utf8").replace(ALLOWED, "")));
   assert.deepEqual(offenders, []);
 });

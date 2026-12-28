@@ -1,6 +1,6 @@
 // The sign-up and sign-in forms' rules, matching snw-api's (schemas/fields.ts) so the button's
 // state tells the truth before the server is asked. Pure, so it's tested under node.
-import type { LoginBody, RegisterBody } from '@/lib/api/contract'
+import type { LoginBody, RegisterBody } from '@snack-n-sweat/types'
 import { NOTICE_VERSION } from '@/lib/notice'
 
 export type SignUpFields = { email: string; password: string; name: string; adult: boolean; agree: boolean }

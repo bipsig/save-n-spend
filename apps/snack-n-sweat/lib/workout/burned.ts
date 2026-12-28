@@ -1,7 +1,7 @@
 // The calories-burned preview on workout entry (design 11, D7): MET × kg × hours from one 2024
 // Adult Compendium activity per kind, sport and effort, the same rule snw-api applies when it
 // saves (services/activities.ts). The server's figure is the one stored; this is the preview.
-import type { Activity, ActivityTable, Effort, Sport, WorkoutKind } from '@/lib/api/contract'
+import type { Activity, ActivityTable, Effort, Sport, WorkoutKind } from '@snack-n-sweat/types'
 import { groupDigits } from '@/lib/format/health'
 
 export const KINDS: { kind: WorkoutKind; label: string }[] = [

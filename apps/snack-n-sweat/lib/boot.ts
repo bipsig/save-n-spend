@@ -4,7 +4,7 @@
 // tokens and shows the gate's "Try again", so a cold server never looks like being signed out.
 import { get } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/error'
-import type { MeReply } from '@/lib/api/contract'
+import type { MeReply } from '@snack-n-sweat/types'
 import { consentCurrentFor } from '@/lib/notice'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'

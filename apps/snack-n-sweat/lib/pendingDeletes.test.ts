@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fake } from "../test/node";
-import type { DayReply, Meal } from "./api/contract";
+import type { DayReply, Meal } from "@snack-n-sweat/types";
 
 fake("react-native", { AccessibilityInfo: { announceForAccessibility: () => {} } });
 fake("expo-haptics", { impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {}, ImpactFeedbackStyle: {}, NotificationFeedbackType: {} });
