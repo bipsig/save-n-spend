@@ -5,6 +5,7 @@ import Icon from "../ui/Icon"
 import PressableScale from "../ui/PressableScale"
 import PeekButton from "./PeekButton"
 import { useGreeting } from "@/lib/greeting"
+import { initialsOf } from "@/lib/initials"
 import { colors, radius, spacing } from "@/theme"
 
 // "Streak" means 3+ consecutive logged days, as in Save n Spend.
@@ -32,15 +33,7 @@ const AppHeader = ({ name, greeting, initials, onBellPress, unread = 0, streakDa
   const derived = useGreeting();
   const label = greeting ?? derived;
 
-  const displayInitials =
-    initials ||
-    name
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word) => word[0]?.toUpperCase() ?? "")
-      .join("") ||
-    "?";
+  const displayInitials = initials || initialsOf(name);
 
   return (
     <View style={styles.container}>
