@@ -5,10 +5,9 @@ import { snwSaltRounds } from "../config/env";
 import type { Valid } from "../middleware/validate";
 import { AUTH_MESSAGES } from "../middleware/authMiddleware";
 import ConsentLog from "../models/ConsentLog";
-import Session from "../models/Session";
 import User from "../models/User";
 import { changePasswordSchemas, consentSchemas, deleteMeSchemas, mePatchSchemas } from "../schemas/accountSchema";
-import { startSession } from "../services/sessionService";
+import { cutoffAfterWipe, startSession } from "../services/sessionService";
 import { AppError } from "../utils/AppError";
 import { userDto } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
@@ -58,10 +57,9 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
     const user = await loadUser(req);
     if (!(await bcrypt.compare(body.currentPassword, user.password))) throw wrongPassword("currentPassword");
     const hash = await bcrypt.hash(body.newPassword, snwSaltRounds());
-    const cutoff = new Date();
     const pair: TokenPair = await inTransaction(async (session) => {
+        const cutoff = await cutoffAfterWipe(user._id, session);
         await User.updateOne({ _id: user._id }, { $set: { password: hash, tokensValidAfter: cutoff } }, { session });
-        await Session.deleteMany({ userId: user._id }, { session });
         // Issued after the cutoff, so this phone's new token survives it.
         return startSession(user._id, { session, loginTime: new Date(cutoff.getTime() + 1) });
     });
@@ -75,19 +73,19 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
 // and signing in again clears `deactivatedAt` and hands it all back (see authController.login).
 //
 // What does happen at once, in one transaction:
+//   - every session goes, so no refresh token can get a new pair.
 //   - `deactivatedAt` is stamped, which makes `protect` turn away every request with a token.
 //   - `tokensValidAfter` moves to the same time, so no access token issued so far comes back
-//     when the account is reopened.
-//   - every session goes, so no refresh token can get a new pair.
+//     when the account is reopened. The time is read after the sessions are gone (see
+//     `cutoffAfterWipe`).
 // Needs the password, so a person holding an unlocked phone can't close the account.
 export const deleteMe = async (req: Request, res: Response): Promise<void> => {
     const { body } = req.valid as Valid<typeof deleteMeSchemas>;
     const user = await loadUser(req);
     if (!(await bcrypt.compare(body.password, user.password))) throw wrongPassword("password");
-    const at = new Date();
     await inTransaction(async (session) => {
+        const at = await cutoffAfterWipe(user._id, session);
         await User.updateOne({ _id: user._id }, { $set: { deactivatedAt: at, tokensValidAfter: at } }, { session });
-        await Session.deleteMany({ userId: user._id }, { session });
     });
     reply.noContent(res);
 };
