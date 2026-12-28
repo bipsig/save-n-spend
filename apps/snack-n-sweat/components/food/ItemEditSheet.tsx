@@ -14,7 +14,7 @@ import Stepper from '@/components/ui/Stepper'
 import Toggle from '@/components/ui/Toggle'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { APP_UNITS, SOURCE_TAG, withGrams, withQty, type DraftItem } from '@/lib/food/items'
+import { APP_UNITS, sourceLine, SOURCE_TAG, withGrams, withQty, type DraftItem } from '@/lib/food/items'
 import { ownFigureKey, ownFigureLine } from '@/lib/food/usual'
 import { spacing } from '@/theme'
 
@@ -61,6 +61,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
   }
   const canRemember = !!draft && offerOwnFigure && handKcal && !draft.unmatched && draft.kcal > 0 && draft.kcal !== item?.kcal && ownFigureKey(draft.name) !== null
   const tag = draft ? SOURCE_TAG[draft.source] : null
+  // A saved meal's items carry no food name; the table has it.
+  const usda = draft?.source === 'usda' ? sourceLine({ source: 'usda', foodName: draft.foodName ?? (draft.foodId ? index?.byId.get(draft.foodId)?.name : undefined) }) : null
 
   return (
     <AppSheet
@@ -84,6 +86,7 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
           <View style={styles.between}>
             <AppText size="lg" weight="black" accessibilityRole="header" style={styles.flex}>{draft.name[0].toUpperCase() + draft.name.slice(1)}</AppText>
             {tag && !draft.unmatched && <Caps color="primary">{tag}</Caps>}
+            {usda && !draft.unmatched && <AppText size="xs" weight="bold" color="inkDim" numberOfLines={1} style={styles.caption}>{usda}</AppText>}
           </View>
           {draft.unmatched ? (
             <AppText size="sm" color="inkDim">This dish isn't in the food list yet. Pick a dish from the list, or remove the row.</AppText>
@@ -150,6 +153,7 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
+  caption: { flexShrink: 1, maxWidth: '62%' },
   qtyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   units: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   fields: { flexDirection: 'row', gap: spacing.md },

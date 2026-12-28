@@ -3,7 +3,7 @@ import { AppText } from '@/components/ui/AppText'
 import Caps from '@/components/ui/Caps'
 import PressableScale from '@/components/ui/PressableScale'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { portionLine, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
+import { portionLine, sourceLine, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
 import { colors, radius, spacing } from '@/theme'
 
 type Props = { item: DraftItem; onPress: () => void; first?: boolean }
@@ -13,7 +13,7 @@ type Props = { item: DraftItem; onPress: () => void; first?: boolean }
 export default function ItemRow({ item, onPress, first = false }: Props) {
   usePrivacyMask()
   const tag = SOURCE_TAG[item.source]
-  const from = item.source === 'usda' ? (item.foodName ? `USDA · ${item.foodName}` : 'USDA') : item.source === 'recipe' ? 'Snack n Sweat recipe' : null
+  const from = sourceLine(item)
   return (
     <PressableScale
       onPress={onPress}
