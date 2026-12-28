@@ -4,10 +4,15 @@ import { fake, relaunch } from "../test/node";
 
 const keychain = new Map<string, string>();
 const files = new Map<string, string>();
+/** What the keychain does: answer, refuse reads (a locked or broken keychain), or refuse everything. */
+let keychainMode: "ok" | "unreadable" | "broken" = "ok";
+const refuse = (writes: boolean) => {
+  if (keychainMode === "broken" || (keychainMode === "unreadable" && !writes)) throw new Error("User interaction is not allowed.");
+};
 fake("expo-secure-store", {
-  getItemAsync: async (k: string) => keychain.get(k) ?? null,
-  setItemAsync: async (k: string, v: string) => void keychain.set(k, v),
-  deleteItemAsync: async (k: string) => void keychain.delete(k),
+  getItemAsync: async (k: string) => (refuse(false), keychain.get(k) ?? null),
+  setItemAsync: async (k: string, v: string) => (refuse(true), void keychain.set(k, v)),
+  deleteItemAsync: async (k: string) => (refuse(true), void keychain.delete(k)),
 });
 fake("expo-file-system/legacy", {
   documentDirectory: "/docs/",
@@ -45,6 +50,7 @@ const load = () => {
 };
 
 beforeEach(() => {
+  keychainMode = "ok";
   keychain.clear();
   files.clear();
 });
@@ -108,4 +114,33 @@ test("Delete account closes it: DELETE /me with the password, signed out here, a
   assert.equal(app.session.getState().status, "guest");
   assert.equal(keychain.has("snw.refreshToken"), false);
   assert.equal(useFarewell.getState().message, "Account deleted. Sign in again to reopen it.");
+});
+
+const healthy = (async (url: string) =>
+  String(url).endsWith("/snw/health")
+    ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+    : new Response(JSON.stringify({ success: true, statusCode: 200, message: "ok", data: { user } }), { status: 200 })) as typeof fetch;
+
+test("an unreadable keychain at launch clears the session and opens Welcome, not a blank screen", async () => {
+  keychain.set("snw.accessToken", jwt("u1"));
+  keychain.set("snw.refreshToken", "r1");
+  files.set("/docs/snw-offline/me.json", "{}");
+  keychainMode = "unreadable";
+  const app = load();
+  globalThis.fetch = healthy;
+  await app.boot();
+  assert.equal(app.session.getState().status, "guest");
+  assert.equal(app.session.getState().tokens, null);
+  assert.equal(keychain.size, 0, "the bad session is cleared");
+  assert.equal(files.size, 0, "and its saved copies");
+  assert.equal(app.wake.getState().phase, "awake");
+});
+
+test("a keychain that refuses even the clear still lands on Welcome", async () => {
+  keychainMode = "broken";
+  const app = load();
+  globalThis.fetch = healthy;
+  await app.boot();
+  assert.equal(app.session.getState().status, "guest");
+  assert.equal(app.wake.getState().phase, "awake");
 });

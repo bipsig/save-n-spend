@@ -30,7 +30,16 @@ export const useSession = create<SessionState>((set, get) => ({
 
   // Saved tokens stay `loading` until the boot flow's GET /me confirms them.
   hydrate: async () => {
-    const tokens = await secure.getTokens()
+    let tokens: TokenPair | null
+    try {
+      tokens = await secure.getTokens()
+    }
+    catch {
+      // An unreadable keychain is a lost session: clear what can be cleared and open Welcome.
+      await Promise.allSettled([secure.clearTokens(), offlineCache.clearAll()])
+      set({ status: 'guest', tokens: null, user: null, consentCurrent: true })
+      return
+    }
     set(tokens ? { tokens } : { status: 'guest', tokens: null, user: null })
   },
 
