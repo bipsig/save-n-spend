@@ -31,19 +31,13 @@ require_node_20 () {
 require_node_20 "$(command -v node)" "on PATH"
 
 # `ios/` is gitignored and regenerated from app.json (Info.plist values included). A native
-# module added to package.json, or an app.json change, only reaches the build through a fresh
-# prebuild; Podfile.lock is written by its pod install, so anything newer has not been built in.
-PREBUILD_WHY=""
-if [ ! -d ios ]; then
-  PREBUILD_WHY="ios/ missing"
-elif [ package.json -nt ios/Podfile.lock ]; then
-  PREBUILD_WHY="package.json is newer than ios/Podfile.lock (a native module may be missing)"
-elif [ app.json -nt ios/Podfile.lock ]; then
-  PREBUILD_WHY="app.json is newer than ios/Podfile.lock"
-fi
+# module, an app.json change or a config plugin change only reaches the build through a fresh
+# prebuild, so ios/ keeps a hash of those inputs (scripts/prebuild-stamp.sh).
+PREBUILD_WHY=$(bash scripts/prebuild-stamp.sh why)
 if [ -n "$PREBUILD_WHY" ]; then
   echo "==> $PREBUILD_WHY, running a clean prebuild"
   npx expo prebuild --platform ios --clean
+  bash scripts/prebuild-stamp.sh record
 fi
 
 # Prebuild bakes `command -v node` into this file, and the script phases source it.

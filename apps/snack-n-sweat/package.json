@@ -8,7 +8,7 @@
     "ios": "expo run:ios --port 8082",
     "ipa": "bash scripts/build-ipa.sh",
     "icons": "bash scripts/build-icons.sh",
-    "test": "TS_NODE_TRANSPILE_ONLY=true TS_NODE_PROJECT=test/tsconfig.json node --require ts-node/register --test 'lib/**/*.test.ts'",
+    "test": "TS_NODE_TRANSPILE_ONLY=true TS_NODE_PROJECT=test/tsconfig.json node --require ts-node/register --test 'lib/**/*.test.ts' 'scripts/*.test.ts'",
     "typecheck": "tsc --noEmit",
     "android": "expo run:android"
   },
