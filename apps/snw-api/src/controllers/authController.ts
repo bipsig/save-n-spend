@@ -1,0 +1,82 @@
+import type { Request, Response } from "express";
+import bcrypt from "bcryptjs";
+import type { AuthReply, MeReply } from "../contract";
+import { snwSaltRounds } from "../config/env";
+import { CURRENT_NOTICE_VERSION } from "../constants";
+import type { Valid } from "../middleware/validate";
+import { AUTH_MESSAGES } from "../middleware/authMiddleware";
+import ConsentLog from "../models/ConsentLog";
+import User from "../models/User";
+import { loginSchemas, logoutSchemas, refreshSchemas, registerSchemas } from "../schemas/authSchema";
+import { endSession, rotateSession, startSession } from "../services/sessionService";
+import { AppError } from "../utils/AppError";
+import { userDto } from "../utils/dto";
+import { inTransaction } from "../utils/inTransaction";
+import * as reply from "../utils/response";
+
+const EMAIL_TAKEN = "An account with this email already exists. Sign in instead";
+const WRONG_CREDENTIALS = "That email and password don't match";
+
+const emailTaken = () => new AppError(409, EMAIL_TAKEN, { code: "duplicate" });
+const wrongCredentials = () => new AppError(401, WRONG_CREDENTIALS, { code: "invalid_credentials" });
+
+/** Compared against when the email is unknown, so a miss takes as long as a wrong password. */
+let dummyHash: string | undefined;
+const dummy = async () => (dummyHash ??= await bcrypt.hash("not-a-password", snwSaltRounds()));
+
+export const register = async (req: Request, res: Response): Promise<void> => {
+    const { body } = req.valid as Valid<typeof registerSchemas>;
+    if (await User.exists({ email: body.email })) throw emailTaken();
+    const password = await bcrypt.hash(body.password, snwSaltRounds());
+    const now = new Date();
+
+    let out: { user: Awaited<ReturnType<typeof User.create>>[number]; pair: Awaited<ReturnType<typeof startSession>> };
+    try {
+        out = await inTransaction(async (session) => {
+            const [user] = await User.create([{
+                email: body.email, password, name: body.name ?? null, timeZone: body.timeZone,
+                consent: { givenAt: now, noticeVersion: body.consent.noticeVersion, adult: true },
+            }], { session });
+            await ConsentLog.create([{ userId: user._id, action: "given", noticeVersion: body.consent.noticeVersion, at: now }], { session });
+            const pair = await startSession(user._id, { session });
+            return { user, pair };
+        });
+    }
+    catch (err) {
+        // Two sign-ups with one email at once: the unique index stops the second.
+        if ((err as { code?: number }).code === 11000) throw emailTaken();
+        throw err;
+    }
+    const data: AuthReply = { user: userDto(out.user), ...out.pair, consentCurrent: true };
+    reply.created(res, data, "Account created");
+};
+
+export const login = async (req: Request, res: Response): Promise<void> => {
+    const { body } = req.valid as Valid<typeof loginSchemas>;
+    const user = await User.findOne({ email: body.email });
+    const match = await bcrypt.compare(body.password, user?.password ?? (await dummy()));
+    if (!user || !match) throw wrongCredentials();
+    const pair = await startSession(user._id);
+    const data: AuthReply = { user: userDto(user), ...pair, consentCurrent: user.consent.noticeVersion >= CURRENT_NOTICE_VERSION };
+    reply.ok(res, data, "Signed in");
+};
+
+export const refresh = async (req: Request, res: Response): Promise<void> => {
+    const { body } = req.valid as Valid<typeof refreshSchemas>;
+    const result = await rotateSession(body.refreshToken);
+    if (!result.ok) throw AppError.unauthenticated(AUTH_MESSAGES.sessionEnded);
+    reply.ok(res, result.pair);
+};
+
+export const logout = async (req: Request, res: Response): Promise<void> => {
+    const { body } = req.valid as Valid<typeof logoutSchemas>;
+    await endSession(body.refreshToken);
+    reply.noContent(res);
+};
+
+export const getMe = async (req: Request, res: Response): Promise<void> => {
+    const user = await User.findById(req.snwUser!.userId);
+    if (!user) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
+    const data: MeReply = { user: userDto(user) };
+    reply.ok(res, data);
+};
