@@ -63,6 +63,8 @@ export const wantsNotification = (prefs: Partial<INotificationPrefs> | undefined
         case "billOverdue":
         // Rare (only when something new is found), so it rides on the primary switch alone.
         case "recurringFound":
+        // An answer to a report the user sent: rare, and asked for.
+        case "feedbackUpdate":
             return true;
         default:
             return true;

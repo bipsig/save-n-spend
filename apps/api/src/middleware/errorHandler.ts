@@ -34,7 +34,7 @@ type RequestLike = Pick<Request, "originalUrl"> & { body?: unknown; query?: unkn
 const THING_IN_PATH: Record<string, string> = {
     accounts: "account", categories: "category", category: "category", transactions: "transaction", budgets: "budget",
     bills: "bill", goals: "goal", notifications: "notification", investments: "holding", trips: "trip", expenses: "expense",
-    income: "expected income",
+    income: "expected income", feedback: "report",
 };
 
 /** A body or query key that names a record → what the user has of them. */
@@ -81,6 +81,7 @@ const thingsFor = (path: (string | number)[]): string | undefined => {
 /** The code for an AppError that didn't name one. */
 export const defaultCode = (status: number, url: string): ApiErrorCode => {
     if (status === 401) return /\/auth\/(login|change-password)\/?$/.test(url.split("?")[0]) ? "invalid_credentials" : "unauthenticated";
+    if (status === 403) return "forbidden";
     if (status === 404) return "not_found";
     if (status === 409) return "conflict";
     if (status === 413) return "body_too_large";

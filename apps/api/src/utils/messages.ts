@@ -29,6 +29,10 @@ export const MESSAGES = {
     rateLimitedAuth: "Too many tries. Wait a few minutes and try again",
     rateLimitedRestore: "Too many restores. Try again in an hour",
     rateLimitedReports: "Too many reports",
+    rateLimitedFeedback: "That's a lot of reports for one day. Try again tomorrow",
+    feedbackOpenCap: "You have 50 reports waiting. We'll get to them first",
+    /** A user on FEEDBACK_BLOCKED_USER_IDS. Neutral on purpose: it says nothing about why. */
+    feedbackBlocked: "Reports can't be sent from this account right now",
     idempotencyInProgress: "This is still being saved. Wait a moment and try again",
     idempotencyMismatch: "This doesn't match what was sent before. Please update the app",
     alreadySaved: "This was already saved",
