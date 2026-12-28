@@ -45,6 +45,9 @@ export const waterBars = (glasses: number, goal: number | null): boolean[] => {
   return Array.from({ length: Math.min(total, 20) }, (_, i) => i < glasses)
 }
 
+/** "glass" or "glasses" after the water count: "1 glass", "6 of 8 glasses", "1 of 1 glass". */
+export const glassesWord = (glasses: number, goal: number | null): string => ((goal ?? glasses) === 1 ? 'glass' : 'glasses')
+
 export const isEmptyDay = (day: Pick<DayReply, 'meals' | 'workouts'>): boolean => day.meals.length === 0 && day.workouts.today === 0
 
 /** Today's figures with the entries in their undo window taken out, so the totals drop the

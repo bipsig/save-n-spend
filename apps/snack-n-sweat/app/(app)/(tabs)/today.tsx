@@ -20,7 +20,7 @@ import { haptics } from '@/lib/haptics'
 import { sendKeyed } from '@/lib/idempotency'
 import { loadTables } from '@/lib/tables'
 import { useApiQuery } from '@/lib/query/useApiQuery'
-import { dayHeading, mealsInOrder, ringShare, streakLine, waterBars, withoutPending } from '@/lib/today'
+import { dayHeading, glassesWord, mealsInOrder, ringShare, streakLine, waterBars, withoutPending } from '@/lib/today'
 import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
 import { usePendingDeletes } from '@/store/pendingDeletes'
@@ -132,12 +132,12 @@ export default function Today() {
               <StatTile
                 label="Water"
                 value={countText(glasses, day.water.goal, masked)}
-                sub="glasses"
+                sub={masked ? 'glasses' : glassesWord(glasses, day.water.goal)}
                 onPress={paused ? undefined : () => changeWater(1)}
                 onLongPress={paused ? undefined : () => changeWater(-1)}
                 accessibilityHint={paused ? undefined : 'Adds a glass. Long press takes one off'}
                 adjust={paused ? undefined : { increment: () => changeWater(1), decrement: () => changeWater(-1) }}
-                accessibilityLabel={masked ? `Water, ${HIDDEN_LABEL}` : `Water, ${countText(glasses, day.water.goal, false)} glasses`}
+                accessibilityLabel={masked ? `Water, ${HIDDEN_LABEL}` : `Water, ${countText(glasses, day.water.goal, false)} ${glassesWord(glasses, day.water.goal)}`}
               >
                 <View style={styles.bars}>
                   {waterBars(masked ? 0 : glasses, day.water.goal).map((full, i) => (

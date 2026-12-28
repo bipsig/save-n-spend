@@ -5,7 +5,7 @@ import type { Meal } from "@snack-n-sweat/types";
 
 fake("expo-secure-store", { getItemAsync: async () => null, setItemAsync: async () => {} });
 const { burnedLine, countText, groupDigits, healthText } = require("./format/health") as typeof import("./format/health");
-const { dayHeading, itemsLine, mealsInOrder, ringShare, streakLine, timeIn, waterBars } = require("./today") as typeof import("./today");
+const { dayHeading, glassesWord, itemsLine, mealsInOrder, ringShare, streakLine, timeIn, waterBars } = require("./today") as typeof import("./today");
 
 test("kcal left reads in words, never a negative", () => {
   assert.equal(healthText(580, "kcalLeft", false), "580 kcal left");
@@ -69,4 +69,12 @@ test("streak and water", () => {
   assert.equal(streakLine(6), "Logged 6 days in a row");
   assert.deepEqual(waterBars(2, 4), [true, true, false, false]);
   assert.equal(waterBars(0, null).length, 8);
+});
+
+test("the water count reads glass for one, glasses otherwise", () => {
+  assert.equal(`${countText(1, null, false)} ${glassesWord(1, null)}`, "1 glass");
+  assert.equal(`${countText(0, null, false)} ${glassesWord(0, null)}`, "0 glasses");
+  assert.equal(`${countText(3, null, false)} ${glassesWord(3, null)}`, "3 glasses");
+  assert.equal(`${countText(1, 8, false)} ${glassesWord(1, 8)}`, "1 of 8 glasses");
+  assert.equal(`${countText(1, 1, false)} ${glassesWord(1, 1)}`, "1 of 1 glass");
 });
