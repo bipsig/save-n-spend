@@ -1,0 +1,1045 @@
+{
+  "info": {
+    "_postman_id": "b3d1c9a0-snacknsweat-api-v1",
+    "name": "Snack n Sweat API",
+    "description": "snw-api, the API of the Snack n Sweat app (apps/snw-api, standalone on port 7020, mounted at /snw).\n\n## Setup\n1. Start it: `cd apps/snw-api && npm run dev` (needs `apps/snw-api/.env`; see `.env.example`).\n2. Optional: `npm run seed -- --write` creates **demo@snack-n-sweat.test / demo-pass-1234** (made up).\n3. Run **Auth \u2192 Register** or **Auth \u2192 Login**: their test scripts store `accessToken` and `refreshToken`, and every other request uses the access token.\n\n## Conventions\nSee `apps/snw-api/docs/api-reference.md`. Envelope `{ success, statusCode, message, data }`; integer kcal, grams and minutes; another user's id is 404; writes take an optional `Idempotency-Key`. Set `day` to a `YYYY-MM-DD` before the Today, list, weight and water requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "snwBase",
+      "value": "http://127.0.0.1:7020/snw"
+    },
+    {
+      "key": "email",
+      "value": "demo@snack-n-sweat.test"
+    },
+    {
+      "key": "password",
+      "value": "demo-pass-1234"
+    },
+    {
+      "key": "day",
+      "value": "2026-12-28"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "mealId",
+      "value": ""
+    },
+    {
+      "key": "usualMealId",
+      "value": ""
+    },
+    {
+      "key": "workoutId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health and status",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/health",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/status",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/auth/register",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"name\": \"Demo\",\n  \"timeZone\": \"Asia/Kolkata\",\n  \"consent\": {\n    \"noticeVersion\": 1,\n    \"adult\": true,\n    \"agree\": true\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d && d.accessToken) pm.collectionVariables.set('accessToken', d.accessToken);",
+                  "if (d && d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/auth/login",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d && d.accessToken) pm.collectionVariables.set('accessToken', d.accessToken);",
+                  "if (d && d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/auth/refresh",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d && d.accessToken) pm.collectionVariables.set('accessToken', d.accessToken);",
+                  "if (d && d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/auth/change-password",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "change-password"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"a-new-pass-123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d && d.accessToken) pm.collectionVariables.set('accessToken', d.accessToken);",
+                  "if (d && d.refreshToken) pm.collectionVariables.set('refreshToken', d.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/auth/logout",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Account",
+      "item": [
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/me",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update me",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/me",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo\",\n  \"timeZone\": \"Asia/Kolkata\",\n  \"useModel\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Agree to the notice",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/consent",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consent"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"noticeVersion\": 1,\n  \"adult\": true,\n  \"agree\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Goals",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/goals",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "goals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kcalTarget\": 2000,\n  \"workoutsPerWeek\": 4,\n  \"targetWeightG\": 68000,\n  \"waterGlasses\": 8\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete account and erase",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/me",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Today",
+      "item": [
+        {
+          "name": "Day",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/day?date={{day}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "day"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{day}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Meals",
+      "item": [
+        {
+          "name": "Create meal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/meals",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{$guid}}\",\n  \"eatenAt\": \"{{$isoTimestamp}}\",\n  \"slot\": \"lunch\",\n  \"text\": \"2 rotis\",\n  \"parser\": \"rules\",\n  \"items\": [\n    {\n      \"name\": \"roti\",\n      \"foodId\": \"fdc:100\",\n      \"source\": \"usda\",\n      \"qty\": 2,\n      \"unit\": \"piece\",\n      \"grams\": 80,\n      \"kcal\": 240\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data; if (d) pm.collectionVariables.set('mealId', d.meal._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List meals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/meals?from={{day}}&to={{day}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meals"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{day}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{day}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Edit meal",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/meals/{{mealId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meals",
+                "{{mealId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slot\": \"dinner\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete meal",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/meals/{{mealId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meals",
+                "{{mealId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Usual meals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/usual-meals",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usual-meals"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Save as usual meal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/usual-meals",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usual-meals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromMealId\": \"{{mealId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data; if (d) pm.collectionVariables.set('usualMealId', d.usualMeal._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete usual meal",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/usual-meals/{{usualMealId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usual-meals",
+                "{{usualMealId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Own figures",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/my-foods",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "my-foods"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Save own figure",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/my-foods/poha",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "my-foods",
+                "poha"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Poha\",\n  \"unit\": \"plate\",\n  \"grams\": 180,\n  \"kcalPerUnit\": 270\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete own figure",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/my-foods/poha",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "my-foods",
+                "poha"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Food table",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/foods",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "foods"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Workouts",
+      "item": [
+        {
+          "name": "Activity table",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/activities",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "activities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create workout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/workouts",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{$guid}}\",\n  \"at\": \"{{$isoTimestamp}}\",\n  \"kind\": \"sport\",\n  \"sport\": \"badminton\",\n  \"minutes\": 45,\n  \"effort\": \"easy\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data; if (d) pm.collectionVariables.set('workoutId', d.workout._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List workouts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/workouts?from={{day}}&to={{day}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workouts"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{day}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{day}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Edit workout",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/workouts/{{workoutId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workouts",
+                "{{workoutId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minutes\": 60\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete workout",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/workouts/{{workoutId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workouts",
+                "{{workoutId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Weight and water",
+      "item": [
+        {
+          "name": "Weights",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/weights?range=3m",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "weights"
+              ],
+              "query": [
+                {
+                  "key": "range",
+                  "value": "3m"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Save weight",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/weights/{{day}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "weights",
+                "{{day}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weightG\": 71400\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete weight",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/weights/{{day}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "weights",
+                "{{day}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Set water",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/water/{{day}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "water",
+                "{{day}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"glasses\": 5\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Export",
+      "item": [
+        {
+          "name": "Export JSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/export?format=json",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "json"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export CSV",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/export?format=csv",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "csv"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
