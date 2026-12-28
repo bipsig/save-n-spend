@@ -21,7 +21,7 @@ import { itemsFromParsed, toMealItem, totalKcal, type DraftItem } from '@/lib/fo
 import { MAX_TEXT, parseMeal } from '@/lib/food/ruleParser'
 import { saveMeal } from '@/lib/food/save'
 import { slotFor } from '@/lib/food/slot'
-import { asOwnFigure, draftWithUsual, MAX_USUAL_NAME, ownFigureBody, ownFigureKey, usualChipLabel, usualNameFor } from '@/lib/food/usual'
+import { draftWithUsual, MAX_USUAL_NAME, ownFigureBody, ownFigureKey, usualChipLabel, usualNameFor, withOwnFigure } from '@/lib/food/usual'
 import { sendKeyed } from '@/lib/idempotency'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useFoodTable } from '@/lib/tables'
@@ -112,17 +112,20 @@ export default function FoodEntry() {
     setRead(true)
   }
 
-  // "Use this for poha next time": the row changes now; the figure is saved for next time
-  // on its own, so a failure here never stops the meal being saved.
+  // "Use this for poha next time": the row takes the typed kcal now; it is tagged "Your figure"
+  // only once the figure is saved, on its own, so a failure here never stops the meal being saved.
   const doneItem = (item: DraftItem, remember: boolean) => {
     setEditing(null)
+    replaceItem(item)
     const key = remember ? ownFigureKey(item.name) : null
-    if (!key) return replaceItem(item)
-    replaceItem(asOwnFigure(item, key))
+    if (!key) return
     const body = ownFigureBody(item)
     const path = `/my-foods/${encodeURIComponent(key)}`
     sendKeyed(`myfood:${key}`, 'PUT', path, body, (idempotencyKey) => put<MyFoodReply>(path, body, { idempotencyKey }))
-      .then(() => toast.success(`Your figure for ${item.name} is saved`))
+      .then(() => {
+        setDraft((d) => ({ ...d, items: withOwnFigure(d.items, item, key) }))
+        toast.success(`Your figure for ${item.name} is saved`)
+      })
       .catch((err) => toast.fromError(err, `Couldn't save your figure for ${item.name}`))
   }
 

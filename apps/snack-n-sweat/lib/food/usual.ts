@@ -57,3 +57,8 @@ export const ownFigureLine = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'g
 export const asOwnFigure = (item: DraftItem, key: string): DraftItem => ({
   ...item, source: 'mine', foodId: `mine:${key}`, portionGuessed: undefined, unitNotUsed: undefined,
 })
+
+/** The rows once the own figure is saved: only `item` is tagged, and only if it hasn't been
+ *  edited or removed since Done was tapped (edits replace the row object). */
+export const withOwnFigure = (items: DraftItem[], item: DraftItem, key: string): DraftItem[] =>
+  items.map((i) => (i === item ? asOwnFigure(i, key) : i))
