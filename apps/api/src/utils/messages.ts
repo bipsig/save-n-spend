@@ -33,6 +33,9 @@ export const MESSAGES = {
     feedbackOpenCap: "You have 50 reports waiting. We'll get to them first",
     /** A user on FEEDBACK_BLOCKED_USER_IDS. Neutral on purpose: it says nothing about why. */
     feedbackBlocked: "Reports can't be sent from this account right now",
+    feedbackBadScreen: "Screen isn't one of the options",
+    feedbackBadCrashRef: "The error Ref isn't valid",
+    feedbackBadFollowsUp: "The report this adds to isn't valid",
     feedbackWontDoNeedsReply: "Add a reply so they know why",
     feedbackFixedNeedsVersion: "Say which version it's fixed in",
     idempotencyInProgress: "This is still being saved. Wait a moment and try again",

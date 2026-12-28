@@ -69,10 +69,17 @@ test("create: the rules, each a 400 with its label", async () => {
         [{ ...bug(), body: "Too short" }, "body", "Description needs at least 10 characters"],
         [{ ...bug(), body: "x".repeat(2001) }, "body", "Description can be at most 2,000 characters"],
         [{ ...bug(), kind: "complaint" }, "kind", "Kind isn't one of the options"],
-        [{ ...bug(), screen: "Some screen" }, "screen", "Report isn't one of the options"],
+        [bug("\u200b\u200b\u200b"), "title", "Title needs at least 3 characters"],
+        [bug("a\u200b\ufeff\u2060b"), "title", "Title needs at least 3 characters"],
+        [{ ...bug(), body: "Too\u200b\u200b\u200b\u200b short" }, "body", "Description needs at least 10 characters"],
+        [{ ...bug(), screen: "Some screen" }, "screen", MESSAGES.feedbackBadScreen],
+        [{ ...bug(), screen: 7 }, "screen", MESSAGES.feedbackBadScreen],
         [{ ...bug(), context: { recentRefs: ["7K2QXB", "9QW4ZC", "3MHT7P", "4ABCDE"] } }, "context.recentRefs", "Device details can have at most 3 items"],
         [{ ...bug(), context: { timeZone: "Mars/Olympus" } }, "context.timeZone", "That time zone isn't recognised"],
-        [{ ...bug(), crashRef: "not a ref" }, "crashRef", "Report isn't valid"],
+        [{ ...bug(), crashRef: "not a ref" }, "crashRef", MESSAGES.feedbackBadCrashRef],
+        [{ ...bug(), crashRef: 12 }, "crashRef", MESSAGES.feedbackBadCrashRef],
+        [{ ...bug(), followsUp: "abc" }, "followsUp", MESSAGES.feedbackBadFollowsUp],
+        [{ ...bug(), followsUp: 12 }, "followsUp", MESSAGES.feedbackBadFollowsUp],
     ];
     for (const [body, path, message] of cases) failed(await me.send("POST", "/feedback", body), 400, "invalid_input", { path, message });
     failed(await me.send("POST", "/feedback", { ...bug(), userId: other.id }), 400, "invalid_input", { message: MESSAGES.unexpectedField });
@@ -86,7 +93,7 @@ test("create: followsUp must be one of the sender's own reports", async () => {
     const r = await me.send("POST", "/feedback", { kind: "other", title: "Re: Goal ring is wrong", followsUp: first._id });
     assert.equal(r.status, 201, r.text);
     assert.equal(r.json.data.followsUp, first._id);
-    for (const id of [theirs._id, MISSING, "nope"]) {
+    for (const id of [theirs._id, MISSING]) {
         failed(await me.send("POST", "/feedback", { kind: "other", title: "Re: something", followsUp: id }), 400, "invalid_reference", { path: "followsUp" });
     }
 });
@@ -109,6 +116,43 @@ test("daily limit: 20 sent reports per user, then 429 with Retry-After; refused 
     assert.ok(Number(over.headers.get("retry-after")) > 60 * 60, over.headers.get("retry-after") ?? "no Retry-After");
     assert.equal((await other.send("POST", "/feedback", { kind: "idea", title: "Someone else" })).status, 201);
     assert.equal((await me.send("GET", "/feedback")).status, 200, "reading isn't limited");
+});
+
+test("daily limit: replays of a stored report don't use the allowance, and still get their 201 after the 20th send", async () => {
+    api.resetLimits();
+    const u = await api.user("feedback-replays");
+    const key = randomUUID();
+    const first = await u.send("POST", "/feedback", { kind: "idea", title: "Sent once" }, keyed(key));
+    assert.equal(first.status, 201, first.text);
+    for (let i = 0; i < 19; i += 1) {
+        const again = await u.send("POST", "/feedback", { kind: "idea", title: "Sent once" }, keyed(key));
+        assert.deepEqual([again.status, again.headers.get("idempotent-replayed")], [201, "true"]);
+    }
+    for (let i = 1; i < 20; i += 1) {
+        const r = await u.send("POST", "/feedback", { kind: "idea", title: `Another idea ${i}` });
+        assert.equal(r.status, 201, `report ${i + 1}: ${r.text}`);
+    }
+    const late = await u.send("POST", "/feedback", { kind: "idea", title: "Sent once" }, keyed(key));
+    assert.deepEqual([late.status, late.text, late.headers.get("idempotent-replayed")], [201, first.text, "true"]);
+    const overKey = randomUUID();
+    failed(await u.send("POST", "/feedback", { kind: "idea", title: "One too many" }, keyed(overKey)), 429, "rate_limited");
+    assert.equal(await api.ro.col("idempotencyrecords").count({ userId: new ObjectId(u.id), key: overKey }), 0, "a refused send leaves its key free");
+    assert.equal((await reportsOf(u)).length, 20);
+});
+
+test("one line: device details and the sender's name can't carry line breaks (a forged heading stays inline)", async () => {
+    const u = await api.user("feedback-forge");
+    const named = await u.send("PATCH", "/users/me", { name: "Eve\n## 99. Ref FAKE00\nTitle:" });
+    assert.equal(named.status, 200, named.text);
+    assert.equal(named.json.data.name, "Eve ## 99. Ref FAKE00 Title:");
+    const r = await u.send("POST", "/feedback", {
+        ...bug(),
+        context: { appVersion: "2.9.0\n# H", build: "28\r\n", os: "iOS | # 1", model: "x\n\n## 98. Ref FAKE11\n", fromScreen: "/a\u2028## b" },
+    });
+    assert.equal(r.status, 201, r.text);
+    assert.deepEqual(r.json.data.context, { appVersion: "2.9.0 # H", build: "28", os: "iOS | # 1", model: "x ## 98. Ref FAKE11", fromScreen: "/a ## b" });
+    for (const v of Object.values(r.json.data.context as Record<string, string>)) assert.ok(!/[\n\r\u2028\u2029]/.test(v), v);
+    assert.equal(r.json.data.body, bug().body, "the description is untouched");
 });
 
 test("open cap: 50 waiting reports refuse the 51st with 409; closing one frees a place", async () => {
@@ -186,5 +230,7 @@ test("backup: reports are not in the file, and a restore leaves them alone", asy
 });
 
 test("messages: the new sentences follow the message rules", () => {
-    for (const m of [MESSAGES.rateLimitedFeedback, MESSAGES.feedbackOpenCap, MESSAGES.feedbackBlocked]) assert.deepEqual(styleProblems(m), [], m);
+    for (const m of [MESSAGES.rateLimitedFeedback, MESSAGES.feedbackOpenCap, MESSAGES.feedbackBlocked, MESSAGES.feedbackBadScreen, MESSAGES.feedbackBadCrashRef, MESSAGES.feedbackBadFollowsUp]) {
+        assert.deepEqual(styleProblems(m), [], m);
+    }
 });

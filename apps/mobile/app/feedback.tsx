@@ -21,7 +21,7 @@ import { post } from "@/lib/api";
 import { splitIssues } from "@/lib/apiError";
 import {
   BODY_COUNTER_FROM, BODY_MAX, KIND_COPY, KINDS, SCREENS, TITLE_COUNTER_FROM, TITLE_MAX,
-  contextBody, contextItems, contextSummary, counter, draftKey, formErrors, reportBody, screenFromPath, screenLabel,
+  contextBody, contextItems, contextSummary, counter, draftKey, failedRefs, formErrors, reportBody, screenFromPath, screenLabel,
   type ContextKey, type DeviceFacts,
 } from "@/lib/feedback";
 import { haptics } from "@/lib/haptics";
@@ -30,7 +30,7 @@ import { goBackOrHome } from "@/lib/navigation";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { appZone, deviceZone } from "@/lib/zone";
 import { useConnectivity } from "@/store/connectivity";
-import { useFeedbackStore, type FeedbackDraft } from "@/store/feedback";
+import { sameLink, useFeedbackStore, type DraftSlot, type FeedbackDraft } from "@/store/feedback";
 import { useRequestLog } from "@/store/requestLog";
 import { useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
@@ -54,15 +54,13 @@ const draftFrom = (p: Params): FeedbackDraft => {
   };
 };
 
-const failedRefs = (entries: { requestId: string; status: number }[]) =>
-  entries.filter((e) => e.status === 0 || e.status >= 400).map((e) => e.requestId).filter((id) => /^[2-9A-HJKMNP-Z]{6}$/.test(id)).slice(0, 3);
-
 const FeedbackScreenView = () => {
   const params = useLocalSearchParams<Params>();
   const userId = useSession((s) => s.user?._id ?? null);
   const hydrated = useFeedbackStore((s) => s.hydrated);
   const hydrate = useFeedbackStore((s) => s.hydrate);
-  const saved = useFeedbackStore((s) => s.draft);
+  const savedPlain = useFeedbackStore((s) => s.draft);
+  const savedLinked = useFeedbackStore((s) => s.linked);
   const saveDraft = useFeedbackStore((s) => s.saveDraft);
   const clearDraft = useFeedbackStore((s) => s.clearDraft);
   const offline = useConnectivity((s) => s.offline);
@@ -71,20 +69,22 @@ const FeedbackScreenView = () => {
 
   useEffect(() => { if (userId) void hydrate(userId); }, [userId, hydrate]);
 
-  // A prefilled open (crash screen, follow-up) starts its own draft; a plain one picks up
-  // whatever was typed last time.
+  // A prefilled open (crash screen, follow-up) keeps its draft in its own slot, so it never
+  // replaces what was typed in a plain open; it picks its slot up again only for the same link.
   const prefilled = Boolean(params.crashRef || params.followsUp || params.kind);
+  const slot: DraftSlot = prefilled ? "linked" : "plain";
   const [draft, setDraft] = useState<FeedbackDraft | null>(null);
   useEffect(() => {
     if (!hydrated || draft) return;
-    setDraft(!prefilled && saved ? saved : draftFrom(params));
-  }, [hydrated, draft, prefilled, saved, params]);
+    const saved = prefilled ? (savedLinked && sameLink(savedLinked, params) ? savedLinked : null) : savedPlain;
+    setDraft(saved ?? draftFrom(params));
+  }, [hydrated, draft, prefilled, savedPlain, savedLinked, params]);
 
   const update = (patch: Partial<FeedbackDraft>) => {
     if (!draft) return;
     const next = { ...draft, ...patch };
     setDraft(next);
-    saveDraft(next);
+    saveDraft(next, slot);
   };
 
   const wasOffline = useRef(offline);
@@ -164,7 +164,7 @@ const FeedbackScreenView = () => {
     setServerErrors({});
     try {
       const created = await post<IFeedback>("/feedback", body, { idempotencyKey: held.key });
-      clearDraft();
+      clearDraft(slot);
       haptics.success();
       setSent(created);
     }

@@ -9,7 +9,8 @@ import { createFeedbackSchemas, feedbackIdSchemas, listFeedbackSchemas } from ".
 
 const router = Router();
 
-router.post("/", protect, refuseBlockedReporter, feedbackLimiter, validate(createFeedbackSchemas), withIdempotency(), createFeedback);
+// The limiter after the key: a replay of a stored report gets its 201 back without using the allowance.
+router.post("/", protect, refuseBlockedReporter, validate(createFeedbackSchemas), withIdempotency(), feedbackLimiter, createFeedback);
 router.get("/", protect, validate(listFeedbackSchemas), listFeedback);
 router.get("/:id", protect, validate(feedbackIdSchemas), getFeedback);
 

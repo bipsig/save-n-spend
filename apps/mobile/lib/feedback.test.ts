@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IFeedback } from "@save-n-spend/types";
 import {
-  contextBody, contextItems, contextSummary, draftKey, followUpTitle, formErrors, groupReports, isUnseen,
+  contextBody, contextItems, contextSummary, draftKey, failedRefs, followUpTitle, formErrors, groupReports, isUnseen,
   repliesLabel, reportBody, screenFromPath, statusLook, type DeviceFacts,
 } from "./feedback";
 
@@ -58,6 +58,17 @@ test("form: title 3 to 100, a bug needs 10 characters of description, an idea do
   assert.match(formErrors({ kind: "bug", title: "Chart broken", body: "  short   " }).body!, /at least 10 characters/);
   assert.deepEqual(formErrors({ kind: "idea", title: "Dark widgets", body: "" }), {});
   assert.ok(formErrors({ kind: "idea", title: "Dark widgets", body: "x".repeat(2001) }).body);
+  assert.ok(formErrors({ kind: "idea", title: "\u200b\u200b\u200b", body: "" }).title, "zero-width characters aren't a title");
+  assert.ok(formErrors({ kind: "bug", title: "Chart broken", body: "Short\u200b\u200b\u200b\u200b\u200b" }).body);
+});
+
+test("recent errors: only calls the server answered with an error, newest three", () => {
+  const entries = [
+    { requestId: "EKA2KV", status: 0 }, { requestId: "9QW4ZC", status: 500 }, { requestId: "3MHT7P", status: 200 },
+    { requestId: "RF9WDY", status: 0 }, { requestId: "7K2QXB", status: 404 }, { requestId: "offline", status: 400 },
+    { requestId: "4ABCDE", status: 409 }, { requestId: "5BCDEF", status: 422 },
+  ];
+  assert.deepEqual(failedRefs(entries), ["9QW4ZC", "7K2QXB", "4ABCDE"]);
 });
 
 test("body: trimmed, and empty parts left out", () => {
