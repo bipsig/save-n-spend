@@ -39,6 +39,7 @@ export const iconMap = {
   offline: 'cloud-off',
   phone: 'smartphone',
   mail: 'mail-outline',
+  export: 'ios-share',
   lock: 'lock-outline',
   boxOn: 'check-box',
   boxOff: 'check-box-outline-blank',

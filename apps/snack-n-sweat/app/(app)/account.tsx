@@ -8,11 +8,12 @@ import type { IconName } from '@/lib/icons'
 import { useSession } from '@/store/session'
 import { radius, spacing, useColors } from '@/theme'
 
-const Line = ({ label, value }: { label: string; value: string }) => (
-  <View style={styles.line} accessible accessibilityLabel={`${label}, ${value}`}>
+const Line = ({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) => (
+  <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]} accessible accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={`${label}, ${value}`}>
     <AppText size="sm" color="gray700" style={styles.flex}>{label}</AppText>
     <AppText size="sm" weight="semibold" numberOfLines={1} style={styles.value}>{value}</AppText>
-  </View>
+    {onPress && <Icon name="chevronRight" size={20} color="gray500" />}
+  </Pressable>
 )
 
 const Action = ({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) => (
@@ -23,8 +24,8 @@ const Action = ({ icon, label, onPress, danger }: { icon: IconName; label: strin
   </Pressable>
 )
 
-// Settings > Account (design 2.8, mockup 09): who is signed in, and the two ways out.
-// Change password and the time zone come after M1 (SNW-24).
+// Settings > Account (design 2.8, mockup 09): who is signed in, the time zone, the password,
+// and the two ways out.
 export default function Account() {
   const c = useColors()
   const user = useSession((s) => s.user)
@@ -35,10 +36,11 @@ export default function Account() {
       <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
         <Line label="Email" value={user.email} />
         {user.name && <Line label="Name" value={user.name} />}
-        <Line label="Time zone" value={user.timeZone} />
+        <Line label="Time zone" value={user.timeZone} onPress={() => router.push('/time-zone')} />
       </View>
       <AppText size="xs" color="inkDim">Member since {since} · notice version {user.consent.noticeVersion}</AppText>
       <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
+        <Action icon="lock" label="Change password" onPress={() => router.push('/change-password')} />
         <Action icon="signOut" label="Sign out" onPress={() => void signOut()} />
         <Action icon="delete" label="Delete account" danger onPress={() => router.push('/delete-account')} />
       </View>

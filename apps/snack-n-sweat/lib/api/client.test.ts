@@ -160,3 +160,22 @@ test("the base URL: an explicit one wins; otherwise Metro's host on the dev port
   assert.equal(resolveBaseUrl(undefined, "192.168.1.5:8082"), "http://192.168.1.5:7020/snw/api/v1");
   assert.equal(resolveBaseUrl(undefined, undefined), "http://localhost:7020/snw/api/v1");
 });
+
+test("change password is the auth route that refreshes an expired token", async () => {
+  answer = (call) => {
+    if (call.url.endsWith("/auth/refresh")) return ok({ accessToken: jwt("u1", 2), refreshToken: "r2" });
+    return call.auth === `Bearer ${jwt("u1", 2)}` ? ok({ accessToken: jwt("u1", 3), refreshToken: "r3" }) : fail(401, "unauthenticated");
+  };
+  const pair = await post<{ refreshToken: string }>("/auth/change-password", { currentPassword: "a-pass-123", newPassword: "b-pass-456" });
+  assert.equal(pair.refreshToken, "r3");
+  assert.equal(calls.filter((c) => c.url.endsWith("/auth/refresh")).length, 1);
+});
+
+test("a raw reply (the export file) comes back as its text and is never saved for offline", async () => {
+  const saved = files.size;
+  answer = () => new Response("meals\nday,kcal\n", { status: 200, headers: { "Content-Disposition": 'attachment; filename="snack-n-sweat-2026-12-28.csv"' } });
+  const reply = await request<string>("GET", "/export?format=csv", undefined, { cache: false, raw: true });
+  assert.equal(reply.data, "meals\nday,kcal\n");
+  assert.equal(reply.headers?.get("Content-Disposition"), 'attachment; filename="snack-n-sweat-2026-12-28.csv"');
+  assert.equal(files.size, saved);
+});

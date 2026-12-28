@@ -1,7 +1,7 @@
 // The account actions screens call. Each ends in the session store; the root route then
 // shows the right screen, so no screen navigates after signing in or out.
-import { post, put, request } from '@/lib/api/client'
-import type { AuthReply, ConsentReply } from '@snack-n-sweat/types'
+import { patch, post, put, request } from '@/lib/api/client'
+import type { AuthReply, ChangePasswordBody, ConsentReply, MePatchBody, MeReply, TokenPair } from '@snack-n-sweat/types'
 import { sendKeyed } from '@/lib/idempotency'
 import { NOTICE_VERSION } from '@/lib/notice'
 import { loginBody, phoneZone, registerBody, type SignUpFields } from '@/lib/signUp'
@@ -31,6 +31,20 @@ export const agreeToNotice = async (): Promise<void> => {
   const { consent } = await sendKeyed('consent', 'PUT', '/consent', body, (idempotencyKey) => put<ConsentReply>('/consent', body, { idempotencyKey }))
   const { user, setUser } = useSession.getState()
   if (user) setUser({ ...user, consent }, true)
+}
+
+/** The server ends every other session and returns a new pair for this phone. */
+export const changePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
+  const body: ChangePasswordBody = { currentPassword, newPassword }
+  const pair = await post<TokenPair>('/auth/change-password', body)
+  await useSession.getState().setTokens(pair)
+}
+
+/** Every day key and time from now on is cut in this zone (design 3). */
+export const setTimeZone = async (timeZone: string): Promise<void> => {
+  const body: MePatchBody = { timeZone }
+  const { user } = await sendKeyed('me:zone', 'PATCH', '/me', body, (idempotencyKey) => patch<MeReply>('/me', body, { idempotencyKey }))
+  useSession.getState().setUser(user)
 }
 
 /** Ends this phone's session on the server too; signs out here whatever the server says. */

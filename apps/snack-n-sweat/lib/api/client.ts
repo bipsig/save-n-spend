@@ -19,6 +19,8 @@ export type RequestOptions = {
   cache?: boolean
   /** Extra headers, such as `If-None-Match` for the tables. */
   headers?: Record<string, string>
+  /** The reply is a file (GET /export), not the envelope: `data` is its text. */
+  raw?: boolean
 }
 
 /** A read's data, when it was fetched, and whether it is the saved copy. */
@@ -105,7 +107,8 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
   }
 
   let reply = await attempt()
-  const isAuthRoute = path.startsWith('/auth/')
+  // Change password is the one /auth route behind sign-in, so an expired token refreshes there too.
+  const isAuthRoute = path.startsWith('/auth/') && path !== '/auth/change-password'
   if (reply && reply.res.status === 401 && !isAuthRoute && useSession.getState().tokens) {
     let renewed = false
     try {
@@ -130,7 +133,7 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
 
   // 304: the caller's own copy (a table) is still current.
   if (res.ok || res.status === 304) {
-    const parsed = res.status === 304 ? ({ ok: true, data: null } as const) : readSuccessBody(res.status, text)
+    const parsed = res.status === 304 ? ({ ok: true, data: null } as const) : opts.raw ? ({ ok: true, data: text } as const) : readSuccessBody(res.status, text)
     if (!parsed.ok) {
       const saved = await fromCache()
       if (saved) return saved
