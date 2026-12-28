@@ -2,7 +2,7 @@
 // waits for the reads to refetch, so the row doesn't flash back before /day has dropped it.
 import { del } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/error'
-import type { Meal, Workout } from '@snack-n-sweat/types'
+import type { Meal, UsualMeal, Workout } from '@snack-n-sweat/types'
 import { queryClient } from '@/lib/query/useApiQuery'
 import { SLOT_LABEL } from '@/lib/today'
 import { KINDS, SPORTS } from '@/lib/workout/burned'
@@ -21,6 +21,7 @@ const send = async (path: string, idempotencyKey: string) => {
 
 export const mealKey = (id: string) => `meal:${id}`
 export const workoutKey = (id: string) => `workout:${id}`
+export const usualKey = (id: string) => `usual:${id}`
 
 export const deleteMeal = (meal: Pick<Meal, '_id' | 'slot'>): void =>
   deleteWithUndo(mealKey(meal._id), SLOT_LABEL[meal.slot], (key) => send(`/meals/${meal._id}`, key))
@@ -31,3 +32,7 @@ export const workoutName = (w: Pick<Workout, 'kind' | 'sport'>): string =>
 
 export const deleteWorkout = (w: Pick<Workout, '_id' | 'kind' | 'sport'>): void =>
   deleteWithUndo(workoutKey(w._id), workoutName(w), (key) => send(`/workouts/${w._id}`, key))
+
+/** A usual meal off the chips: gone at once, Undo for 5 seconds. The meals logged from it stay. */
+export const deleteUsualMeal = (u: Pick<UsualMeal, '_id' | 'name'>): void =>
+  deleteWithUndo(usualKey(u._id), u.name, (key) => send(`/usual-meals/${u._id}`, key))

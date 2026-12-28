@@ -4,24 +4,33 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import ItemEditSheet from '@/components/food/ItemEditSheet'
 import ItemRow from '@/components/food/ItemRow'
+import Sheet from '@/components/sheets/Sheet'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Chip from '@/components/ui/Chip'
 import Icon from '@/components/ui/Icon'
+import Input from '@/components/ui/Input'
+import { post, put } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
+import type { ListReply, MyFood, MyFoodReply, UsualMeal, UsualMealBody, UsualMealReply } from '@snack-n-sweat/types'
 import { draftFromMeal, draftProblem, newDraft, readDraft, type MealDraft } from '@/lib/food/draft'
 import { takeEditing } from '@/lib/food/editing'
-import { deleteMeal } from '@/lib/deletes'
+import { deleteMeal, deleteUsualMeal, usualKey } from '@/lib/deletes'
 import { applyPick, usePick } from '@/lib/food/pick'
-import { itemsFromParsed, totalKcal, type DraftItem } from '@/lib/food/items'
+import { itemsFromParsed, toMealItem, totalKcal, type DraftItem } from '@/lib/food/items'
 import { MAX_TEXT, parseMeal } from '@/lib/food/ruleParser'
 import { saveMeal } from '@/lib/food/save'
 import { slotFor } from '@/lib/food/slot'
+import { asOwnFigure, draftWithUsual, MAX_USUAL_NAME, ownFigureBody, ownFigureKey, usualChipLabel, usualNameFor } from '@/lib/food/usual'
+import { sendKeyed } from '@/lib/idempotency'
+import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useFoodTable } from '@/lib/tables'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
 import { SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
+import { usePendingDeletes } from '@/store/pendingDeletes'
+import { toast } from '@/store/toast'
 import { useSession } from '@/store/session'
 import { caps, radius, spacing, useColors } from '@/theme'
 
@@ -29,7 +38,7 @@ import { caps, radius, spacing, useColors } from '@/theme'
 // fix the items, save. Nothing is read until "Read meal", nothing saved until the CTA.
 export default function FoodEntry() {
   const c = useColors()
-  usePrivacyMask()
+  const masked = usePrivacyMask()
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const offline = useConnectivity((s) => s.offline)
   const { value: index, loading: tableLoading, error: tableError, load } = useFoodTable()
@@ -42,6 +51,13 @@ export default function FoodEntry() {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { data: usualReply } = useApiQuery<ListReply<UsualMeal>>('/usual-meals')
+  const { data: mineReply } = useApiQuery<ListReply<MyFood>>('/my-foods')
+  const pending = usePendingDeletes((p) => p.keys)
+  const usuals = (usualReply?.items ?? []).filter((u) => !pending.has(usualKey(u._id)))
+  const [naming, setNaming] = useState<string | null>(null)
+  const [namingBusy, setNamingBusy] = useState(false)
+  const [namingError, setNamingError] = useState<string | null>(null)
 
   useEffect(() => {
     void load()
@@ -63,7 +79,7 @@ export default function FoodEntry() {
       return
     }
     haptics.press()
-    setDraft({ ...draft, parser: 'rules', items: itemsFromParsed(parseMeal(draft.text), table) })
+    setDraft({ ...draft, parser: 'rules', usualMealId: undefined, items: itemsFromParsed(parseMeal(draft.text), table, mineReply?.items ?? []) })
     setRead(true)
   }
 
@@ -87,7 +103,46 @@ export default function FoodEntry() {
     setBusy(false)
   }
 
-  const replaceItem = (item: DraftItem) => setDraft({ ...draft, items: draft.items.map((i) => (i.key === item.key ? item : i)) })
+  const replaceItem = (item: DraftItem) => setDraft((d) => ({ ...d, items: d.items.map((i) => (i.key === item.key ? item : i)) }))
+
+  const pickUsual = (usual: UsualMeal) => {
+    haptics.press()
+    setError(null)
+    setDraft(draftWithUsual(draft, usual))
+    setRead(true)
+  }
+
+  // "Use this for poha next time": the row changes now; the figure is saved for next time
+  // on its own, so a failure here never stops the meal being saved.
+  const doneItem = (item: DraftItem, remember: boolean) => {
+    setEditing(null)
+    const key = remember ? ownFigureKey(item.name) : null
+    if (!key) return replaceItem(item)
+    replaceItem(asOwnFigure(item, key))
+    const body = ownFigureBody(item)
+    const path = `/my-foods/${encodeURIComponent(key)}`
+    sendKeyed(`myfood:${key}`, 'PUT', path, body, (idempotencyKey) => put<MyFoodReply>(path, body, { idempotencyKey }))
+      .then(() => toast.success(`Your figure for ${item.name} is saved`))
+      .catch((err) => toast.fromError(err, `Couldn't save your figure for ${item.name}`))
+  }
+
+  const saveUsual = async () => {
+    if (naming === null) return
+    setNamingError(null)
+    setNamingBusy(true)
+    const body: UsualMealBody = { name: naming.trim(), items: draft.items.map(toMealItem) }
+    try {
+      await sendKeyed(`usual:new:${draft.clientId}`, 'POST', '/usual-meals', body, (idempotencyKey) => post<UsualMealReply>('/usual-meals', body, { idempotencyKey }))
+      toast.success(`${body.name} saved as a usual meal`)
+      setNaming(null)
+    }
+    catch (err) {
+      setNamingError(messageOf(err))
+    }
+    finally {
+      setNamingBusy(false)
+    }
+  }
   // The dish picker's choice: replaces the row it was opened for, or is added.
   const picked = usePick((p) => p.picked)
   useEffect(() => {
@@ -148,7 +203,7 @@ export default function FoodEntry() {
           </View>
         ) : (
           <>
-            {draft.text ? <AppText size="xs" color="gray700">“{draft.text}”</AppText> : null}
+            {draft.text && draft.parser !== 'usual' ? <AppText size="xs" color="gray700">“{draft.text}”</AppText> : null}
             <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
               {draft.items.length === 0 && <AppText size="sm" color="gray700" style={styles.pad}>No food found in that text. Go back and name the dishes.</AppText>}
               {draft.items.map((item) => <ItemRow key={item.key} item={item} onPress={() => setEditing(item)} />)}
@@ -161,6 +216,28 @@ export default function FoodEntry() {
               </View>
             </View>
           </>
+        )}
+        {!read && !draft.mealId && usuals.length > 0 && (
+          <View style={styles.usual}>
+            <AppText weight="bold" color="inkDim" style={[caps.sm, styles.caps]} accessibilityRole="header">Usual meals</AppText>
+            <View style={styles.chips}>
+              {usuals.map((u) => (
+                <Chip
+                  key={u._id}
+                  label={usualChipLabel(u, masked)}
+                  size="sm"
+                  onPress={() => pickUsual(u)}
+                  onLongPress={() => deleteUsualMeal(u)}
+                  accessibilityLabel={masked ? `${u.name}, usual meal` : `${u.name}, usual meal, about ${u.kcal} kilocalories`}
+                  accessibilityHint="Adds its items. Long press removes it from usual meals"
+                />
+              ))}
+            </View>
+            <AppText size="xs" color="inkDim">Tap to add it. Long press to remove one.</AppText>
+          </View>
+        )}
+        {read && draft.items.length > 0 && !draftProblem(draft) && draft.parser !== 'usual' && (
+          <Button label="Save as a usual meal" variant="ghost" size="sm" icon="add" onPress={() => { setNamingError(null); setNaming(usualNameFor(draft.items)) }} />
         )}
         {note && <AppText size="sm" weight="bold" color="warning" accessibilityLiveRegion="polite">{note}</AppText>}
         {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
@@ -195,7 +272,14 @@ export default function FoodEntry() {
           </>
         )}
       </View>
-      <ItemEditSheet item={editing} index={index} onClose={() => setEditing(null)} onRemove={removeItem} onPickDish={pickDish} onDone={(item) => { replaceItem(item); setEditing(null) }} />
+      <ItemEditSheet item={editing} index={index} offerOwnFigure onClose={() => setEditing(null)} onRemove={removeItem} onPickDish={pickDish} onDone={doneItem} />
+      <Sheet visible={naming !== null} onClose={() => setNaming(null)} label="Save as a usual meal">
+        <AppText size="md" weight="black">Save as a usual meal</AppText>
+        <Input label="Name" value={naming ?? ''} onChangeText={(t) => setNaming(t.slice(0, MAX_USUAL_NAME))} maxLength={MAX_USUAL_NAME} autoFocus placeholder="Office lunch" />
+        <AppText size="xs" color="gray700">It shows as a chip when you add a meal: one tap adds these {draft.items.length} items.</AppText>
+        {namingError && <AppText size="sm" weight="bold" color="danger">{namingError}</AppText>}
+        <Button label="Save usual meal" onPress={() => void saveUsual()} disabled={!naming?.trim()} loading={namingBusy} />
+      </Sheet>
     </SafeAreaView>
   )
 }
@@ -215,4 +299,5 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end' },
   footer: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.sm },
   center: { textAlign: 'center' },
+  usual: { gap: spacing.sm },
 })

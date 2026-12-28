@@ -12,6 +12,8 @@ export type MealDraft = {
   clientId: string
   /** Set when editing a logged meal (PATCH), not adding one. */
   mealId?: string
+  /** Logged from a usual meal: the server counts a use of it. */
+  usualMealId?: string
   text: string
   slot: Slot
   eatenAt: string
@@ -45,6 +47,7 @@ export const mealBody = (d: MealDraft): MealBody => ({
   text: d.text.trim() ? d.text.trim().slice(0, 300) : null,
   parser: d.parser,
   items: d.items.map(toMealItem),
+  ...(d.usualMealId && !d.mealId ? { usualMealId: d.usualMealId } : {}),
 })
 
 export const readDraft = async (): Promise<MealDraft | null> => {

@@ -1,0 +1,57 @@
+// Usual meals and own figures (design 2.4, mockup 03): a saved meal as a one-tap chip, and a
+// hand-corrected kcal kept as the person's own figure for that dish. Pure, so it's tested.
+import { normalizeName } from '@/lib/api/data/findFood'
+import type { MealItem, MyFoodBody, UsualMeal } from '@snack-n-sweat/types'
+import { groupDigits } from '@/lib/format/health'
+import type { DraftItem } from './items'
+import type { MealDraft } from './draft'
+
+/** The server's cap on a usual meal's name. */
+export const MAX_USUAL_NAME = 60
+
+/** The name a new usual meal is offered: its items in one line, first letter up, cut to fit. */
+export const usualNameFor = (items: Pick<MealItem, 'name'>[]): string => {
+  const line = items.map((i) => i.name).join(', ')
+  const name = line ? line[0].toUpperCase() + line.slice(1) : ''
+  return name.length <= MAX_USUAL_NAME ? name : `${name.slice(0, MAX_USUAL_NAME - 1).trimEnd()}…`
+}
+
+/** "Office lunch · 640 kcal"; masked keeps the name. */
+export const usualChipLabel = (u: Pick<UsualMeal, 'name' | 'kcal'>, masked: boolean): string =>
+  `${u.name} · ${masked ? '•••' : groupDigits(u.kcal)} kcal`
+
+/** A usual meal as the draft on the entry screen: its items, ready to check and save. */
+export const draftWithUsual = (draft: MealDraft, usual: UsualMeal): MealDraft => ({
+  ...draft,
+  parser: 'usual',
+  usualMealId: usual._id,
+  items: usual.items.map((item, i) => ({ ...item, key: `${usual._id}:${i}:${Date.now().toString(36)}` })),
+})
+
+/** The key snw-api files an own figure under (its myFoodKey rule), or null for a name with none. */
+export const ownFigureKey = (name: string): string | null => {
+  const key = normalizeName(name).slice(0, 80).trim()
+  return /^[a-z0-9][a-z0-9 -]{0,79}$/.test(key) ? key : null
+}
+
+/** What "Use this next time" saves: the row's kcal and grams for one of its unit. */
+export const ownFigureBody = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'grams' | 'kcal'>): MyFoodBody => {
+  const qty = item.qty > 0 ? item.qty : 1
+  return {
+    label: item.name,
+    unit: item.unit,
+    grams: item.grams > 0 ? Math.round(item.grams / qty) : null,
+    kcalPerUnit: Math.round(item.kcal / qty),
+  }
+}
+
+/** "140 kcal a piece, only for you." under the switch. */
+export const ownFigureLine = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'grams' | 'kcal'>, masked: boolean): string => {
+  const { kcalPerUnit } = ownFigureBody(item)
+  return `${masked ? '•••' : groupDigits(kcalPerUnit)} kcal a ${item.unit}, only for you. Reading "${item.name}" uses it from now on.`
+}
+
+/** The row once its figure is the person's own. */
+export const asOwnFigure = (item: DraftItem, key: string): DraftItem => ({
+  ...item, source: 'mine', foodId: `mine:${key}`, portionGuessed: undefined, unitNotUsed: undefined,
+})
