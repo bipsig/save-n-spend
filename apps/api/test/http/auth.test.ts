@@ -272,33 +272,105 @@ test("POST /auth/session: a 7-day token gets a session; a session token is 409; 
     failed(await call("POST", "/auth/session", {}), 401, "unauthenticated");
 });
 
-test("POST /auth/session moves one 7-day token once: a repeat is 409 and evicts no phone; another 7-day token still moves", async () => {
+const move = (token: string) => call("POST", "/auth/session", {}, token);
+
+test("POST /auth/session repeated before the first refresh gets the same session with new tokens; it evicts no phone", async () => {
     const v = await api.user("auth-move-once");
     const phone = await signIn(v);
-    const first = await call("POST", "/auth/session", {}, v.token);
+    const first = await move(v.token);
     assert.equal(first.status, 200, first.text);
+    const sid = claims(first.json.data.accessToken).sid;
+    let last = first;
     for (let i = 0; i < 10; i++) {
-        failed(await call("POST", "/auth/session", {}, v.token), 409, "conflict", { message: MESSAGES.alreadyRenews });
+        const again = await move(v.token);
+        assert.equal(again.status, 200, again.text);
+        assert.equal(claims(again.json.data.accessToken).sid, sid, "a repeat made a second session");
+        assert.notEqual(again.json.data.refreshToken, last.json.data.refreshToken);
+        last = again;
     }
     api.resetLimits();
     assert.equal((await sessionsOf(v)).length, 2);
     assert.equal((await refresh(phone.refreshToken)).status, 200, "a repeated move evicted a phone");
-    assert.equal((await refresh(first.json.data.refreshToken)).status, 200);
-    assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200, "a refused move ends the 7-day token");
+    failed(await refresh(first.json.data.refreshToken), 401, "unauthenticated");
+    assert.equal((await refresh(last.json.data.refreshToken)).status, 200);
+    assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200, "a move ends the 7-day token");
 
     const legacy = await call("POST", "/auth/login", { email: v.email, password: v.password });
     api.resetLimits();
-    const other = await call("POST", "/auth/session", {}, legacy.json.data.accessToken);
+    const other = await move(legacy.json.data.accessToken);
     assert.equal(other.status, 200, other.text);
     assert.equal((await sessionsOf(v)).length, 3);
 });
 
-test("POST /auth/session: parallel moves of one 7-day token make one session", async () => {
-    const v = await api.user("auth-move-race");
-    const replies = await par(4, () => call("POST", "/auth/session", {}, v.token));
-    assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409, 409, 409], replies.map((r) => r.text).join("\n"));
-    for (const r of replies.filter((x) => x.status === 409)) failed(r, 409, "conflict", { message: MESSAGES.alreadyRenews });
+test("POST /auth/session: lost reply end to end; the next launch moves again, the unreceived pair is dead, the session lives", async () => {
+    const v = await api.user("auth-move-lost");
+    const lost = await move(v.token);
+    assert.equal(lost.status, 200, lost.text);
+    const launch = await move(v.token);
+    assert.equal(launch.status, 200, launch.text);
+    const [session] = await sessionsOf(v);
     assert.equal((await sessionsOf(v)).length, 1);
+    assert.equal(session.tokenHash, sha256(launch.json.data.refreshToken));
+    assert.deepEqual(session.retiredHashes, []);
+
+    // The unreceived refresh token is unknown, not a replay: 401, and the phone's session goes on.
+    failed(await refresh(lost.json.data.refreshToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    assert.equal((await call("GET", "/accounts", undefined, launch.json.data.accessToken)).status, 200);
+    const renewed = await refresh(launch.json.data.refreshToken);
+    assert.equal(renewed.status, 200, renewed.text);
+    assert.equal((await call("GET", "/accounts", undefined, renewed.json.data.accessToken)).status, 200);
+    assert.equal((await call("GET", "/accounts", undefined, v.token)).status, 200);
+});
+
+test("POST /auth/session after the moved session's first refresh is 409 and changes nothing", async () => {
+    const v = await api.user("auth-move-used");
+    const first = await move(v.token);
+    const renewed = await refresh(first.json.data.refreshToken);
+    assert.equal(renewed.status, 200, renewed.text);
+    const before = await sessionsOf(v);
+    for (let i = 0; i < 3; i++) failed(await move(v.token), 409, "conflict", { message: MESSAGES.alreadyRenews });
+    api.resetLimits();
+    assert.deepEqual(await sessionsOf(v), before);
+    assert.equal((await refresh(renewed.json.data.refreshToken)).status, 200);
+});
+
+test("POST /auth/session: parallel moves of one 7-day token make one session with one live pair", async () => {
+    for (let trial = 0; trial < 5; trial++) {
+        const v = await api.user(`auth-move-race-${trial}`);
+        const replies = await par(4, () => move(v.token));
+        api.resetLimits();
+        const ok = replies.filter((r) => r.status === 200);
+        assert.ok(ok.length >= 1, replies.map((r) => r.text).join("\n"));
+        for (const r of replies.filter((x) => x.status !== 200)) failed(r, 409, "conflict", { message: MESSAGES.alreadyRenews });
+        const sessions = await sessionsOf(v);
+        assert.equal(sessions.length, 1);
+        assert.equal(new Set(ok.map((r) => claims(r.json.data.accessToken).sid)).size, 1);
+        assert.equal(ok.filter((r) => sha256(r.json.data.refreshToken) === sessions[0].tokenHash).length, 1);
+    }
+});
+
+test("POST /auth/session nearby inputs: expired 7-day token, one cut by a password change, a moved session signed out", async () => {
+    const v = await api.user("auth-move-edges");
+    const payload = { userId: v.id, name: "Test Runner", email: v.email, loginTime: new Date(Date.now() - 8 * 86_400_000).toISOString() };
+    const expired = jwt.sign({ ...payload, iat: Math.floor(Date.now() / 1000) - 8 * 86_400 }, process.env.JWT_SECRET!, { expiresIn: 60 * 60 * 24 * 7 });
+    failed(await move(expired), 401, "unauthenticated", { message: SESSION_ENDED });
+    assert.equal((await sessionsOf(v)).length, 0);
+
+    // Signed out: the mark went with the session, so the token moves once more (the shortcut).
+    const first = await move(v.token);
+    assert.equal((await call("POST", "/auth/logout", { refreshToken: first.json.data.refreshToken })).status, 200);
+    const again = await move(v.token);
+    assert.equal(again.status, 200, again.text);
+    assert.equal((await sessionsOf(v)).length, 1);
+
+    // Another 7-day token of the account, cut by a password change made with v.token.
+    const legacy = (await call("POST", "/auth/login", { email: v.email, password: v.password })).json.data.accessToken;
+    api.resetLimits();
+    const pw = await call("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "another-pass-1" }, v.token);
+    api.resetLimits();
+    assert.equal(pw.status, 200, pw.text);
+    failed(await move(legacy), 401, "unauthenticated");
+    assert.equal((await sessionsOf(v)).length, 0);
 });
 
 test("at most 10 sessions per user: the oldest goes", async () => {

@@ -322,10 +322,14 @@ No bearer token. Body `{ refreshToken }`. Ends that session. `200`, message
 Bearer token required, body `{}`. For an app updated from 2.9.0 that holds a
 7-day token and no refresh token: starts a session and answers
 `{ accessToken, refreshToken, expiresIn }`, message `Session started`. The
-7-day token keeps working until it expires. Each 7-day token moves once: a
-token that already belongs to a session, or a 7-day token already moved (while
-the session it made lasts), is a `409` `conflict`, `This sign-in already renews
-itself`. Nothing changes on a 409.
+7-day token keeps working until it expires. Each 7-day token has one session
+(while that session lasts). Sent again before that session's first refresh, as
+after a lost reply, it answers `200` with new tokens for the same session; the
+earlier refresh token then gets `401`, and the earlier access token lasts out
+its hour. A token that already belongs to a session, or a 7-day token whose
+session was refreshed, is a `409` `conflict`, `This sign-in already renews
+itself`. Nothing changes on a 409. Parallel moves of one token make one
+session; only the pair written last is current.
 
 ### GET /auth/me
 
