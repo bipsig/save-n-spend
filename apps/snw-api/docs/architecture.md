@@ -7,7 +7,7 @@ Snack n Sweat's API is its own workspace package (`@snack-n-sweat/api`, `apps/sn
 This is the real order, as the code runs it.
 
 ```
-/snw                                    createSnwApp() (src/app.ts)
+/snw                                    the app (src/app.ts, export default app)
   cors → helmet → requestLogger → express.json (1 MB) → requireJsonBody
   ├─ GET /health                        liveness, before the database is open
   └─ /api                               routes/router.ts
@@ -43,7 +43,7 @@ This is the real order, as the code runs it.
 | Tokens | Another secret (at least 32 bytes, never `JWT_SECRET`, checked at load) and a required audience. |
 | Middleware | Its own logger, body parser, limiters, 404 and error handler, mounted before Save n Spend's. |
 | Work | Everything runs inside a request: no timers, jobs or listeners. Export streams per collection with a cursor. |
-| Load | `createSnwApp()` throws on unusable settings, so a host can mount a 503 stub instead. `connectSnwDB({ retryForever: true })` never rejects. |
+| Load | `src/app.ts` throws on import when the settings are unusable, so a host that loads it inside a try/catch can mount a 503 stub instead. `src/index.ts` keeps `createSnwApp()` for the host shim; it returns the same app. `connectSnwDB({ retryForever: true })` never rejects. |
 
 ## Tests
 
