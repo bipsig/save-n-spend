@@ -27,4 +27,4 @@ SessionSchema.index({ retiredHashes: 1 });
 SessionSchema.index({ userId: 1, createdAt: 1 });
 SessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export default snwConnection.model<ISession>("Session", SessionSchema);
+export default snwConnection.model<ISession>("Session", SessionSchema, "snw_sessions");

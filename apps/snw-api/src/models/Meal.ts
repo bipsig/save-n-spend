@@ -52,4 +52,4 @@ const MealSchema = new Schema<IMeal>({
 MealSchema.index({ userId: 1, day: -1 });
 MealSchema.index({ userId: 1, clientId: 1 }, { unique: true });
 
-export default snwConnection.model<IMeal>("Meal", MealSchema);
+export default snwConnection.model<IMeal>("Meal", MealSchema, "snw_meals");

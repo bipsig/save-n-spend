@@ -8,14 +8,14 @@ import { inTransaction } from "../utils/inTransaction";
 
 /** Every collection that holds a user's data, by the name the erase reply uses. */
 export const ERASED_COLLECTIONS: Record<keyof EraseReply["erased"], string> = {
-    meals: "meals",
-    usualMeals: "usualmeals",
-    myFoods: "myfoods",
-    workouts: "workouts",
-    weights: "weights",
-    days: "days",
-    sessions: "sessions",
-    idempotencyRecords: "idempotencyrecords",
+    meals: "snw_meals",
+    usualMeals: "snw_usualmeals",
+    myFoods: "snw_myfoods",
+    workouts: "snw_workouts",
+    weights: "snw_weights",
+    days: "snw_days",
+    sessions: "snw_sessions",
+    idempotencyRecords: "snw_idempotencyrecords",
 };
 
 /**
@@ -24,7 +24,7 @@ export const ERASED_COLLECTIONS: Record<keyof EraseReply["erased"], string> = {
  * log is the access log (route, status, time; a week). Neither holds anything the person typed.
  * A test fails when a model with `userId` is in neither list.
  */
-export const KEPT_COLLECTIONS = ["consentlogs", "requestlogs"] as const;
+export const KEPT_COLLECTIONS = ["snw_consentlogs", "snw_requestlogs"] as const;
 
 /**
  * Withdraws consent and erases the account in one transaction: every collection above for this

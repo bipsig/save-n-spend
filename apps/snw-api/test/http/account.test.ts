@@ -45,7 +45,7 @@ describe("consent", () => {
     it("holds data routes behind a newer notice until the person agrees again", async () => {
         const u = await api.user("notice");
         // No route can lower a notice version; set it as an older sign-up would have it.
-        await api.db().collection("users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
+        await api.db().collection("snw_users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
         const me = await u.send("GET", "/me");
         assert.deepEqual([me.status, me.json.data.user.consent.noticeVersion], [200, 0]);
         const blocked = await u.send("PATCH", "/me", { name: "x" });
@@ -59,7 +59,7 @@ describe("consent", () => {
         assert.equal(agreed.status, 200, agreed.text);
         assert.equal(agreed.json.data.consent.noticeVersion, 1);
         assert.equal((await u.send("PATCH", "/me", { name: "Back" })).status, 200);
-        const logs = await api.db().collection("consentlogs").find({ userId: oid(u.id) }).sort({ at: 1 }).toArray();
+        const logs = await api.db().collection("snw_consentlogs").find({ userId: oid(u.id) }).sort({ at: 1 }).toArray();
         assert.deepEqual(logs.map((l) => l.action), ["given", "updated"]);
     });
 });
@@ -98,24 +98,24 @@ describe("DELETE /me", () => {
         const userId = oid(u.id);
         const db = api.db();
         const at = new Date();
-        await db.collection("meals").insertMany([{ userId, day: "2026-12-28", kcal: 420, clientId: "seed-meal-1" }, { userId, day: "2026-12-27", kcal: 610, clientId: "seed-meal-2" }]);
-        await db.collection("usualmeals").insertOne({ userId, name: "Usual breakfast" });
-        await db.collection("myfoods").insertOne({ userId, key: "poha" });
-        await db.collection("workouts").insertOne({ userId, day: "2026-12-28", minutes: 45, clientId: "seed-workout-1" });
-        await db.collection("weights").insertOne({ userId, day: "2026-12-28", weightG: 70000 });
-        await db.collection("days").insertOne({ userId, day: "2026-12-28", waterGlasses: 5 });
-        await db.collection("requestlogs").insertOne({ userId, route: "GET /snw/api/v1/day", createdAt: at });
+        await db.collection("snw_meals").insertMany([{ userId, day: "2026-12-28", kcal: 420, clientId: "seed-meal-1" }, { userId, day: "2026-12-27", kcal: 610, clientId: "seed-meal-2" }]);
+        await db.collection("snw_usualmeals").insertOne({ userId, name: "Usual breakfast" });
+        await db.collection("snw_myfoods").insertOne({ userId, key: "poha" });
+        await db.collection("snw_workouts").insertOne({ userId, day: "2026-12-28", minutes: 45, clientId: "seed-workout-1" });
+        await db.collection("snw_weights").insertOne({ userId, day: "2026-12-28", weightG: 70000 });
+        await db.collection("snw_days").insertOne({ userId, day: "2026-12-28", waterGlasses: 5 });
+        await db.collection("snw_requestlogs").insertOne({ userId, route: "GET /snw/api/v1/day", createdAt: at });
         await u.send("PATCH", "/me", { name: "Keyed" }, { "Idempotency-Key": `seed-${u.id}` });
     };
     const counts = async (id: string) => {
         const out: Record<string, number> = {};
         for (const c of [...Object.values(ERASED_COLLECTIONS), ...KEPT_COLLECTIONS]) out[c] = await api.db().collection(c).countDocuments({ userId: oid(id) });
-        out.users = await api.db().collection("users").countDocuments({ _id: oid(id) });
+        out.users = await api.db().collection("snw_users").countDocuments({ _id: oid(id) });
         return out;
     };
     /** The same, without the request log, which grows with every request. */
     const dataCounts = async (id: string) => {
-        const { requestlogs: _logs, ...rest } = await counts(id);
+        const { snw_requestlogs: _logs, ...rest } = await counts(id);
         return rest;
     };
 
@@ -131,7 +131,7 @@ describe("DELETE /me", () => {
 
         const wrong = await a.send("DELETE", "/me", { password: "not-the-one" });
         assert.deepEqual([wrong.status, wrong.json.code], [400, "wrong_password"]);
-        assert.equal((await counts(a.id)).meals, 2, "nothing erased on a wrong password");
+        assert.equal((await counts(a.id)).snw_meals, 2, "nothing erased on a wrong password");
         api.resetLimits();
         assert.equal((await a.send("DELETE", "/me", { password: A_PASS, userId: b.id })).status, 400, "no way to name another user");
         api.resetLimits();
@@ -150,8 +150,8 @@ describe("DELETE /me", () => {
         const after = await counts(a.id);
         for (const c of Object.values(ERASED_COLLECTIONS)) assert.equal(after[c], 0, c);
         assert.equal(after.users, 0);
-        assert.ok(after.requestlogs >= 1, "access log kept (the seeded row plus the real request lines)");
-        const logs = await api.db().collection("consentlogs").find({ userId: oid(a.id) }).sort({ _id: 1 }).toArray();
+        assert.ok(after.snw_requestlogs >= 1, "access log kept (the seeded row plus the real request lines)");
+        const logs = await api.db().collection("snw_consentlogs").find({ userId: oid(a.id) }).sort({ _id: 1 }).toArray();
         assert.deepEqual(logs.map((l) => l.action), ["given", "withdrawn", "erased"]);
         for (const l of logs) assert.deepEqual(Object.keys(l).sort(), ["_id", "action", "at", "counts", "noticeVersion", "userId"]);
         assert.deepEqual(logs[2].counts, r.json.data.erased);
@@ -172,7 +172,7 @@ describe("DELETE /me", () => {
 
     it("works while a newer notice waits, so leaving is never blocked", async () => {
         const u = await api.user("leave");
-        await api.db().collection("users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
+        await api.db().collection("snw_users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
         const r = await u.send("DELETE", "/me", { password: PASSWORD });
         assert.equal(r.status, 200);
         api.resetLimits();

@@ -67,13 +67,13 @@ describe("meals", () => {
         assert.equal(replay.text, first.text);
         const dupe = await post(u, body);
         assert.deepEqual([dupe.status, dupe.json.code], [409, "duplicate"]);
-        assert.equal(await api.db().collection("meals").countDocuments({ userId: oid(u.id) }), 1);
+        assert.equal(await api.db().collection("snw_meals").countDocuments({ userId: oid(u.id) }), 1);
     });
 
     it("caps meals at 50 a day", async () => {
         const u = await api.user("fifty");
         // Fifty rows straight in: through the API they would trip the per-user write limit first.
-        await api.db().collection("meals").insertMany(Array.from({ length: 50 }, (_, i) => ({ userId: oid(u.id), day: "2026-12-25", clientId: `seed-${i}-xxxx`, kcal: 1, items: [] })));
+        await api.db().collection("snw_meals").insertMany(Array.from({ length: 50 }, (_, i) => ({ userId: oid(u.id), day: "2026-12-25", clientId: `seed-${i}-xxxx`, kcal: 1, items: [] })));
         const r = await post(u, meal());
         assert.deepEqual([r.status, r.json.code, r.json.message], [409, "limit_reached", "You can log up to 50 meals a day"]);
         assert.equal((await post(u, meal({ eatenAt: "2026-12-25T19:00:00.000Z" }))).status, 201, "another day is fine");
@@ -145,7 +145,7 @@ describe("usual meals", () => {
 
     it("caps usual meals at 30", async () => {
         const u = await api.user("usual-cap");
-        await api.db().collection("usualmeals").insertMany(Array.from({ length: 30 }, (_, i) => ({ userId: oid(u.id), name: `u${i}`, items: [], kcal: 0, uses: 0, lastUsedAt: null })));
+        await api.db().collection("snw_usualmeals").insertMany(Array.from({ length: 30 }, (_, i) => ({ userId: oid(u.id), name: `u${i}`, items: [], kcal: 0, uses: 0, lastUsedAt: null })));
         const r = await u.send("POST", "/usual-meals", { name: "One more", items: [roti] });
         assert.deepEqual([r.status, r.json.code, r.json.message], [409, "limit_reached", "You can keep up to 30 usual meals"]);
     });
@@ -167,13 +167,13 @@ describe("own figures", () => {
         assert.equal((await u.send("PUT", "/my-foods/Poha", { label: "x", unit: "plate", kcalPerUnit: 1 })).status, 404, "keys are lower case");
         assert.equal((await u.send("PUT", "/my-foods/poha", { label: "x", unit: "plate", kcalPerUnit: 6000 })).status, 400);
         assert.equal((await u.send("DELETE", "/my-foods/poha")).status, 204);
-        const logged = await api.db().collection("requestlogs").find({ userId: oid(u.id), route: /my-foods/ }).toArray();
+        const logged = await api.db().collection("snw_requestlogs").find({ userId: oid(u.id), route: /my-foods/ }).toArray();
         assert.ok(logged.length > 0 && logged.every((l) => !/poha|masala/.test(l.route)), "dish names stay out of the log");
     });
 
     it("caps own figures at 500, but replacing one is still fine", async () => {
         const u = await api.user("mine-cap");
-        await api.db().collection("myfoods").insertMany(Array.from({ length: 500 }, (_, i) => ({ userId: oid(u.id), key: `dish ${i}`, label: `Dish ${i}`, unit: "piece", grams: null, kcalPerUnit: 1 })));
+        await api.db().collection("snw_myfoods").insertMany(Array.from({ length: 500 }, (_, i) => ({ userId: oid(u.id), key: `dish ${i}`, label: `Dish ${i}`, unit: "piece", grams: null, kcalPerUnit: 1 })));
         const r = await u.send("PUT", "/my-foods/new-dish", { label: "New", unit: "piece", kcalPerUnit: 100 });
         assert.deepEqual([r.status, r.json.code], [409, "limit_reached"]);
         assert.equal((await u.send("PUT", `/my-foods/${encodeURIComponent("dish 7")}`, { label: "Dish 7", unit: "piece", kcalPerUnit: 120 })).status, 200);
@@ -196,7 +196,7 @@ describe("per-user limits", () => {
     it("keeps data routes behind sign-in and the current notice", async () => {
         assert.equal((await api.send("GET", "/meals?from=2026-12-01&to=2026-12-02")).status, 401);
         const u = await api.user("meal-notice");
-        await api.db().collection("users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
+        await api.db().collection("snw_users").updateOne({ _id: oid(u.id) }, { $set: { "consent.noticeVersion": 0 } });
         const r = await post(u, meal());
         assert.deepEqual([r.status, r.json.code], [403, "consent_update_required"]);
     });

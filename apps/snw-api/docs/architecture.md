@@ -37,7 +37,7 @@ This is the real order, as the code runs it.
 | Where | How |
 |---|---|
 | Database | `config/db.ts`: its own `mongoose.createConnection()`, pool of 5. The name guard allows only `snack-n-sweat-dev`, `snack-n-sweat-prod` (with `NODE_ENV=production` only) and `snack-n-sweat-test-*`. It checks before connecting and checks the server's own answer after. `SNW_MONGO_URI` is accepted only on 127.0.0.1 or localhost. |
-| Models | Only on `snwConnection`. A test fails on any `mongoose.model` or `mongoose.connect` under `src/`, and checks each model's database name. |
+| Models | Only on `snwConnection`, each with an explicit collection name that starts with `snw_` (`snw_users`, `snw_meals`, ...), so a model bound to the wrong connection can never land in a Save n Spend collection. A test fails on any `mongoose.model` or `mongoose.connect` under `src/`, on a model off `snwConnection`, and on a collection name without the prefix. |
 | Imports | A test fails on any import of `apps/api`, `apps/mobile`, `apps/snack-n-sweat` or `@save-n-spend/*`. |
 | Tokens | Another secret (at least 32 bytes, never `JWT_SECRET`, checked at load) and a required audience. |
 | Middleware | Its own logger, body parser, limiters, 404 and error handler, mounted before Save n Spend's. |
@@ -50,4 +50,4 @@ This is the real order, as the code runs it.
 
 ## Erase
 
-`services/eraseService.ts` lists every collection that holds a user's data (`ERASED_COLLECTIONS`) and the two kept on purpose (`KEPT_COLLECTIONS`: `consentlogs` and `requestlogs`). A test fails when a model with `userId` is in neither list.
+`services/eraseService.ts` lists every collection that holds a user's data (`ERASED_COLLECTIONS`) and the two kept on purpose (`KEPT_COLLECTIONS`: `snw_consentlogs` and `snw_requestlogs`). A test fails when a model with `userId` is in neither list.

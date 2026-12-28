@@ -18,4 +18,4 @@ const WeightSchema = new Schema<IWeight>({
 
 WeightSchema.index({ userId: 1, day: 1 }, { unique: true });
 
-export default snwConnection.model<IWeight>("Weight", WeightSchema);
+export default snwConnection.model<IWeight>("Weight", WeightSchema, "snw_weights");

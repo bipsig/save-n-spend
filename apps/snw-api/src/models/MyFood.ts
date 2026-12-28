@@ -24,4 +24,4 @@ const MyFoodSchema = new Schema<IMyFood>({
 
 MyFoodSchema.index({ userId: 1, key: 1 }, { unique: true });
 
-export default snwConnection.model<IMyFood>("MyFood", MyFoodSchema, "myfoods");
+export default snwConnection.model<IMyFood>("MyFood", MyFoodSchema, "snw_myfoods");
