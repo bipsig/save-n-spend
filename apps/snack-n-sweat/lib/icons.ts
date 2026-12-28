@@ -14,6 +14,7 @@ export const iconMap = {
   add: 'add',
   close: 'close',
   back: 'chevron-left',
+  chevronLeft: 'chevron-left',
   chevronRight: 'chevron-right',
   check: 'check',
   edit: 'edit',
@@ -21,6 +22,10 @@ export const iconMap = {
   search: 'search',
   eye: 'visibility',
   eyeOff: 'visibility-off',
+  reorder: 'swap-vert',
+  doneAll: 'done-all',
+  download: 'file-download',
+  bell: 'notifications-none',
 
   // Things
   meal: 'restaurant',
@@ -36,6 +41,7 @@ export const iconMap = {
   signOut: 'logout',
   info: 'info-outline',
   alert: 'error-outline',
+  warning: 'warning',
   offline: 'cloud-off',
   phone: 'smartphone',
   mail: 'mail-outline',
