@@ -35,7 +35,7 @@ export const accessFor = (user: Signer, sid: string, loginTime: Date): Pick<Auth
 
 /**
  * A new session for a phone that just signed in. Past MAX_SESSIONS the oldest go. `movedFrom`
- * (POST /auth/session) is unique per user, so a second move of one 7-day token throws a
+ * (POST /auth/session) is unique per user, so a second session for one 7-day token throws a
  * duplicate key before anything is evicted.
  */
 export const startSession = async (user: Signer, { session, movedFrom }: { session?: ClientSession; movedFrom?: string } = {}): Promise<AuthTokens> => {
@@ -45,6 +45,22 @@ export const startSession = async (user: Signer, { session, movedFrom }: { sessi
     const extra = await Session.find({ userId: user._id }, { _id: 1 }, { session }).sort({ createdAt: -1, _id: -1 }).skip(MAX_SESSIONS).lean();
     if (extra.length) await Session.deleteMany({ _id: { $in: extra.map((s) => s._id) } }, { session });
     return tokensFor(user, created._id, token, now);
+};
+
+/**
+ * A repeated POST /auth/session whose earlier reply never reached the phone: gives the session
+ * that move made a new token, in one write, if it was never refreshed. Null when there is none
+ * or it was refreshed (the phone got that reply). The unreceived refresh token is then unknown.
+ */
+export const restartMove = async (user: Signer, movedFrom: string): Promise<AuthTokens | null> => {
+    const now = new Date();
+    const { token, hash } = newRefreshToken();
+    const restarted = await Session.findOneAndUpdate(
+        { userId: user._id, movedFrom, rotatedAt: null, retiredHashes: { $size: 0 } },
+        { $set: { tokenHash: hash, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) } },
+        { new: true, projection: { _id: 1 } },
+    ).lean();
+    return restarted && tokensFor(user, restarted._id, token, now);
 };
 
 /**

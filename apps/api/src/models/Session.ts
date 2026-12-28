@@ -10,7 +10,7 @@ export interface ISession {
     rotatedAt: Date | null;
     /** Earlier tokens of this session, newest last, so one sent again is known as a replay. */
     retiredHashes: string[];
-    /** The `loginTime` of the 7-day token POST /auth/session moved here, so it moves only once. */
+    /** The `loginTime` of the 7-day token POST /auth/session moved here, so it makes only one session. */
     movedFrom: string | null;
     createdAt: Date;
     lastUsedAt: Date;

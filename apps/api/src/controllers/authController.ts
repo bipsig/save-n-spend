@@ -7,13 +7,12 @@ import type { Valid } from '../middleware/validate';
 import { AUTH_MESSAGES } from '../middleware/authMiddleware';
 import type { ChangePasswordReply, LoginReply } from '@save-n-spend/types';
 import { changePasswordSchemas, loginSchemas, logoutSchemas, refreshSchemas, registerSchemas } from '../schemas/authSchema';
-import { accessFor, endSession, rotateSession, startSession, wipeSessions } from '../services/sessionService';
+import { accessFor, endSession, restartMove, rotateSession, startSession, wipeSessions } from '../services/sessionService';
 import { generateAccessToken } from '../utils/generateAccessToken';
 import { MESSAGES } from '../utils/messages';
 import { inTransaction } from '../utils/inTransaction';
 import { toDTO } from '../utils/dto';
 import Account from '../models/Account';
-import Session from '../models/Session';
 import { defaultCategories } from '../data/defaultCategories';
 import Category from '../models/Category';
 
@@ -156,22 +155,25 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 }
 
 // For a phone updated from 2.9.0, so the update doesn't sign it out when its 7-day token ends.
-// Once per 7-day token: repeating it would pile up sessions and, past MAX_SESSIONS, evict the
-// owner's phones.
+// One session per 7-day token: repeating it would pile up sessions and, past MAX_SESSIONS, evict
+// the owner's phones. A repeat before that session's first refresh is a phone whose reply was
+// lost, so it gets that session again with new tokens; after the first refresh it is a 409.
 // shortcut: the mark lives on the session it made, so once that session ends (sign out, 30 idle
 // days, evicted) the same token can move again. Keep moved tokens on the user if that matters.
+// shortcut: a restart drops the unreceived refresh token, but its access token lives out its hour
+// (protect doesn't look up sessions). Stamp a per-session cutoff if that matters.
 export const startSessionFromToken = async (req: Request, res: Response): Promise<void> => {
   const alreadyRenews = () => new AppError(409, MESSAGES.alreadyRenews, { code: "conflict" });
   const movedFrom = req.user?.loginTime;
   if (req.user?.sid || !movedFrom) throw alreadyRenews();
   const user = await User.findById(req.user?.userId).select("name email");
   if (!user) throw signInAgain();
-  if (await Session.exists({ userId: user._id, movedFrom })) throw alreadyRenews();
   try {
-    reply.ok(res, await startSession(user, { movedFrom }), "Session started");
+    const tokens = await restartMove(user, movedFrom) ?? await startSession(user, { movedFrom });
+    reply.ok(res, tokens, "Session started");
   }
   catch (err) {
-    // The same token moved by a request running alongside this one.
+    // Its session was refreshed already, or a move running alongside this one made it first.
     if (isDuplicateKey(err)) throw alreadyRenews();
     throw err;
   }
