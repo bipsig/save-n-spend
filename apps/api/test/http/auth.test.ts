@@ -358,6 +358,26 @@ test("POST /auth/session: a copy that restarts the owner's unrefreshed session d
     assert.equal((await call("GET", "/accounts", undefined, renewed.json.data.accessToken)).status, 200);
 });
 
+test("POST /auth/session: a copy restarting 21 times can't push the owner's token out; the owner's refresh is still a replay", async () => {
+    const v = await api.user("auth-move-copy-flood");
+    const owner = await move(v.token);
+    assert.equal(owner.status, 200, owner.text);
+    const sid = claims(owner.json.data.accessToken).sid;
+    const statuses: number[] = [];
+    for (let i = 0; i < 21; i++) statuses.push((await move(v.token)).status);
+    api.resetLimits();
+    const [held] = await sessionsOf(v);
+
+    failed(await refresh(owner.json.data.refreshToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    assert.ok(!(await sessionsOf(v)).some((s) => String(s._id) === sid), "the copy's session survived the owner's refresh");
+    assert.ok(await cutoffOf(v), "tokensValidAfter was not stamped");
+    failed(await call("GET", "/accounts", undefined, v.token), 401, "unauthenticated", { message: SESSION_ENDED });
+
+    assert.deepEqual(statuses, [...Array(20).fill(200), 409], "the 21st restart is refused");
+    assert.equal(held.restartedHashes.length, 20);
+    assert.equal(held.restartedHashes[0], sha256(owner.json.data.refreshToken));
+});
+
 test("POST /auth/session: the owner restarting after a copy moved first makes the copy's refresh a replay", async () => {
     const v = await api.user("auth-move-copy-first");
     const copy = await move(v.token);
