@@ -36,7 +36,7 @@ export const triageUpdateSchemas = {
 
 export const triageFixedSchemas = {
     body: z.object({
-        ids: z.array(objectId).min(1).max(BULK_MAX),
+        ids: z.array(objectId).min(1, "Pick at least one report").max(BULK_MAX),
         fixedIn: version,
     }).strict(),
 };
