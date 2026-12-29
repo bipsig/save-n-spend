@@ -7,13 +7,14 @@ import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { IBill } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
 import Caps from "@/components/ui/Caps";
+import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { count } from "@/lib/format/count";
 import CategoryPickerSheet from "./CategoryPickerSheet";
 import AccountPickerSheet from "./AccountPickerSheet";
 import BackButton from "@/components/shell/BackButton";
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
-import { KEYBOARD_DONE_ID } from "@/components/ui/KeyboardDoneBar";
+import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
 import Toggle from "@/components/ui/Toggle";
 import DateField from "@/components/ui/DateField";
 import AmountHeroInput from "@/components/ui/AmountHeroInput";
@@ -132,6 +133,7 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
 
   const editing = bill !== null;
   const [submitting, setSubmitting] = useState(false);
+  const doneId = useKeyboardDoneId();
   const { error, fail, clear: clearError } = useFormError();
 
   const {
@@ -249,16 +251,19 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
           control={control}
           name="name"
           render={({ field: { value, onChange, onBlur } }) => (
-            <BottomSheetTextInput
-              placeholder="e.g. Netflix"
-              placeholderTextColor={colors.gray400}
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              returnKeyType="done"
-              inputAccessoryViewID={KEYBOARD_DONE_ID}
-              style={styles.input}
-            />
+            <>
+              <BottomSheetTextInput
+                placeholder="e.g. Netflix"
+                placeholderTextColor={colors.gray400}
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                returnKeyType="done"
+                inputAccessoryViewID={doneId}
+                style={styles.input}
+              />
+              <KeyboardDoneBar nativeID={doneId} />
+            </>
           )}
         />
         <FieldError message={errors.name?.message} />
