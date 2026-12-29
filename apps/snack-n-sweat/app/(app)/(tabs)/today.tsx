@@ -210,7 +210,7 @@ export default function Today() {
           <View style={styles.fabRoom} />
         </View>
       )}
-      <UnsyncedSheet visible={failedOpen && failed.length > 0} onClose={() => setFailedOpen(false)} />
+      <UnsyncedSheet visible={failedOpen} onClose={() => setFailedOpen(false)} />
     </ScreenScaffold>
   )
 }
