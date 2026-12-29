@@ -124,7 +124,10 @@ npm run ipa
 ```
 
 That's [`scripts/build-ipa.sh`](../apps/mobile/scripts/build-ipa.sh). It runs
-`expo prebuild` if `ios/` is missing, builds Release for device **unsigned**,
+`expo prebuild --clean` first when `ios/` is missing, or when `package.json`, `app.json`,
+`plugins/*.js` or the root `package-lock.json` changed since the last prebuild
+([`scripts/prebuild-stamp.sh`](../apps/mobile/scripts/prebuild-stamp.sh) keeps their hash in
+`ios/.prebuild-inputs`). Then it builds Release for device **unsigned**,
 wraps the `.app` in `Payload/`, zips it to
 `~/Desktop/savenspend-<version>.ipa`, then prints the baked `scheme` and API URL
 so you can eyeball them before installing. Override the destination with
@@ -147,24 +150,17 @@ A bump, in order:
    number and today's date. The app reads only that file. See
    [Release notes](#release-notes).
 2. Set `expo.version` and `expo.ios.buildNumber` in `app.json`.
-3. Write the same two values into `ios/SavenSpend/Info.plist` (below).
-4. `npm test` in `apps/mobile`: it checks the notes (order, highlights, links, no amounts).
-5. Commit as `chore(mobile): bump version to X.Y.Z`.
+3. `npm test` in `apps/mobile`: it checks the notes (order, highlights, links, no amounts).
+4. Commit as `chore(mobile): bump version to X.Y.Z`.
 
 A version with no entry in `RELEASES` still runs; it just shows no sheet and no NEW tag.
 
 `eas.json` is not part of this flow: the sideload route never uses EAS builds, and its
 `appVersionSource: "remote"` and `autoIncrement` apply only to a cloud `production` build.
 
-**The version in the filename is not proof of the version inside.** `build-ipa.sh` runs
-`expo prebuild` only when `ios/` is missing, and `ios/SavenSpend/Info.plist` holds the version
-and build number as literal values written at prebuild. Bumping `app.json` and running
-`npm run ipa` renames the file; whether the native `CFBundleShortVersionString` and
-`CFBundleVersion` follow depends on `ios/` being regenerated. After a bump, check the two keys in
-`ios/SavenSpend/Info.plist`, or re-run `npx expo prebuild --platform ios` (with Node 24 active, see
-below) before `npm run ipa`.
-
-`build-ipa.sh` does not regenerate `ios/`, so a version bump in `app.json` does not reach `ios/SavenSpend/Info.plist` on its own. After bumping, write the same values into it (`CFBundleShortVersionString` and `CFBundleVersion`, for example with `/usr/libexec/PlistBuddy`) or run a fresh prebuild, then verify the built `.ipa` reports the new version.
+There is no Info.plist to sync by hand: `ios/SavenSpend/Info.plist` is written from `app.json`
+at prebuild, and a bump changes `app.json`, so the next `npm run ipa` runs a clean prebuild
+before it builds.
 
 The API deploys to Render from the pushed branch. Render is configured in its dashboard (there is no `render.yaml`), so the trigger is not visible from the repo — confirm the deploy finished in the dashboard before installing a build that needs a new endpoint.
 
@@ -391,10 +387,11 @@ npm run icons          # needs: brew install librsvg
 
 Then **prebuild, or the change never reaches the app** — the icon is baked into
 `ios/SavenSpend/Images.xcassets/AppIcon.appiconset/` at prebuild time, and
-`build-ipa.sh` only prebuilds when `ios/` is missing:
+`build-ipa.sh` does not hash the images, so a new icon alone does not trigger a prebuild.
+Drop the stamp and the script runs a clean prebuild:
 
 ```bash
-npx expo prebuild --platform ios
+rm -f ios/.prebuild-inputs
 npm run ipa
 ```
 
