@@ -1,8 +1,10 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import type { Valid } from "../middleware/validate";
-import { exportSchemas } from "../schemas/exportSchema";
+import { exportSchemas, reportSchemas } from "../schemas/exportSchema";
 import { writeCsvExport, writeJsonExport } from "../services/exportService";
+import { buildReport } from "../services/reportService";
+import * as reply from "../utils/response";
 import { userZone } from "../utils/userZone";
 import { dayKeyInZone } from "../utils/timezone";
 
@@ -20,4 +22,11 @@ export const getExport = async (req: Request, res: Response): Promise<void> => {
     if (csv) await writeCsvExport(userId, res);
     else await writeJsonExport(userId, res);
     res.end();
+};
+
+/** GET /export/report?from&to&meals=0|1: the PDF's figures (SNW-60), in the envelope. Never cached. */
+export const getReport = async (req: Request, res: Response): Promise<void> => {
+    const { query } = req.valid as Valid<typeof reportSchemas>;
+    res.setHeader("Cache-Control", "no-store");
+    reply.ok(res, await buildReport(new Types.ObjectId(req.snwUser!.userId), query.from, query.to, query.meals === "1"));
 };

@@ -18,7 +18,7 @@ This is the real order, as the code runs it.
             ├─ /me                      protect → (PATCH: requireConsent → validate → withIdempotency)
             │                           (DELETE: authLimiter → protect → validate → deleteMe: closes, never erases)
             ├─ /consent                 protect → validate → withIdempotency
-            ├─ GET /export              protect → userLimiter → exportLimiter → validate (no requireConsent: open while a newer notice waits)
+            ├─ GET /export[/report]     protect → userLimiter → exportLimiter → validate (no requireConsent: open while a newer notice waits)
             ├─ /diagnostics             client-errors: clientErrorLimiter → validate (no token needed); requests: protect → userLimiter
             ├─ POST /feedback           protect → requireConsent → refuseBlockedReporter → validate → withIdempotency → feedbackLimiter
             ├─ GET /feedback[/:id]      protect → requireConsent → userLimiter → validate

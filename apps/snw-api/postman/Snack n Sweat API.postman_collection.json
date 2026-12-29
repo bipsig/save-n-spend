@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b3d1c9a0-snacknsweat-api-v1",
     "name": "Snack n Sweat API",
-    "description": "snw-api, the API of the Snack n Sweat app (apps/snw-api, standalone on port 7020, mounted at /snw).\n\n## Setup\n1. Start it: `cd apps/snw-api && npm run dev` (needs `apps/snw-api/.env`; see `.env.example`).\n2. Optional: `npm run seed -- --write` creates **demo@snack-n-sweat.test / demo-pass-1234** (made up).\n3. Run **Auth \u2192 Register** or **Auth \u2192 Login**: their test scripts store `accessToken` and `refreshToken`, and every other request uses the access token.\n\n## Conventions\nSee `apps/snw-api/docs/api-reference.md`. Envelope `{ success, statusCode, message, data }`; integer kcal, grams and minutes; another user's id is 404; writes take an optional `Idempotency-Key`. Set `day` to a `YYYY-MM-DD` before the Today, list, weight and water requests.",
+    "description": "snw-api, the API of the Snack n Sweat app (apps/snw-api, standalone on port 7020, mounted at /snw).\n\n## Setup\n1. Start it: `cd apps/snw-api && npm run dev` (needs `apps/snw-api/.env`; see `.env.example`).\n2. Optional: `npm run seed -- --write` creates **demo@snack-n-sweat.test / demo-pass-1234** (made up).\n3. Run **Auth → Register** or **Auth → Login**: their test scripts store `accessToken` and `refreshToken`, and every other request uses the access token.\n\n## Conventions\nSee `apps/snw-api/docs/api-reference.md`. Envelope `{ success, statusCode, message, data }`; integer kcal, grams and minutes; another user's id is 404; writes take an optional `Idempotency-Key`. Set `day` to a `YYYY-MM-DD` before the Today, list, weight and water requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1039,6 +1039,70 @@
                   "key": "format",
                   "value": "csv"
                 }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PDF report figures",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/export/report?from=2026-12-01&to=2026-12-30&meals=0",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "export",
+                "report"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-30"
+                },
+                {
+                  "key": "meals",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Restore from an export (adds what is missing)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"app\": \"snack-n-sweat\",\n  \"version\": 1,\n  \"exportedAt\": \"2026-12-28T10:00:00.000Z\",\n  \"meals\": [],\n  \"workouts\": [],\n  \"weights\": [\n    {\n      \"day\": \"2026-12-20\",\n      \"weightG\": 71400\n    }\n  ],\n  \"water\": [],\n  \"usualMeals\": [],\n  \"myFoods\": []\n}"
+            },
+            "url": {
+              "raw": "{{snwBase}}/api/v1/restore",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "restore"
               ]
             }
           }

@@ -1,0 +1,74 @@
+import type { Types } from "mongoose";
+import DayModel from "../models/Day";
+import MealModel from "../models/Meal";
+import UserModel from "../models/User";
+import WeightModel from "../models/Weight";
+import WorkoutModel from "../models/Workout";
+import { addDays, daysBetween } from "../utils/timezone";
+import { streakFrom } from "./dayService";
+
+// GET /export/report (SNW-60, ruling Q18): the figures the PDF prints, in one bounded read per
+// collection over the range on the `{userId, day}` indexes. Each day's figures are worked out as
+// GET /day works out that day's, so the two always agree. Nothing is stored or cached.
+
+export type ReportDay = { day: string; eatenKcal: number; burnedKcal: number | null; workouts: number; waterGlasses: number | null; weightG: number | null };
+export type ReportMeal = { day: string; eatenAt: string; slot: string; text: string | null; kcal: number; items: { name: string; qty: number; unit: string; kcal: number }[] };
+export type HealthReport = {
+    range: { from: string; to: string };
+    goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null };
+    streakDays: number;
+    days: ReportDay[];
+    meals?: ReportMeal[];
+};
+
+/** Longest range one report covers. */
+export const REPORT_MAX_DAYS = 366;
+/** How far back the streak looks, as GET /day. */
+const STREAK_WINDOW_DAYS = 730;
+
+export const buildReport = async (userId: Types.ObjectId, from: string, to: string, withMeals: boolean): Promise<HealthReport> => {
+    const range = { userId, day: { $gte: from, $lte: to } };
+    const [user, mealDays, meals, workouts, water, weights, streakDays] = await Promise.all([
+        UserModel.findById(userId).select("goals").lean(),
+        MealModel.aggregate<{ _id: string; kcal: number }>([{ $match: range }, { $group: { _id: "$day", kcal: { $sum: "$kcal" } } }]),
+        withMeals ? MealModel.find(range).sort({ day: 1, eatenAt: 1, _id: 1 }).lean() : Promise.resolve(null),
+        WorkoutModel.aggregate<{ _id: string; n: number; burned: number; estimated: number }>([
+            { $match: range },
+            // A number sorts above null in BSON order, so `$gt: null` counts the ones with an estimate.
+            { $group: { _id: "$day", n: { $sum: 1 }, burned: { $sum: { $ifNull: ["$kcalBurned", 0] } }, estimated: { $sum: { $cond: [{ $gt: ["$kcalBurned", null] }, 1, 0] } } } },
+        ]),
+        DayModel.find(range, { day: 1, waterGlasses: 1 }).lean(),
+        WeightModel.find(range, { day: 1, weightG: 1 }).lean(),
+        MealModel.distinct("day", { userId, day: { $lte: to, $gte: addDays(to, -STREAK_WINDOW_DAYS) } }),
+    ]);
+    const eaten = new Map(mealDays.map((d) => [d._id, d.kcal]));
+    const worked = new Map(workouts.map((d) => [d._id, d]));
+    const glasses = new Map(water.map((d) => [d.day, d.waterGlasses]));
+    const weighed = new Map(weights.map((d) => [d.day, d.weightG]));
+    const days: ReportDay[] = [];
+    for (let i = 0, n = daysBetween(from, to); i <= n; i++) {
+        const day = addDays(from, i);
+        const w = worked.get(day);
+        days.push({
+            day,
+            eatenKcal: eaten.get(day) ?? 0,
+            burnedKcal: w && w.estimated > 0 ? w.burned : null,
+            workouts: w?.n ?? 0,
+            waterGlasses: glasses.get(day) ?? null,
+            weightG: weighed.get(day) ?? null,
+        });
+    }
+    const g = user?.goals;
+    return {
+        range: { from, to },
+        goals: { kcalTarget: g?.kcalTarget ?? null, workoutsPerWeek: g?.workoutsPerWeek ?? null, targetWeightG: g?.targetWeightG ?? null, waterGlasses: g?.waterGlasses ?? null },
+        streakDays: streakFrom(to, (streakDays as string[]).sort().reverse()),
+        days,
+        ...(meals ? {
+            meals: meals.map((m) => ({
+                day: m.day, eatenAt: m.eatenAt.toISOString(), slot: m.slot, text: m.text ?? null, kcal: m.kcal,
+                items: m.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, kcal: i.kcal })),
+            })),
+        } : {}),
+    };
+};
