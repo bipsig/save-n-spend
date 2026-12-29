@@ -22,6 +22,8 @@ describe("export", () => {
         await u.send("PUT", "/my-foods/poha", { label: "Poha", unit: "plate", kcalPerUnit: 270 });
         await u.send("POST", "/workouts", { clientId: cid(), at: "2026-12-20T12:00:00Z", kind: "walk", minutes: 30, effort: "easy" });
         await other.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-12-20T06:00:00Z", slot: "lunch", text: "someone else", parser: "rules", items: [roti] });
+        await u.send("POST", "/feedback", { kind: "idea", title: "Show protein", context: { model: "iPhone 17" } });
+        await other.send("POST", "/feedback", { kind: "idea", title: "someone else's idea" });
 
         const r = await u.send("GET", "/export");
         assert.equal(r.status, 200);
@@ -29,13 +31,17 @@ describe("export", () => {
         assert.match(r.headers.get("content-disposition") ?? "", /^attachment; filename="snack-n-sweat-\d{4}-\d{2}-\d{2}\.json"$/);
         assert.equal(r.headers.get("cache-control"), "no-store");
         const f = r.json;
-        assert.deepEqual(Object.keys(f), ["exportedAt", "user", "meals", "usualMeals", "myFoods", "workouts", "weights", "water", "consentLog"]);
+        assert.deepEqual(Object.keys(f), ["exportedAt", "user", "meals", "usualMeals", "myFoods", "workouts", "weights", "water", "reports", "consentLog"]);
         assert.equal(f.user.email, u.email);
         assert.deepEqual([f.meals.length, f.usualMeals.length, f.myFoods.length, f.workouts.length, f.weights.length, f.water.length], [1, 1, 1, 1, 1, 1]);
         assert.equal(f.meals[0].text, "two rotis");
         assert.equal(f.workouts[0].activityCode, "17170");
         assert.deepEqual(f.consentLog.map((l: { action: string }) => l.action), ["given"]);
-        assert.doesNotMatch(r.text, /"_id"|"userId"|"password"|"\$2[aby]\$|tokenHash|someone else/);
+        // Ruling Q8: the user's own reports, in their words, without the Ref, ticket or device details.
+        assert.deepEqual(f.reports.map((x: Record<string, unknown>) => ({ ...x, sentAt: typeof x.sentAt })), [
+            { kind: "idea", title: "Show protein", body: "", status: "received", fixedIn: null, reply: null, sentAt: "string", repliedAt: null },
+        ]);
+        assert.doesNotMatch(r.text, /"_id"|"userId"|"password"|"\$2[aby]\$|tokenHash|someone else|iPhone|"ref"|"ticket"/);
     });
 
     it("writes meals, workouts and weights as CSV, with formulas defused", async () => {

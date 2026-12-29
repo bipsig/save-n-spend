@@ -19,7 +19,7 @@ snw-api, the API of the Snack n Sweat app. The types for every request and reply
 | Bodies | Strict: an unknown field is 400 `invalid_input` ("This request had something the server didn't expect"). Bodies must be JSON (`Content-Type: application/json`), at most 1 MB. |
 | Lists | `?page` (from 1) and `?limit` (default 50, at most 100) → `{ items, page, limit, hasNextPage, total }`. Ranges are `?from&to`, inclusive, at most 92 days. |
 | Idempotency | Writes marked (I) take an optional `Idempotency-Key` (`[A-Za-z0-9_-]{1,255}`). The same key and body again gives the stored reply with `Idempotent-Replayed: true`. The same key with another body is 422 `idempotency_mismatch`. While the first is still running it is 409 `idempotency_in_progress` with `Retry-After`. Keys are per user and kept 90 days. |
-| Limits | Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export: 10 an hour per user. Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
+| Limits | Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export: 10 an hour per user. Reports: 5 sent a day per account (a replay or a refused one doesn't count). Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
 | Consent | While the user agreed to an older notice than `currentNotice`, data routes answer 403 `consent_update_required`. Open anyway: `/auth/*`, `GET /me`, `PUT /consent`, `DELETE /me`, `GET /export`, `GET /status`. |
 | Paused | While snw-api's database is not open, every route except `/snw/health` and `GET /status` answers 503 `paused` with `Retry-After: 5`. When the host has Snack n Sweat switched off, everything under `/snw` answers that 503. |
 
@@ -34,10 +34,11 @@ snw-api, the API of the Snack n Sweat app. The types for every request and reply
 | `unauthenticated` | 401 | No token; a bad, expired or revoked one; a reused refresh token; the user is gone |
 | `invalid_credentials` | 401 | Wrong email or password at sign-in (the same for an unknown email) |
 | `consent_update_required` | 403 | A newer notice is out |
+| `forbidden` | 403 | Only POST `/feedback`, for an account on `SNW_FEEDBACK_BLOCKED_USER_IDS` |
 | `not_found` | 404 | The id, day or key in the URL is malformed, missing or someone else's |
 | `route_not_found` | 404 | No such route or method |
 | `duplicate` | 409 | An email already signed up; a meal or workout `clientId` already saved |
-| `limit_reached` | 409 | A count cap (50 meals or 20 workouts a day, 30 usual meals, 500 own figures) |
+| `limit_reached` | 409 | A count cap (50 meals or 20 workouts a day, 30 usual meals, 500 own figures, 50 reports waiting) |
 | `idempotency_in_progress` | 409 | See Idempotency |
 | `body_too_large` | 413 | Over 1 MB |
 | `idempotency_mismatch` | 422 | See Idempotency |
@@ -52,11 +53,11 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | Route | Body | Reply | Notes |
 |---|---|---|---|
 | POST `/auth/register` | `{ email, password (8–128), name?, timeZone, consent: { noticeVersion, adult: true, agree: true } }` | 201 `{ user, accessToken, refreshToken, consentCurrent }` | `noticeVersion` must be the current one. Writes a `given` consent row. Email lower-cased; a taken email is 409 `duplicate`. |
-| POST `/auth/login` | `{ email, password }` | `{ user, accessToken, refreshToken, consentCurrent }` | `consentCurrent: false` → show the new notice first. |
+| POST `/auth/login` | `{ email, password }` | `{ user, accessToken, refreshToken, consentCurrent, canTriage }` | `consentCurrent: false` → show the new notice first. `canTriage`: see GET `/me`. |
 | POST `/auth/refresh` | `{ refreshToken }` | `{ accessToken, refreshToken }` | Use the new refresh token next time. |
 | POST `/auth/logout` | `{ refreshToken }` | 204 | Ends that phone's session; an unknown token is fine. |
 | POST `/auth/change-password` | `{ currentPassword, newPassword }` | `{ accessToken, refreshToken }` | Signs out every other phone and every older token. |
-| GET `/me` | | `{ user }` | Open while a newer notice waits. |
+| GET `/me` | | `{ user, canTriage }` | Open while a newer notice waits. `canTriage` is true when the account's id is in `SNW_TRIAGE_USER_IDS`, read on every request and never stored. |
 | PATCH `/me` (I) | `{ name?: string \| null, timeZone?, useModel? }` | `{ user }` | |
 | PUT `/consent` (I) | `{ noticeVersion, adult: true, agree: true }` | `{ consent }` | Writes an `updated` consent row. |
 | DELETE `/me` | `{ password }` | 204 | Closes the account, as Save n Spend does: sets `deactivatedAt`, moves `tokensValidAfter` to now and ends every session in one transaction, so every access and refresh token issued so far is refused. Nothing is erased. Signing in again with the same email and password reopens the account with all its data. Until then any token gets 401 `unauthenticated` "This account was closed. Sign in to reopen it", and sign-up with that email gets 409 `duplicate`. |
@@ -88,7 +89,7 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | DELETE `/weights/:day` | | 204 | |
 | PUT `/water/:day` (I) | `{ glasses }` (0–40) | `{ day, glasses }` | |
 | GET `/foods` | `If-None-Match` | `FoodTable` | The food table. `ETag: "foods-v1"`, `Cache-Control: private, max-age=86400`; 304 when unchanged. Signed in and behind the current notice, like every data route. |
-| GET `/export` | `?format=json\|csv` | a file | JSON: `ExportFile`. CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
+| GET `/export` | `?format=json\|csv` | a file | JSON: `ExportFile`, plus `reports` (each report's kind, title, description, status, fixed in, reply, sent and replied times; never restored). CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
 
 ## Diagnostics
 
@@ -96,6 +97,24 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 |---|---|---|---|
 | POST `/diagnostics/client-errors` | `{ message (1–500), stack? (≤ 4000), screen? (route pattern, ≤ 120, letters, digits and `/-_[]():.` only), requestId? (6-character Ref), appVersion? (≤ 20) }` | `{ requestId }` | No token needed (a crash can happen on Sign in); a valid token names the account. 30 an hour per IP, its own counter. Not behind the notice. Saved in `snw_requestlogs` as a `source: "app"` row with `route` = the screen and `status` null, kept 7 days. The phone scrubs quoted text from the message before sending. |
 | GET `/diagnostics/requests` | | `ServerLogRow[]` | The caller's own last 50 log rows, newest first, without `stack`, `userId` or `_id`. Each has `source` (`api` or `app`). Not behind the notice. |
+
+## Reports and triage
+
+Report a problem (SNW-49), as Save n Spend's SNS-250. Stored in `snw_feedback`, no TTL. The request log keeps the route and status only, never the words.
+
+| Route | Body / query | Reply | Notes |
+|---|---|---|---|
+| POST `/feedback` (I) | `{ kind: bug\|idea\|other, title (3–100), body? (≤ 2,000; a bug needs 10), screen?, context?, followsUp?, crashRef? }` | 201 `Report` | Chain: protect → requireConsent → refuseBlockedReporter → validate → withIdempotency → feedbackLimiter. `screen` is one of `today food progress more addMeal dishPicker workout weight goals account signIn elsewhere`. `context` is strict: `appVersion build os model timeZone deviceTimeZone fromScreen (route pattern) recentRefs (≤ 3 Refs) privacyMode offline`, each optional; the app sends only what the user left ticked. `followsUp` must be one of the caller's reports (400 `invalid_reference`). 5 sent a day per account (429); 50 waiting (Received or Looking at it) per account (409 `limit_reached`), triage accounts exempt; an account on `SNW_FEEDBACK_BLOCKED_USER_IDS` gets 403 `forbidden` before anything is read or kept. |
+| GET `/feedback` | `?page&limit` (≤ 50) | `Page<Report>` | The caller's own, newest first. Behind the notice. |
+| GET `/feedback/:id` | | `Report` | 404 for anyone else's. |
+| GET `/triage/feedback` | `?status=open\|looking\|closed\|all&kind&page&limit` (≤ 100) | `Page<TriageReport> & { open }` | Every account's reports. Waiting ones oldest first, answered ones newest first. `reporter` is `{ firstName, closed }`, never the email. `open` counts every waiting report. |
+| GET `/triage/feedback/:id` | | `TriageReport` | |
+| PATCH `/triage/feedback/:id` | `{ status?, fixedIn? (X.Y.Z), reply? (≤ 1,000), ticket? (the SNW- row number) }` | `TriageReport` | Strict: the sender, the words and the context can't change. `fixed` needs `fixedIn`; `wontDo` needs a reply. Leaving `fixed` clears `fixedIn`. A status change or a new reply moves `statusChangedAt` or `repliedAt`, which the app's My reports dot compares. No push or notice is sent. |
+| POST `/triage/feedback/fixed` | `{ ids (1–50), fixedIn }` | `{ updated, skipped }` | Waiting ones become fixed; answered ones are skipped. |
+
+Every `/triage` route is `protect → requireTriage`: an account not in `SNW_TRIAGE_USER_IDS` gets 404 `route_not_found`, as an unknown route does. Both lists are comma-separated account ids in the environment, read on every request; unset or empty lists nobody.
+
+`Report`: `{ _id, ref, kind, title, body, screen, context, followsUp, crashRef, status: received|looking|fixed|wontDo, fixedIn, reply, repliedAt, statusChangedAt, createdAt }`, never `userId` or `ticket`. `TriageReport` adds `reporter` and `ticket`.
 
 ## Calories burned
 

@@ -63,6 +63,16 @@ export const iconMap = {
   boxOn: 'check-box',
   boxOff: 'check-box-outline-blank',
 
+  // Report a problem and Triage
+  bug: 'bug-report',
+  idea: 'lightbulb',
+  chat: 'chat-bubble-outline',
+  inbox: 'inbox',
+  copy: 'content-copy',
+  layers: 'layers',
+  checkCircle: 'check-circle',
+  circle: 'radio-button-unchecked',
+
   // Workout kinds
   walk: 'directions-walk',
   run: 'directions-run',

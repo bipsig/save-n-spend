@@ -18,6 +18,8 @@ type Props = {
   homeLabel: string
   /** The screen that threw, when the caller knows it; otherwise the last one the root saw. */
   screen?: string
+  /** Signed in only: opens Report a problem as a Bug with this screen and the Ref (SNW-49). */
+  onReport?: (ref: string, screen: string) => void
 }
 
 // What a screen that throws while rendering shows instead of the app closing. Reported once, on
@@ -26,8 +28,10 @@ type Props = {
 //
 // Shown per screen (ScreenErrorBoundary) so the tabs and back still work, and as the root
 // layout's fallback. Built from plain parts and no safe-area or sheet hooks, because the
-// fallback renders outside every provider. Report this joins with SNW-49.
-export default function CrashScreen({ error, onRetry, onHome, homeLabel, screen: thrownOn }: Props) {
+// fallback renders outside every provider. Report this shows only when signed in (not on the
+// root fallback), and opens the form on top rather than resetting first, as in Save n Spend:
+// a reset would draw the broken screen again and file a second error under a new Ref.
+export default function CrashScreen({ error, onRetry, onHome, homeLabel, screen: thrownOn, onReport }: Props) {
   const [screen] = useState(() => thrownOn ?? currentScreen())
   const [ref] = useState(makeRequestId)
   const [open, setOpen] = useState(false)
@@ -71,6 +75,7 @@ export default function CrashScreen({ error, onRetry, onHome, homeLabel, screen:
         <View style={styles.buttons}>
           <Button label="Try again" onPress={onRetry} />
           <Button label={homeLabel} variant="secondary" onPress={onHome} />
+          {onReport && <Button label="Report this" variant="ghost" icon="bug" onPress={() => onReport(ref, screen)} />}
         </View>
       </View>
     </LinearGradient>

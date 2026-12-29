@@ -1,5 +1,7 @@
-import { Redirect, Stack, router, useSegments } from 'expo-router'
+import { useRef } from 'react'
+import { Redirect, Stack, router, useGlobalSearchParams, usePathname, useSegments } from 'expo-router'
 import ScreenErrorBoundary from '@/components/shell/ScreenErrorBoundary'
+import { type NoticeHold, holdNoticeBack, noticeBack } from '@/lib/notice'
 import { useReminderBridge } from '@/lib/reminderSchedule'
 import { useSession } from '@/store/session'
 import { useColors } from '@/theme'
@@ -15,8 +17,16 @@ export default function AppLayout() {
   const status = useSession((s) => s.status)
   const consentCurrent = useSession((s) => s.consentCurrent)
   const segments = useSegments() as string[]
+  const pathname = usePathname()
+  const params = useGlobalSearchParams()
+  const noticeHold = useRef<NoticeHold>(null)
+  if (consentCurrent) noticeHold.current = null
   if (status !== 'authed') return <Redirect href="/welcome" />
-  if (!consentCurrent && !NOTICE_ROUTES.has(segments[segments.length - 1] ?? '')) return <Redirect href="/notice" />
+  if (!consentCurrent && !NOTICE_ROUTES.has(segments[segments.length - 1] ?? '')) {
+    noticeHold.current = holdNoticeBack(noticeHold.current, noticeBack(pathname, params))
+    const { back } = noticeHold.current
+    return <Redirect href={{ pathname: '/notice', params: back ? { back } : {} }} />
+  }
   return (
     <Stack
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}

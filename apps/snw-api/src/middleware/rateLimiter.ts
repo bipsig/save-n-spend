@@ -53,11 +53,22 @@ export const clientErrorLimiter = rateLimit({
     handler: rateLimitHandler(MESSAGES.rateLimitedReports),
 });
 
+/** Reports a user can send in a day: 5 per account (Save n Spend's feedbackLimiter). After
+ *  `withIdempotency`, so a replayed report gets its 201 back without using the allowance, and
+ *  only sent reports count: a refused form doesn't use it either.
+ *  shortcut: counts live in this process and a window starts at the first report, so a restart
+ *  forgets them; move to a store in Mongo if Render ever runs more than one instance. */
+export const feedbackLimiter = rateLimit({
+    windowMs: 24 * 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: byUser, skipFailedRequests: true, handler: rateLimitHandler(MESSAGES.rateLimitedFeedback),
+});
+
 /** For tests: forget one user's counts. */
 export const resetUserLimits = (userId: string): void => {
     void userReads.resetKey(`user:${userId}`);
     void userWrites.resetKey(`user:${userId}`);
     void exportLimiter.resetKey(`user:${userId}`);
+    void feedbackLimiter.resetKey(`user:${userId}`);
 };
 
 /** Refresh and sign-out: a phone refreshes about hourly, so this only stops a flood. 60 per IP per 15 minutes. */

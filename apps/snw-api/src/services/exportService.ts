@@ -3,6 +3,7 @@ import type { Types } from "mongoose";
 import type { Model } from "mongoose";
 import ConsentLogModel from "../models/ConsentLog";
 import DayModel from "../models/Day";
+import FeedbackModel from "../models/Feedback";
 import MealModel from "../models/Meal";
 import MyFoodModel from "../models/MyFood";
 import UserModel from "../models/User";
@@ -32,6 +33,14 @@ const SECTIONS: Section[] = [
     { key: "workouts", model: WorkoutModel, sort: { day: 1, at: 1, _id: 1 }, map: (d) => without_id(workoutDto(d)) },
     { key: "weights", model: WeightModel, sort: { day: 1 }, map: (d) => ({ day: d.day, weightG: d.weightG, at: d.at.toISOString() }) },
     { key: "water", model: DayModel, sort: { day: 1 }, map: (d) => ({ day: d.day, glasses: d.waterGlasses }) },
+    // The reports the user sent, in their own words, and what came of them (ruling Q8). For the
+    // access copy only: a restore never reads them. No Ref, ticket or device details.
+    {
+        key: "reports", model: FeedbackModel, sort: { createdAt: 1, _id: 1 }, map: (d) => ({
+            kind: d.kind, title: d.title, body: d.body, status: d.status, fixedIn: d.fixedIn, reply: d.reply,
+            sentAt: d.createdAt.toISOString(), repliedAt: d.repliedAt ? d.repliedAt.toISOString() : null,
+        }),
+    },
 ];
 
 /** Writes the JSON file (contract `ExportFile`). Returns false when the user is gone. */

@@ -2,6 +2,7 @@
 // shows the right screen, so no screen navigates after signing in or out.
 import { patch, post, put, request } from '@/lib/api/client'
 import type { AuthReply, ChangePasswordBody, ConsentReply, MePatchBody, MeReply, TokenPair } from '@snack-n-sweat/types'
+import type { TriageFlag } from '@/lib/api/contract'
 import { sendKeyed } from '@/lib/idempotency'
 import { NOTICE_VERSION } from '@/lib/notice'
 import { loginBody, phoneZone, registerBody, type SignUpFields } from '@/lib/signUp'
@@ -22,7 +23,7 @@ export const signUp = async (fields: SignUpFields): Promise<void> => {
 }
 
 export const signIn = async (email: string, password: string): Promise<void> => {
-  const reply = await post<AuthReply>('/auth/login', loginBody(email, password))
+  const reply = await post<AuthReply & TriageFlag>('/auth/login', loginBody(email, password))
   await useSession.getState().signIn(reply)
 }
 

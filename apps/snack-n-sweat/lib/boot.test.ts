@@ -146,3 +146,37 @@ test("a keychain that refuses even the clear still lands on Welcome", async () =
   assert.equal(app.session.getState().status, "guest");
   assert.equal(app.wake.getState().phase, "awake");
 });
+
+test("a closed account at launch signs out and takes its report draft with it, though /me never answered", async () => {
+  keychain.set("snw.accessToken", jwt("u1"));
+  keychain.set("snw.refreshToken", "r1");
+  files.set("/docs/snw-feedback-u1.json", JSON.stringify({ draft: { title: "Half-typed report" }, linked: null, seen: {} }));
+  files.set("/docs/snw-feedback-u2.json", "{}");
+  const app = load();
+  const CLOSED = JSON.stringify({ success: false, statusCode: 401, code: "unauthenticated", message: "This account was closed. Sign in to reopen it", data: null, requestId: "R1" });
+  globalThis.fetch = (async (url: string) =>
+    String(url).endsWith("/snw/health") ? new Response(JSON.stringify({ ok: true }), { status: 200 }) : new Response(CLOSED, { status: 401 })) as typeof fetch;
+  await app.boot();
+  assert.equal(app.session.getState().status, "guest");
+  assert.equal(files.has("/docs/snw-feedback-u1.json"), false, "the owner's draft is gone");
+  assert.equal(files.has("/docs/snw-feedback-u2.json"), true, "another account's is left");
+});
+
+// The Triage screens leave for home unless canTriage, so the flag must be there by the time the
+// session turns authed and the screens draw: a triager's deep link at launch stays on Triage.
+test("canTriage from GET /me is set before the session turns authed, and false when /me doesn't say so", async () => {
+  for (const [reply, expected] of [[{ user, canTriage: true }, true], [{ user, canTriage: false }, false], [{ user }, false]] as const) {
+    keychain.set("snw.accessToken", jwt("u1"));
+    keychain.set("snw.refreshToken", "r1");
+    const app = load();
+    globalThis.fetch = (async (url: string) =>
+      String(url).endsWith("/snw/health")
+        ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+        : new Response(JSON.stringify({ success: true, statusCode: 200, message: "ok", data: reply }), { status: 200 })) as typeof fetch;
+    const atAuthed: boolean[] = [];
+    const stop = app.session.subscribe((s, prev) => { if (s.status === "authed" && prev.status !== "authed") atAuthed.push(s.canTriage); });
+    await app.boot();
+    stop();
+    assert.deepEqual(atAuthed, [expected], JSON.stringify(reply));
+  }
+});

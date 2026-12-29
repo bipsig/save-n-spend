@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from 'react'
+import { router } from 'expo-router'
 import { routeScreen } from '@/lib/errorReporting'
+import { useSession } from '@/store/session'
 import CrashScreen from './CrashScreen'
 
 type Props = {
@@ -37,6 +39,9 @@ export default class ScreenErrorBoundary extends Component<Props, State> {
         // No reset on leaving: a tab stays mounted, and drawing it again would throw and report
         // the same crash twice. It stays on this screen until Try again.
         onHome={this.props.onHome}
+        onReport={useSession.getState().status === 'authed'
+          ? (crashRef, screen) => router.push({ pathname: '/feedback', params: { kind: 'bug', from: screen, crashRef } })
+          : undefined}
       />
     )
   }

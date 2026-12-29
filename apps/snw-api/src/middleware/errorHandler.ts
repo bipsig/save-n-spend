@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import type { ApiErrorBody, ApiErrorCode, ApiIssue } from "@snack-n-sweat/types";
-import { AppError } from "../utils/AppError";
+import { AppError, type ErrorCode } from "../utils/AppError";
 import { MESSAGES, notFound } from "../utils/messages";
 
 // Every error snw-api sends has one shape (@snack-n-sweat/types `ApiErrorBody`), Save n Spend's:
@@ -10,7 +10,7 @@ import { MESSAGES, notFound } from "../utils/messages";
 
 export type ApiFailure = {
     status: number;
-    code: ApiErrorCode;
+    code: ErrorCode;
     message: string;
     issues?: ApiIssue[];
     headers?: Record<string, string>;
@@ -21,7 +21,7 @@ export type ApiFailure = {
 
 /** The collection segment before an id in the URL → what a person calls it. */
 const THING_IN_PATH: Record<string, string> = {
-    meals: "meal", "usual-meals": "usual meal", "my-foods": "dish of yours", workouts: "workout", weights: "weight entry", water: "day",
+    meals: "meal", "usual-meals": "usual meal", "my-foods": "dish of yours", workouts: "workout", weights: "weight entry", water: "day", feedback: "report",
 };
 
 export const thingInPath = (url: string): string => {
@@ -77,7 +77,7 @@ export const sendError = (res: Response, f: ApiFailure): void => {
     if (f.stack) res.locals.errorStack = f.stack;
     for (const [k, v] of Object.entries(f.headers ?? {})) res.setHeader(k, v);
     if (f.status === 401) res.setHeader("WWW-Authenticate", 'Bearer realm="snack-n-sweat"');
-    const body: ApiErrorBody = {
+    const body: Omit<ApiErrorBody, "code"> & { code: ErrorCode } = {
         success: false,
         statusCode: f.status,
         code: f.code,

@@ -10,7 +10,7 @@ import { inTransaction } from "../utils/inTransaction";
 
 export type ErasedCounts = {
     meals: number; usualMeals: number; myFoods: number; workouts: number;
-    weights: number; days: number; sessions: number; idempotencyRecords: number;
+    weights: number; days: number; sessions: number; idempotencyRecords: number; reports: number;
 };
 
 /** Every collection that holds a user's data, by the name the counts use. */
@@ -23,6 +23,7 @@ export const ERASED_COLLECTIONS: Record<keyof ErasedCounts, string> = {
     days: "snw_days",
     sessions: "snw_sessions",
     idempotencyRecords: "snw_idempotencyrecords",
+    reports: "snw_feedback",
 };
 
 /**

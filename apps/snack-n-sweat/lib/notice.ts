@@ -39,8 +39,9 @@ export const NOTICE_SECTIONS: NoticeSection[] = [
  *  than the code does: a later feature adds its own line when it lands. */
 export const POLICY_SECTIONS: NoticeSection[] = [
   { icon: 'lock', title: 'Your password', body: 'Kept only as a one-way hash. Nobody can read it, us included.' },
-  { icon: 'phone', title: 'What stays on this phone', body: `Privacy mode, Diagnostics, which version's notes you've seen, your last ${PHONE_LOG_CALLS} calls to the server (route, result and time), saved copies of screens for when you're offline, and a meal you were typing. Deleting the app removes the files. The small settings stay in the iPhone's keychain, and your sign-in stays there until you sign out.` },
+  { icon: 'phone', title: 'What stays on this phone', body: `Privacy mode, Diagnostics, which version's notes you've seen, your last ${PHONE_LOG_CALLS} calls to the server (route, result and time), saved copies of screens for when you're offline, a meal you were typing, and a report you were writing. Deleting the app removes the files. The small settings stay in the iPhone's keychain, and your sign-in stays there until you sign out.` },
   { icon: 'list', title: 'Logs', body: `Each request's route, result and time, kept ${LOG_RETENTION_DAYS} days. Errors the app hits, with a reference and any quoted text taken out. Never what you typed.` },
+  { icon: 'bug', title: 'Reports you send', body: "What you write in Report a problem, and only the details you leave ticked: device, app and iOS version, time zone, the screen, and the references of recent errors. Never what you ate or any figure. Kept with your account so you can read the reply, and included in your export. Sagnik reads them with your first name only." },
   { icon: 'globe', title: 'Who handles it', body: 'Render runs the server and MongoDB Atlas holds the database. No ads, no analytics, nobody else.' },
   { icon: 'export', title: 'Your rights', body: `A copy: More > Export my data. A correction: edit any entry. Erasure or a complaint: write to ${DATA_REQUEST_EMAIL}, answered within ${ANSWER_DAYS} days.` },
   { icon: 'account', title: 'Age', body: `Snack n Sweat is for people aged ${MIN_AGE} or older.` },
@@ -51,3 +52,25 @@ export const POLICY_SECTIONS: NoticeSection[] = [
 export const NOTICE_CHANGES: { title: string; body: string }[] = []
 
 export const consentCurrentFor = (userNoticeVersion: number): boolean => userNoticeVersion >= NOTICE_VERSION
+
+/** The screen a newer notice took over, with its params, for Agree and continue to go back to:
+ *  a refused Send then lands on its form with the draft. Undefined for home. */
+export const noticeBack = (pathname: string, params: Record<string, string | string[] | undefined>): string | undefined => {
+  if (pathname === '/' || !pathname.startsWith('/')) return undefined
+  const query = Object.entries(params)
+    .filter((e): e is [string, string] => typeof e[1] === 'string')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&')
+  return query ? `${pathname}?${query}` : pathname
+}
+
+/** What the (app) layout keeps while a newer notice waits: null until it redirects. */
+export type NoticeHold = { back?: string } | null
+
+/** The layout's redirect unmounts its stack, so the layout renders once more on the tabs' path
+ *  (`/today`) before the notice shows. The first screen taken over is the one to go back to. */
+export const holdNoticeBack = (held: NoticeHold, back: string | undefined): { back?: string } => held ?? { back }
+
+/** Where Agree and continue goes. `back` can come from a link, so only an app path is followed. */
+export const afterNotice = (back: string | undefined): string =>
+  back && /^\/[a-z]/.test(back) && !/^\/notice\b/.test(back) ? back : '/'

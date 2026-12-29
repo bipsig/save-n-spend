@@ -19,7 +19,9 @@ import { initialsOf } from '@/lib/initials'
 import { authenticate, lockCapability, type LockCapability } from '@/lib/lock'
 import { readPermission, type Permission } from '@/lib/reminderSchedule'
 import { remindersValue } from '@/lib/reminders'
+import { useTriageList } from '@/lib/triageApi'
 import { APP_VERSION } from '@/lib/api/base'
+import { useMyReports, useRepliesLabel } from '@/lib/feedbackApi'
 import { mailUs } from '@/lib/mail'
 import { ANSWER_DAYS, DATA_REQUEST_EMAIL } from '@/lib/notice'
 import { useSession } from '@/store/session'
@@ -67,11 +69,21 @@ export default function More() {
   const [capability, setCapability] = useState<LockCapability | null>(null)
   const [lockAfterOpen, setLockAfterOpen] = useState(false)
   const [notifications, setNotifications] = useState<Permission | null>(null)
+  // Report a problem's "1 reply" and Triage's "3 open" come from the same reads My reports and
+  // Triage make (no push, m3-design 4), refreshed each time More comes into view.
+  const canTriage = useSession((s) => s.canTriage)
+  const replies = useRepliesLabel()
+  const { refetch: refetchReports } = useMyReports()
+  const triage = useTriageList('open', canTriage)
+  const { refetch: refetchTriage } = triage
   // Read on focus: Face ID can be set up in iOS Settings while the app waits in the background.
   useFocusEffect(useCallback(() => {
     void lockCapability().then(setCapability)
     void readPermission().then(setNotifications)
-  }, []))
+    void refetchReports()
+    if (canTriage) void refetchTriage()
+  }, [refetchReports, refetchTriage, canTriage]))
+  const openCount = triage.data?.open
   const { showNewTag } = useWhatsNewState()
   const [exporting, setExporting] = useState(false)
   const kcalTarget = user?.goals.kcalTarget ?? null
@@ -156,7 +168,9 @@ export default function More() {
           onPress={() => router.push('/whats-new')}
         />
         <SettingsRow kind="nav" icon="help" tint="teal" label="Help" sub="How the figures and the streak work" onPress={() => router.push('/help')} />
+        <SettingsRow kind="nav" icon="bug" tint="red" label="Report a problem" sub={replies ?? undefined} onPress={() => router.push({ pathname: '/feedback', params: { from: '/more' } })} />
         <SettingsRow kind="nav" icon="privacy" tint="violet" label="Privacy policy" onPress={() => router.push('/privacy-policy')} />
+        {canTriage && <SettingsRow kind="value" icon="list" tint="indigo" label="Triage" value={openCount === undefined ? '' : `${openCount} open`} onPress={() => router.push('/triage')} />}
         {diagnostics && <SettingsRow kind="nav" icon="tools" tint="lime" label="Diagnostics" onPress={() => router.push('/diagnostics')} />}
       </Card>
 
