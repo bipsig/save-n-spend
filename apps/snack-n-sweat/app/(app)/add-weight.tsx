@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button'
 import FormError from '@/components/ui/FormError'
 import Input from '@/components/ui/Input'
 import { put } from '@/lib/api/client'
+import { replanReminders } from '@/lib/reminderSchedule'
 import { messageOf } from '@/lib/api/error'
 import type { WeightBody, WeightReply } from '@snack-n-sweat/types'
 import { todayIn } from '@/lib/days'
@@ -33,6 +34,7 @@ export default function AddWeight() {
     try {
       await sendKeyed(`weight:${day}`, 'PUT', `/weights/${day}`, body, (idempotencyKey) => put<WeightReply>(`/weights/${day}`, body, { idempotencyKey }))
       haptics.success()
+      void replanReminders()
       router.back()
     }
     catch (err) {

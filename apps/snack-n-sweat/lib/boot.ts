@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api/error'
 import type { MeReply } from '@snack-n-sweat/types'
 import { consentCurrentFor } from '@/lib/notice'
 import { useSession } from '@/store/session'
+import { useReminders } from '@/store/reminders'
 import { useRequestLog } from '@/store/requestLog'
 import { useSettings } from '@/store/settings'
 import { useWake } from '@/store/wake'
@@ -21,6 +22,7 @@ const run = async (): Promise<void> => {
       useSettings.getState().hydrate(),
       useRequestLog.getState().hydrate(),
       useWhatsNew.getState().hydrate(),
+      useReminders.getState().hydrate(),
     ])
   }
   await useWake.getState().probe()

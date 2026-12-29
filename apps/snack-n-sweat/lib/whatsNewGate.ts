@@ -1,6 +1,6 @@
 // When the post-update sheet may appear. Pure, so the rule is tested without React;
-// components/whatsNew/WhatsNewHost gathers the inputs. App lock (SNW-52) and the tour
-// (SNW-59) add their own conditions when they land.
+// components/whatsNew/WhatsNewHost gathers the inputs. The tour (SNW-59) adds its own
+// condition when it lands.
 
 export interface SheetGate {
   /** The store is read and has a sheet for this version. */
@@ -12,6 +12,8 @@ export interface SheetGate {
   awake: boolean
   /** On one of the four tabs, not a pushed screen or a modal. */
   onTabs: boolean
+  /** App lock has decided and is not up (SNW-52). */
+  unlocked: boolean
 }
 
-export const showsSheet = (g: SheetGate): boolean => g.hasSheet && g.signedIn && g.consentCurrent && g.awake && g.onTabs
+export const showsSheet = (g: SheetGate): boolean => g.hasSheet && g.signedIn && g.consentCurrent && g.awake && g.onTabs && g.unlocked

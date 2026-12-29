@@ -51,6 +51,8 @@ export const iconMap = {
   mail: 'mail-outline',
   export: 'ios-share',
   lock: 'lock-outline',
+  faceId: 'face',
+  clock: 'schedule',
   globe: 'public',
   sparkles: 'auto-awesome',
   list: 'list',

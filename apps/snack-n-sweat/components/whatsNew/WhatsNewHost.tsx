@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSegments } from 'expo-router'
 import type { Release } from '@/data/releaseNotes'
+import { useAppLock } from '@/store/appLock'
 import { showsSheet } from '@/lib/whatsNewGate'
 import { useSession } from '@/store/session'
 import { useWake } from '@/store/wake'
@@ -17,6 +18,7 @@ export default function WhatsNewHost() {
   const consentCurrent = useSession((s) => s.consentCurrent)
   const awake = useWake((s) => s.phase === 'awake')
   const segments = useSegments() as string[]
+  const locked = useAppLock((s) => s.locked)
 
   const show = showsSheet({
     hasSheet: sheet !== null,
@@ -24,6 +26,7 @@ export default function WhatsNewHost() {
     consentCurrent,
     awake,
     onTabs: segments[0] === '(app)' && segments[1] === '(tabs)',
+    unlocked: locked === false,
   })
 
   // A copy, so the sheet keeps its content while it slides away after markSeen clears `sheet`.
