@@ -104,10 +104,10 @@ test("Idempotency-Key: a double tap makes one report", async () => {
     assert.equal((await reportsOf(me)).length, before + 1);
 });
 
-test("daily limit: 20 sent reports per user, then 429 with Retry-After; refused ones don't count, and it is per user", async () => {
+test("daily limit: 5 sent reports per user, then 429 with Retry-After; refused ones don't count, and it is per user", async () => {
     api.resetLimits();
     failed(await me.send("POST", "/feedback", bug("No")), 400, "invalid_input");
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
         const r = await me.send("POST", "/feedback", { kind: "idea", title: `Idea number ${i}` });
         assert.equal(r.status, 201, `report ${i + 1}: ${r.text}`);
     }
@@ -118,7 +118,7 @@ test("daily limit: 20 sent reports per user, then 429 with Retry-After; refused 
     assert.equal((await me.send("GET", "/feedback")).status, 200, "reading isn't limited");
 });
 
-test("daily limit: replays of a stored report don't use the allowance, and still get their 201 after the 20th send", async () => {
+test("daily limit: replays of a stored report don't use the allowance, and still get their 201 after the 5th send", async () => {
     api.resetLimits();
     const u = await api.user("feedback-replays");
     const key = randomUUID();
@@ -128,7 +128,7 @@ test("daily limit: replays of a stored report don't use the allowance, and still
         const again = await u.send("POST", "/feedback", { kind: "idea", title: "Sent once" }, keyed(key));
         assert.deepEqual([again.status, again.headers.get("idempotent-replayed")], [201, "true"]);
     }
-    for (let i = 1; i < 20; i += 1) {
+    for (let i = 1; i < 5; i += 1) {
         const r = await u.send("POST", "/feedback", { kind: "idea", title: `Another idea ${i}` });
         assert.equal(r.status, 201, `report ${i + 1}: ${r.text}`);
     }
@@ -137,7 +137,7 @@ test("daily limit: replays of a stored report don't use the allowance, and still
     const overKey = randomUUID();
     failed(await u.send("POST", "/feedback", { kind: "idea", title: "One too many" }, keyed(overKey)), 429, "rate_limited");
     assert.equal(await api.ro.col("idempotencyrecords").count({ userId: new ObjectId(u.id), key: overKey }), 0, "a refused send leaves its key free");
-    assert.equal((await reportsOf(u)).length, 20);
+    assert.equal((await reportsOf(u)).length, 5);
 });
 
 test("one line: device details and the sender's name can't carry line breaks (a forged heading stays inline)", async () => {
@@ -157,7 +157,7 @@ test("one line: device details and the sender's name can't carry line breaks (a 
 
 test("open cap: 50 waiting reports refuse the 51st with 409; closing one frees a place", async () => {
     const u = await api.user("feedback-cap");
-    // 50 at once can't go through the API (the daily limit is 20), so they are written directly.
+    // 50 at once can't go through the API (the daily limit is 5), so they are written directly.
     const now = Date.now();
     await api.db().collection("feedbacks").insertMany(Array.from({ length: 50 }, (_, i) => ({
         userId: new ObjectId(u.id), ref: `CAP${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}2`, kind: "idea",

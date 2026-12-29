@@ -1692,7 +1692,7 @@
               "raw": "{\n  \"kind\": \"bug\",\n  \"title\": \"Budget bar doesn't move\",\n  \"body\": \"I added a spend in Food and the bar stayed where it was.\",\n  \"screen\": \"budget\",\n  \"context\": { \"appVersion\": \"2.9.0\", \"build\": \"28\", \"os\": \"iOS 26.5\", \"model\": \"iPhone 17 Pro\", \"timeZone\": \"Asia/Kolkata\", \"fromScreen\": \"/budget\" }\n}"
             },
             "url": { "raw": "{{BASE_URL}}/feedback", "host": ["{{BASE_URL}}"], "path": ["feedback"] },
-            "description": "Strict body: `kind` (bug, idea, other), `title` (3-100), `body` (0-2000, at least 10 for a bug), optional `screen`, `context`, `followsUp`, `crashRef`. 201 with the report. 403 `forbidden` for an account on FEEDBACK_BLOCKED_USER_IDS, 429 after 20 sent in a day, 409 with 50 waiting."
+            "description": "Strict body: `kind` (bug, idea, other), `title` (3-100), `body` (0-2000, at least 10 for a bug), optional `screen`, `context`, `followsUp`, `crashRef`. 201 with the report. 403 `forbidden` for an account on FEEDBACK_BLOCKED_USER_IDS, 429 after 5 sent in a day, 409 with 50 waiting."
           },
           "response": []
         },

@@ -3230,7 +3230,7 @@ control character becomes one space. The same goes for `name` on `PATCH /users/m
 | Refusal | When |
 |---|---|
 | 403 `forbidden`, `Reports can't be sent from this account right now` | The caller's id is in `FEEDBACK_BLOCKED_USER_IDS` (read on every request). Checked before the body, the limit or the key, so nothing is stored. Every other route keeps working for that account, reading its own reports included. |
-| 429 `rate_limited`, `That's a lot of reports for one day. Try again tomorrow` | 20 sent reports per account in 24 hours (keyed by account, not IP; a refused request doesn't count). Carries `Retry-After`. |
+| 429 `rate_limited`, `That's a lot of reports for one day. Try again tomorrow` | 5 sent reports per account in 24 hours (keyed by account, not IP; a refused request doesn't count). Carries `Retry-After`. |
 | 409 `conflict`, `You have 50 reports waiting. We'll get to them first` | The caller already has 50 reports `received` or `looking`. |
 
 ### GET /feedback

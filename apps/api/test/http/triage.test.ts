@@ -193,7 +193,7 @@ test("open cap: a triage account is exempt", async () => {
         title: `Waiting ${i}`, body: "", status: "received", createdAt: new Date(now - i), updatedAt: new Date(now),
     }));
     const other = await api.user("triage-cap");
-    // 50 at once can't go through the API (the daily limit is 20), so they are written directly.
+    // 50 at once can't go through the API (the daily limit is 5), so they are written directly.
     await api.db().collection("feedbacks").insertMany([...docs(sagnik, "TCA"), ...docs(other, "TCB")]);
     assert.equal((await sagnik.send("POST", "/feedback", { kind: "idea", title: "Fifty one" })).status, 201);
     failed(await other.send("POST", "/feedback", { kind: "idea", title: "Fifty one" }), 409, "conflict");
