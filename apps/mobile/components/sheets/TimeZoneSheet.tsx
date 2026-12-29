@@ -4,9 +4,10 @@ import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
-import { KEYBOARD_DONE_ID } from "@/components/ui/KeyboardDoneBar";
+import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
 import PressableScale from "@/components/ui/PressableScale";
 import Caps from "@/components/ui/Caps";
+import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { haptics } from "@/lib/haptics";
 import { searchZones, shortlistZones } from "@/lib/timezones";
 import { deviceZone } from "@/lib/zone";
@@ -38,6 +39,7 @@ const TimeZoneSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick }, re
   const dismiss = () => innerRef.current?.dismiss();
 
   const [search, setSearch] = useState("");
+  const doneId = useKeyboardDoneId();
   const [pending, setPending] = useState<string | null>(null);
   const { error, fail, clear: clearError } = useFormError();
 
@@ -137,9 +139,10 @@ const TimeZoneSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick }, re
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"
-          inputAccessoryViewID={KEYBOARD_DONE_ID}
+          inputAccessoryViewID={doneId}
           style={styles.searchInput}
         />
+        <KeyboardDoneBar nativeID={doneId} />
       </View>
 
       {/* The device's zone is offered as its own row, above search, so the common

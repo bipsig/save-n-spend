@@ -3,7 +3,8 @@ import { StyleSheet, TextInput, View } from 'react-native'
 import type { TextInputProps } from 'react-native'
 import { AppText } from './AppText'
 import Caps from './Caps'
-import { KEYBOARD_DONE_ID } from './KeyboardDoneBar'
+import KeyboardDoneBar from './KeyboardDoneBar'
+import { useKeyboardDoneId } from '@/lib/keyboardDone'
 import { colors, fontSize, radius, spacing } from '@/theme'
 
 type Size = "sm" | "md" | "lg"
@@ -32,13 +33,14 @@ const Input = ({
   style,
   InputComponent = TextInput,
   rightSlot,
-  // Every field gets the keyboard's Done strip unless a caller opts out with `undefined`.
-  // A sheet reads a swipe down as a close, so without this the keyboard has no exit that
-  // leaves the form standing.
-  inputAccessoryViewID = KEYBOARD_DONE_ID,
+  inputAccessoryViewID,
   ...rest
 }: Props) => {
   const [focused, setFocused] = useState(false)
+  // Every field gets its own Done strip unless the caller hands in an accessory of its own.
+  // A sheet reads a swipe down as a close, so without this the keyboard has no exit that
+  // leaves the form standing.
+  const doneId = useKeyboardDoneId()
   const s = sizeStyles[size]
 
   const borderColor = error ? colors.danger : focused ? colors.primary : colors.line
@@ -52,7 +54,7 @@ const Input = ({
       <View style={styles.field}>
         <InputComponent
           placeholderTextColor={colors.gray400}
-          inputAccessoryViewID={inputAccessoryViewID}
+          inputAccessoryViewID={inputAccessoryViewID ?? doneId}
           {...rest}
           style={[
             styles.input,
@@ -64,6 +66,7 @@ const Input = ({
           onBlur={(e) => { setFocused(false); rest.onBlur?.(e) }}
         />
         {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
+        {inputAccessoryViewID ? null : <KeyboardDoneBar nativeID={doneId} />}
       </View>
 
       {error && <AppText size="xs" weight="bold" color="danger">{error}</AppText>}

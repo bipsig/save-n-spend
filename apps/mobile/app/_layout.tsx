@@ -16,7 +16,6 @@ import { useAppZone } from "@/lib/zone";
 import AppLockGate from "@/components/shell/AppLockGate";
 import PeekBar from "@/components/shell/PeekBar";
 import Toast from "@/components/shell/Toast";
-import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
 import { ServerWakingAnnouncer } from "@/components/ui/ServerWakingStrip";
 import WakeGate from "@/components/shell/WakeGate";
 import WhatsNewHost from "@/components/whatsNew/WhatsNewHost";
@@ -300,10 +299,6 @@ const RootLayout = () => {
           {/* Outside the sheet provider for the same reason as Toast — a peek started
               from an amount inside a sheet still has to show its clock. */}
           <PeekBar />
-          {/* Mounted once for the whole app: iOS resolves `inputAccessoryViewID` by id, so
-              one instance serves every field. It draws nothing until a field that asks for
-              it has focus. */}
-          <KeyboardDoneBar />
           <ServerWakingAnnouncer />
         </SafeAreaProvider>
       </QueryClientProvider>

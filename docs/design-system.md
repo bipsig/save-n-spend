@@ -419,7 +419,7 @@ ends up hidden behind the keyboard.
 | `DragList` | Long-press-to-reorder list, used on Manage accounts and categories with the header's Reorder circle. |
 | `GhostTitleInput` | A title field with an inline suggestion suffix (`lib/titleSuggestions.ts`). |
 | `PasswordMeter` | The 0-4 strength bar under any new-password field. |
-| `KeyboardDoneBar` | One instance mounted at the root; a field opts in through `inputAccessoryViewID`. |
+| `KeyboardDoneBar` | One per field, mounted right after it, sharing an id from `useKeyboardDoneId` (`lib/keyboardDone.ts`). `Input` does this for you. |
 | `CategoryName`, `CategoryForm` | How a category is named outside a tree, and the shared create/edit form. |
 
 ### ScreenHeader

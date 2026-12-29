@@ -14,7 +14,8 @@ import Button from "@/components/ui/Button";
 import Caps from "@/components/ui/Caps";
 import FieldRow from "@/components/ui/FieldRow";
 import Icon from "@/components/ui/Icon";
-import { KEYBOARD_DONE_ID } from "@/components/ui/KeyboardDoneBar";
+import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
+import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { useAccountById } from "@/lib/accounts";
 import { expectIncome, stopExpectedIncome, updateExpectedIncome, dayLabel } from "@/lib/cashFlow";
 import { occurrences, ordinalDay } from "@/lib/cashFlowView";
@@ -64,6 +65,7 @@ const ExpectIncomeSheet = forwardRef<BottomSheetModal, Props>(({ income, lastSee
 
   const [draft, setDraft] = useState<Draft>(() => draftFor(income, lastSeen));
   const [busy, setBusy] = useState(false);
+  const doneId = useKeyboardDoneId();
   const { error, fail, clear } = useFormError();
   useEffect(() => { setDraft(draftFor(income, lastSeen)); clear(); }, [income, lastSeen]);
 
@@ -136,10 +138,11 @@ const ExpectIncomeSheet = forwardRef<BottomSheetModal, Props>(({ income, lastSee
             placeholderTextColor={colors.gray400}
             maxLength={NAME_MAX}
             returnKeyType="done"
-            inputAccessoryViewID={KEYBOARD_DONE_ID}
+            inputAccessoryViewID={doneId}
             accessibilityLabel="Name"
             style={styles.input}
           />
+          <KeyboardDoneBar nativeID={doneId} />
         </View>
 
         <View style={styles.field}>

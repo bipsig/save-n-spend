@@ -6,6 +6,7 @@ import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import Button from "@/components/ui/Button";
+import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { createAccount, groupAccounts, useAccounts } from "@/lib/accounts";
 import { useConnectivity } from "@/store/connectivity";
 import { useOnlineGate } from "@/lib/onlineGate";
@@ -20,7 +21,7 @@ import type { IconName } from "@/lib/icons";
 import type { AccountType, IAccount } from "@save-n-spend/types";
 import type { ColorToken } from "@/theme";
 import { colors, radius, spacing, withAlpha } from "@/theme";
-import { KEYBOARD_DONE_ID } from "@/components/ui/KeyboardDoneBar";
+import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
 import { errorText } from "@/lib/apiError";
 import FormError from "@/components/ui/FormError";
 
@@ -75,6 +76,8 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
   const [creatingBusy, setCreatingBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const createDoneId = useKeyboardDoneId();
+  const searchDoneId = useKeyboardDoneId();
 
   const accounts = useMemo(
     () => (filterType ? allAccounts.filter((a) => a.type === filterType) : allAccounts)
@@ -192,9 +195,10 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
             onChangeText={setNewName}
             returnKeyType="done"
             autoFocus
-            inputAccessoryViewID={KEYBOARD_DONE_ID}
+            inputAccessoryViewID={createDoneId}
             style={styles.createInput}
           />
+          <KeyboardDoneBar nativeID={createDoneId} />
           <FormError message={createError} />
           <View style={styles.createActions}>
             <Button label={addGate.label} icon={addGate.icon} hint={addGate.hint} disabled={!addGate.allowed} onPress={onCreate} loading={creatingBusy} size="sm" />
@@ -211,9 +215,10 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
             value={search}
             onChangeText={setSearch}
             returnKeyType="done"
-            inputAccessoryViewID={KEYBOARD_DONE_ID}
+            inputAccessoryViewID={searchDoneId}
             style={styles.searchInput}
           />
+          <KeyboardDoneBar nativeID={searchDoneId} />
         </View>
       )}
       <View style={styles.list}>

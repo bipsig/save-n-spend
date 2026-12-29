@@ -5,11 +5,12 @@ import type { CategoryKind, ICategory } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
-import { KEYBOARD_DONE_ID } from "@/components/ui/KeyboardDoneBar";
+import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
 import Button from "@/components/ui/Button";
 import CategoryForm, { categoryCtaLabel, type CategoryFormValue } from "@/components/ui/CategoryForm";
 import PressableScale from "@/components/ui/PressableScale";
 import Caps from "@/components/ui/Caps";
+import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { buildCategoryTree, useCategories } from "@/lib/categories";
 import { useCategoryStore } from "@/store/categories";
 import { post } from "@/lib/api";
@@ -54,6 +55,7 @@ const CategoryPickerSheet = forwardRef<BottomSheetModal, Props>(({ kind, exclude
   const offline = useConnectivity((s) => s.offline);
 
   const [search, setSearch] = useState("");
+  const doneId = useKeyboardDoneId();
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const { error, fail, clear: clearError } = useFormError();
@@ -301,9 +303,10 @@ const CategoryPickerSheet = forwardRef<BottomSheetModal, Props>(({ kind, exclude
               value={search}
               onChangeText={setSearch}
               returnKeyType="done"
-              inputAccessoryViewID={KEYBOARD_DONE_ID}
+              inputAccessoryViewID={doneId}
               style={styles.searchInput}
             />
+            <KeyboardDoneBar nativeID={doneId} />
           </View>
 
           {groups.length > 0 ? (
