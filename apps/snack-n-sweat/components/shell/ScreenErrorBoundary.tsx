@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { routeScreen } from '@/lib/errorReporting'
 import CrashScreen from './CrashScreen'
 
 type Props = {
@@ -6,6 +7,8 @@ type Props = {
   /** Where the second button leads from this navigator: a tab switch, or back to the tabs. */
   onHome: () => void
   homeLabel?: string
+  /** The navigator's route name for this screen. */
+  routeName: string
 }
 
 type State = { error: Error | null }
@@ -28,6 +31,7 @@ export default class ScreenErrorBoundary extends Component<Props, State> {
     return (
       <CrashScreen
         error={error}
+        screen={routeScreen(this.props.routeName)}
         onRetry={this.reset}
         homeLabel={this.props.homeLabel ?? 'Go to Today'}
         onHome={() => {

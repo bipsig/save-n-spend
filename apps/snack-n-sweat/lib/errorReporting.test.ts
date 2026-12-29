@@ -34,6 +34,13 @@ test("the screen is the route pattern, groups dropped", () => {
   assert.equal(er.screenPattern([]), "/");
 });
 
+test("a crash boundary names its own screen from the route name, and leaves groups to the root", () => {
+  assert.equal(er.routeScreen("crash-test"), "/crash-test");
+  assert.equal(er.routeScreen("whats-new/[version]"), "/whats-new/[version]");
+  assert.equal(er.routeScreen("whats-new/index"), "/whats-new");
+  assert.equal(er.routeScreen("(auth)"), undefined);
+});
+
 test("the body carries only the listed fields, scrubbed, with this build's version", () => {
   const err = new Error("reading 'masala dosa'");
   const body = er.clientErrorBody(err, "/food-entry", "7K2QXB");

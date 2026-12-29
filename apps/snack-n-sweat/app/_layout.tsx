@@ -46,8 +46,8 @@ export default function RootLayout() {
                 screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}
                 // Signed-out screens and the policy get a crash boundary each; signed-in ones get
                 // theirs from the (app) and tab layouts, nearer the screen.
-                screenLayout={({ children }) => (
-                  <ScreenErrorBoundary onHome={leave} homeLabel={leaveLabel()}>{children}</ScreenErrorBoundary>
+                screenLayout={({ children, route }) => (
+                  <ScreenErrorBoundary routeName={route.name} onHome={leave} homeLabel={leaveLabel()}>{children}</ScreenErrorBoundary>
                 )}
               />
             </WakeGate>

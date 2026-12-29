@@ -15,6 +15,8 @@ type Props = {
   /** Leave for Today (or Welcome when signed out). */
   onHome: () => void
   homeLabel: string
+  /** The screen that threw, when the caller knows it; otherwise the last one the root saw. */
+  screen?: string
 }
 
 // What a screen that throws while rendering shows instead of the app closing. Reported once, on
@@ -24,9 +26,9 @@ type Props = {
 // Shown per screen (ScreenErrorBoundary) so the tabs and back still work, and as the root
 // layout's fallback. Built from plain parts and no safe-area or sheet hooks, because the
 // fallback renders outside every provider. Report this joins with SNW-49.
-export default function CrashScreen({ error, onRetry, onHome, homeLabel }: Props) {
-  const [ref] = useState(() => reportError(error))
-  const [screen] = useState(() => currentScreen())
+export default function CrashScreen({ error, onRetry, onHome, homeLabel, screen: thrownOn }: Props) {
+  const [screen] = useState(() => thrownOn ?? currentScreen())
+  const [ref] = useState(() => reportError(error, undefined, screen))
   const [open, setOpen] = useState(false)
 
   const share = () => {

@@ -18,8 +18,8 @@ export default function AppLayout() {
     <Stack
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}
       // A pushed screen that throws is replaced in place; "Go to Today" pops back to the tabs.
-      screenLayout={({ children, navigation }) => (
-        <ScreenErrorBoundary onHome={() => {
+      screenLayout={({ children, navigation, route }) => (
+        <ScreenErrorBoundary routeName={route.name} onHome={() => {
           if (navigation.canGoBack()) (navigation as { popToTop?: () => void }).popToTop?.()
           else router.replace('/today')
         }}>

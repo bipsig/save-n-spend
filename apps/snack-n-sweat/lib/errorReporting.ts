@@ -27,6 +27,15 @@ export const scrubMessage = (message: string): string =>
 export const screenPattern = (segments: readonly string[]): string =>
   `/${segments.filter((s) => !(s.startsWith('(') && s.endsWith(')'))).join('/')}`
 
+/** The same pattern from a navigator's route name (`whats-new/[version]`, `whats-new/index`).
+ *  A screen's crash boundary uses this: a screen that throws on its first render does so before
+ *  the root layout has seen the new segments, so `currentScreen()` would still name the last one. */
+export const routeScreen = (routeName: string): string | undefined => {
+  // A group's route ((auth)) wraps a whole navigator, so its name doesn't say which screen threw.
+  if (routeName.startsWith('(') && routeName.endsWith(')')) return undefined
+  return screenPattern(routeName.split('/').filter((s) => s !== 'index'))
+}
+
 let screenNow = '/'
 export const setCurrentScreen = (screen: string): void => {
   screenNow = screen
@@ -45,7 +54,7 @@ export const clientErrorBody = (error: unknown, screen: string, requestId: strin
 }
 
 /** Reports one error and returns the Ref it was filed under, for the crash screen to show. */
-export const reportError = (error: unknown, send: typeof fetch = fetch): string => {
+export const reportError = (error: unknown, send: typeof fetch = fetch, screen: string = screenNow): string => {
   const requestId = makeRequestId()
   const token = useSession.getState().tokens?.accessToken
   try {
@@ -57,7 +66,7 @@ export const reportError = (error: unknown, send: typeof fetch = fetch): string 
         'X-App-Version': APP_VERSION,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify(clientErrorBody(error, screenNow, requestId)),
+      body: JSON.stringify(clientErrorBody(error, screen, requestId)),
     }).catch(() => {
       // Offline, asleep or paused: lost to the log, not worth a retry queue.
     })
