@@ -4,8 +4,9 @@ import { runOnJS } from "react-native-reanimated";
 import { AppText } from "./AppText";
 import Icon from "./Icon";
 import PressableScale from "./PressableScale";
-import { KEYBOARD_DONE_ID } from "./KeyboardDoneBar";
+import KeyboardDoneBar from "./KeyboardDoneBar";
 import { haptics } from "@/lib/haptics";
+import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { colors, fontSize, spacing } from "@/theme";
 
 type Props = {
@@ -35,6 +36,7 @@ type Props = {
  * every platform — worth a look on a real device if the two ever drift.
  */
 const GhostTitleInput = ({ value, onChangeText, onBlur, placeholder, error, ghostSuffix, onAcceptGhost }: Props) => {
+  const doneId = useKeyboardDoneId();
   const accept = () => {
     if (!ghostSuffix) return;
     haptics.select();
@@ -72,8 +74,9 @@ const GhostTitleInput = ({ value, onChangeText, onBlur, placeholder, error, ghos
             placeholder={placeholder}
             placeholderTextColor={colors.gray400}
             style={[styles.input, ghostSuffix ? styles.inputWithAccept : null]}
-            inputAccessoryViewID={KEYBOARD_DONE_ID}
+            inputAccessoryViewID={doneId}
           />
+          <KeyboardDoneBar nativeID={doneId} />
           {/* The tappable fallback — same accept path as the swipe, reachable by anyone
               who can't or would rather not swipe a text field. */}
           {ghostSuffix && (
