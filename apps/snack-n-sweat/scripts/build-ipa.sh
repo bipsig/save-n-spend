@@ -61,6 +61,19 @@ xcodebuild \
 
 [ -d "$PRODUCT" ] || { echo "build succeeded but $PRODUCT is missing" >&2; exit 1; }
 
+# iOS closes the app at launch when Info.plist names a scene delegate the binary lacks (Save n
+# Spend 2.9.1 shipped that way). Swift mangles Module.Class as _TtC<len><Module><len><Class>.
+SCENE_CLASS=$(/usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName' "$PRODUCT/Info.plist" 2>/dev/null || true)
+[ -n "$SCENE_CLASS" ] || { echo "Info.plist names no UISceneDelegateClassName (plugins/withSceneLifecycle.js)" >&2; exit 1; }
+SCENE_MODULE=${SCENE_CLASS%%.*}
+SCENE_NAME=${SCENE_CLASS#*.}
+MANGLED="_TtC${#SCENE_MODULE}${SCENE_MODULE}${#SCENE_NAME}${SCENE_NAME}"
+if ! strings - "$PRODUCT/$SCHEME" | grep -F "$MANGLED" >/dev/null; then
+  echo "Info.plist names $SCENE_CLASS but the binary has no $MANGLED; the app would close at launch" >&2
+  exit 1
+fi
+echo "==> Scene delegate $SCENE_CLASS is in the binary"
+
 echo "==> Packaging $OUT"
 # An .ipa is a zip with the .app inside a top-level Payload/ directory.
 STAGE=$(mktemp -d)
