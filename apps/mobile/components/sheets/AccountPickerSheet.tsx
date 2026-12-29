@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type ComponentRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
@@ -6,7 +6,7 @@ import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import Button from "@/components/ui/Button";
-import { useKeyboardDoneId } from "@/lib/keyboardDone";
+import { useFocusAfterDoneBar, useKeyboardDoneId } from "@/lib/keyboardDone";
 import { createAccount, groupAccounts, useAccounts } from "@/lib/accounts";
 import { useConnectivity } from "@/store/connectivity";
 import { useOnlineGate } from "@/lib/onlineGate";
@@ -77,6 +77,7 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
   const [createError, setCreateError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const createDoneId = useKeyboardDoneId();
+  const nameRef = useFocusAfterDoneBar<NonNullable<ComponentRef<typeof BottomSheetTextInput>>>(!!allowCreate && creating);
   const searchDoneId = useKeyboardDoneId();
 
   const accounts = useMemo(
@@ -194,7 +195,7 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
             value={newName}
             onChangeText={setNewName}
             returnKeyType="done"
-            autoFocus
+            ref={nameRef}
             inputAccessoryViewID={createDoneId}
             style={styles.createInput}
           />

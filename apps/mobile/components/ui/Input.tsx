@@ -4,7 +4,7 @@ import type { TextInputProps } from 'react-native'
 import { AppText } from './AppText'
 import Caps from './Caps'
 import KeyboardDoneBar from './KeyboardDoneBar'
-import { useKeyboardDoneId } from '@/lib/keyboardDone'
+import { useFocusAfterDoneBar, useKeyboardDoneId } from '@/lib/keyboardDone'
 import { colors, fontSize, radius, spacing } from '@/theme'
 
 type Size = "sm" | "md" | "lg"
@@ -34,6 +34,7 @@ const Input = ({
   InputComponent = TextInput,
   rightSlot,
   inputAccessoryViewID,
+  autoFocus,
   ...rest
 }: Props) => {
   const [focused, setFocused] = useState(false)
@@ -41,6 +42,10 @@ const Input = ({
   // A sheet reads a swipe down as a close, so without this the keyboard has no exit that
   // leaves the form standing.
   const doneId = useKeyboardDoneId()
+  // Never native autoFocus: it can beat the bar to the window, and the keyboard then opens without it.
+  const fieldRef = useFocusAfterDoneBar<unknown>(!!autoFocus)
+  // TextInput and BottomSheetTextInput both take a ref; the prop's type just doesn't say so.
+  const Field = InputComponent as React.ComponentType<TextInputProps & { ref?: React.Ref<unknown> }>
   const s = sizeStyles[size]
 
   const borderColor = error ? colors.danger : focused ? colors.primary : colors.line
@@ -52,7 +57,8 @@ const Input = ({
       )}
 
       <View style={styles.field}>
-        <InputComponent
+        <Field
+          ref={fieldRef}
           placeholderTextColor={colors.gray400}
           inputAccessoryViewID={inputAccessoryViewID ?? doneId}
           {...rest}
