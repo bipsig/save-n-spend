@@ -68,6 +68,7 @@ test("signed in, then relaunched while the database is away: the saved copy open
   assert.equal(app.session.getState().user?._id, "u1");
   assert.equal(app.connectivity.getState().paused, true);
   assert.notEqual(app.wake.getState().phase, "unreachable");
+  app.connectivity.getState().reportPaused(false);
 });
 
 test("health 200 and /me 503 paused with nothing saved: the gate says paused, not unreachable", async () => {
@@ -79,6 +80,7 @@ test("health 200 and /me 503 paused with nothing saved: the gate says paused, no
   assert.equal(app.wake.getState().phase, "paused");
   assert.equal(app.session.getState().status, "loading");
   assert.ok(keychain.has("snw.accessToken"), "a paused server never signs anyone out");
+  app.connectivity.getState().reportPaused(false);
 });
 
 test("no answer at all with nothing saved is still unreachable", async () => {

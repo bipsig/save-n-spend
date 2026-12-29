@@ -1,25 +1,27 @@
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
-import Fab from '@/components/ui/Fab'
-import { openForEdit } from '@/lib/food/editing'
-import { useConnectivity } from '@/store/connectivity'
-import { usePendingDeletes } from '@/store/pendingDeletes'
-import { mealKey } from '@/lib/deletes'
+import Card from '@/components/data/Card'
 import MealRow from '@/components/rows/MealRow'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import StatusStrip from '@/components/shell/StatusStrip'
-import TabHeader from '@/components/shell/TabHeader'
 import { AppText } from '@/components/ui/AppText'
+import Fab from '@/components/ui/Fab'
+import SectionHeader from '@/components/ui/SectionHeader'
 import type { Meal, Page } from '@snack-n-sweat/types'
 import { addDays, todayIn } from '@/lib/days'
+import { mealKey } from '@/lib/deletes'
+import { openForEdit } from '@/lib/food/editing'
+import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading, mealsInOrder } from '@/lib/today'
+import { useConnectivity } from '@/store/connectivity'
+import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useSession } from '@/store/session'
-import { caps, radius, spacing, useColors } from '@/theme'
+import { spacing } from '@/theme'
 
-// The last seven days of meals, newest day first.
+// The last seven days of meals, newest day first, each day's total on its header.
 export default function Food() {
-  const c = useColors()
+  const masked = usePrivacyMask()
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const paused = useConnectivity((s) => s.paused)
   const to = todayIn(timeZone)
@@ -29,32 +31,39 @@ export default function Food() {
   for (const meal of (data?.items ?? []).filter((m) => !pending.has(mealKey(m._id)))) byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal])
 
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void refetch()} tintColor={c.primary} />}>
-        <TabHeader title="Food" overline="Last 7 days" />
-        <StatusStrip fromCache={fromCache} />
-        {error && !data && <AppText size="sm" weight="bold" color="danger">{error}</AppText>}
-        {data && byDay.size === 0 && <AppText size="sm" color="gray700">No meals in the last 7 days.</AppText>}
-        {[...byDay.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([day, meals]) => (
-          <View key={day} style={styles.gapSm}>
-            <AppText weight="bold" color="inkDim" style={[caps.md, styles.caps]} accessibilityRole="header">{day === to ? 'Today' : dayHeading(day)}</AppText>
-            <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
-              {mealsInOrder(meals).map((meal) => (
-                <MealRow key={meal._id} meal={meal} timeZone={timeZone} onPress={paused ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
+    <ScreenScaffold
+      title="Food"
+      subtitle="Last 7 days"
+      strip={<StatusStrip fromCache={fromCache} />}
+      onRefresh={refetch}
+      floating={!paused && <Fab label="Add a meal" onPress={() => router.push('/food-entry')} />}
+    >
+      {error && !data && <AppText size="sm" weight="bold" color="danger">{error}</AppText>}
+      {data && byDay.size === 0 && <AppText size="sm" color="inkDim">No meals in the last 7 days.</AppText>}
+      {[...byDay.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([day, meals]) => {
+        const total = meals.reduce((sum, m) => sum + m.kcal, 0)
+        return (
+          <View key={day} style={styles.day}>
+            <SectionHeader
+              label={day === to ? 'Today' : dayHeading(day)}
+              detail={formatHealth(total, 'kcal')}
+              detailLabel={masked ? `Total, ${HIDDEN_LABEL}` : `Total, about ${total} kilocalories`}
+            />
+            <Card padded={false}>
+              {mealsInOrder(meals).map((meal, i) => (
+                <MealRow key={meal._id} meal={meal} first={i === 0} timeZone={timeZone} onPress={paused ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
               ))}
-            </View>
+            </Card>
           </View>
-        ))}
-      </ScrollView>
-      {!paused && <Fab label="Add a meal" onPress={() => router.push('/food-entry')} />}
-    </SafeAreaView>
+        )
+      })}
+      {/* Room for the FAB over the last row. */}
+      <View style={styles.fabRoom} />
+    </ScreenScaffold>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  body: { padding: spacing.xl, paddingTop: spacing.md, gap: spacing.lg, paddingBottom: 120 },
-  gapSm: { gap: spacing.sm },
-  caps: { textTransform: 'uppercase' },
-  card: { borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  day: { gap: spacing.sm },
+  fabRoom: { height: 64 },
 })

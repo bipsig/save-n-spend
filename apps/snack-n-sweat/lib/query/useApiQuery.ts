@@ -30,9 +30,9 @@ useSession.subscribe((state, prev) => {
   if (prev.status === 'authed' && state.status !== 'authed') queryClient.clear()
 })
 
-// Back online: what's on screen refetches once.
+// Back online, or no longer paused: what's on screen refetches once.
 useConnectivity.subscribe((state, prev) => {
-  if (prev.offline && !state.offline) void queryClient.invalidateQueries()
+  if ((prev.offline && !state.offline) || (prev.paused && !state.paused)) void queryClient.invalidateQueries()
 })
 
 export type ApiQuery<T> = {

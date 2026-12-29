@@ -21,6 +21,13 @@ const registerBody = z.object({
 const loginBody = z.object({
   email: z.string().email("Enter a valid email"),
   password: z.string().min(1, "Enter your password"),
+  // Asks for a refresh session (gaps row 249). The 2.9.0 app leaves it out and gets the 7-day
+  // token it always had.
+  session: z.literal(true).optional(),
+});
+
+const refreshBody = z.object({
+  refreshToken: z.string().min(1).max(200),
 });
 
 // Changing a password proves ownership with the current one rather than a token,
@@ -34,6 +41,9 @@ const changePasswordBody = z.object({
 export const registerSchemas = { body: registerBody };
 export const loginSchemas = { body: loginBody };
 export const changePasswordSchemas = { body: changePasswordBody };
+export const refreshSchemas = { body: refreshBody };
+export const logoutSchemas = { body: refreshBody };
+export const startSessionSchemas = { body: z.object({}) };
 
 export type RegisterInput = z.infer<typeof registerBody>;
 export type LoginInput = z.infer<typeof loginBody>;

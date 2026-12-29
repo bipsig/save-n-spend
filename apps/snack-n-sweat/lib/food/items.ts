@@ -105,3 +105,7 @@ export const portionLine = (item: Pick<MealItem, 'qty' | 'unit' | 'grams'>): str
 }
 
 export const SOURCE_TAG: Record<MealItem['source'], string | null> = { usda: null, recipe: 'Recipe estimate', guess: 'Rough guess', mine: 'Your figure' }
+
+/** Where a row's figure comes from: "USDA · Bread, chapati or roti", or the app's recipe. */
+export const sourceLine = (item: Pick<DraftItem, 'source' | 'foodName'>): string | null =>
+  item.source === 'usda' ? (item.foodName ? `USDA · ${item.foodName}` : 'USDA') : item.source === 'recipe' ? 'Snack n Sweat recipe' : null

@@ -41,6 +41,8 @@ export const MESSAGES = {
     alreadySaved: "This was already saved",
     /** An `If-Match` PATCH (the app's "Undo" after an edit) on a record written since. */
     changedSince: "This changed after you saved it, so it wasn't undone",
+    /** POST /auth/session with a session's token, or a 7-day token whose session was already refreshed. */
+    alreadyRenews: "This sign-in already renews itself",
 } as const;
 
 /**

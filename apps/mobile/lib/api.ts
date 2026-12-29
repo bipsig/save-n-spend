@@ -4,6 +4,7 @@
 //     on boot, so this read is synchronous — the closest 1:1 to localStorage.
 //   • BASE_URL is the dev machine's LAN IP: on a phone, localhost is the phone.
 import { create } from "zustand";
+import type { AuthTokens, RefreshBody } from "@save-n-spend/types";
 import { useSession } from "@/store/session";
 import { useConnectivity } from "@/store/connectivity";
 import * as offlineCache from "@/lib/offlineCache";
@@ -74,6 +75,54 @@ const retryUntilAwake = (): Promise<void> => (wakeRetry ??= (async () => {
 /** The gateway's reply while an instance boots, not the API's own error. */
 const isWakingReply = (err: ApiError): boolean => err.unreadable && err.reason === WAKING_MESSAGE;
 
+/** The routes that take no access token, so a 401 from them is never one to refresh. */
+const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/auth/session"]);
+
+type Renewal = { kind: "renewed" } | { kind: "refused" } | { kind: "unanswered" } | { kind: "failed"; err: ApiError };
+
+let renewal: Promise<Renewal> | null = null;
+
+/**
+ * Swaps the refresh token for a new pair (gaps row 249). One in flight however many requests
+ * found the access token run out: the refresh token rotates, so a second refresh with the old
+ * one would read as a replay and end the session.
+ */
+const renew = (): Promise<Renewal> => (renewal ??= (async (): Promise<Renewal> => {
+  try {
+    const sent = useSession.getState().refreshToken;
+    if (!sent) return { kind: "refused" };
+    const requestId = makeRequestId();
+    let res: Response;
+    let text: string;
+    try {
+      const body: RefreshBody = { refreshToken: sent };
+      res = await fetch(`${BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Request-Id": requestId, "X-App-Version": APP_VERSION },
+        body: JSON.stringify(body),
+      });
+      text = await res.text();
+    }
+    catch {
+      return { kind: "unanswered" };
+    }
+    if (res.ok) {
+      const parsed = readSuccessBody(text);
+      if (!parsed.ok) return { kind: "unanswered" };
+      const tokens = parsed.data as AuthTokens;
+      // Signed out while this was on its way: the session stays ended.
+      if (useSession.getState().refreshToken === sent) await useSession.getState().signIn(tokens.accessToken, tokens.refreshToken);
+      return { kind: "renewed" };
+    }
+    // 404: an API without refresh (rolled back), where the session can't go on either.
+    if (res.status === 401 || res.status === 404) return { kind: "refused" };
+    return { kind: "failed", err: errorFromResponse(res.status, text, { retryAfter: res.headers.get("Retry-After") }, requestId) };
+  }
+  finally {
+    renewal = null;
+  }
+})());
+
 export type RequestOptions = {
   /** Same key on every retry of one intent; the server answers a repeat with the first reply.
    *  See lib/idempotency.ts. */
@@ -132,26 +181,47 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
     throw offlineError(requestId);
   };
 
-  let res: Response;
-  let text: string;
-  try {
-    res = await fetch(`${BASE_URL}${path}`, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Request-Id": requestId,
-        "X-App-Version": APP_VERSION,
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : {}),
-        ...(opts.ifMatch ? { "If-Match": opts.ifMatch } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    text = await res.text();
+  const send = async (bearer: string | null): Promise<{ res: Response; text: string } | null> => {
+    try {
+      const res = await fetch(`${BASE_URL}${path}`, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Request-Id": requestId,
+          "X-App-Version": APP_VERSION,
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          ...(opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : {}),
+          ...(opts.ifMatch ? { "If-Match": opts.ifMatch } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      return { res, text: await res.text() };
+    }
+    catch {
+      return null;
+    }
+  };
+
+  let answer = await send(token);
+  if (!answer) return unanswered();
+
+  // The access token ran out (or was ended): refresh once, then send this request once more.
+  // Only a refused refresh signs out; no answer leaves the session as it is.
+  let refreshed = false;
+  let refused = false;
+  let refreshFailure: ApiError | null = null;
+  if (answer.res.status === 401 && !NO_REFRESH.has(path) && useSession.getState().refreshToken) {
+    refreshed = true;
+    const outcome = await renew();
+    if (outcome.kind === "unanswered") return unanswered();
+    if (outcome.kind === "refused") refused = true;
+    if (outcome.kind === "failed") refreshFailure = outcome.err;
+    if (outcome.kind === "renewed") {
+      answer = await send(useSession.getState().token);
+      if (!answer) return unanswered();
+    }
   }
-  catch {
-    return unanswered();
-  }
+  const { res, text } = answer;
 
   if (res.ok) {
     const parsed = readSuccessBody(text);
@@ -167,11 +237,13 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
   // Any answer at all — even a rejection — proves the server is reachable.
   useConnectivity.getState().reportOnline();
 
-  // Token rejected anywhere but the auth routes → drop the session (gate → login).
-  if (res.status === 401 && !path.includes("/auth/")) {
+  // Its refresh refused, or a 7-day token rejected anywhere but the auth routes → drop the
+  // session (gate → login).
+  if (res.status === 401 && (refreshed ? refused : !path.includes("/auth/"))) {
     useSession.getState().signOut();
   }
-  const err = errorFromResponse(res.status, text, { retryAfter: res.headers.get("Retry-After") }, requestId);
+  // A refresh the server couldn't answer properly (asleep, busy) is that error, not a sign-out.
+  const err = refreshFailure ?? errorFromResponse(res.status, text, { retryAfter: res.headers.get("Retry-After") }, requestId);
   record(res.status, err.reason);
 
   // Render waking up (D19): a read shows its saved copy while this keeps asking. Exports
@@ -189,6 +261,25 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
 };
 
 const dataOf = <T>(fetched: Promise<Fetched<T>>): Promise<T> => fetched.then((r) => r.data);
+
+let moving: Promise<void> | null = null;
+
+/** A 7-day sign-in from 2.9.0 or earlier becomes a refresh session, so updating the app doesn't
+ *  end in a sign-out when that token runs out. No answer leaves it for the next launch. */
+export const moveToSession = (): Promise<void> => (moving ??= (async () => {
+  try {
+    const { token, refreshToken } = useSession.getState();
+    if (!token || refreshToken) return;
+    const tokens = await dataOf(request<AuthTokens>("POST", "/auth/session", {}, { invalidate: false }));
+    if (useSession.getState().token === token) await useSession.getState().signIn(tokens.accessToken, tokens.refreshToken);
+  }
+  catch {
+    // Refused or unanswered: the 7-day token carries on as before.
+  }
+  finally {
+    moving = null;
+  }
+})());
 
 // Pass a type to get a typed result: post<{ accessToken: string }>("/auth/login", v).
 export const get = <T>(path: string, opts?: RequestOptions) => dataOf(request<T>("GET", path, undefined, opts));

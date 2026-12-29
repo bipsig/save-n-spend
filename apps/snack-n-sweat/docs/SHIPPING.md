@@ -16,7 +16,7 @@ mise exec node@24.20.0 -- npm run ipa
 ```
 
 - Writes `~/Desktop/snacknsweat-<version>.ipa` (`IPA_OUT` to put it elsewhere, `DERIVED_DATA` for Xcode's build folder, default `build/`).
-- Runs `expo prebuild` first when `ios/` is missing. `ios/` is generated and not tracked: the name, bundle id, version, build number and every Info.plist value come from `app.json`. After changing `app.json` or the icons, run `npx expo prebuild --platform ios --clean`.
+- Runs `expo prebuild --clean` first when `ios/` is missing, or when `package.json`, `app.json`, `plugins/*.js` or the root `package-lock.json` changed since the last prebuild (`scripts/prebuild-stamp.sh` keeps their hash in `ios/.prebuild-inputs`). `ios/` is generated and not tracked: the name, bundle id, version, build number and every Info.plist value come from `app.json`. After changing the icons, run `npx expo prebuild --platform ios --clean`.
 - Release reads `.env.production`, which sets `EXPO_PUBLIC_API_URL=https://save-n-spend.onrender.com/snw/api/v1`.
 - Check the printout: bundle `com.bipsig.snacknsweat`, the version and build, scheme `snacknsweat` (a missing scheme crashes the app on launch), and the API URL.
 

@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { LinearGradient } from 'expo-linear-gradient'
+import { Keyboard, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
+import Card from '@/components/data/Card'
 import ItemEditSheet from '@/components/food/ItemEditSheet'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
 import Icon from '@/components/ui/Icon'
+import Input from '@/components/ui/Input'
+import PressableScale from '@/components/ui/PressableScale'
 import { searchFoods } from '@/lib/api/data/findFood'
 import type { Food } from '@snack-n-sweat/types'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { defaultUnit, itemForFood, portionLine, shortName, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
 import { usePick } from '@/lib/food/pick'
 import { useFoodTable } from '@/lib/tables'
-import { radius, slotGradients, spacing, useColors } from '@/theme'
+import { colors, spacing } from '@/theme'
 
 // Pick a dish (design 2.5, mockup 04): search the food table on the phone, pick, set quantity
 // and unit, add. Search words never leave the phone.
 export default function DishPicker() {
-  const c = useColors()
   usePrivacyMask()
   const { value: index, load, error: tableError } = useFoodTable()
   const [query, setQuery] = useState('')
@@ -36,83 +38,71 @@ export default function DishPicker() {
   }
 
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, { backgroundColor: c.surface2 }]}>
-          <Icon name="close" size={22} />
-        </Pressable>
-        <AppText size="lg" weight="black" accessibilityRole="header">Pick a dish</AppText>
-      </View>
-      <View style={[styles.search, { backgroundColor: c.card, borderColor: c.primary }]}>
-        <Icon name="search" size={20} color="inkDim" />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search dishes, like chawal or poha"
-          placeholderTextColor={c.gray500}
-          autoFocus
-          autoCorrect={false}
-          autoCapitalize="none"
-          accessibilityLabel="Search dishes"
-          style={[styles.flex, styles.input, { color: c.ink }]}
-        />
-        {query ? (
-          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
-            <Icon name="close" size={18} color="inkDim" />
-          </Pressable>
-        ) : null}
-      </View>
-      {!index && <AppText size="sm" color="danger" style={styles.pad}>{tableError ?? 'Loading the food list...'}</AppText>}
-      <FlatList
-        data={results}
-        keyExtractor={(f) => f.id}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.list}
-        ListEmptyComponent={
-          index ? (
-            <AppText size="sm" color="gray700" style={styles.pad}>
-              {query.trim() ? 'Not in the list. Try another name for it.' : 'Searches the food list on this phone, so it works offline.'}
+    // Its own sheet host: iOS draws this modal over the root, where the app's sheets would sit under it.
+    <BottomSheetModalProvider>
+      <ScreenScaffold title="Pick a dish" back="close" peek={false}>
+        <View style={styles.search}>
+          <Input
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search dishes, like chawal or poha"
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            accessibilityLabel="Search dishes"
+            leftSlot={<Icon name="search" size={20} color="inkDim" />}
+            rightSlot={
+              query ? (
+                <PressableScale onPress={() => setQuery('')} scaleTo={0.88} hitSlop={10} accessibilityLabel="Clear search">
+                  <Icon name="close" size={18} color="inkDim" />
+                </PressableScale>
+              ) : null
+            }
+          />
+          {index && (
+            <AppText size="xs" color="inkDim">
+              {query.trim() && results.length === 0 ? 'Not in the list. Try another name for it.' : 'Searches the food list on this phone, so it works offline.'}
             </AppText>
-          ) : null
-        }
-        renderItem={({ item: food }) => {
-          const row = usual(food)
-          const tag = SOURCE_TAG[food.source]
-          return (
-            <Pressable
-              onPress={() => setChosen(row)}
-              accessibilityRole="button"
-              accessibilityLabel={`${food.name}, ${portionLine(row)}, ${formatHealth(row.kcal, 'kcal')}${tag ? `, ${tag}` : ''}`}
-              style={({ pressed }) => [styles.row, { backgroundColor: c.card, borderColor: c.line }, pressed && { opacity: 0.7 }]}
-            >
-              <LinearGradient colors={[...slotGradients.breakfast]} style={styles.chip}>
-                <Icon name="meal" size={16} color="onBrand" />
-              </LinearGradient>
-              <View style={styles.flex}>
-                <AppText size="sm" weight="bold" numberOfLines={1}>
-                  {food.name[0].toUpperCase() + food.name.slice(1)}
-                  {tag ? <AppText size="xs" weight="bold" color="primary">  {tag.toUpperCase()}</AppText> : null}
-                </AppText>
-                <AppText size="xs" color="gray700">{portionLine(row)}</AppText>
-              </View>
-              <AppText size="sm" weight="black">{formatHealth(row.kcal, 'kcal')}</AppText>
-            </Pressable>
-          )
-        }}
-      />
+          )}
+        </View>
+        {!index && <AppText size="sm" color="danger">{tableError ?? 'Loading the food list...'}</AppText>}
+        {results.length > 0 && (
+          <Card padded={false}>
+            {results.map((food, i) => {
+              const row = usual(food)
+              const tag = SOURCE_TAG[food.source]
+              return (
+                <PressableScale
+                  key={food.id}
+                  onPress={() => {
+                    // Else the Add sheet opens under the search keyboard, its button hidden.
+                    Keyboard.dismiss()
+                    setChosen(row)
+                  }}
+                  scaleTo={0.985}
+                  accessibilityLabel={`${food.name}, ${portionLine(row)}, ${formatHealth(row.kcal, 'kcal')}${tag ? `, ${tag}` : ''}`}
+                  style={[styles.row, i > 0 && styles.divider]}
+                >
+                  <Icon name="meal" size={17} containerSize={34} containerRadius={11} container="square" gradient="amber" />
+                  <View style={styles.flex}>
+                    <AppText size="sm" weight="bold" numberOfLines={1}>{food.name[0].toUpperCase() + food.name.slice(1)}</AppText>
+                    <AppText size="xs" color="inkDim" numberOfLines={1}>{tag ? `${tag} · ` : ''}{portionLine(row)}</AppText>
+                  </View>
+                  <AppText size="sm" weight="black">{formatHealth(row.kcal, 'kcal')}</AppText>
+                </PressableScale>
+              )
+            })}
+          </Card>
+        )}
+      </ScreenScaffold>
       <ItemEditSheet item={chosen} index={index} adding onClose={() => setChosen(null)} onRemove={() => setChosen(null)} onDone={add} />
-    </SafeAreaView>
+    </BottomSheetModalProvider>
   )
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, minHeight: 52 },
-  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.xl, marginTop: spacing.sm, borderWidth: 1.5, borderRadius: radius.md, paddingHorizontal: spacing.md },
-  input: { fontSize: 17, fontWeight: '600', paddingVertical: spacing.md },
-  pad: { padding: spacing.xl },
-  list: { padding: spacing.xl, gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderWidth: 1, borderRadius: radius.md, padding: spacing.md },
-  chip: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  search: { gap: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingHorizontal: 16 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.surface2 },
 })

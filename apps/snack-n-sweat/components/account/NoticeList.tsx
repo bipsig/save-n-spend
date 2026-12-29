@@ -1,38 +1,34 @@
 import { StyleSheet, View } from 'react-native'
-import { LinearGradient } from 'expo-linear-gradient'
+import Card from '@/components/data/Card'
 import { AppText } from '@/components/ui/AppText'
+import Caps from '@/components/ui/Caps'
 import Icon from '@/components/ui/Icon'
 import { NOTICE_SECTIONS } from '@/lib/notice'
-import { caps, gradients, radius, spacing, useColors } from '@/theme'
+import { spacing } from '@/theme'
 
-// "Before you start": the notice in short sections (design 2.2, mockup 08).
+// "Before you start": the notice in short sections (design 2.2, mockup 08), each with its chip.
 export default function NoticeList() {
-  const c = useColors()
   return (
     <View style={styles.wrap}>
-      <AppText weight="bold" color="inkDim" style={[caps.md, styles.caps]} accessibilityRole="header">Before you start</AppText>
-      <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
+      <Caps header>Before you start</Caps>
+      <Card style={styles.card}>
         {NOTICE_SECTIONS.map((s) => (
           <View key={s.title} style={styles.row} accessible accessibilityLabel={`${s.title}. ${s.body}`}>
-            <LinearGradient colors={[...gradients.brand]} style={styles.icon}>
-              <Icon name={s.icon} size={16} color="onBrand" />
-            </LinearGradient>
+            <Icon name={s.icon} size={16} containerSize={30} containerRadius={9} container="square" gradient="orange" />
             <View style={styles.text}>
               <AppText size="sm" weight="bold">{s.title}</AppText>
-              <AppText size="xs" color="gray700">{s.body}</AppText>
+              <AppText size="xs" color="inkDim">{s.body}</AppText>
             </View>
           </View>
         ))}
-      </View>
+      </Card>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
-  caps: { textTransform: 'uppercase' },
-  card: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.lg, gap: spacing.md },
+  card: { gap: spacing.md },
   row: { flexDirection: 'row', gap: spacing.md },
-  icon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 2 },
 })

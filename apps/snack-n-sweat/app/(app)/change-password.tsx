@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { router } from 'expo-router'
-import Screen from '@/components/shell/Screen'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import FormError from '@/components/ui/FormError'
 import Input from '@/components/ui/Input'
 import PasswordMeter from '@/components/ui/PasswordMeter'
 import { changePassword } from '@/lib/account'
@@ -37,12 +38,21 @@ export default function ChangePassword() {
   }
 
   return (
-    <Screen title="Change password" back footer={<Button label="Change password" onPress={() => void submit()} disabled={!ready} loading={busy} />}>
+    <ScreenScaffold
+      title="Change password"
+      back
+      peek={false}
+      footer={
+        <>
+          <FormError message={error} />
+          <Button label="Change password" onPress={() => void submit()} disabled={!ready} loading={busy} />
+        </>
+      }
+    >
       <Input label="Current password" value={current} onChangeText={setCurrent} secureTextEntry autoCapitalize="none" textContentType="password" autoFocus />
       <Input label="New password" value={next} onChangeText={setNext} secureTextEntry autoCapitalize="none" textContentType="newPassword" error={next ? (problem ?? undefined) : undefined} />
       <PasswordMeter password={next} />
-      <AppText size="xs" color="gray700">Every other phone signed in to this account is signed out. This one stays signed in.</AppText>
-      {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
-    </Screen>
+      <AppText size="xs" color="inkDim">Every other phone signed in to this account is signed out. This one stays signed in.</AppText>
+    </ScreenScaffold>
   )
 }

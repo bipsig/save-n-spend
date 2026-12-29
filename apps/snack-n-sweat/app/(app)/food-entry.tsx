@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
+import { BottomSheetModalProvider, BottomSheetTextInput } from '@gorhom/bottom-sheet'
+import Card from '@/components/data/Card'
 import ItemEditSheet from '@/components/food/ItemEditSheet'
 import ItemRow from '@/components/food/ItemRow'
-import Sheet from '@/components/sheets/Sheet'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
+import AppSheet from '@/components/sheets/AppSheet'
+import SheetFooter from '@/components/sheets/SheetFooter'
+import { usePresented } from '@/components/sheets/usePresented'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import Caps from '@/components/ui/Caps'
 import Chip from '@/components/ui/Chip'
-import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
 import { post, put } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
@@ -21,7 +25,7 @@ import { itemsFromParsed, toMealItem, totalKcal, type DraftItem } from '@/lib/fo
 import { MAX_TEXT, parseMeal } from '@/lib/food/ruleParser'
 import { saveMeal } from '@/lib/food/save'
 import { slotFor } from '@/lib/food/slot'
-import { asOwnFigure, draftWithUsual, MAX_USUAL_NAME, ownFigureBody, ownFigureKey, usualChipLabel, usualNameFor } from '@/lib/food/usual'
+import { draftWithUsual, MAX_USUAL_NAME, ownFigureBody, ownFigureKey, usualChipLabel, usualNameFor, withOwnFigure } from '@/lib/food/usual'
 import { sendKeyed } from '@/lib/idempotency'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useFoodTable } from '@/lib/tables'
@@ -32,12 +36,11 @@ import { useConnectivity } from '@/store/connectivity'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { toast } from '@/store/toast'
 import { useSession } from '@/store/session'
-import { caps, radius, spacing, useColors } from '@/theme'
+import { spacing } from '@/theme'
 
 // Add or edit a meal (design 2.4, mockup 03): type it, read it with the rule parser, check and
 // fix the items, save. Nothing is read until "Read meal", nothing saved until the CTA.
 export default function FoodEntry() {
-  const c = useColors()
   const masked = usePrivacyMask()
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const offline = useConnectivity((s) => s.offline)
@@ -112,17 +115,20 @@ export default function FoodEntry() {
     setRead(true)
   }
 
-  // "Use this for poha next time": the row changes now; the figure is saved for next time
-  // on its own, so a failure here never stops the meal being saved.
+  // "Use this for poha next time": the row takes the typed kcal now; it is tagged "Your figure"
+  // only once the figure is saved, on its own, so a failure here never stops the meal being saved.
   const doneItem = (item: DraftItem, remember: boolean) => {
     setEditing(null)
+    replaceItem(item)
     const key = remember ? ownFigureKey(item.name) : null
-    if (!key) return replaceItem(item)
-    replaceItem(asOwnFigure(item, key))
+    if (!key) return
     const body = ownFigureBody(item)
     const path = `/my-foods/${encodeURIComponent(key)}`
     sendKeyed(`myfood:${key}`, 'PUT', path, body, (idempotencyKey) => put<MyFoodReply>(path, body, { idempotencyKey }))
-      .then(() => toast.success(`Your figure for ${item.name} is saved`))
+      .then(() => {
+        setDraft((d) => ({ ...d, items: withOwnFigure(d.items, item, key) }))
+        toast.success(`Your figure for ${item.name} is saved`)
+      })
       .catch((err) => toast.fromError(err, `Couldn't save your figure for ${item.name}`))
   }
 
@@ -167,47 +173,78 @@ export default function FoodEntry() {
   const problem = draftProblem(draft)
   const title = read ? SLOT_LABEL[draft.slot] : draft.mealId ? 'Edit meal' : 'Add a meal'
 
+  const backToText = read && !draft.mealId
+  const naming$ = usePresented(naming !== null)
+
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]}>
-      <View style={styles.header}>
-        <Pressable onPress={() => (read && !draft.mealId ? setRead(false) : router.back())} hitSlop={10} accessibilityRole="button" accessibilityLabel={read && !draft.mealId ? 'Back to the text' : 'Close'} style={[styles.round, { backgroundColor: c.surface2 }]}>
-          <Icon name={read && !draft.mealId ? 'back' : 'close'} size={22} />
-        </Pressable>
-        <AppText size="lg" weight="black" accessibilityRole="header" style={styles.flex}>{title}</AppText>
-        {read && (
-          <Pressable onPress={() => pickDish('new')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Add item" style={[styles.round, { backgroundColor: c.surface2 }]}>
-            <Icon name="add" size={22} />
-          </Pressable>
-        )}
-      </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.chips}>
-          {SLOTS.map((s) => <Chip key={s} label={SLOT_LABEL[s]} size="sm" selected={draft.slot === s} onPress={() => setDraft({ ...draft, slot: s })} />)}
+    // Its own sheet host: iOS draws this modal over the root, where the app's sheets would sit under it.
+    <BottomSheetModalProvider>
+      <ScreenScaffold
+        title={title}
+        back={backToText ? 'back' : 'close'}
+        onBack={backToText ? () => setRead(false) : undefined}
+        actions={read ? [{ kind: 'new', label: 'Add item', onPress: () => pickDish('new') }] : []}
+        footer={
+          <>
+            {!read ? (
+              <>
+                <Button label="Read meal" icon="search" onPress={() => void readMeal()} disabled={!draft.text.trim()} loading={tableLoading && !index} />
+                <Button label="or pick dishes yourself" variant="ghost" size="sm" onPress={() => pickDish('new')} />
+              </>
+            ) : (
+              <>
+                {problem && draft.items.length > 0 && <AppText size="xs" color="inkDim" style={styles.center}>{problem}</AppText>}
+                <Button
+                  label={offline && !draft.mealId ? 'Keep as a draft' : `Save ${SLOT_LABEL[draft.slot].toLowerCase()} · ${formatHealth(total, 'kcal')}`}
+                  onPress={() => void save()}
+                  disabled={!!problem}
+                  loading={busy}
+                />
+                {draft.mealId && (
+                  <Button
+                    label="Delete meal"
+                    variant="dangerGhost"
+                    size="sm"
+                    disabled={busy}
+                    onPress={() => {
+                      // Hidden at once with Undo on the toast; sent after 5 seconds (SNW-27).
+                      deleteMeal({ _id: draft.mealId as string, slot: draft.slot })
+                      router.back()
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </>
+        }
+      >
+        <View style={styles.top}>
+          <View style={styles.chips}>
+            {SLOTS.map((s) => <Chip key={s} label={SLOT_LABEL[s]} size="sm" selected={draft.slot === s} onPress={() => setDraft({ ...draft, slot: s })} />)}
+          </View>
+          <AppText size="xs" color="inkDim">
+            Today, {timeIn(draft.eatenAt, timeZone)}
+            {read && draft.text && draft.parser !== 'usual' ? ` · “${draft.text}”` : ''}
+          </AppText>
         </View>
-        <AppText size="xs" color="gray700">Today, {timeIn(draft.eatenAt, timeZone)}</AppText>
 
         {!read ? (
-          <View style={[styles.box, { backgroundColor: c.card, borderColor: c.primary }]}>
-            <AppText weight="bold" color="inkDim" style={[caps.sm, styles.caps]}>What did you eat?</AppText>
-            <TextInput
-              value={draft.text}
-              onChangeText={(text) => setDraft({ ...draft, text: text.slice(0, MAX_TEXT) })}
-              placeholder="2 rotis with dal makhani and half plate rice"
-              placeholderTextColor={c.gray500}
-              multiline
-              autoFocus
-              maxLength={MAX_TEXT}
-              accessibilityLabel="What did you eat?"
-              style={[styles.text, { color: c.ink }]}
-            />
-          </View>
+          <Input
+            label="What did you eat?"
+            value={draft.text}
+            onChangeText={(text) => setDraft({ ...draft, text: text.slice(0, MAX_TEXT) })}
+            placeholder="2 rotis with dal makhani and half plate rice"
+            multiline
+            autoFocus
+            maxLength={MAX_TEXT}
+            style={styles.text}
+          />
         ) : (
           <>
-            {draft.text && draft.parser !== 'usual' ? <AppText size="xs" color="gray700">“{draft.text}”</AppText> : null}
-            <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
-              {draft.items.length === 0 && <AppText size="sm" color="gray700" style={styles.pad}>No food found in that text. Go back and name the dishes.</AppText>}
-              {draft.items.map((item) => <ItemRow key={item.key} item={item} onPress={() => setEditing(item)} />)}
-            </View>
+            <Card padded={false}>
+              {draft.items.length === 0 && <AppText size="sm" color="inkDim" style={styles.pad}>No food found in that text. Go back and name the dishes.</AppText>}
+              {draft.items.map((item, i) => <ItemRow key={item.key} item={item} first={i === 0} onPress={() => setEditing(item)} />)}
+            </Card>
             <View style={styles.total}>
               <AppText size="sm" weight="bold">Total</AppText>
               <View style={styles.right}>
@@ -219,7 +256,7 @@ export default function FoodEntry() {
         )}
         {!read && !draft.mealId && usuals.length > 0 && (
           <View style={styles.usual}>
-            <AppText weight="bold" color="inkDim" style={[caps.sm, styles.caps]} accessibilityRole="header">Usual meals</AppText>
+            <Caps header>Usual meals</Caps>
             <View style={styles.chips}>
               {usuals.map((u) => (
                 <Chip
@@ -241,63 +278,32 @@ export default function FoodEntry() {
         )}
         {note && <AppText size="sm" weight="bold" color="warning" accessibilityLiveRegion="polite">{note}</AppText>}
         {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
-      </ScrollView>
-      <View style={styles.footer}>
-        {!read ? (
-          <>
-            <Button label="Read meal" icon="search" onPress={() => void readMeal()} disabled={!draft.text.trim()} loading={tableLoading && !index} />
-            <Button label="or pick dishes yourself" variant="ghost" size="sm" onPress={() => pickDish('new')} />
-          </>
-        ) : (
-          <>
-            {problem && draft.items.length > 0 && <AppText size="xs" color="gray700" style={styles.center}>{problem}</AppText>}
-            <Button
-              label={offline && !draft.mealId ? 'Keep as a draft' : `Save ${SLOT_LABEL[draft.slot].toLowerCase()} · ${formatHealth(total, 'kcal')}`}
-              onPress={() => void save()}
-              disabled={!!problem}
-              loading={busy}
-            />
-            {draft.mealId && (
-              <Button
-                label="Delete meal"
-                variant="secondary"
-                disabled={busy}
-                onPress={() => {
-                  // Hidden at once with Undo on the toast; sent after 5 seconds (SNW-27).
-                  deleteMeal({ _id: draft.mealId as string, slot: draft.slot })
-                  router.back()
-                }}
-              />
-            )}
-          </>
-        )}
-      </View>
+      </ScreenScaffold>
       <ItemEditSheet item={editing} index={index} offerOwnFigure onClose={() => setEditing(null)} onRemove={removeItem} onPickDish={pickDish} onDone={doneItem} />
-      <Sheet visible={naming !== null} onClose={() => setNaming(null)} label="Save as a usual meal">
-        <AppText size="md" weight="black">Save as a usual meal</AppText>
-        <Input label="Name" value={naming ?? ''} onChangeText={(t) => setNaming(t.slice(0, MAX_USUAL_NAME))} maxLength={MAX_USUAL_NAME} autoFocus placeholder="Office lunch" />
-        <AppText size="xs" color="gray700">It shows as a chip when you add a meal: one tap adds these {draft.items.length} items.</AppText>
-        {namingError && <AppText size="sm" weight="bold" color="danger">{namingError}</AppText>}
-        <Button label="Save usual meal" onPress={() => void saveUsual()} disabled={!naming?.trim()} loading={namingBusy} />
-      </Sheet>
-    </SafeAreaView>
+      <AppSheet
+        ref={naming$}
+        onDismiss={() => setNaming(null)}
+        footer={
+          <SheetFooter error={namingError}>
+            <Button label="Save usual meal" onPress={() => void saveUsual()} disabled={!naming?.trim()} loading={namingBusy} />
+          </SheetFooter>
+        }
+      >
+        <AppText size="lg" weight="black" accessibilityRole="header">Save as a usual meal</AppText>
+        <Input label="Name" value={naming ?? ''} onChangeText={(t) => setNaming(t.slice(0, MAX_USUAL_NAME))} maxLength={MAX_USUAL_NAME} autoFocus placeholder="Office lunch" InputComponent={BottomSheetTextInput} />
+        <AppText size="xs" color="inkDim">It shows as a chip when you add a meal: one tap adds these {draft.items.length} items.</AppText>
+      </AppSheet>
+    </BottomSheetModalProvider>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, minHeight: 52 },
-  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: spacing.xl, paddingTop: spacing.sm, gap: spacing.md },
+  top: { gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  box: { borderWidth: 1.5, borderRadius: radius.md, padding: spacing.md, gap: spacing.xs },
-  caps: { textTransform: 'uppercase' },
-  text: { fontSize: 18, fontWeight: '600', minHeight: 96, textAlignVertical: 'top' },
-  card: { borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: spacing.lg },
-  pad: { paddingVertical: spacing.md },
+  text: { minHeight: 104, textAlignVertical: 'top', fontSize: 18, lineHeight: 24 },
+  pad: { paddingVertical: spacing.md, paddingHorizontal: 16 },
   total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: spacing.xs },
   right: { alignItems: 'flex-end' },
-  footer: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.sm },
   center: { textAlign: 'center' },
   usual: { gap: spacing.sm },
 })

@@ -1,30 +1,32 @@
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { AppText } from '@/components/ui/AppText'
+import Caps from '@/components/ui/Caps'
+import PressableScale from '@/components/ui/PressableScale'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { portionLine, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
-import { radius, spacing, useColors } from '@/theme'
+import { portionLine, sourceLine, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
+import { colors, radius, spacing } from '@/theme'
 
-type Props = { item: DraftItem; onPress: () => void }
+type Props = { item: DraftItem; onPress: () => void; first?: boolean }
 
 // One parsed item (mockup 03, state 2): name, portion and grams, where the figure came from, kcal.
-export default function ItemRow({ item, onPress }: Props) {
-  const c = useColors()
+// Rows share one glass card, a hairline between them.
+export default function ItemRow({ item, onPress, first = false }: Props) {
   usePrivacyMask()
   const tag = SOURCE_TAG[item.source]
-  const from = item.source === 'usda' ? (item.foodName ? `USDA · ${item.foodName}` : 'USDA') : item.source === 'recipe' ? 'Snack n Sweat recipe' : null
+  const from = sourceLine(item)
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
-      accessibilityRole="button"
+      scaleTo={0.985}
       accessibilityLabel={item.unmatched ? `${item.name}, not in the list yet, pick a dish` : `${item.name}, ${portionLine(item)}, ${formatHealth(item.kcal, 'kcal')}${tag ? `, ${tag}` : ''}. Edit`}
-      style={({ pressed }) => [styles.row, { borderBottomColor: c.lineSoft }, pressed && { opacity: 0.7 }]}
+      style={[styles.row, !first && styles.divider]}
     >
       <View style={styles.text}>
         <View style={styles.title}>
           <AppText size="sm" weight="bold">{item.name[0].toUpperCase() + item.name.slice(1)}</AppText>
           {tag && !item.unmatched && (
-            <View style={[styles.tag, { backgroundColor: c.primarySoft }]}>
-              <AppText size="xs" weight="bold" color="primary" style={styles.tagText}>{tag}</AppText>
+            <View style={styles.tag}>
+              <Caps size="sm" weight="black" color="primary" style={styles.tagText}>{tag}</Caps>
             </View>
           )}
         </View>
@@ -32,7 +34,7 @@ export default function ItemRow({ item, onPress }: Props) {
           <AppText size="xs" weight="bold" color="warning">Not in the list yet · tap to fix</AppText>
         ) : (
           <>
-            <AppText size="xs" color="gray700">{portionLine(item)}</AppText>
+            <AppText size="xs" color="inkDim">{portionLine(item)}</AppText>
             {from && <AppText size="xs" color="inkDim" numberOfLines={1}>{from}</AppText>}
             {item.portionGuessed && <AppText size="xs" color="warning">Portion guessed, check the grams</AppText>}
             {item.unitNotUsed && <AppText size="xs" color="warning">No {item.unitNotUsed} portion for {item.name}, check the amount</AppText>}
@@ -40,14 +42,15 @@ export default function ItemRow({ item, onPress }: Props) {
         )}
       </View>
       {!item.unmatched && <AppText size="sm" weight="black">{formatHealth(item.kcal, 'kcal')}</AppText>}
-    </Pressable>
+    </PressableScale>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingHorizontal: 16 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.surface2 },
   text: { flex: 1, gap: 2 },
   title: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  tag: { borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 1 },
-  tagText: { fontSize: 10.5, letterSpacing: 0.6, textTransform: 'uppercase' },
+  tagText: { fontSize: 10.5, letterSpacing: 0.6 },
+  tag: { borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 1, backgroundColor: colors.primarySoft },
 })
