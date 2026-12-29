@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import NoticeList from '@/components/account/NoticeList'
-import Screen from '@/components/shell/Screen'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Checkbox from '@/components/ui/Checkbox'
+import FormError from '@/components/ui/FormError'
 import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
 import PasswordMeter from '@/components/ui/PasswordMeter'
+import PressableScale from '@/components/ui/PressableScale'
 import { signUp } from '@/lib/account'
 import { messageOf } from '@/lib/api/error'
 import { haptics } from '@/lib/haptics'
@@ -41,12 +43,13 @@ export default function SignUp() {
   }
 
   return (
-    <Screen
+    <ScreenScaffold
       title="Create account"
       back
+      peek={false}
       footer={
         <>
-          {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
+          <FormError message={error} />
           <Button label="Create account" onPress={() => void submit()} disabled={!canSignUp(fields)} loading={busy} />
           <AppText size="xs" color="inkDim" style={styles.center}>Notice version {NOTICE_VERSION} · {NOTICE_DATE}</AppText>
         </>
@@ -64,9 +67,9 @@ export default function SignUp() {
           autoCapitalize="none"
           textContentType="newPassword"
           rightSlot={
-            <Pressable onPress={() => setShow((s) => !s)} hitSlop={10} accessibilityRole="button" accessibilityLabel={show ? 'Hide password' : 'Show password'}>
+            <PressableScale onPress={() => setShow((s) => !s)} scaleTo={0.88} hitSlop={8} accessibilityLabel={show ? 'Hide password' : 'Show password'}>
               <Icon name={show ? 'eyeOff' : 'eye'} size={20} color="inkDim" />
-            </Pressable>
+            </PressableScale>
           }
         />
         <PasswordMeter password={password} />
@@ -77,7 +80,7 @@ export default function SignUp() {
         <Checkbox label="I'm 18 or older" checked={adult} onChange={setAdult} />
         <Checkbox label="I agree to Snack n Sweat keeping my entries for this purpose" checked={agree} onChange={setAgree} />
       </View>
-    </Screen>
+    </ScreenScaffold>
   )
 }
 

@@ -28,7 +28,7 @@ export default function WakeGate({ children }: { children: React.ReactNode }) {
       {!quiet && (
         <View style={styles.middle} accessibilityLiveRegion="polite">
           <LinearGradient colors={[...gradients.brand]} style={styles.mark}>
-            <Icon name="streak" size={34} color="onBrand" />
+            <Icon name="logo" size={34} color="onBrand" />
           </LinearGradient>
           <AppText size="xl" weight="black">Snack n Sweat</AppText>
           <AppText size="sm" color="inkDim">Food, workouts, weight and water</AppText>

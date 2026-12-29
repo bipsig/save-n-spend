@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import Sheet from '@/components/sheets/Sheet'
+import AppSheet from '@/components/sheets/AppSheet'
+import SheetFooter from '@/components/sheets/SheetFooter'
+import { usePresented } from '@/components/sheets/usePresented'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import Caps from '@/components/ui/Caps'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import type { ExportFormat } from '@snack-n-sweat/types'
 import { todayIn } from '@/lib/days'
@@ -10,7 +13,7 @@ import { EXPORT_FORMATS, exportData } from '@/lib/exportData'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { toast } from '@/store/toast'
-import { caps, spacing } from '@/theme'
+import { spacing } from '@/theme'
 
 type Props = { visible: boolean; onClose: () => void }
 
@@ -25,6 +28,7 @@ export default function ExportSheet({ visible, onClose }: Props) {
   useEffect(() => {
     if (visible) setFormat('json')
   }, [visible])
+  const sheet = usePresented(visible)
   const chosen = EXPORT_FORMATS.find((f) => f.key === format) ?? EXPORT_FORMATS[0]
 
   const run = async () => {
@@ -43,21 +47,27 @@ export default function ExportSheet({ visible, onClose }: Props) {
   }
 
   return (
-    <Sheet visible={visible} onClose={onClose} label="Export my data">
-      <AppText size="md" weight="black">Export my data</AppText>
-      <AppText size="sm" color="gray700">A copy of everything this account keeps, as a file for your share sheet.</AppText>
+    <AppSheet
+      ref={sheet}
+      onDismiss={onClose}
+      footer={
+        <SheetFooter>
+          <Button label={`Export ${chosen.label}`} onPress={() => void run()} disabled={offline} loading={busy} />
+        </SheetFooter>
+      }
+    >
+      <AppText size="lg" weight="black" accessibilityRole="header">Export my data</AppText>
+      <AppText size="sm" color="inkDim">A copy of everything this account keeps, as a file for your share sheet.</AppText>
       <View style={styles.section}>
-        <AppText weight="bold" color="inkDim" style={[caps.sm, styles.caps]}>Format</AppText>
+        <Caps>Format</Caps>
         <SegmentedControl segments={EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label }))} value={format} onChange={setFormat} accessibilityLabel="Format" />
         <AppText size="xs" color="inkDim">{chosen.blurb}</AppText>
       </View>
       {offline && <AppText size="sm" weight="bold" color="warning">You're offline. An export needs the server, so connect and try again.</AppText>}
-      <Button label={`Export ${chosen.label}`} onPress={() => void run()} disabled={offline} loading={busy} />
-    </Sheet>
+    </AppSheet>
   )
 }
 
 const styles = StyleSheet.create({
   section: { gap: spacing.sm },
-  caps: { textTransform: 'uppercase' },
 })

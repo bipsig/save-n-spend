@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fake } from "../../test/node";
 import { indexFoods } from "../api/data/findFood";
 import type { Food, FoodTable } from "@snack-n-sweat/types";
-import { itemsFromParsed, portionLine, toMealItem, totalKcal, withGrams, withQty } from "./items";
+import { itemsFromParsed, portionLine, sourceLine, toMealItem, totalKcal, withGrams, withQty } from "./items";
 import { parseMeal } from "./ruleParser";
 import { slotFor } from "./slot";
 
@@ -101,4 +101,12 @@ test("the slot comes from the time of day in the account's zone", () => {
   assert.equal(slotFor(new Date("2026-12-28T12:00:00Z"), "Asia/Kolkata"), "snack"); // 17:30
   assert.equal(slotFor(new Date("2026-12-28T15:00:00Z"), "Asia/Kolkata"), "dinner"); // 20:30
   assert.equal(slotFor(new Date("2026-12-28T15:00:00Z"), "America/Los_Angeles"), "breakfast"); // 7:00
+});
+
+test("sourceLine names a USDA food by its table name, a recipe as ours, and nothing for the rest", () => {
+  assert.equal(sourceLine({ source: "usda", foodName: "Bread, chappati or roti" }), "USDA · Bread, chappati or roti");
+  assert.equal(sourceLine({ source: "usda" }), "USDA");
+  assert.equal(sourceLine({ source: "recipe", foodName: "Chai" }), "Snack n Sweat recipe");
+  assert.equal(sourceLine({ source: "mine" }), null);
+  assert.equal(sourceLine({ source: "guess" }), null);
 });

@@ -52,6 +52,18 @@ test("own figure: the key snw-api takes, per-unit figures, and the row tagged Yo
   assert.equal(mine.foodId, "mine:gulab jamun");
 });
 
+test("a row is tagged Your figure only once its figure is saved, and only if untouched since", () => {
+  const row = { key: "k", name: "chai", foodId: "recipe:chai", source: "recipe" as const, qty: 1, unit: "cup", grams: 150, kcal: 120 };
+  const other = { ...row, key: "o", name: "poha" };
+  const tagged = usual.withOwnFigure([row, other], row, "chai");
+  assert.equal(tagged[0].source, "mine");
+  assert.equal(tagged[0].kcal, 120);
+  assert.equal(tagged[1], other);
+  const edited = { ...row, kcal: 90 };
+  assert.deepEqual(usual.withOwnFigure([edited, other], row, "chai"), [edited, other], "a row edited before the save lands keeps its new value untagged");
+  assert.deepEqual(usual.withOwnFigure([other], row, "chai"), [other], "a removed row stays removed");
+});
+
 test("a saved own figure is what reading the dish gives next time", () => {
   const table: FoodTable = {
     version: 1,

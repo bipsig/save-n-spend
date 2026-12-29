@@ -58,12 +58,15 @@ const rel = (path: string) => (path.startsWith(BASE) ? path.slice(BASE.length) :
  * The only routes that answer without a token. Anything else that does is a failure.
  * - /health: Render's uptime ping and the app's wake poll, before anyone signs in.
  * - register, login: how a token is got.
+ * - refresh, logout: they take the refresh token, because the access token may have run out.
  * - client-errors: a crash can happen on the sign-in screen (capped per IP instead).
  */
 const PUBLIC = new Set([
     "GET /health",
     "POST /api/v1/auth/register",
     "POST /api/v1/auth/login",
+    "POST /api/v1/auth/refresh",
+    "POST /api/v1/auth/logout",
     "POST /api/v1/diagnostics/client-errors",
 ]);
 
@@ -72,8 +75,10 @@ const PUBLIC = new Set([
 type Ctx = {
     user: TestUser; bank: string; person: string; invest: string; cat: string; myCat: string; tx: string; bill: string;
     budget: string; goal: string; notification: string; trip: string; tripExpense: string; income: string; feedback: string; backup: Record<string, unknown>;
+    /** Refresh tokens of the user's own sessions, one per send: each refresh spends one. */
+    refreshTokens: string[];
 };
-type IdKey = Exclude<keyof Ctx, "user" | "backup">;
+type IdKey = Exclude<keyof Ctx, "user" | "backup" | "refreshTokens">;
 
 const iso = (daysFromNow = 0) => new Date(Date.now() + daysFromNow * 86_400_000).toISOString();
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -117,6 +122,13 @@ const seed = async (u: TestUser): Promise<Ctx> => {
     c.income = await created(u, "/cash-flow/income", { name: "Matrix salary", amount: 100_000, anchorDay: 28, account: bank });
     c.feedback = await created(u, "/feedback", report("Matrix report"));
     c.backup = (await u.send("GET", "/backup")).json.data;
+    c.refreshTokens = [];
+    for (let i = 0; i < 3; i++) {
+        const r = await u.send("POST", "/auth/login", { email: u.email, password: PASSWORD, session: true });
+        assert.equal(r.status, 200, r.text);
+        c.refreshTokens.push(r.json.data.refreshToken);
+    }
+    api.resetLimits();
     return c;
 };
 
@@ -156,6 +168,9 @@ const SPECS: Record<string, Spec> = {
     "POST /api/v1/auth/login": { body: (c) => ({ email: c.user.email, password: PASSWORD }) },
     "GET /api/v1/auth/me": {},
     "POST /api/v1/auth/change-password": { body: () => ({ currentPassword: PASSWORD, newPassword: "matrix-other-1" }) },
+    "POST /api/v1/auth/refresh": { body: (c) => ({ refreshToken: c.refreshTokens.shift() ?? "spent" }) },
+    "POST /api/v1/auth/logout": { body: () => ({ refreshToken: "not-one-of-ours" }) },
+    "POST /api/v1/auth/session": { body: () => ({}) },
 
     "GET /api/v1/users/me": {},
     "PATCH /api/v1/users/me": { body: () => ({ name: "Matrix renamed" }) },
