@@ -6,9 +6,10 @@
 // since every call adds an entry. Cleared on sign-out (store/session).
 import * as FileSystem from 'expo-file-system/legacy'
 import { create } from 'zustand'
+import { PHONE_LOG_CALLS } from '@/lib/notice'
 
 const FILE = `${FileSystem.documentDirectory}snw-request-log.json`
-export const REQUEST_LOG_MAX = 50
+export const REQUEST_LOG_MAX = PHONE_LOG_CALLS
 const WRITE_DELAY_MS = 1000
 
 export type RequestLogEntry = {
