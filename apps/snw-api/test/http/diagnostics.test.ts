@@ -32,6 +32,28 @@ describe("POST /diagnostics/client-errors", () => {
         });
     });
 
+    it("takes quoted text out of the message and the stack before the log line and the row", async () => {
+        api.resetLimits();
+        const raw = 'B1 tab throw near "paneer tikka" on purpose';
+        const lines: string[] = [];
+        const original = console.error;
+        console.error = (line: string) => lines.push(line);
+        try {
+            const r = await api.send("POST", "/diagnostics/client-errors", {
+                ...crash, requestId: "P4NR2T", message: raw, stack: `Error: ${raw}\n    at Progress (index.bundle:1:2)`,
+            });
+            assert.equal(r.status, 200);
+        }
+        finally {
+            console.error = original;
+        }
+        const row = await rowFor({ source: "app", requestId: "P4NR2T" });
+        assert.equal(row.message, 'B1 tab throw near "·" on purpose');
+        assert.equal(row.stack, 'Error: B1 tab throw near "·" on purpose\n    at Progress (index.bundle:1:2)');
+        const line = lines.find((l) => l.includes("P4NR2T"));
+        assert.ok(line && !line.includes("paneer"));
+    });
+
     it("names the account when the report carries its token", async () => {
         api.resetLimits();
         const u = await api.user("crash");

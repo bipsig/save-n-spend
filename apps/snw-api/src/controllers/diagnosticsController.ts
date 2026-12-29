@@ -4,6 +4,7 @@ import type { Valid } from "../middleware/validate";
 import { clientErrorSchemas } from "../schemas/diagnosticsSchema";
 import { log } from "../utils/logger";
 import * as reply from "../utils/response";
+import { scrubQuotes } from "../utils/scrub";
 import { verifyAccessToken } from "../utils/tokens";
 
 /** The account a report came from when it carries a valid token. A report from Sign in has none,
@@ -22,8 +23,8 @@ export const reportClientError = async (req: Request, res: Response): Promise<vo
         route: body.screen || "unknown screen",
         requestId,
         userId: reporter(req),
-        message: body.message,
-        stack: body.stack ?? null,
+        message: scrubQuotes(body.message),
+        stack: body.stack ? scrubQuotes(body.stack) : null,
         appVersion: body.appVersion ?? req.header("x-app-version") ?? null,
     });
     reply.ok(res, { requestId }, "Report received");
