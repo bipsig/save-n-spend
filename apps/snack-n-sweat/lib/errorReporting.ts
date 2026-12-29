@@ -14,13 +14,17 @@ const STACK_MAX = 4000
 /**
  * An error message can quote the value that broke it ("reading 'paneer tikka'"), so every
  * quoted run becomes "·" before it leaves the phone, and the message is cut at 300 characters.
- * An apostrophe inside a word ("can't") doesn't open a quote.
+ * iOS types curly quotes, so those count too. An apostrophe inside a word ("can't", "can’t")
+ * neither opens nor closes a quote. A quote may span lines: an unpaired one hides up to the next
+ * quote, which errs on the side of hiding. snw-api's src/utils/scrub.ts keeps the same rules.
  */
 const scrubQuotes = (text: string): string =>
   text
-    .replace(/"[^"\n]*"/g, '"·"')
-    .replace(/`[^`\n]*`/g, '"·"')
-    .replace(/(^|[^A-Za-z])'[^'\n]*'/g, '$1"·"')
+    .replace(/"[^"]*"/g, '"·"')
+    .replace(/`[^`]*`/g, '"·"')
+    .replace(/(^|[^A-Za-z])'[^']*'/g, '$1"·"')
+    .replace(/“[^”]*”/g, '"·"')
+    .replace(/‘(?:[^’]|’(?=[A-Za-z]))*’/g, '"·"')
 
 export const scrubMessage = (message: string): string => scrubQuotes(message).slice(0, MESSAGE_MAX)
 
