@@ -9,6 +9,9 @@ export const NOTICE_VERSION = 1
 /** Shown under the sign-up CTA. */
 export const NOTICE_DATE = '28 Dec 2026'
 
+/** How long snw-api keeps its log rows (its LOG_RETENTION_SECONDS; a test reads that file). */
+export const LOG_RETENTION_DAYS = 7
+
 /** Where data and password requests go. */
 export const DATA_REQUEST_EMAIL = 'sagnik.rik.das@gmail.com'
 
