@@ -16,7 +16,7 @@ import { haptics } from "@/lib/haptics";
 import { gradients, spacing, colors } from "@/theme";
 import { useSession } from "@/store/session";
 import { get, post } from "@/lib/api";
-import type { IUser } from "@save-n-spend/types";
+import type { IUser, LoginBody, LoginReply } from "@save-n-spend/types";
 import FormError from "@/components/ui/FormError";
 
 const schema = z.object({
@@ -50,8 +50,9 @@ const LoginForm = () => {
     setAuthError(null);
     setSubmitting(true);
     try {
-      const { accessToken } = await post<{ accessToken: string }>("/auth/login", values);
-      await signIn(accessToken);
+      const body: LoginBody = { ...values, session: true };
+      const { accessToken, refreshToken } = await post<LoginReply>("/auth/login", body);
+      await signIn(accessToken, refreshToken);
       const me = await get<IUser>("/auth/me");
       setUser(me);
     } catch (e) {
