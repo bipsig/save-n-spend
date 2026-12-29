@@ -89,7 +89,7 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | DELETE `/weights/:day` | | 204 | |
 | PUT `/water/:day` (I) | `{ glasses }` (0–40) | `{ day, glasses }` | |
 | GET `/foods` | `If-None-Match` | `FoodTable` | The food table. `ETag: "foods-v1"`, `Cache-Control: private, max-age=86400`; 304 when unchanged. Signed in and behind the current notice, like every data route. |
-| GET `/export` | `?format=json\|csv` | a file | JSON: `ExportFile`, plus `reports` (each report's kind, title, description, status, fixed in, reply, sent and replied times; never restored). CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
+| GET `/export` | `?format=json\|csv` | a file | JSON: `{ app: "snack-n-sweat", version: 1 }` first (since batch 4, so a restore can tell the file apart; additive, an older reader ignores both), then `ExportFile`, plus `reports` (each report's kind, title, description, status, fixed in, reply, sent and replied times; never restored). CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
 
 ## Diagnostics
 
