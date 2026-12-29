@@ -29,6 +29,18 @@
       "expo-router",
       "expo-font",
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Snack n Sweat uses Face ID to unlock the app when you open it."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF8A5B"
+        }
+      ],
       "./plugins/withPodDeploymentFloor",
       "./plugins/withSceneLifecycle"
     ]
