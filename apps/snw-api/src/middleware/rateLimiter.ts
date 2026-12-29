@@ -46,6 +46,13 @@ export const exportLimiter = rateLimit({
     keyGenerator: byUser, handler: rateLimitHandler(MESSAGES.rateLimitedExport),
 });
 
+/** Phone error reports carry no token (a crash can come on Sign in), so they count per IP: 30 an
+ *  hour, its own counter, so a crash loop on one phone can't flood the log. */
+export const clientErrorLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
+    handler: rateLimitHandler(MESSAGES.rateLimitedReports),
+});
+
 /** For tests: forget one user's counts. */
 export const resetUserLimits = (userId: string): void => {
     void userReads.resetKey(`user:${userId}`);

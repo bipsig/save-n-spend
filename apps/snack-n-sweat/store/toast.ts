@@ -54,6 +54,7 @@ export const useToast = create<ToastState>((set) => ({
 export const toast = {
   success: (message: string) => useToast.getState().show('success', message),
   error: (message: string) => useToast.getState().show('error', message),
+  info: (message: string) => useToast.getState().show('info', message),
   fromError: (err: unknown, fallback: string) => useToast.getState().show('error', err instanceof Error && err.message ? err.message : fallback),
   action: (tone: ToastTone, message: string, action: ToastAction) => useToast.getState().show(tone, message, action),
 } as const

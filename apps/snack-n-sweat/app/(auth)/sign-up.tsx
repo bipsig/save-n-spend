@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { router } from 'expo-router'
 import NoticeList from '@/components/account/NoticeList'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
@@ -76,6 +77,7 @@ export default function SignUp() {
       </View>
       <Input label="Name (optional)" placeholder="What should we call you?" value={name} onChangeText={setName} error={nameProblem(name) ?? undefined} textContentType="givenName" />
       <NoticeList />
+      <AppText size="xs" weight="bold" color="primary" onPress={() => router.push('/privacy-policy')} accessibilityRole="link">Read the full privacy policy</AppText>
       <View style={styles.ticks}>
         <Checkbox label="I'm 18 or older" checked={adult} onChange={setAdult} />
         <Checkbox label="I agree to Snack n Sweat keeping my entries for this purpose" checked={agree} onChange={setAgree} />

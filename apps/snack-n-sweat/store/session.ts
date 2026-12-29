@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import * as secure from '@/lib/secure'
 import * as offlineCache from '@/lib/offlineCache'
+import { useRequestLog } from '@/store/requestLog'
 import type { TokenPair, User } from '@snack-n-sweat/types'
 
 /** loading = reading the keychain or checking the saved tokens; guest = signed out. */
@@ -60,9 +61,11 @@ export const useSession = create<SessionState>((set, get) => ({
 
   // Idempotent: a failed refresh and a sign-out tap may both call it. Saved copies go before
   // Welcome shows; they are keyed by user anyway.
+  // The phone's request log goes too: the next account's calls aren't this one's.
   signOut: async () => {
     await secure.clearTokens()
     await offlineCache.clearAll()
+    useRequestLog.getState().clear()
     set({ status: 'guest', tokens: null, user: null, consentCurrent: true })
   },
 }))

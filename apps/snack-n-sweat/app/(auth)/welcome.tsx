@@ -29,7 +29,10 @@ export default function Welcome() {
           {farewell && <AppText size="sm" weight="bold" color="success" style={styles.center} accessibilityLiveRegion="polite">{farewell}</AppText>}
           <Button label="Create account" onPress={() => router.push('/sign-up')} />
           <Button label="I have an account" variant="secondary" onPress={() => router.push('/sign-in')} />
-          <AppText size="xs" color="inkDim" style={styles.center}>A separate account from Save n Spend.</AppText>
+          <AppText size="xs" color="inkDim" style={styles.center}>
+            A separate account from Save n Spend ·{' '}
+            <AppText size="xs" weight="bold" color="primary" onPress={() => router.push('/privacy-policy')} accessibilityRole="link">Privacy policy</AppText>
+          </AppText>
         </View>
       </View>
     </LinearGradient>

@@ -4,7 +4,10 @@
 import { useSession } from '@/store/session'
 import { useConnectivity } from '@/store/connectivity'
 import * as offlineCache from '@/lib/offlineCache'
-import { BASE_URL } from './base'
+import { useRequestLog } from '@/store/requestLog'
+import { APP_VERSION, BASE_URL } from './base'
+import { makeRequestId } from './requestId'
+import { routePattern } from './routePattern'
 import { ApiError, errorFromResponse, isWaking, offlineError, readSuccessBody } from './error'
 import type { RefreshBody, TokenPair } from '@snack-n-sweat/types'
 
@@ -74,11 +77,13 @@ const refresh = (): Promise<boolean> => (refreshing ??= (async () => {
   }
 })())
 
-const send = (method: Method, path: string, body: unknown, opts: RequestOptions, token: string | undefined) =>
+const send = (method: Method, path: string, body: unknown, opts: RequestOptions, token: string | undefined, requestId: string) =>
   fetch(`${BASE_URL}${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
+      'X-Request-Id': requestId,
+      'X-App-Version': APP_VERSION,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
       ...opts.headers,
@@ -91,6 +96,21 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
   const cacheable = method === 'GET' && opts.cache !== false
   const owner = tokenOwner(useSession.getState().tokens?.accessToken)
 
+  // One Ref per call, sent to the server (which logs under it) and kept on the phone, so the
+  // Ref in an error finds the same request on both sides.
+  const requestId = makeRequestId()
+  const started = Date.now()
+  const record = (status: number, message?: string) =>
+    useRequestLog.getState().add({
+      requestId,
+      method,
+      route: routePattern(path),
+      status,
+      durationMs: Date.now() - started,
+      at: new Date(started).toISOString(),
+      ...(message ? { message } : {}),
+    })
+
   const fromCache = async (): Promise<Fetched<T> | null> => {
     const saved = cacheable ? await offlineCache.read<T>(path, owner) : null
     return saved ? { ...saved, fromCache: true, status: 0, headers: null } : null
@@ -98,7 +118,7 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
 
   const attempt = async (): Promise<{ res: Response; text: string } | null> => {
     try {
-      const res = await send(method, path, body, opts, useSession.getState().tokens?.accessToken)
+      const res = await send(method, path, body, opts, useSession.getState().tokens?.accessToken, requestId)
       return { res, text: await res.text() }
     }
     catch {
@@ -118,10 +138,15 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
       reply = null // the refresh itself got no answer: offline, below
     }
     if (renewed) reply = await attempt()
-    else if (reply) throw errorFromResponse(401, reply.text, null)
+    else if (reply) {
+      const err = errorFromResponse(401, reply.text, null)
+      record(401, err.message)
+      throw err
+    }
   }
 
   if (!reply) {
+    record(0, 'No response')
     connectivity.reportOffline()
     const saved = await fromCache()
     if (saved) return saved
@@ -135,10 +160,12 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
   if (res.ok || res.status === 304) {
     const parsed = res.status === 304 ? ({ ok: true, data: null } as const) : opts.raw ? ({ ok: true, data: text } as const) : readSuccessBody(res.status, text)
     if (!parsed.ok) {
+      record(res.status, 'The reply could not be read')
       const saved = await fromCache()
       if (saved) return saved
       throw errorFromResponse(502, text, null)
     }
+    record(res.status)
     connectivity.reportPaused(false)
     if (cacheable && res.status !== 304) void offlineCache.write(path, parsed.data, owner)
     // Signing out and deleting the account end the session: nothing is left to refetch.
@@ -147,6 +174,7 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
   }
 
   const err = errorFromResponse(res.status, text, res.headers.get('Retry-After'))
+  record(res.status, err.message)
   if (err.paused) connectivity.reportPaused(true)
   // A newer notice is out: the root route shows it before anything else (design 2.2).
   if (err.code === 'consent_update_required') useSession.setState({ consentCurrent: false })

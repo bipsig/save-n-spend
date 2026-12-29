@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router'
+import ScreenErrorBoundary from '@/components/shell/ScreenErrorBoundary'
 import Icon from '@/components/ui/Icon'
 import type { IconName } from '@/lib/icons'
 import { haptics } from '@/lib/haptics'
@@ -27,6 +28,10 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: c.bg },
       }}
       screenListeners={{ tabPress: () => haptics.select() }}
+      // A tab that throws is replaced in place; the tab bar stays, so another tab is one tap away.
+      screenLayout={({ children, navigation, route }) => (
+        <ScreenErrorBoundary routeName={route.name} onHome={() => navigation.navigate('today')}>{children}</ScreenErrorBoundary>
+      )}
     >
       {TABS.map((t) => (
         <Tabs.Screen

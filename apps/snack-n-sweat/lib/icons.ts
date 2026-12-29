@@ -52,6 +52,12 @@ export const iconMap = {
   export: 'ios-share',
   lock: 'lock-outline',
   globe: 'public',
+  sparkles: 'auto-awesome',
+  list: 'list',
+  help: 'help-outline',
+  tools: 'build',
+  improved: 'trending-up',
+  fixed: 'check-circle-outline',
   boxOn: 'check-box',
   boxOff: 'check-box-outline-blank',
 

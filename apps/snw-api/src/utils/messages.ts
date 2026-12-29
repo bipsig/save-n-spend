@@ -26,6 +26,7 @@ export const MESSAGES = {
     rateLimitedAuth: "Too many tries. Wait a few minutes and try again",
     rateLimited: "Too many requests. Wait a minute and try again",
     rateLimitedExport: "Too many exports. Try again in an hour",
+    rateLimitedReports: "Too many error reports. Try again in an hour",
     idempotencyInProgress: "This is still being saved. Wait a moment and try again",
     idempotencyMismatch: "This doesn't match what was sent before. Please update the app",
     alreadySaved: "This was already saved",
