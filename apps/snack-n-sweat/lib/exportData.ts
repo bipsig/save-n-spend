@@ -1,9 +1,12 @@
 // Export my data (design 2.8): the server's file from GET /export, written to the cache folder
 // and handed to the share sheet, as Save n Spend's exports are. Never from the offline cache.
 import * as FileSystem from 'expo-file-system/legacy'
+import * as Print from 'expo-print'
 import * as Sharing from 'expo-sharing'
-import { request } from '@/lib/api/client'
+import { get, request } from '@/lib/api/client'
+import type { HealthReport } from '@/lib/api/contract'
 import type { ExportFormat } from '@snack-n-sweat/types'
+import { healthPdfHtml, pdfFileName, periodRange, type PdfOptions, type PdfPeriod } from './healthPdf'
 
 export const EXPORT_FORMATS: { key: ExportFormat; label: string; blurb: string }[] = [
   { key: 'json', label: 'JSON', blurb: 'Everything: account, goals, meals, usual meals, your figures, workouts, weights, water and the consent log.' },
@@ -19,6 +22,20 @@ const TYPES: Record<ExportFormat, { mimeType: string; uti: string }> = {
 export const exportFileName = (disposition: string | null, format: ExportFormat, today: string): string => {
   const named = disposition?.match(/filename="([A-Za-z0-9._-]+)"/)?.[1]
   return named ?? `snack-n-sweat-${today}.${format}`
+}
+
+/** The PDF report (SNW-60): one read of GET /export/report, never from the cache, laid out on the
+ *  phone and printed with expo-print (A4), then handed to the share sheet under a plain name. */
+export const exportPdf = async (period: PdfPeriod, opts: Omit<PdfOptions, 'timeZone'>, today: string, timeZone: string): Promise<void> => {
+  const range = periodRange(period, today)
+  const path = `/export/report?from=${range.from}&to=${range.to}&meals=${opts.meals ? 1 : 0}`
+  const report = await get<HealthReport>(path, { cache: false })
+  const { uri } = await Print.printToFileAsync({ html: healthPdfHtml(report, { ...opts, timeZone }), width: 595, height: 842 })
+  const named = `${FileSystem.cacheDirectory}${pdfFileName(range)}`
+  await FileSystem.deleteAsync(named, { idempotent: true })
+  await FileSystem.moveAsync({ from: uri, to: named })
+  if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing isn't available on this phone.")
+  await Sharing.shareAsync(named, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Export my data' })
 }
 
 export const exportData = async (format: ExportFormat, today: string): Promise<void> => {

@@ -6,6 +6,7 @@ fake("expo-secure-store", { getItemAsync: async () => null, setItemAsync: async 
 fake("expo-file-system/legacy", { cacheDirectory: "/cache/", documentDirectory: "/docs/" });
 fake("expo-constants", { default: { expoConfig: {} } });
 fake("expo-sharing", { isAvailableAsync: async () => true, shareAsync: async () => {} });
+fake("expo-print", { printToFileAsync: async () => ({ uri: "/cache/print.pdf" }) });
 const { allZones, cityOf, offsetLabel, searchZones } = require("./zones") as typeof import("./zones");
 const { exportFileName } = require("./exportData") as typeof import("./exportData");
 
