@@ -259,20 +259,25 @@ durable source is [`app.json`](../apps/mobile/app.json), and `expo prebuild`
 propagates from there. Anything you patch directly into `Info.plist` is lost on
 the next prebuild.
 
-**Exception, and a real trap:** `build-ipa.sh` only runs `expo prebuild` when
-`ios/` is *missing* — so in practice, hand-edits to native files (Swift,
-`project.pbxproj`) survive every normal `npm run ipa` build. They are only
-wiped the next time something forces a fresh prebuild (a new native
-dependency, `--clean`, or deleting `ios/`). `SceneDelegate.swift` and the
-matching `AppDelegate.swift`/`project.pbxproj` changes (added to fix
-`UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption` — Expo SDK 54
-has no built-in Scene support, so this is hand-rolled, not a config plugin)
-are exactly this kind of file: gone on the next forced prebuild, with the
-crash returning silently unless someone remembers to redo them. The
-`UIApplicationSceneManifest` Info.plist entry is safe either way — it's also
-in `app.json`'s `ios.infoPlist`, which prebuild regenerates correctly. If this
-recurs, either turn the Swift/pbxproj changes into a proper Expo config
-plugin, or upgrade past the Expo SDK version that lacks Scene support.
+Native changes that `app.json` cannot express live in config plugins under
+[`plugins/`](../apps/mobile/plugins), registered in `app.json`, so every prebuild
+writes them again:
+
+- [`withSceneLifecycle.js`](../apps/mobile/plugins/withSceneLifecycle.js): the
+  `UIApplicationSceneManifest` Info.plist entry, `SceneDelegate.swift`, its
+  `project.pbxproj` entry and the `AppDelegate.swift` scene hook. Newer iOS closes an
+  app without the UIScene lifecycle right after the splash
+  (`UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`), and Expo SDK 54
+  has no Scene support of its own.
+- [`withPodDeploymentFloor.js`](../apps/mobile/plugins/withPodDeploymentFloor.js): the
+  Podfile `post_install` block that raises pod targets below iOS 15.0 to 15.1
+  (react-native-svg's `RNSVGFilters` declares 12.4, which Xcode refuses).
+
+These were hand edits to `ios/` until 2.9.1. A clean prebuild for that release
+dropped them, and 2.9.1 closed at launch: its Info.plist named
+`SavenSpend.SceneDelegate`, but the binary had no such class. `build-ipa.sh` now
+reads `UISceneDelegateClassName` from the built app and stops if the binary lacks
+that class, so a build like that never becomes an `.ipa`.
 
 ---
 

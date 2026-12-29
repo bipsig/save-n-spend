@@ -16,20 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.bipsig.savenspend",
-      "buildNumber": "29",
-      "infoPlist": {
-        "UIApplicationSceneManifest": {
-          "UIApplicationSupportsMultipleScenes": false,
-          "UISceneConfigurations": {
-            "UIWindowSceneSessionRoleApplication": [
-              {
-                "UISceneConfigurationName": "Default Configuration",
-                "UISceneDelegateClassName": "$(PRODUCT_MODULE_NAME).SceneDelegate"
-              }
-            ]
-          }
-        }
-      }
+      "buildNumber": "29"
     },
     "android": {
       "adaptiveIcon": {
@@ -58,7 +45,9 @@
         {
           "color": "#9B8CFF"
         }
-      ]
+      ],
+      "./plugins/withPodDeploymentFloor",
+      "./plugins/withSceneLifecycle"
     ]
   }
 }

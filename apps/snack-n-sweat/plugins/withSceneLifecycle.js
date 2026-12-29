@@ -1,8 +1,8 @@
 // Newer iOS kills an app that never adopts the UIScene lifecycle, right after the splash
 // (UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption). Expo SDK 54 has no Scene
 // support, so this adds it: the scene manifest in Info.plist, a SceneDelegate that owns the
-// window and starts React Native, and the AppDelegate hook that hands scenes to it. Save n
-// Spend hand-edits the same into its ios/ (docs/SHIPPING.md); as a plugin it survives prebuild.
+// window and starts React Native, and the AppDelegate hook that hands scenes to it. As a plugin
+// it survives prebuild; Save n Spend's hand edit to ios/ did not (its 2.9.1 launch crash).
 const fs = require("fs");
 const path = require("path");
 const { withInfoPlist, withAppDelegate, withXcodeProject, withDangerousMod, IOSConfig } = require("expo/config-plugins");
