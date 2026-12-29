@@ -17,11 +17,14 @@ import Icon from '@/components/ui/Icon'
 import PressableScale from '@/components/ui/PressableScale'
 import SectionHeader from '@/components/ui/SectionHeader'
 import StatTile from '@/components/ui/StatTile'
+import GetStarted from '@/components/today/GetStarted'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
-import type { DayReply, Page, Workout } from '@snack-n-sweat/types'
+import type { DayReply, MeReply, Page, Workout } from '@snack-n-sweat/types'
+import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
 import { haptics } from '@/lib/haptics'
+import { buildSteps, progressOf, showsGetStarted } from '@/lib/onboarding'
 import { failedItems, failedLine, isPending, ringNote, withQueued } from '@/lib/pendingDay'
 import { loadTables } from '@/lib/tables'
 import { useApiQuery } from '@/lib/query/useApiQuery'
@@ -31,6 +34,7 @@ import { openWorkoutForEdit } from '@/lib/workout/editing'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useConnectivity } from '@/store/connectivity'
 import { useOutbox, writeOrQueue } from '@/store/outbox'
+import { useSeen } from '@/store/seen'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
 import { toast } from '@/store/toast'
@@ -71,6 +75,18 @@ export default function Today() {
   const meals = day ? [...day.meals, ...(queued?.pendingMeals ?? [])] : []
   const workouts = [...(shown?.workouts ?? []), ...(queued?.pendingWorkouts ?? [])]
   const peek = () => masked && useSettings.getState().peek()
+
+  // Get started (SNW-59): goals and the four firsts from GET /me, which every write marks stale,
+  // so a step ticks when the screen that did it closes.
+  const { data: me } = useApiQuery<MeReply & FirstStepsFlag>('/me')
+  const userId = user?._id ?? null
+  useEffect(() => {
+    if (userId) void useSeen.getState().hydrate(userId)
+  }, [userId])
+  const seenReady = useSeen((s) => userId !== null && s.userId === userId)
+  const hidden = useSeen((s) => s.getStartedHidden)
+  const progress = me?.firstSteps ? progressOf(buildSteps({ goals: me.user.goals, firstSteps: me.firstSteps, queued: outbox })) : null
+  const showGetStarted = !!progress && showsGetStarted({ hidden, seenReady, allDone: progress.allDone })
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
 
@@ -175,6 +191,14 @@ export default function Today() {
                 <Icon name="chevronRight" size={18} color="inkDim" />
               </Card>
             </PressableScale>
+          )}
+
+          {showGetStarted && progress && (
+            <GetStarted
+              progress={progress}
+              onStepPress={paused ? undefined : (step) => router.push(step.route)}
+              onHide={() => useSeen.getState().hideGetStarted()}
+            />
           )}
 
           <SectionHeader label="Meals today" detail={meals.length > 0 ? 'Estimates' : undefined} />

@@ -99,6 +99,11 @@ export type TriageUpdateBody = { status?: FeedbackStatus; fixedIn?: string | nul
 /** GET /me and POST /auth/login also say whether this account may triage (SNW_TRIAGE_USER_IDS). */
 export type TriageFlag = { canTriage?: boolean }
 
+/** GET /me from batch 5 on (SNW-59): whether the account has one of each yet. snw-api declares
+ *  the same shape in services/firstStepsService.ts. Absent from an older server. */
+export type FirstSteps = { meal: boolean; workout: boolean; weight: boolean; usualMeal: boolean }
+export type FirstStepsFlag = { firstSteps?: FirstSteps }
+
 // ── Data: restore and the PDF report (M3 batch 4, SNW-56, SNW-60) ─────────────────────────
 // snw-api declares the same shapes in schemas/restoreSchema.ts and services/reportService.ts.
 // shortcut: here and not in @snack-n-sweat/types, as above, until a batch may change packages/.
