@@ -8,7 +8,7 @@ import { colors, gradients, spacing } from '@/theme'
 export default function Logomark() {
   return (
     <LinearGradient colors={[...gradients.brand]} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={styles.logomark}>
-      <Icon name="streak" size={32} color="onBrand" />
+      <Icon name="logo" size={32} color="onBrand" />
     </LinearGradient>
   )
 }

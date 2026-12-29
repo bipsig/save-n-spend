@@ -4,6 +4,9 @@ type GlyphName = keyof typeof MaterialIcons.glyphMap
 
 // Every glyph the app uses, named by meaning. A screen asks for `meal`, never for a Material name.
 export const iconMap = {
+  // Brand mark (Logomark, wake gate)
+  logo: 'local-fire-department',
+
   // Tabs
   today: 'favorite',
   food: 'restaurant',
@@ -34,7 +37,7 @@ export const iconMap = {
   weight: 'monitor-weight',
   water: 'water-drop',
   burned: 'local-fire-department',
-  streak: 'local-fire-department',
+  streak: 'whatshot',
   goals: 'flag',
   settings: 'settings',
   account: 'person-outline',
