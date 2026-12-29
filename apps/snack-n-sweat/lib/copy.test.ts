@@ -16,7 +16,7 @@ const files = (dir: string): string[] =>
   });
 
 test("no screen or copy file uses advice or reward words", () => {
-  const offenders = ["app", "components", "lib"]
+  const offenders = ["app", "components", "lib", "data"]
     .flatMap((d) => files(join(ROOT_DIR, d)))
     .filter((f) => BANNED.test(readFileSync(f, "utf8")));
   assert.deepEqual(offenders, []);
@@ -26,7 +26,7 @@ test("no screen or copy file uses advice or reward words", () => {
 // by asking at the data-requests address.
 test("no screen or copy says deleting the account erases data", () => {
   const ALLOWED = /Nothing is erased|erases nothing|have it erased/g;
-  const offenders = ["app", "components", "lib"]
+  const offenders = ["app", "components", "lib", "data"]
     .flatMap((d) => files(join(ROOT_DIR, d)))
     .filter((f) => /\berase|can't be undone/i.test(readFileSync(f, "utf8").replace(ALLOWED, "")));
   assert.deepEqual(offenders, []);

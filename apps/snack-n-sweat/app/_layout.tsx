@@ -10,6 +10,7 @@ import CrashScreen from '@/components/shell/CrashScreen'
 import ScreenErrorBoundary from '@/components/shell/ScreenErrorBoundary'
 import Toast from '@/components/shell/Toast'
 import WakeGate from '@/components/shell/WakeGate'
+import WhatsNewHost from '@/components/whatsNew/WhatsNewHost'
 import { boot } from '@/lib/boot'
 import { installGlobalErrorHandler, screenPattern, setCurrentScreen } from '@/lib/errorReporting'
 import { queryClient } from '@/lib/query/useApiQuery'
@@ -50,6 +51,8 @@ export default function RootLayout() {
                 )}
               />
             </WakeGate>
+            {/* Inside the sheet provider, since all it draws is a sheet. */}
+            <WhatsNewHost />
           </BottomSheetModalProvider>
           {/* Outside the sheet provider, as in Save n Spend: gorhom draws its sheets after the
               provider's children, so a toast inside would sit under an open sheet. */}
