@@ -52,7 +52,7 @@ export const writeMayNotify = (path: string): boolean => /^\/(transactions|bills
  * The stored link names a screen rather than a path, so renaming a route here cannot orphan a
  * notification written months ago.
  */
-export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | `/warranties?txn=${string}` | null => {
+export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | `/warranties?txn=${string}` | `/report-detail?id=${string}` | "/my-reports" | null => {
   switch (link?.screen) {
     // The recurring-payments nudge (id: "suggestions") opens Bills with the review list up.
     case "bills": return link.id === "suggestions" ? "/bills?suggestions=1" : "/bills";
@@ -65,6 +65,8 @@ export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestion
     case "investments": return link.id === "revalue" ? "/investments?revalue=1" : "/investments";
     // A return or warranty reminder (2.9.0) opens its purchase over the Warranties & returns list.
     case "transaction": return link.id ? `/warranties?txn=${encodeURIComponent(link.id)}` : null;
+    // A report's status or reply changed (SNS-250).
+    case "feedback": return link.id ? `/report-detail?id=${encodeURIComponent(link.id)}` : "/my-reports";
     default: return null;
   }
 };

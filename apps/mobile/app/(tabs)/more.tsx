@@ -24,6 +24,7 @@ import type { ColorToken } from "@/theme";
 import LogoutSheet from "@/components/sheets/LogoutSheet";
 import { useCover } from "@/lib/coverApi";
 import { soonStatus } from "@/lib/cover";
+import { useRepliesLabel } from "@/lib/feedbackApi";
 
 // One destination row (spec .srow): 28px gradient chip · 12.5/700 label ·
 // live status value + chevron on the right. Rows stack inside ONE glass card,
@@ -86,6 +87,7 @@ const MoreScreen = () => {
   );
 
   const logoutRef = useRef<BottomSheetModal>(null);
+  const replies = useRepliesLabel();
 
   const budget = budgetTotals(budgets);
   const outstanding = outstandingTotal(bills);
@@ -183,7 +185,13 @@ const MoreScreen = () => {
       <Caps header style={styles.groupLabel}>App</Caps>
       <Card padded={false} style={styles.group}>
         {appItems.map((item, i) => (
-          <MenuRow key={item.key} item={item} first={i === 0} />
+          <MenuRow
+            key={item.key}
+            item={item}
+            first={i === 0}
+            value={item.key === "feedback" ? replies ?? undefined : undefined}
+            valueColor="primary"
+          />
         ))}
       </Card>
 
