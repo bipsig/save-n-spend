@@ -9,18 +9,23 @@ import { useSession } from '@/store/session'
 export const APP_VERSION_LABEL = versionLabel(APP_VERSION, APP_BUILD)
 
 const MESSAGE_MAX = 300
+const STACK_MAX = 4000
 
 /**
  * An error message can quote the value that broke it ("reading 'paneer tikka'"), so every
  * quoted run becomes "·" before it leaves the phone, and the message is cut at 300 characters.
  * An apostrophe inside a word ("can't") doesn't open a quote.
  */
-export const scrubMessage = (message: string): string =>
-  message
+const scrubQuotes = (text: string): string =>
+  text
     .replace(/"[^"\n]*"/g, '"·"')
     .replace(/`[^`\n]*`/g, '"·"')
     .replace(/(^|[^A-Za-z])'[^'\n]*'/g, '$1"·"')
-    .slice(0, MESSAGE_MAX)
+
+export const scrubMessage = (message: string): string => scrubQuotes(message).slice(0, MESSAGE_MAX)
+
+/** Hermes starts a stack with "Error: <message>", so the stack is scrubbed the same way. */
+export const scrubStack = (stack: string): string => scrubQuotes(stack).slice(0, STACK_MAX)
 
 /** The route pattern from expo-router's segments, groups left out: `/food`, `/whats-new/[version]`.
  *  Never a path with its values, so a dish search or an id can't reach the log. */
@@ -46,7 +51,7 @@ export const clientErrorBody = (error: unknown, screen: string, requestId: strin
   const err = error instanceof Error ? error : new Error(String(error))
   return {
     message: scrubMessage(err.message || err.name || 'Unknown error') || 'Unknown error',
-    ...(err.stack ? { stack: err.stack.slice(0, 4000) } : {}),
+    ...(err.stack ? { stack: scrubStack(err.stack) } : {}),
     screen: screen.slice(0, 120),
     requestId,
     appVersion: APP_VERSION.slice(0, 20),

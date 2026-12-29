@@ -34,10 +34,9 @@ export default class ScreenErrorBoundary extends Component<Props, State> {
         screen={routeScreen(this.props.routeName)}
         onRetry={this.reset}
         homeLabel={this.props.homeLabel ?? 'Go to Today'}
-        onHome={() => {
-          this.reset()
-          this.props.onHome()
-        }}
+        // No reset on leaving: a tab stays mounted, and drawing it again would throw and report
+        // the same crash twice. It stays on this screen until Try again.
+        onHome={this.props.onHome}
       />
     )
   }

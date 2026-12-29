@@ -71,9 +71,16 @@ test("today's summary counts calls in the account's zone, and a no-reply is neve
 test("filters", () => {
   const rows = [row({}), row({ status: 500 }), row({ durationMs: 5000 }), row({ source: "app", status: null })];
   assert.equal(d.applyFilter(rows, "all").length, 4);
-  assert.equal(d.applyFilter(rows, "failed").length, 2);
+  assert.equal(d.applyFilter(rows, "failed").length, 1);
   assert.equal(d.applyFilter(rows, "slow").length, 1);
   assert.equal(d.applyFilter(rows, "app").length, 1);
+});
+
+test("the Failed chip and the Failed tile count the same rows: failed calls, not app errors", () => {
+  const now = new Date("2026-12-29T10:00:00.000Z");
+  const rows = [row({}), row({ status: 401 }), row({ status: 0 }), row({ source: "app", status: null, durationMs: null })];
+  assert.equal(d.applyFilter(rows, "failed").length, 2);
+  assert.equal(d.summarise(rows, "Asia/Kolkata", now).failed, 2);
 });
 
 test("times and durations", () => {

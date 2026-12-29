@@ -50,6 +50,16 @@ test("the body carries only the listed fields, scrubbed, with this build's versi
   assert.equal(er.APP_VERSION_LABEL, "0.1.1 (2)");
 });
 
+test("the stack is scrubbed too: Hermes repeats the message on its first line", () => {
+  const err = new Error('tab throw near "paneer tikka" on purpose');
+  err.stack = 'Error: tab throw near "paneer tikka" on purpose\n    at Progress (http://127.0.0.1:8082/index.bundle:1:2)';
+  const body = er.clientErrorBody(err, "/progress", "7K2QXB");
+  assert.equal(body.message, 'tab throw near "·" on purpose');
+  assert.equal(body.stack, 'Error: tab throw near "·" on purpose\n    at Progress (http://127.0.0.1:8082/index.bundle:1:2)');
+  assert.ok(!JSON.stringify(body).includes("paneer"));
+  assert.equal(er.scrubStack("x".repeat(5000)).length, 4000);
+});
+
 test("reporting returns its Ref at once, sends the token when signed in, and never throws", async () => {
   await useSession.getState().signIn({ accessToken: "h.e30.s", refreshToken: "r", user: { _id: "u1" } as never, consentCurrent: true });
   er.setCurrentScreen("/progress");
