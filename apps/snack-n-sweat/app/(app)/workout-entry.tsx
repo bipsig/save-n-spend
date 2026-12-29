@@ -25,7 +25,10 @@ import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useActivityTable } from '@/lib/tables'
 import { burnedPreview, effortDoesNotChange, KINDS, MINUTE_CHIPS, SPORTS } from '@/lib/workout/burned'
 import { KIND_LOOK } from '@/lib/workout/kindLook'
+import { useConnectivity } from '@/store/connectivity'
+import { QUEUED_MESSAGE, writeOrQueue } from '@/store/outbox'
 import { useSession } from '@/store/session'
+import { toast } from '@/store/toast'
 import { spacing } from '@/theme'
 
 // Add a workout (design 2.6, mockup 05). The burned estimate is shown beside the food figure,
@@ -33,6 +36,7 @@ import { spacing } from '@/theme'
 export default function WorkoutEntry() {
   const masked = usePrivacyMask()
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
+  const offline = useConnectivity((s) => s.offline)
   const { value: table, load } = useActivityTable()
   const { data: day } = useApiQuery<DayReply>('/day')
   // Editing a logged workout (from Today) or adding one (SNW-27).
@@ -66,7 +70,11 @@ export default function WorkoutEntry() {
         const path = `/workouts/${editing._id}`
         await sendKeyed(`workout:${editing._id}:edit`, 'PATCH', path, patch, (idempotencyKey) => request<WorkoutReply>('PATCH', path, patch, { idempotencyKey }))
       }
-      else await sendKeyed(`workout:new:${clientId}`, 'POST', '/workouts', body, (idempotencyKey) => request<WorkoutReply>('POST', '/workouts', body, { idempotencyKey }))
+      else if ((await writeOrQueue(`workout:new:${clientId}`, { kind: 'workout', body })) === 'queued') {
+        toast.success(QUEUED_MESSAGE)
+        router.back()
+        return
+      }
       haptics.success()
       router.back()
     }
@@ -83,13 +91,19 @@ export default function WorkoutEntry() {
       back="close"
       footer={
         <>
-          <Button label={`Save workout · ${minutes} min`} onPress={() => void save()} disabled={!valid} loading={busy} />
+          {/* A new workout saves offline into the queue; an edit or a delete needs the server. */}
+          <Button
+            label={offline && editing ? 'Needs a connection' : `Save workout · ${minutes} min`}
+            onPress={() => void save()}
+            disabled={!valid || (offline && !!editing)}
+            loading={busy}
+          />
           {editing && (
             <Button
               label="Delete workout"
               variant="dangerGhost"
               size="sm"
-              disabled={busy}
+              disabled={busy || offline}
               onPress={() => {
                 deleteWorkout(editing)
                 router.back()

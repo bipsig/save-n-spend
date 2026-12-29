@@ -9,16 +9,17 @@ import { timeIn } from '@/lib/today'
 import { KIND_LOOK } from '@/lib/workout/kindLook'
 import { colors, spacing } from '@/theme'
 
-type Props = { workout: Workout; timeZone: string; onPress?: () => void; first?: boolean }
+/** `pending`: waiting in the offline queue (SNW-55). The server works the estimate out when it lands. */
+type Props = { workout: Workout; timeZone: string; onPress?: () => void; first?: boolean; pending?: boolean }
 
 // One logged workout on Today (mockup 05, The week): name and time, minutes and effort, and the
 // estimate made when it was saved ("~290 kcal burned").
-export default function WorkoutRow({ workout, timeZone, onPress, first = false }: Props) {
+export default function WorkoutRow({ workout, timeZone, onPress, first = false, pending = false }: Props) {
   const masked = usePrivacyMask()
   const name = workoutName(workout)
   const time = timeIn(workout.at, timeZone)
-  const burned = workout.kcalBurned === null ? 'No estimate' : masked ? '~••• kcal' : `~${groupDigits(workout.kcalBurned)} kcal`
-  const spoken = workout.kcalBurned === null ? 'no estimate' : masked ? HIDDEN_LABEL : `estimated ${workout.kcalBurned} kilocalories`
+  const burned = pending ? 'Burned estimate after sync' : workout.kcalBurned === null ? 'No estimate' : masked ? '~••• kcal' : `~${groupDigits(workout.kcalBurned)} kcal`
+  const spoken = pending ? 'waiting to sync, burned estimate after sync' : workout.kcalBurned === null ? 'no estimate' : masked ? HIDDEN_LABEL : `estimated ${workout.kcalBurned} kilocalories`
   const look = KIND_LOOK[workout.kind]
   return (
     <PressableScale
@@ -34,10 +35,13 @@ export default function WorkoutRow({ workout, timeZone, onPress, first = false }
         <AppText size="sm" weight="bold" numberOfLines={1}>
           {name} <AppText size="xs" color="inkDim">· {time}</AppText>
         </AppText>
-        <AppText size="xs" color="inkDim">{workout.minutes} min · {workout.effort}</AppText>
+        <AppText size="xs" color="inkDim">
+          {pending && <AppText size="xs" weight="bold" color="info">Waiting to sync · </AppText>}
+          {workout.minutes} min · {workout.effort}
+        </AppText>
       </View>
-      <View style={styles.right}>
-        <AppText size="sm" weight="black" color={workout.kcalBurned === null ? 'inkDim' : 'ink'}>{burned}</AppText>
+      <View style={[styles.right, pending && styles.pendingRight]}>
+        <AppText size={pending ? 'xs' : 'sm'} weight={pending ? 'semibold' : 'black'} color={workout.kcalBurned === null ? 'inkDim' : 'ink'} style={pending && styles.pendingText}>{burned}</AppText>
         {workout.kcalBurned !== null && <AppText size="xs" color="inkDim">burned</AppText>}
       </View>
     </PressableScale>
@@ -49,4 +53,6 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: colors.surface2 },
   text: { flex: 1, gap: 1 },
   right: { alignItems: 'flex-end' },
+  pendingRight: { maxWidth: 96 },
+  pendingText: { textAlign: 'right' },
 })

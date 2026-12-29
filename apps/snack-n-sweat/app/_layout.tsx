@@ -17,6 +17,8 @@ import { installGlobalErrorHandler, screenPattern, setCurrentScreen } from '@/li
 import { queryClient } from '@/lib/query/useApiQuery'
 // Loaded here so sign-out clears the reminders whichever screen it starts from.
 import '@/lib/reminderSchedule'
+// Loaded here so the offline queue follows sign-in, sign-out and connectivity from launch on.
+import '@/store/outbox'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useColors } from '@/theme'

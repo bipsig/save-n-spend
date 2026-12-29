@@ -7,6 +7,7 @@ import { withoutCover } from '@/components/shell/AppLockGate'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import ExportSheet from '@/components/sheets/ExportSheet'
 import LockAfterSheet from '@/components/sheets/LockAfterSheet'
+import SignOutSheet from '@/components/sheets/SignOutSheet'
 import { AppText } from '@/components/ui/AppText'
 import Avatar from '@/components/ui/Avatar'
 import Caps from '@/components/ui/Caps'
@@ -24,6 +25,7 @@ import { APP_VERSION } from '@/lib/api/base'
 import { useMyReports, useRepliesLabel } from '@/lib/feedbackApi'
 import { mailUs } from '@/lib/mail'
 import { ANSWER_DAYS, DATA_REQUEST_EMAIL } from '@/lib/notice'
+import { useOutbox } from '@/store/outbox'
 import { useSession } from '@/store/session'
 import { useReminders } from '@/store/reminders'
 import { autoLockLabel, useSettings } from '@/store/settings'
@@ -86,6 +88,8 @@ export default function More() {
   const openCount = triage.data?.open
   const { showNewTag } = useWhatsNewState()
   const [exporting, setExporting] = useState(false)
+  const unsynced = useOutbox((s) => s.items.length)
+  const [signingOut, setSigningOut] = useState(false)
   const kcalTarget = user?.goals.kcalTarget ?? null
   const shownName = user?.name ?? user?.email ?? ''
   return (
@@ -175,8 +179,9 @@ export default function More() {
       </Card>
 
       <Card padded={false} style={styles.group}>
-        <SettingsRow kind="danger" first icon="signOut" label="Sign out" onPress={() => void signOut()} />
+        <SettingsRow kind="danger" first icon="signOut" label="Sign out" onPress={() => (unsynced > 0 ? setSigningOut(true) : void signOut())} />
       </Card>
+      <SignOutSheet visible={signingOut} unsynced={unsynced} onClose={() => setSigningOut(false)} onSignOut={() => { setSigningOut(false); void signOut() }} />
       <ExportSheet visible={exporting} onClose={() => setExporting(false)} />
       <LockAfterSheet visible={lockAfterOpen} onClose={() => setLockAfterOpen(false)} />
     </ScreenScaffold>

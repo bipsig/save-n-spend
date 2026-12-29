@@ -3,6 +3,7 @@
 // they're what people ask about.
 import type { IconName } from '@/lib/icons'
 import { ANSWER_DAYS } from '@/lib/notice'
+import { MAX_ITEMS } from '@/lib/outboxPolicy'
 import type { ChipTint } from '@/theme/gradients'
 import { PEEK_MS } from '@/store/settings'
 
@@ -40,7 +41,7 @@ export const HELP_ITEMS: HelpItem[] = [
   },
   {
     icon: 'offline', tint: 'teal', question: 'Can I use it offline?',
-    answer: "Screens you've opened show their last copy. Saving needs a connection: a meal you're typing is kept on this phone, so you can save it when you're back.",
+    answer: `Screens you've opened show their last copy. A new meal or workout, and your weight or water for a day, wait on this phone and sync on their own when you're back; Today counts them meanwhile. Up to ${MAX_ITEMS} can wait. Changing or deleting an entry needs a connection.`,
   },
   {
     icon: 'warning', tint: 'amber', question: 'What does "Snack n Sweat is paused" mean?',

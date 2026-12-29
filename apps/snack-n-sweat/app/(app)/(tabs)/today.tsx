@@ -17,12 +17,12 @@ import Icon from '@/components/ui/Icon'
 import PressableScale from '@/components/ui/PressableScale'
 import SectionHeader from '@/components/ui/SectionHeader'
 import StatTile from '@/components/ui/StatTile'
-import type { DayReply, Page, WaterBody, WaterReply, Workout } from '@snack-n-sweat/types'
-import { put } from '@/lib/api/client'
+import UnsyncedSheet from '@/components/today/UnsyncedSheet'
+import type { DayReply, Page, Workout } from '@snack-n-sweat/types'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
 import { haptics } from '@/lib/haptics'
-import { sendKeyed } from '@/lib/idempotency'
+import { failedItems, failedLine, isPending, ringNote, withQueued } from '@/lib/pendingDay'
 import { loadTables } from '@/lib/tables'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { glassesWord, mealsInOrder, ringShare, waterBars, withoutPending } from '@/lib/today'
@@ -30,6 +30,7 @@ import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useConnectivity } from '@/store/connectivity'
+import { useOutbox, writeOrQueue } from '@/store/outbox'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
 import { toast } from '@/store/toast'
@@ -49,10 +50,26 @@ export default function Today() {
   // Entries in their undo window are already gone from every figure here (SNW-27).
   const pending = usePendingDeletes((p) => p.keys)
   const shown = served ? withoutPending(served, workoutPage?.items ?? [], pending) : null
-  const day = served && shown
+  const withoutDeleted = served && shown
     ? { ...served, meals: shown.meals, kcal: { ...served.kcal, eaten: shown.eaten }, burned: shown.burned, workouts: { ...served.workouts, week: shown.week } }
     : served
-  const todaysWorkouts = shown?.workouts ?? []
+  // Entries waiting on the phone (SNW-55): their own rows, the ring with their kcal (Q15), and
+  // the queued weight and water in place of the server's.
+  const outbox = useOutbox((s) => s.items)
+  const queued = withoutDeleted ? withQueued(withoutDeleted, shown?.workouts ?? [], outbox, timeZone) : null
+  const failed = failedItems(outbox)
+  const [failedOpen, setFailedOpen] = useState(false)
+  const day = withoutDeleted && queued
+    ? {
+        ...withoutDeleted,
+        kcal: { ...withoutDeleted.kcal, eaten: queued.eaten },
+        workouts: { ...withoutDeleted.workouts, week: queued.week },
+        water: { ...withoutDeleted.water, glasses: queued.waterGlasses },
+        weight: queued.weight,
+      }
+    : withoutDeleted
+  const meals = day ? [...day.meals, ...(queued?.pendingMeals ?? [])] : []
+  const workouts = [...(shown?.workouts ?? []), ...(queued?.pendingWorkouts ?? [])]
   const peek = () => masked && useSettings.getState().peek()
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
@@ -64,8 +81,8 @@ export default function Today() {
   const taps = useRef(0)
   const water = useMemo(() => createWaterQueue(
     async (date, glasses) => {
-      const body: WaterBody = { glasses }
-      await sendKeyed(`water:${date}`, 'PUT', `/water/${date}`, body, (idempotencyKey) => put<WaterReply>(`/water/${date}`, body, { idempotencyKey }))
+      // No answer: the count waits in the queue and the tile keeps showing it (SNW-55).
+      await writeOrQueue(`water:${date}`, { kind: 'water', day: date, body: { glasses } })
     },
     (err) => toast.fromError(err, "Couldn't save water. Try again"),
     () => {
@@ -113,6 +130,7 @@ export default function Today() {
                 <AppText size="xs" weight="semibold" color="inkDim">
                   {day.kcal.target === null ? 'Estimate · no daily target yet' : `${formatHealth(day.kcal.target - day.kcal.eaten, 'kcalLeft')} · estimate`}
                 </AppText>
+                {!!queued?.waitingInRing && <AppText size="xs" weight="semibold" color="info">{ringNote(queued.waitingInRing)}</AppText>}
                 {day.burned.workouts > 0 && (
                   <View style={styles.burn}>
                     <Icon name="burned" size={14} color="warning" />
@@ -149,8 +167,18 @@ export default function Today() {
             </StatTile>
           </View>
 
-          <SectionHeader label="Meals today" detail={day.meals.length > 0 ? 'Estimates' : undefined} />
-          {day.meals.length === 0 ? (
+          {failed.length > 0 && (
+            <PressableScale onPress={() => setFailedOpen(true)} scaleTo={0.98} accessibilityRole="button" accessibilityHint="Shows each one with what went wrong">
+              <Card style={styles.failed}>
+                <Icon name="warning" size={16} containerSize={30} containerRadius={9} container="square" gradient="amber" />
+                <AppText size="sm" weight="bold" style={styles.flex}>{failedLine(failed.length)}</AppText>
+                <Icon name="chevronRight" size={18} color="inkDim" />
+              </Card>
+            </PressableScale>
+          )}
+
+          <SectionHeader label="Meals today" detail={meals.length > 0 ? 'Estimates' : undefined} />
+          {meals.length === 0 ? (
             <Card style={styles.empty}>
               <Icon name="meal" size={22} containerSize={44} containerRadius={14} container="square" gradient="orange" />
               <AppText size="sm" weight="bold">Nothing logged today</AppText>
@@ -159,18 +187,19 @@ export default function Today() {
             </Card>
           ) : (
             <Card padded={false}>
-              {mealsInOrder(day.meals).map((meal, i) => (
-                <MealRow key={meal._id} meal={meal} first={i === 0} timeZone={timeZone} onPress={paused ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
+              {mealsInOrder(meals).map((meal, i) => (
+                // A waiting meal can't be edited until it lands: edits need the server.
+                <MealRow key={meal._id} meal={meal} first={i === 0} timeZone={timeZone} pending={isPending(meal)} onPress={paused || isPending(meal) ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
               ))}
             </Card>
           )}
 
-          {todaysWorkouts.length > 0 && (
+          {workouts.length > 0 && (
             <>
               <SectionHeader label="Workouts today" />
               <Card padded={false}>
-                {todaysWorkouts.map((w, i) => (
-                  <WorkoutRow key={w._id} workout={w} first={i === 0} timeZone={timeZone} onPress={paused ? undefined : () => { openWorkoutForEdit(w); router.push('/workout-entry') }} />
+                {workouts.map((w, i) => (
+                  <WorkoutRow key={w._id} workout={w} first={i === 0} timeZone={timeZone} pending={isPending(w)} onPress={paused || isPending(w) ? undefined : () => { openWorkoutForEdit(w); router.push('/workout-entry') }} />
                 ))}
               </Card>
             </>
@@ -181,6 +210,7 @@ export default function Today() {
           <View style={styles.fabRoom} />
         </View>
       )}
+      <UnsyncedSheet visible={failedOpen && failed.length > 0} onClose={() => setFailedOpen(false)} />
     </ScreenScaffold>
   )
 }
@@ -197,6 +227,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, height: 6, borderRadius: 2, maxWidth: 10, backgroundColor: 'rgba(255,220,200,0.12)' },
   barFull: { backgroundColor: barGradients.blue[1] },
   empty: { alignItems: 'center', gap: spacing.xs },
+  failed: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   center: { textAlign: 'center' },
   // Button's pill wrapper aligns itself to the start, for header actions.
   centredPill: { alignSelf: 'center' },

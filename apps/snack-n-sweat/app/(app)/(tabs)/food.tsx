@@ -12,9 +12,11 @@ import { addDays, todayIn } from '@/lib/days'
 import { mealKey } from '@/lib/deletes'
 import { openForEdit } from '@/lib/food/editing'
 import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
+import { isPending, pendingMeals } from '@/lib/pendingDay'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading, mealsInOrder } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
+import { useOutbox } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useSession } from '@/store/session'
 import { spacing } from '@/theme'
@@ -27,8 +29,12 @@ export default function Food() {
   const to = todayIn(timeZone)
   const { data, error, refetch, fromCache } = useApiQuery<Page<Meal>>(`/meals?from=${addDays(to, -6)}&to=${to}&limit=100`)
   const pending = usePendingDeletes((p) => p.keys)
+  // Meals waiting in the offline queue show in their day with "Waiting to sync" (SNW-55).
+  const outbox = useOutbox((s) => s.items)
+  const served = (data?.items ?? []).filter((m) => !pending.has(mealKey(m._id)))
+  const queued = pendingMeals(outbox, timeZone, served).filter((m) => m.day >= addDays(to, -6) && m.day <= to)
   const byDay = new Map<string, Meal[]>()
-  for (const meal of (data?.items ?? []).filter((m) => !pending.has(mealKey(m._id)))) byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal])
+  for (const meal of [...served, ...queued]) byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal])
 
   return (
     <ScreenScaffold
@@ -51,7 +57,7 @@ export default function Food() {
             />
             <Card padded={false}>
               {mealsInOrder(meals).map((meal, i) => (
-                <MealRow key={meal._id} meal={meal} first={i === 0} timeZone={timeZone} onPress={paused ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
+                <MealRow key={meal._id} meal={meal} first={i === 0} timeZone={timeZone} pending={isPending(meal)} onPress={paused || isPending(meal) ? undefined : () => { openForEdit(meal); router.push('/food-entry') }} />
               ))}
             </Card>
           </View>
