@@ -11,6 +11,9 @@ type Props = {
   onRetry: () => void;
   /** Leave for the dashboard. */
   onHome: () => void;
+  /** Open Report a problem with this crash's Ref. Absent where the router isn't there (the
+   *  root fallback) or nobody is signed in to send it. */
+  onReport?: (ref: string, screen: string) => void;
 };
 
 // What a screen that throws while rendering shows instead of the app closing. The error is
@@ -24,7 +27,7 @@ type Props = {
 // Shown per screen (components/shell/ScreenErrorBoundary), so only the broken screen is
 // replaced and navigation keeps its history; and, as a last resort, in place of the root layout.
 // Built from plain parts because of that second case — it can render outside every provider.
-const CrashScreen = ({ error, onRetry, onHome }: Props) => {
+const CrashScreen = ({ error, onRetry, onHome, onReport }: Props) => {
   // Lazy initial state: reported exactly once per crash, not on every re-render.
   const [ref] = useState(() => reportError(error));
   const [screen] = useState(() => currentScreen());
@@ -69,6 +72,17 @@ const CrashScreen = ({ error, onRetry, onHome }: Props) => {
         <Pressable onPress={onHome} style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.pressed]} accessibilityRole="button">
           <AppText size="sm" weight="bold">Go to Home</AppText>
         </Pressable>
+        {onReport && (
+          <Pressable
+            onPress={() => onReport(ref, screen)}
+            style={({ pressed }) => [styles.button, styles.secondary, styles.report, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityHint="Opens Report a problem with this error's reference"
+          >
+            <Icon name="feedback" size={16} />
+            <AppText size="sm" weight="bold">Report this</AppText>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -103,6 +117,7 @@ const styles = StyleSheet.create({
   button: { alignItems: "center", paddingVertical: 14, borderRadius: 999, borderWidth: 1 },
   primary: { backgroundColor: colors.accentSoft, borderColor: colors.primary },
   secondary: { backgroundColor: colors.surface2, borderColor: "rgba(255,255,255,0.12)" },
+  report: { flexDirection: "row", justifyContent: "center", gap: spacing.sm },
   pressed: { opacity: 0.7 },
 });
 

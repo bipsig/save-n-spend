@@ -1,4 +1,6 @@
 import { Component, type ReactNode } from "react";
+import { router } from "expo-router";
+import { useSession } from "@/store/session";
 import CrashScreen from "./CrashScreen";
 
 type Props = {
@@ -35,6 +37,11 @@ export default class ScreenErrorBoundary extends Component<Props, State> {
           this.reset();
           this.props.onHome();
         }}
+        // The form goes on top and this screen stays as it is: resetting it first would render
+        // the broken screen again and file a second error under a new Ref.
+        onReport={useSession.getState().status === "authed"
+          ? (ref, screen) => router.push({ pathname: "/feedback", params: { kind: "bug", crashRef: ref, from: screen } })
+          : undefined}
       />
     );
   }
