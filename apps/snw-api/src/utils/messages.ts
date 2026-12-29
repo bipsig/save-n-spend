@@ -40,6 +40,15 @@ export const MESSAGES = {
     usualMealsCap: `You can keep up to ${CAPS.usualMeals} usual meals`,
     myFoodsCap: `You can keep up to ${CAPS.myFoods} of your own dishes`,
     workoutsPerDayCap: `You can log up to ${CAPS.workoutsPerDay} workouts a day`,
+    rateLimitedFeedback: "That's a lot of reports for one day. Try again tomorrow",
+    feedbackOpenCap: "You have 50 reports waiting. We'll get to them first",
+    feedbackBlocked: "You can't send reports from this account",
+    feedbackBadKind: "Pick Bug, Idea or Other",
+    feedbackBadScreen: "Screen isn't one of the options",
+    feedbackBadCrashRef: "The error Ref isn't valid",
+    feedbackBadFollowsUp: "The report this adds to isn't valid",
+    feedbackWontDoNeedsReply: "Add a reply so they know why",
+    feedbackFixedNeedsVersion: "Say which version it's fixed in",
 } as const;
 
 /** What breaks the message rules, or [] when it reads right. For tests. */

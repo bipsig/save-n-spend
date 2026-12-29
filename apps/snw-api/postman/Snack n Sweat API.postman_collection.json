@@ -51,6 +51,10 @@
     {
       "key": "workoutId",
       "value": ""
+    },
+    {
+      "key": "feedbackId",
+      "value": ""
     }
   ],
   "item": [
@@ -1088,6 +1092,213 @@
                 "diagnostics",
                 "requests"
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "Send a report (5 a day)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/feedback",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feedback"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"bug\",\n  \"title\": \"Water count went back\",\n  \"body\": \"I tapped water twice, closed the app and it showed one less.\",\n  \"screen\": \"today\",\n  \"context\": {\n    \"appVersion\": \"0.2.0\",\n    \"build\": \"5\",\n    \"os\": \"iOS 26.5\",\n    \"model\": \"iPhone 17\",\n    \"timeZone\": \"Asia/Kolkata\",\n    \"fromScreen\": \"/today\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.response.json()?.data?._id;",
+                  "if (id) pm.collectionVariables.set('feedbackId', id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/feedback?page=1&limit=50",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feedback"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "One of my reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/feedback/{{feedbackId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "feedback",
+                "{{feedbackId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Triage (SNW_TRIAGE_USER_IDS only, else 404)",
+      "item": [
+        {
+          "name": "Waiting reports, oldest first",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/triage/feedback?status=open&limit=100",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "triage",
+                "feedback"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "open"
+                },
+                {
+                  "key": "limit",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/triage/feedback/{{feedbackId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "triage",
+                "feedback",
+                "{{feedbackId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Answer a report",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/triage/feedback/{{feedbackId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "triage",
+                "feedback",
+                "{{feedbackId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"fixed\",\n  \"fixedIn\": \"0.2.1\",\n  \"ticket\": 62,\n  \"reply\": \"Thanks, fixed in 0.2.1.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Mark several fixed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/triage/feedback/fixed",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "triage",
+                "feedback",
+                "fixed"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{feedbackId}}\"\n  ],\n  \"fixedIn\": \"0.2.1\"\n}"
             }
           }
         }

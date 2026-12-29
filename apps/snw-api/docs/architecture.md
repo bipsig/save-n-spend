@@ -19,6 +19,10 @@ This is the real order, as the code runs it.
             │                           (DELETE: authLimiter → protect → validate → deleteMe: closes, never erases)
             ├─ /consent                 protect → validate → withIdempotency
             ├─ GET /export              protect → userLimiter → exportLimiter → validate (no requireConsent: open while a newer notice waits)
+            ├─ /diagnostics             client-errors: clientErrorLimiter → validate (no token needed); requests: protect → userLimiter
+            ├─ POST /feedback           protect → requireConsent → refuseBlockedReporter → validate → withIdempotency → feedbackLimiter
+            ├─ GET /feedback[/:id]      protect → requireConsent → userLimiter → validate
+            ├─ /triage/feedback/*       protect → requireTriage (404 unless on SNW_TRIAGE_USER_IDS) → validate
             └─ data routes              dataRoute = protect → userLimiter → requireConsent
                                         → validate → withIdempotency (writes) → controller → service → model
                  └─ GET /foods          dataRoute → foodsLimiter → the table, read once (ETag, 304)
@@ -51,4 +55,4 @@ This is the real order, as the code runs it.
 
 ## Delete account and erase
 
-DELETE `/me` never erases: it closes the account (`deactivatedAt`, `tokensValidAfter`, every session gone) and keeps the data, as Save n Spend does, and signing in again reopens it. `services/eraseService.ts` is for the dev seed and for an erase asked for through the data-requests address; no route calls it. It lists every collection that holds a user's data (`ERASED_COLLECTIONS`) and the two kept on purpose (`KEPT_COLLECTIONS`: `snw_consentlogs` and `snw_requestlogs`). A test fails when a model with `userId` is in neither list.
+DELETE `/me` never erases: it closes the account (`deactivatedAt`, `tokensValidAfter`, every session gone) and keeps the data, as Save n Spend does, and signing in again reopens it. `services/eraseService.ts` is for the dev seed and for an erase asked for through the data-requests address; no route calls it. It lists every collection that holds a user's data (`ERASED_COLLECTIONS`, reports in `snw_feedback` included) and the two kept on purpose (`KEPT_COLLECTIONS`: `snw_consentlogs` and `snw_requestlogs`). A test fails when a model with `userId` is in neither list.

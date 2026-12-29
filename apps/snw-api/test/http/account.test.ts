@@ -158,6 +158,7 @@ describe("DELETE /me and eraseUser", () => {
         await db.collection("snw_workouts").insertOne({ userId, day: "2026-12-28", minutes: 45, clientId: "seed-workout-1" });
         await db.collection("snw_weights").insertOne({ userId, day: "2026-12-28", weightG: 70000 });
         await db.collection("snw_days").insertOne({ userId, day: "2026-12-28", waterGlasses: 5 });
+        await db.collection("snw_feedback").insertOne({ userId, ref: `seed-${u.id}`, kind: "idea", title: "Seed idea", status: "received" });
         await db.collection("snw_requestlogs").insertOne({ userId, route: "GET /snw/api/v1/day", createdAt: at });
         await u.send("PATCH", "/me", { name: "Keyed" }, { "Idempotency-Key": `seed-${u.id}` });
     };
@@ -280,7 +281,7 @@ describe("DELETE /me and eraseUser", () => {
         const before = await dataCounts(b.id);
 
         const r = await eraseUser(oid(a.id));
-        assert.deepEqual(r, { erased: { meals: 2, usualMeals: 1, myFoods: 1, workouts: 1, weights: 1, days: 1, sessions: 1, idempotencyRecords: 1 } });
+        assert.deepEqual(r, { erased: { meals: 2, usualMeals: 1, myFoods: 1, workouts: 1, weights: 1, days: 1, sessions: 1, idempotencyRecords: 1, reports: 1 } });
         const after = await counts(a.id);
         for (const c of Object.values(ERASED_COLLECTIONS)) assert.equal(after[c], 0, c);
         assert.equal(after.users, 0);

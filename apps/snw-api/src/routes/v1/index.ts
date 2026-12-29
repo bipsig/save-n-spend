@@ -8,6 +8,8 @@ import { dayRoutes, goalRoutes, waterRoutes, weightRoutes } from "./dayRoutes";
 import exportRoutes from "./exportRoutes";
 import foodRoutes from "./foodRoutes";
 import diagnosticsRoutes from "./diagnosticsRoutes";
+import feedbackRoutes from "./feedbackRoutes";
+import triageRoutes from "./triageRoutes";
 
 // `/snw/api/v1/...`: one line per area, each area's routes in its own file.
 const router = Router();
@@ -27,5 +29,7 @@ router.use("/day", dayRoutes);
 router.use("/export", exportRoutes);
 router.use("/foods", foodRoutes);
 router.use("/diagnostics", diagnosticsRoutes);
+router.use("/feedback", feedbackRoutes);
+router.use("/triage", triageRoutes);
 
 export default router;

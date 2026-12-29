@@ -19,6 +19,11 @@ const LABELS: Record<string, string> = {
     at: "When", kind: "Kind of workout", sport: "Sport", minutes: "Minutes", effort: "Effort", note: "Note",
     weightG: "Weight", glasses: "Glasses", date: "Date", day: "Date", from: "Start date", to: "End date", range: "Range",
     page: "Page", limit: "Page size", format: "Format",
+    // Report a problem and Triage. `kind` and `screen` carry their own messages in feedbackSchema.
+    title: "Title", body: "Description", reply: "Reply", fixedIn: "Fixed in", ticket: "Ticket", ids: "The reports", status: "Status",
+    "context.appVersion": "App version", "context.build": "Build", "context.os": "System", "context.model": "Device",
+    "context.timeZone": "Time zone", "context.deviceTimeZone": "The phone's time zone", "context.fromScreen": "Opened from",
+    "context.recentRefs": "Recent errors", "context.privacyMode": "Privacy mode", "context.offline": "Offline",
 };
 
 export const labelFor = (path: readonly PropertyKey[]): string => {

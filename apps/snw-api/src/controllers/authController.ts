@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { AuthReply, MeReply } from "@snack-n-sweat/types";
 import { snwSaltRounds } from "../config/env";
 import { CURRENT_NOTICE_VERSION } from "../constants";
+import { canTriage } from "../middleware/userLists";
 import type { Valid } from "../middleware/validate";
 import { AUTH_MESSAGES } from "../middleware/authMiddleware";
 import ConsentLog from "../models/ConsentLog";
@@ -62,7 +63,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         await user.save();
     }
     const pair = await startSession(user._id);
-    const data: AuthReply = { user: userDto(user), ...pair, consentCurrent: user.consent.noticeVersion >= CURRENT_NOTICE_VERSION };
+    // canTriage: from SNW_TRIAGE_USER_IDS on every read, never stored (More's Triage row).
+    const data: AuthReply & { canTriage: boolean } = { user: userDto(user), ...pair, consentCurrent: user.consent.noticeVersion >= CURRENT_NOTICE_VERSION, canTriage: canTriage(String(user._id)) };
     reply.ok(res, data, "Signed in");
 };
 
@@ -82,6 +84,6 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 export const getMe = async (req: Request, res: Response): Promise<void> => {
     const user = await User.findById(req.snwUser!.userId);
     if (!user) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
-    const data: MeReply = { user: userDto(user) };
+    const data: MeReply & { canTriage: boolean } = { user: userDto(user), canTriage: canTriage(String(user._id)) };
     reply.ok(res, data);
 };
