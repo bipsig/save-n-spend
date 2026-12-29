@@ -6,7 +6,7 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Icon from '@/components/ui/Icon'
 import { makeRequestId } from '@/lib/api/requestId'
-import { APP_VERSION_LABEL, currentScreen, reportError } from '@/lib/errorReporting'
+import { APP_VERSION_LABEL, currentScreen, reportError, scrubMessage } from '@/lib/errorReporting'
 import { colors, spacing } from '@/theme'
 
 type Props = {
@@ -62,8 +62,7 @@ export default function CrashScreen({ error, onRetry, onHome, homeLabel, screen:
           </Pressable>
           {open && (
             <View style={styles.details}>
-              {/* The message as it was: this copy never leaves the phone. */}
-              <AppText size="xs" color="inkSecondary" selectable style={styles.mono}>{error.message || error.name}</AppText>
+              <AppText size="xs" color="inkSecondary" selectable style={styles.mono}>{scrubMessage(error.message || error.name)}</AppText>
               <AppText size="xs" color="inkDim" style={styles.mono}>on {screen} · v{APP_VERSION_LABEL}</AppText>
             </View>
           )}
