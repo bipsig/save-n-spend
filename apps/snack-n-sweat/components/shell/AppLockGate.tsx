@@ -3,21 +3,17 @@ import { AppState, Keyboard, Platform, StyleSheet, View } from 'react-native'
 import type { AppStateStatus } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { FullWindowOverlay } from 'react-native-screens'
-import { create } from 'zustand'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import GlowBackground from './GlowBackground'
 import Logomark from './Logomark'
 import { coversScreen } from '@/lib/appCover'
 import { haptics } from '@/lib/haptics'
-import { authenticate, lockAtBoot, shouldLock } from '@/lib/lock'
+import { authenticate, lockAtBoot } from '@/lib/lock'
+import { cameBack, decideAtBoot, leftForeground, lifted, unlocked, useAppLock } from '@/store/appLock'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
 import { colors, spacing } from '@/theme'
-
-/** Whether the lock screen is up, for what must wait until it's gone (the What's new sheet,
- *  a reminder tap). `null` until this launch's decision is made: the lock may be about to go up. */
-export const useAppLock = create<{ locked: boolean | null }>(() => ({ locked: null }))
 
 // On iOS the lock draws in its own layer on the window, above the sheet portal and the modal
 // routes (Add a meal), which are drawn after this tree.
@@ -47,12 +43,11 @@ export default function AppLockGate({ children }: { children: React.ReactNode })
   const settingsHydrated = useSettings((s) => s.hydrated)
   const appLock = useSettings((s) => s.appLock)
 
-  const [locked, setLocked] = useState(false)
+  // store/appLock decides; this only draws it.
+  const locked = useAppLock((s) => s.locked === true)
   const [covered, setCovered] = useState(false)
   const [prompting, setPrompting] = useState(false)
   const [failed, setFailed] = useState(false)
-  // When the app last left the foreground; `null` = not since launch or the last return.
-  const awaySince = useRef<number | null>(null)
   // The Face ID prompt turns the app inactive, which would otherwise read as leaving.
   const promptingRef = useRef(false)
   // Bumped on each return, re-keying the layer so it is re-added above anything presented since.
@@ -66,10 +61,7 @@ export default function AppLockGate({ children }: { children: React.ReactNode })
     const ok = await authenticate('Unlock Snack n Sweat')
     promptingRef.current = false
     setPrompting(false)
-    if (ok) {
-      awaySince.current = null
-      setLocked(false)
-    }
+    if (ok) unlocked()
     else {
       haptics.error()
       setFailed(true)
@@ -77,24 +69,14 @@ export default function AppLockGate({ children }: { children: React.ReactNode })
   }, [])
 
   // Spent once per launch, so signing in or switching the lock on from More never re-locks.
-  const decided = useRef(false)
   useEffect(() => {
-    if (decided.current) return
     const lockNow = lockAtBoot({ settingsHydrated, status, hasTokens, appLock })
-    if (lockNow === null) return
-    decided.current = true
-    if (lockNow) setLocked(true)
-    // Published in the same pass, so no reader sees "unlocked" for the render before `locked`.
-    useAppLock.setState({ locked: lockNow })
+    if (lockNow !== null) decideAtBoot(lockNow)
   }, [settingsHydrated, status, hasTokens, appLock])
-
-  useEffect(() => {
-    if (decided.current) useAppLock.setState({ locked })
-  }, [locked])
 
   // Turning the lock off, or signing out, lifts a standing lock.
   useEffect(() => {
-    if (!appLock || !hasTokens) setLocked(false)
+    if (!appLock || !hasTokens) lifted()
   }, [appLock, hasTokens])
 
   useEffect(() => {
@@ -103,18 +85,14 @@ export default function AppLockGate({ children }: { children: React.ReactNode })
       setCovered(coversScreen(next, { signedIn: signedIn(), prompting }))
       // Neither prompt counts as leaving the app, or one that ends would lock it straight away.
       if (prompting) return
+      const { appLock: lockOn, autoLockSeconds } = useSettings.getState()
       if (next === 'background' || next === 'inactive') {
-        if (awaySince.current === null) awaySince.current = Date.now()
+        leftForeground(Date.now(), { lockOn, signedIn: signedIn() })
         return
       }
       if (next !== 'active') return
       setRaised((n) => n + 1)
-      if (awaySince.current !== null) {
-        const away = (Date.now() - awaySince.current) / 1000
-        awaySince.current = null
-        const { appLock: on, autoLockSeconds } = useSettings.getState()
-        if (on && signedIn() && shouldLock(away, autoLockSeconds)) setLocked(true)
-      }
+      cameBack(Date.now(), { lockOn, signedIn: signedIn(), delaySeconds: autoLockSeconds })
     }
     const sub = AppState.addEventListener('change', onChange)
     return () => sub.remove()
@@ -125,14 +103,22 @@ export default function AppLockGate({ children }: { children: React.ReactNode })
     if (locked && !failed) void unlock()
   }, [locked, failed, unlock])
 
-  // A focused field keeps its keyboard above every layer, and keys would land in the hidden form.
+  // A focused field keeps its keyboard above every layer, and keys would land in the hidden form
+  // (SNW-62). So the field loses focus as the lock goes up, and any keyboard that tries to come
+  // up under the lock afterwards (iOS restoring a field, a screen focusing itself) goes again.
   useEffect(() => {
-    if (locked) Keyboard.dismiss()
+    if (!locked) return
+    Keyboard.dismiss()
+    const sub = Keyboard.addListener('keyboardWillShow', () => Keyboard.dismiss())
+    return () => sub.remove()
   }, [locked])
 
   return (
     <View style={styles.fill}>
-      {children}
+      {/* Hidden from VoiceOver while covered, so it can't read or move into the app behind. */}
+      <View style={styles.fill} accessibilityElementsHidden={locked || covered} importantForAccessibility={locked || covered ? 'no-hide-descendants' : 'auto'}>
+        {children}
+      </View>
       {(locked || covered) && (
         <LockLayer key={raised}>
           {/* No fade: a fade is a few frames of the screen showing through. */}

@@ -6,9 +6,10 @@ import { AppState } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import type { DayReply } from '@snack-n-sweat/types'
-import { useAppLock, withoutCover } from '@/components/shell/AppLockGate'
+import { withoutCover } from '@/components/shell/AppLockGate'
 import { get } from '@/lib/api/client'
 import { REMINDER_KEYS, REMINDER_ROUTE, planReminders, reminderKeyOf, type ReminderKey } from '@/lib/reminders'
+import { tapMayRoute, useAppLock } from '@/store/appLock'
 import { useReminders } from '@/store/reminders'
 import { useSession } from '@/store/session'
 
@@ -174,7 +175,9 @@ export const useReminderBridge = (): void => {
   }, [hydrated])
 
   useEffect(() => {
-    if (!tap || !authed || locked !== false || !consentCurrent) return
+    // Waits while the lock is up or may be about to go up (store/appLock), so a tap that brings
+    // the app back can never open a screen under the lock.
+    if (!tap || !tapMayRoute({ locked, signedIn: authed, consentCurrent })) return
     pendingTap.key = null
     setTap(null)
     router.push(REMINDER_ROUTE[tap] as never)
