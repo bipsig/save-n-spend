@@ -299,7 +299,7 @@ one yields `401 Invalid or expired token`.
 
 `POST /auth/register` and `POST /auth/login` are additionally rate-limited by
 `middleware/rateLimiter.ts`. `POST /feedback` has its own limit, keyed by account
-(20 sent reports a day), so it sits after `protect`. The API sets `trust proxy 1` so the limiter keys
+(5 sent reports a day), so it sits after `protect`. The API sets `trust proxy 1` so the limiter keys
 off the real client IP rather than the hosting proxy's.
 
 On the client, the access and refresh tokens live in `store/session.ts`,

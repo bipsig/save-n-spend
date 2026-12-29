@@ -52,7 +52,7 @@ export const feedbackStore = new MemoryStore();
 // forgets them; move to a store in Mongo if Render ever runs more than one instance.
 export const feedbackLimiter = rateLimit({
   windowMs: 24 * 60 * 60 * 1000,
-  max: 20,
+  max: 5,
   standardHeaders: true,
   legacyHeaders: false,
   store: feedbackStore,
