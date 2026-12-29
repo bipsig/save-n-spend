@@ -60,6 +60,16 @@ test("the stack is scrubbed too: Hermes repeats the message on its first line", 
   assert.equal(er.scrubStack("x".repeat(5000)).length, 4000);
 });
 
+test("curly quotes and quotes that span a line are scrubbed too", () => {
+  assert.equal(er.scrubMessage("near “paneer tikka” here"), 'near "·" here');
+  assert.equal(er.scrubMessage("can’t find ‘Sagnik’s paneer tikka’ today"), 'can’t find "·" today');
+  assert.equal(er.scrubMessage('near "paneer\ntikka" here'), 'near "·" here');
+  assert.equal(
+    er.scrubStack("Error: near “paneer tikka”\n    at Progress (http://127.0.0.1:8082/index.bundle:1:2)"),
+    'Error: near "·"\n    at Progress (http://127.0.0.1:8082/index.bundle:1:2)',
+  );
+});
+
 test("reporting returns its Ref at once, sends the token when signed in, and never throws", async () => {
   await useSession.getState().signIn({ accessToken: "h.e30.s", refreshToken: "r", user: { _id: "u1" } as never, consentCurrent: true });
   er.setCurrentScreen("/progress");
