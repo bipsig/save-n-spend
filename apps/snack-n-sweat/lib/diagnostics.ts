@@ -47,6 +47,10 @@ export const kindOf = (row: DiagRow): LogKind => {
 
 export const isFailure = (row: DiagRow): boolean => kindOf(row) !== 'ok'
 
+/** A call that didn't succeed. An app error isn't a call and has its own filter, so the Failed
+ *  tile and the Failed chip both count these and agree on any one day. */
+export const isFailedCall = (row: DiagRow): boolean => row.source === 'api' && isFailure(row)
+
 // Each area of snw-api, as [many, one].
 const NOUNS: Record<string, [string, string]> = {
   meals: ['meals', 'a meal'],
@@ -138,7 +142,7 @@ export const badgeOf = (row: DiagRow): string | null => {
 export type DiagFilter = 'all' | 'failed' | 'slow' | 'app'
 
 export const applyFilter = (rows: DiagRow[], filter: DiagFilter): DiagRow[] => {
-  if (filter === 'failed') return rows.filter(isFailure)
+  if (filter === 'failed') return rows.filter(isFailedCall)
   if (filter === 'slow') return rows.filter((r) => (r.durationMs ?? 0) > SLOW_MS)
   if (filter === 'app') return rows.filter((r) => r.source === 'app')
   return rows
@@ -155,7 +159,7 @@ export const summarise = (rows: DiagRow[], zone: string, now: Date = new Date())
     .reduce<DiagRow | null>((max, r) => ((r.durationMs ?? 0) > (max?.durationMs ?? -1) ? r : max), null)
   return {
     calls: calls.length,
-    failed: calls.filter(isFailure).length,
+    failed: calls.filter(isFailedCall).length,
     typical: timed.length ? timed[Math.floor(timed.length / 2)] : null,
     slowest,
     waking: (slowest?.durationMs ?? 0) > WAKING_MS,
