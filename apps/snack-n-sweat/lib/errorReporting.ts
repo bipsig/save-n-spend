@@ -1,0 +1,85 @@
+// Sends errors the phone hits to snw-api's log, so a crash is a lookup by Ref rather than a
+// guess. Fire-and-forget over a plain fetch, not lib/api/client: a failing report can never
+// report itself, show up in the request log, or surface as an error the user has to see.
+import { APP_BUILD, APP_VERSION, BASE_URL, versionLabel } from '@/lib/api/base'
+import type { ClientErrorBody } from '@/lib/api/contract'
+import { makeRequestId } from '@/lib/api/requestId'
+import { useSession } from '@/store/session'
+
+export const APP_VERSION_LABEL = versionLabel(APP_VERSION, APP_BUILD)
+
+const MESSAGE_MAX = 300
+
+/**
+ * An error message can quote the value that broke it ("reading 'paneer tikka'"), so every
+ * quoted run becomes "·" before it leaves the phone, and the message is cut at 300 characters.
+ * An apostrophe inside a word ("can't") doesn't open a quote.
+ */
+export const scrubMessage = (message: string): string =>
+  message
+    .replace(/"[^"\n]*"/g, '"·"')
+    .replace(/`[^`\n]*`/g, '"·"')
+    .replace(/(^|[^A-Za-z])'[^'\n]*'/g, '$1"·"')
+    .slice(0, MESSAGE_MAX)
+
+/** The route pattern from expo-router's segments, groups left out: `/food`, `/whats-new/[version]`.
+ *  Never a path with its values, so a dish search or an id can't reach the log. */
+export const screenPattern = (segments: readonly string[]): string =>
+  `/${segments.filter((s) => !(s.startsWith('(') && s.endsWith(')'))).join('/')}`
+
+let screenNow = '/'
+export const setCurrentScreen = (screen: string): void => {
+  screenNow = screen
+}
+export const currentScreen = (): string => screenNow
+
+export const clientErrorBody = (error: unknown, screen: string, requestId: string): ClientErrorBody => {
+  const err = error instanceof Error ? error : new Error(String(error))
+  return {
+    message: scrubMessage(err.message || err.name || 'Unknown error') || 'Unknown error',
+    ...(err.stack ? { stack: err.stack.slice(0, 4000) } : {}),
+    screen: screen.slice(0, 120),
+    requestId,
+    appVersion: APP_VERSION.slice(0, 20),
+  }
+}
+
+/** Reports one error and returns the Ref it was filed under, for the crash screen to show. */
+export const reportError = (error: unknown, send: typeof fetch = fetch): string => {
+  const requestId = makeRequestId()
+  const token = useSession.getState().tokens?.accessToken
+  try {
+    void send(`${BASE_URL}/diagnostics/client-errors`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Request-Id': requestId,
+        'X-App-Version': APP_VERSION,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(clientErrorBody(error, screenNow, requestId)),
+    }).catch(() => {
+      // Offline, asleep or paused: lost to the log, not worth a retry queue.
+    })
+  }
+  catch {
+    // Same.
+  }
+  return requestId
+}
+
+type GlobalHandler = (error: Error, isFatal?: boolean) => void
+type ErrorUtilsLike = { getGlobalHandler: () => GlobalHandler; setGlobalHandler: (h: GlobalHandler) => void }
+
+let installed = false
+/** Reports what nothing else caught (a throw in a timer or a promise), then hands it to React
+ *  Native's own handler, so what happens next is unchanged. */
+export const installGlobalErrorHandler = (utils = (globalThis as { ErrorUtils?: ErrorUtilsLike }).ErrorUtils): void => {
+  if (installed || !utils) return
+  installed = true
+  const previous = utils.getGlobalHandler()
+  utils.setGlobalHandler((error, isFatal) => {
+    reportError(error)
+    previous(error, isFatal)
+  })
+}

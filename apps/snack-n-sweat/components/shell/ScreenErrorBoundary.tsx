@@ -1,0 +1,40 @@
+import { Component, type ReactNode } from 'react'
+import CrashScreen from './CrashScreen'
+
+type Props = {
+  children: ReactNode
+  /** Where the second button leads from this navigator: a tab switch, or back to the tabs. */
+  onHome: () => void
+  homeLabel?: string
+}
+
+type State = { error: Error | null }
+
+// One per screen, attached through each navigator's `screenLayout`: a screen that throws while
+// rendering is swapped for the crash screen in place, and the navigator above it, its history
+// and the tab bar stay as they were, so back and the tabs still work.
+export default class ScreenErrorBoundary extends Component<Props, State> {
+  state: State = { error: null }
+
+  static getDerivedStateFromError(error: Error): State {
+    return { error }
+  }
+
+  reset = () => this.setState({ error: null })
+
+  render() {
+    const { error } = this.state
+    if (!error) return this.props.children
+    return (
+      <CrashScreen
+        error={error}
+        onRetry={this.reset}
+        homeLabel={this.props.homeLabel ?? 'Go to Today'}
+        onHome={() => {
+          this.reset()
+          this.props.onHome()
+        }}
+      />
+    )
+  }
+}

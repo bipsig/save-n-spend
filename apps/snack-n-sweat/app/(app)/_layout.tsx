@@ -1,4 +1,5 @@
-import { Redirect, Stack, useSegments } from 'expo-router'
+import { Redirect, Stack, router, useSegments } from 'expo-router'
+import ScreenErrorBoundary from '@/components/shell/ScreenErrorBoundary'
 import { useSession } from '@/store/session'
 import { useColors } from '@/theme'
 
@@ -14,7 +15,18 @@ export default function AppLayout() {
   if (status !== 'authed') return <Redirect href="/welcome" />
   if (!consentCurrent && !NOTICE_ROUTES.has(segments[segments.length - 1] ?? '')) return <Redirect href="/notice" />
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+    <Stack
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}
+      // A pushed screen that throws is replaced in place; "Go to Today" pops back to the tabs.
+      screenLayout={({ children, navigation }) => (
+        <ScreenErrorBoundary onHome={() => {
+          if (navigation.canGoBack()) (navigation as { popToTop?: () => void }).popToTop?.()
+          else router.replace('/today')
+        }}>
+          {children}
+        </ScreenErrorBoundary>
+      )}
+    >
       <Stack.Screen name="food-entry" options={{ presentation: 'modal' }} />
       <Stack.Screen name="dish-picker" options={{ presentation: 'modal' }} />
       <Stack.Screen name="workout-entry" options={{ presentation: 'modal' }} />
