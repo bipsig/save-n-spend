@@ -59,6 +59,32 @@ export interface IUser {
   updatedAt?: string
 }
 
+/** A session's tokens (gaps row 249): sign-in with `session: true`, `/auth/refresh` and
+ *  `/auth/session`. The refresh token rotates on every refresh; send the newest one. */
+export interface AuthTokens {
+  accessToken: string
+  refreshToken: string
+  /** Seconds the access token lives. */
+  expiresIn: number
+}
+
+/** POST /auth/login. Without `session: true` (the 2.9.0 app) only `accessToken`, good for 7
+ *  days, and `userData` come back. */
+export interface LoginBody {
+  email: string
+  password: string
+  session?: true
+}
+export type LoginReply = { accessToken: string; userData: { name: string; email: string } } & Partial<Omit<AuthTokens, 'accessToken'>>
+
+/** POST /auth/refresh and POST /auth/logout. */
+export interface RefreshBody {
+  refreshToken: string
+}
+
+/** POST /auth/change-password: a session's phone keeps its refresh token and gets `expiresIn`. */
+export type ChangePasswordReply = Pick<AuthTokens, 'accessToken'> & Partial<Pick<AuthTokens, 'expiresIn'>>
+
 export interface IAccount {
   _id: string
   userId: string
