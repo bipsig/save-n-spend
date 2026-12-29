@@ -108,7 +108,7 @@ fake("expo-notifications", {
 });
 fake("expo-router", { router: { push: () => {} } });
 fake("react-native", { AppState: { addEventListener: () => ({ remove: () => {} }) } });
-fake("@/components/shell/AppLockGate", { useAppLock: () => false, withoutCover: (run: () => Promise<unknown>) => run() });
+fake("@/components/shell/AppLockGate", { withoutCover: (run: () => Promise<unknown>) => run() });
 // The planner reads the real clock here, so the weights are relative to today.
 const { addDays, todayIn } = require("@/lib/days") as typeof import("@/lib/days");
 const TODAY = todayIn(IST);

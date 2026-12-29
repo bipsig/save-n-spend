@@ -15,7 +15,8 @@ fake("expo-local-authentication", {
     return { success: phone.passes };
   },
 });
-const { authenticate, lockAtBoot, lockCapability, shouldLock } = require("@/lib/lock") as typeof import("@/lib/lock");
+const { authenticate, lockAtBoot, lockCapability } = require("@/lib/lock") as typeof import("@/lib/lock");
+const { shouldLock } = require("@/store/appLock") as typeof import("@/store/appLock");
 const { coversScreen } = require("@/lib/appCover") as typeof import("@/lib/appCover");
 
 test("away at least the delay locks; Immediately locks on any trip out", () => {

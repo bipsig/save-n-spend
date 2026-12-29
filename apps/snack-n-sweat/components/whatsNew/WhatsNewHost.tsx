@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSegments } from 'expo-router'
 import type { Release } from '@/data/releaseNotes'
-import { useAppLock } from '@/components/shell/AppLockGate'
+import { useAppLock } from '@/store/appLock'
 import { showsSheet } from '@/lib/whatsNewGate'
 import { useSession } from '@/store/session'
 import { useWake } from '@/store/wake'
