@@ -57,7 +57,7 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | POST `/auth/refresh` | `{ refreshToken }` | `{ accessToken, refreshToken }` | Use the new refresh token next time. |
 | POST `/auth/logout` | `{ refreshToken }` | 204 | Ends that phone's session; an unknown token is fine. |
 | POST `/auth/change-password` | `{ currentPassword, newPassword }` | `{ accessToken, refreshToken }` | Signs out every other phone and every older token. |
-| GET `/me` | | `{ user, canTriage }` | Open while a newer notice waits. `canTriage` is true when the account's id is in `SNW_TRIAGE_USER_IDS`, read on every request and never stored. |
+| GET `/me` | | `{ user, canTriage, firstSteps }` | Open while a newer notice waits. `canTriage` is true when the account's id is in `SNW_TRIAGE_USER_IDS`, read on every request and never stored. `firstSteps: { meal, workout, weight, usualMeal }` says whether the account has one of each yet (Today's Get started card), worked out on every read, never stored. |
 | PATCH `/me` (I) | `{ name?: string \| null, timeZone?, useModel? }` | `{ user }` | |
 | PUT `/consent` (I) | `{ noticeVersion, adult: true, agree: true }` | `{ consent }` | Writes an `updated` consent row. |
 | DELETE `/me` | `{ password }` | 204 | Closes the account, as Save n Spend does: sets `deactivatedAt`, moves `tokensValidAfter` to now and ends every session in one transaction, so every access and refresh token issued so far is refused. Nothing is erased. Signing in again with the same email and password reopens the account with all its data. Until then any token gets 401 `unauthenticated` "This account was closed. Sign in to reopen it", and sign-up with that email gets 409 `duplicate`. |

@@ -9,6 +9,7 @@ import { AUTH_MESSAGES } from "../middleware/authMiddleware";
 import ConsentLog from "../models/ConsentLog";
 import User from "../models/User";
 import { loginSchemas, logoutSchemas, refreshSchemas, registerSchemas } from "../schemas/authSchema";
+import { firstStepsOf, type FirstSteps } from "../services/firstStepsService";
 import { endSession, rotateSession, startSession } from "../services/sessionService";
 import { AppError } from "../utils/AppError";
 import { userDto } from "../utils/dto";
@@ -84,6 +85,10 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 export const getMe = async (req: Request, res: Response): Promise<void> => {
     const user = await User.findById(req.snwUser!.userId);
     if (!user) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
-    const data: MeReply & { canTriage: boolean } = { user: userDto(user), canTriage: canTriage(String(user._id)) };
+    const data: MeReply & { canTriage: boolean; firstSteps: FirstSteps } = {
+        user: userDto(user),
+        canTriage: canTriage(String(user._id)),
+        firstSteps: await firstStepsOf(String(user._id)),
+    };
     reply.ok(res, data);
 };
