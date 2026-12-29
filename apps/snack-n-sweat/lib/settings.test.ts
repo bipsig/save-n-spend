@@ -18,7 +18,7 @@ test("Diagnostics is off on a new phone, and saved beside privacy mode", async (
   settings.getState().setDiagnostics(true);
   settings.getState().setPrivacyMode(true);
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(JSON.parse(keychain.get("snw.settings") ?? "{}"), { privacyMode: true, diagnostics: true });
+  assert.deepEqual(JSON.parse(keychain.get("snw.settings") ?? "{}"), { privacyMode: true, diagnostics: true, appLock: false, autoLockSeconds: 60 });
 
   relaunch();
   const again = load();
@@ -34,4 +34,28 @@ test("a setting saved before Diagnostics existed still reads", async () => {
   await settings.getState().hydrate();
   assert.equal(settings.getState().privacyMode, true);
   assert.equal(settings.getState().diagnostics, false);
+  assert.equal(settings.getState().appLock, false);
+  assert.equal(settings.getState().autoLockSeconds, 60);
+  assert.equal(settings.getState().hydrated, true);
+});
+
+test("App lock and its delay are saved; a delay the app doesn't offer reads as the default", async () => {
+  keychain.clear();
+  relaunch();
+  const settings = load();
+  assert.equal(settings.getState().hydrated, false);
+  await settings.getState().hydrate();
+  settings.getState().setAppLock(true);
+  settings.getState().setAutoLockSeconds(300);
+  relaunch();
+  const again = load();
+  await again.getState().hydrate();
+  assert.equal(again.getState().appLock, true);
+  assert.equal(again.getState().autoLockSeconds, 300);
+
+  keychain.set("snw.settings", JSON.stringify({ appLock: true, autoLockSeconds: 45 }));
+  relaunch();
+  const odd = load();
+  await odd.getState().hydrate();
+  assert.equal(odd.getState().autoLockSeconds, 60);
 });
