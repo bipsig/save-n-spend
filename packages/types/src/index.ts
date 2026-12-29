@@ -622,13 +622,14 @@ export type NotificationType =
   | 'recurringFound'     // new recurring payments spotted that aren't bills yet
   | 'returnWindow'       // 2.9.0: a purchase's return window closes in 2 days, or today
   | 'warrantyEnding'     // 2.9.0: a purchase's warranty ends within 30 days
+  | 'feedbackUpdate'     // a report the user sent changed status or got a reply
 
 /** Where tapping lands. A screen name, not a URL — a stored path would be a route that
  *  has to keep working forever. */
 export interface NotificationLink {
   // 'accounts' is local-only — the on-device owed-money nudge is the sole source of it, so
   // the server never writes this value; see rescheduleLocalNotifications.
-  screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments' | 'transaction'
+  screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments' | 'transaction' | 'feedback'
   id?: string
 }
 
@@ -641,6 +642,68 @@ export interface INotification {
   link?: NotificationLink
   /** ISO instant the user opened it, or null while unread. */
   readAt: string | null
+  createdAt: string
+}
+
+// ---- Report a problem (SNS-250) ----------------------------------------------------------------
+
+export type FeedbackKind = 'bug' | 'idea' | 'other'
+export type FeedbackStatus = 'received' | 'looking' | 'fixed' | 'wontDo'
+
+/** Which part of the app a report is about: the app's own screen keys (data/menu.ts
+ *  `screenTitles`) plus three that aren't screens on the More hub. */
+export type FeedbackScreen =
+  | 'home' | 'activity' | 'insights' | 'budget' | 'bills' | 'cashFlow' | 'goals' | 'investments'
+  | 'trips' | 'cover' | 'reviews' | 'accounts' | 'categories' | 'settings'
+  | 'addTransaction' | 'signIn' | 'elsewhere'
+
+/** The device details sent with a report. Each is optional: one the user unticked is absent. */
+export interface FeedbackContext {
+  appVersion?: string
+  build?: string
+  os?: string
+  model?: string
+  timeZone?: string
+  /** Only when the phone's zone differs from the account's. */
+  deviceTimeZone?: string
+  fromScreen?: string
+  /** References of the last failed requests, never their bodies. */
+  recentRefs?: string[]
+  privacyMode?: boolean
+  offline?: boolean
+}
+
+export interface CreateFeedbackBody {
+  kind: FeedbackKind
+  title: string
+  body?: string
+  screen?: FeedbackScreen | null
+  context?: FeedbackContext
+  /** The user's own earlier report this one adds to ("Add more to this"). */
+  followsUp?: string | null
+  /** The Ref the crash screen showed. */
+  crashRef?: string | null
+}
+
+/** A report as its sender sees it. */
+export interface IFeedback {
+  _id: string
+  /** Six characters from the request-reference alphabet: "Ref F7K2QX". */
+  ref: string
+  kind: FeedbackKind
+  title: string
+  body: string
+  screen: FeedbackScreen | null
+  context: FeedbackContext
+  followsUp: string | null
+  crashRef: string | null
+  status: FeedbackStatus
+  /** The release that fixed it (or added it, for an idea), when `status` is `fixed`. */
+  fixedIn: string | null
+  reply: string | null
+  repliedAt: string | null
+  /** When `status` last changed, or null while it is still `received`. */
+  statusChangedAt: string | null
   createdAt: string
 }
 
@@ -1160,6 +1223,7 @@ export type ApiErrorCode =
   | 'wrong_password'      // 400: change-password with the wrong current password
   | 'unauthenticated'     // 401: no token, a bad or expired one, or the user is gone or closed
   | 'invalid_credentials' // 401: wrong email or password at sign-in (only under /auth/)
+  | 'forbidden'           // 403: this account may not do this (a report from a blocked account)
   | 'not_found'           // 404: the id in the URL is malformed, missing or someone else's
   | 'route_not_found'     // 404: no such route or method
   | 'duplicate'           // 409: a unique value already exists

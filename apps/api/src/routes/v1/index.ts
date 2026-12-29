@@ -19,6 +19,7 @@ import cashFlowRoutes from "./cashFlowRoutes";
 import diagnosticsRoutes from "./diagnosticsRoutes";
 import tripRoutes from "./tripRoutes";
 import coverRoutes from "./coverRoutes";
+import feedbackRoutes from "./feedbackRoutes";
 
 const router = Router();
 
@@ -42,5 +43,6 @@ router.use ('/cash-flow', cashFlowRoutes);
 router.use ('/diagnostics', diagnosticsRoutes);
 router.use ('/trips', tripRoutes);
 router.use ('/cover', coverRoutes);
+router.use ('/feedback', feedbackRoutes);
 
 export default router;

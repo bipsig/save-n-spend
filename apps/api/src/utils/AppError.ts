@@ -19,6 +19,7 @@ export class AppError extends Error {
 
   static badRequest(message: string) { return new AppError(400, message); }
   static unauthorized(message = 'Unauthorized') { return new AppError(401, message); }
+  static forbidden(message: string) { return new AppError(403, message, { code: 'forbidden' }); }
   static notFound(message: string) { return new AppError(404, message); }
   static conflict(message: string) { return new AppError(409, message); }
 

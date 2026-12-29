@@ -41,6 +41,7 @@ Every monetary field is an **integer number of paise**. See
 - [Investments](#investments)
 - [Trips](#trips)
 - [Backup](#backup)
+- [Feedback](#feedback)
 - [Diagnostics](#diagnostics)
 - [Liveness](#liveness)
 - [Known issues](#known-issues)
@@ -179,6 +180,7 @@ code to branch on; `issues` lists every field at fault.
 | 400 | `wrong_password` | Change-password with the wrong current password. |
 | 401 | `unauthenticated` | No token, a bad or expired one, or the user is gone or closed. Carries `WWW-Authenticate: Bearer`. The app refreshes once on a 401 when it holds a refresh token, and signs out when that fails or when it has none. |
 | 401 | `invalid_credentials` | Wrong email or password, only under `/auth/`. |
+| 403 | `forbidden` | This account may not do this. Only `POST /feedback`, for an account on `FEEDBACK_BLOCKED_USER_IDS`. |
 | 404 | `not_found` | The id in the URL is malformed, missing or someone else's. Ownership is answered as 404, never 403. |
 | 404 | `route_not_found` | No such route or method. |
 | 409 | `duplicate` | A unique value already exists. On `POST /transactions` a 409 only ever means "this `clientId` is already saved": the apps' offline queue drops any 409 there as saved. |
@@ -189,7 +191,8 @@ code to branch on; `issues` lists every field at fault.
 | 429 | `rate_limited` | Too many tries. Carries `Retry-After` in seconds. |
 | 500 | `internal` | Anything unexpected: `Something went wrong on our side. Please try again`. The real error is in the log under `requestId`. |
 
-The API never sends 403, and never 204: every 2xx on `/api/v1` has a JSON body.
+The API never sends 204: every 2xx on `/api/v1` has a JSON body. It sends 403 in one place
+only, `POST /feedback` from a blocked account; ownership is always 404.
 
 A unique-index duplicate that reaches the shared error handler (a duplicate on
 restore, for one) logs the sentence it sends, `A record with this value already
@@ -1605,8 +1608,9 @@ plus `unread`.
 
 `type` is one of `billReminder`, `billOverdue`, `budgetWarning`,
 `budgetExceeded`, `goalMilestone`, `goalDeadline`, `dailySummary`,
-`weeklySummary`, `monthlySummary`, `revalueInvestments`, `recurringFound`
-(`NotificationType`).
+`weeklySummary`, `monthlySummary`, `revalueInvestments`, `recurringFound`,
+`returnWindow`, `warrantyEnding`, `feedbackUpdate` (`NotificationType`). Nothing raises
+`feedbackUpdate` yet; triage (FB-T3) will, with `link: { screen: "feedback", id }`.
 
 `link` is `{ screen, id? }` and is what the row opens when tapped. A
 notification with no `link` is informational and navigates nowhere. `pushedAt`
@@ -3188,6 +3192,70 @@ A body that fails validation, including a missing `confirm`, is a `400`
 transaction opens, so nothing is deleted. UNVERIFIED: restoring a backup whose
 `_id`s already belong to **another** account's documents would presumably fail
 on a duplicate key (`409`, rolled back); this was inferred, not read.
+
+## Feedback
+
+Report a problem (SNS-250): a signed-in user sends a bug, an idea or anything else, and reads
+back what happened to it. Reports are kept with no expiry, are not in a backup file, and a
+restore leaves them alone.
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/feedback` | Sends a report. Takes `Idempotency-Key`. |
+| `GET` | `/feedback` | The caller's own reports, newest first, paged. |
+| `GET` | `/feedback/{id}` | One of the caller's reports. |
+
+### POST /feedback
+
+Middleware: `protect` → `refuseBlockedReporter` → `validate` → `withIdempotency()` →
+`feedbackLimiter`. A replay of a stored report returns before the limiter, so it gets its
+`201` back without using the allowance, also once the 20 are used.
+
+| Field | Type | Constraints |
+|---|---|---|
+| `kind` | enum | Required. `bug`, `idea` or `other`. |
+| `title` | string | Required. 3–100 characters after trimming; the minimum counts only visible characters (zero-width ones don't count). |
+| `body` | string | 0–2000 characters; at least 10 visible for a `bug`. Defaults to `""`. |
+| `screen` | enum \| null | Optional. `home`, `activity`, `insights`, `budget`, `bills`, `cashFlow`, `goals`, `investments`, `trips`, `cover`, `reviews`, `accounts`, `categories`, `settings`, `addTransaction`, `signIn`, `elsewhere` (`FeedbackScreen`). |
+| `context` | object | Optional, strict, every field optional: `appVersion` (≤ 20), `build` (≤ 10), `os` (≤ 20), `model` (≤ 40), `timeZone` and `deviceTimeZone` (IANA), `fromScreen` (≤ 120), `recentRefs` (≤ 3 references), `privacyMode`, `offline` (booleans). A detail the user unticked is left out, not sent empty. |
+| `followsUp` | id \| null | Optional. One of the caller's own reports ("Add more to this"); a malformed id is 400 `invalid_input` "The report this adds to isn't valid", a well-formed one that isn't the caller's is 400 `invalid_reference`. |
+| `crashRef` | string \| null | Optional. The six-character Ref the crash screen showed. |
+
+The body is strict. Text fields lose control characters (line breaks are kept in `title`
+and `body`) and are trimmed. The `context` strings stay on one line: a line break or other
+control character becomes one space. The same goes for `name` on `PATCH /users/me` and
+`POST /auth/register`. Returns `201` with the report (below) and message `Report sent`.
+
+| Refusal | When |
+|---|---|
+| 403 `forbidden`, `Reports can't be sent from this account right now` | The caller's id is in `FEEDBACK_BLOCKED_USER_IDS` (read on every request). Checked before the body, the limit or the key, so nothing is stored. Every other route keeps working for that account, reading its own reports included. |
+| 429 `rate_limited`, `That's a lot of reports for one day. Try again tomorrow` | 20 sent reports per account in 24 hours (keyed by account, not IP; a refused request doesn't count). Carries `Retry-After`. |
+| 409 `conflict`, `You have 50 reports waiting. We'll get to them first` | The caller already has 50 reports `received` or `looking`. |
+
+### GET /feedback
+
+Query `page` (default 1) and `limit` (1–50, default 20). Returns `Paginated<IFeedback>`.
+
+### GET /feedback/{id}
+
+Returns one `IFeedback`, or 404 `not_found` `That report doesn't exist any more` when the id is
+malformed, missing or someone else's.
+
+### The report (`IFeedback`)
+
+| Field | Type | Description |
+|---|---|---|
+| `_id` | string | |
+| `ref` | string | Six characters from the request-reference alphabet, e.g. `F7K2QX`. |
+| `kind`, `title`, `body`, `screen`, `context`, `followsUp`, `crashRef` | | As sent. |
+| `status` | enum | `received`, `looking`, `fixed` or `wontDo`. Starts `received`. |
+| `fixedIn` | string \| null | The release, when `fixed`. |
+| `reply` | string \| null | The developer's reply. |
+| `repliedAt`, `statusChangedAt` | string \| null | ISO instants. |
+| `createdAt` | string | ISO instant. |
+
+`userId` and the internal `ticket` (the tracking row) are never returned. Status and reply are
+set by triage (FB-T3); until then every report stays `received`.
 
 ## Diagnostics
 

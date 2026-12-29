@@ -30,6 +30,7 @@ export const LOOK: Record<NotificationType, Look> = {
   recurringFound: { icon: "repeat", tint: "blue" },
   returnWindow: { icon: "undo", tint: "amber" },
   warrantyEnding: { icon: "shield", tint: "green" },
+  feedbackUpdate: { icon: "chat", tint: "violet" },
 };
 
 /** Server kinds with no scheduled local twin: they follow an expense, so the phone turns the

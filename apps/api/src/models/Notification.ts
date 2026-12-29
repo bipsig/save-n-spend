@@ -13,7 +13,8 @@ export type NotificationType =
     | "revalueInvestments"
     | "recurringFound"
     | "returnWindow"
-    | "warrantyEnding";
+    | "warrantyEnding"
+    | "feedbackUpdate";
 
 export interface INotificationDoc extends Document {
     userId: mongoose.Types.ObjectId;

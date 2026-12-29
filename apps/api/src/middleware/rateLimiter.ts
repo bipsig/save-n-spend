@@ -1,4 +1,4 @@
-import rateLimit, { type Options } from "express-rate-limit";
+import rateLimit, { MemoryStore, type Options } from "express-rate-limit";
 import { sendError } from "./errorHandler";
 import { MESSAGES } from "../utils/messages";
 
@@ -41,4 +41,22 @@ export const restoreLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: rateLimitHandler(MESSAGES.rateLimitedRestore),
+});
+
+/** The feedback limiter's counts, so the tests can forget them (it keys by user, not IP). */
+export const feedbackStore = new MemoryStore();
+
+// Reports a user can send in a day. The first limiter keyed by account rather than IP, so it
+// sits after `protect`. Only sent reports count: a refused form doesn't use the allowance.
+// shortcut: counts live in this process and a window starts at the first report, so a restart
+// forgets them; move to a store in Mongo if Render ever runs more than one instance.
+export const feedbackLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: feedbackStore,
+  keyGenerator: (req) => req.user!.userId,
+  skipFailedRequests: true,
+  handler: rateLimitHandler(MESSAGES.rateLimitedFeedback),
 });

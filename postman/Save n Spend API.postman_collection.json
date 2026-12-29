@@ -25,7 +25,8 @@
     { "key": "goalId", "value": "", "type": "string" },
     { "key": "tripId", "value": "", "type": "string" },
     { "key": "tripExpenseId", "value": "", "type": "string" },
-    { "key": "notificationId", "value": "", "type": "string" }
+    { "key": "notificationId", "value": "", "type": "string" },
+    { "key": "feedbackId", "value": "", "type": "string" }
   ],
   "item": [
     {
@@ -1669,6 +1670,49 @@
             },
             "url": { "raw": "{{BASE_URL}}/backup/restore", "host": ["{{BASE_URL}}"], "path": ["backup", "restore"] },
             "description": "**Replaces the account's data** with a backup, in one database transaction. The body is a backup document (the Export response's `data`) plus `\"confirm\": true`, the server-side half of the hold-to-confirm guard. `trips` and `tripExpenses` are optional, so a backup from before trips still restores.\n\nRate limited to 5 per hour. Responds `{ counts, user }` — the fresh `user` so the client picks up the restored time zone.\n\nThe body below is an empty-account skeleton; paste a real export in its place."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Feedback",
+      "description": "Report a problem (SNS-250): the caller's own reports.",
+      "item": [
+        {
+          "name": "Send a report",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"bug\",\n  \"title\": \"Budget bar doesn't move\",\n  \"body\": \"I added a spend in Food and the bar stayed where it was.\",\n  \"screen\": \"budget\",\n  \"context\": { \"appVersion\": \"2.9.0\", \"build\": \"28\", \"os\": \"iOS 26.5\", \"model\": \"iPhone 17 Pro\", \"timeZone\": \"Asia/Kolkata\", \"fromScreen\": \"/budget\" }\n}"
+            },
+            "url": { "raw": "{{BASE_URL}}/feedback", "host": ["{{BASE_URL}}"], "path": ["feedback"] },
+            "description": "Strict body: `kind` (bug, idea, other), `title` (3-100), `body` (0-2000, at least 10 for a bug), optional `screen`, `context`, `followsUp`, `crashRef`. 201 with the report. 403 `forbidden` for an account on FEEDBACK_BLOCKED_USER_IDS, 429 after 20 sent in a day, 409 with 50 waiting."
+          },
+          "response": []
+        },
+        {
+          "name": "My reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{BASE_URL}}/feedback?page=1&limit=20", "host": ["{{BASE_URL}}"], "path": ["feedback"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] },
+            "description": "The caller's own reports, newest first, paged."
+          },
+          "response": []
+        },
+        {
+          "name": "One report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{BASE_URL}}/feedback/{{feedbackId}}", "host": ["{{BASE_URL}}"], "path": ["feedback", "{{feedbackId}}"] },
+            "description": "One of the caller's reports; 404 for anyone else's."
           },
           "response": []
         }
