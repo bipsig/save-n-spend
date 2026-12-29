@@ -9,6 +9,7 @@ import { APP_VERSION, BASE_URL } from './base'
 import { makeRequestId } from './requestId'
 import { routePattern } from './routePattern'
 import { ApiError, errorFromResponse, isWaking, offlineError, readSuccessBody } from './error'
+import { tokenOwner } from './tokenOwner'
 import type { RefreshBody, TokenPair } from '@snack-n-sweat/types'
 
 export { ApiError }
@@ -29,20 +30,7 @@ export type RequestOptions = {
 /** A read's data, when it was fetched, and whether it is the saved copy. */
 export type Fetched<T> = { data: T; fetchedAt: number; fromCache: boolean; status: number; headers: Headers | null }
 
-/** Who a token belongs to (its `sub`), so saved copies are only ever read back for that user.
- *  Not a check of the token: the server does that. */
-export const tokenOwner = (token: string | null | undefined): string | null => {
-  const payload = token?.split('.')[1]
-  if (!payload) return null
-  try {
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-    const sub = (JSON.parse(json) as { sub?: unknown }).sub
-    return typeof sub === 'string' ? sub : null
-  }
-  catch {
-    return null
-  }
-}
+export { tokenOwner }
 
 /** Called after every write that went through, so reads can refetch. Set by lib/query. */
 let onWrite: (path: string) => void = () => {}

@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import * as secure from '@/lib/secure'
 import * as offlineCache from '@/lib/offlineCache'
+import { tokenOwner } from '@/lib/api/tokenOwner'
 import { clearFeedbackFor } from '@/store/feedback'
 import { useRequestLog } from '@/store/requestLog'
 import type { TokenPair, User } from '@snack-n-sweat/types'
@@ -66,9 +67,10 @@ export const useSession = create<SessionState>((set, get) => ({
   // Idempotent: a failed refresh and a sign-out tap may both call it. Saved copies go before
   // Welcome shows; they are keyed by user anyway.
   // The phone's request log goes too: the next account's calls aren't this one's. So do the
-  // account's report draft and seen marks (store/feedback).
+  // account's report draft and seen marks (store/feedback). The user isn't loaded yet when a
+  // refused refresh signs out at launch (a closed account), so the token names the owner then.
   signOut: async () => {
-    const userId = get().user?._id
+    const userId = get().user?._id ?? tokenOwner(get().tokens?.accessToken)
     await secure.clearTokens()
     await offlineCache.clearAll()
     useRequestLog.getState().clear()
