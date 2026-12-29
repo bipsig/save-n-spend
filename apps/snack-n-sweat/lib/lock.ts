@@ -36,9 +36,6 @@ export const authenticate = async (reason: string): Promise<boolean> => {
   }
 }
 
-/** Away at least the chosen delay locks; `0` locks on any trip out of the app. */
-export const shouldLock = (awaySeconds: number, delaySeconds: number): boolean => awaySeconds >= delaySeconds
-
 export type BootLockInputs = {
   /** The saved settings have been read. */
   settingsHydrated: boolean
