@@ -12,6 +12,8 @@ interface RemindersState {
   hydrated: boolean
   hydrate: () => Promise<void>
   set: (key: ReminderKey, on: boolean) => void
+  /** All off, for switches iOS no longer allows. */
+  clear: () => void
 }
 
 export const useReminders = create<RemindersState>((set, get) => ({
@@ -35,5 +37,11 @@ export const useReminders = create<RemindersState>((set, get) => ({
     const prefs = { ...get().prefs, [key]: on }
     set({ prefs })
     void SecureStore.setItemAsync(KEY, JSON.stringify(prefs)).catch(() => {})
+  },
+
+  clear: () => {
+    if (!REMINDER_KEYS.some((k) => get().prefs[k])) return
+    set({ prefs: NO_REMINDERS })
+    void SecureStore.setItemAsync(KEY, JSON.stringify(NO_REMINDERS)).catch(() => {})
   },
 }))

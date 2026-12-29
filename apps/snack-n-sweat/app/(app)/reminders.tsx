@@ -18,7 +18,12 @@ export default function Reminders() {
   const prefs = useReminders((s) => s.prefs)
   const [permission, setPermission] = useState<Permission | null>(null)
 
-  const refresh = useCallback(() => void readPermission().then(setPermission), [])
+  const refresh = useCallback(() => void readPermission().then((answer) => {
+    setPermission(answer)
+    // Deleting the app resets iOS's answer but not the keychain, so after a SideStore update the
+    // saved switches would read on with nothing scheduled: they start again from off.
+    if (answer === 'undetermined') useReminders.getState().clear()
+  }), [])
   useEffect(() => {
     refresh()
     // Back from iOS Settings: the answer may have changed there.
@@ -62,7 +67,7 @@ export default function Reminders() {
             tint="amber"
             label={REMINDER_LABEL[key]}
             sub={REMINDER_WHEN[key]}
-            on={!denied && prefs[key]}
+            on={permission === 'granted' && prefs[key]}
             locked={denied || permission === null}
             onToggle={(on) => void toggle(key, on)}
           />

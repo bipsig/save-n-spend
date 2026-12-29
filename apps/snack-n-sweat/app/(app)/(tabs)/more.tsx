@@ -17,6 +17,7 @@ import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { fieldFor, goalText } from '@/lib/goals'
 import { initialsOf } from '@/lib/initials'
 import { authenticate, lockCapability, type LockCapability } from '@/lib/lock'
+import { readPermission, type Permission } from '@/lib/reminderSchedule'
 import { remindersValue } from '@/lib/reminders'
 import { APP_VERSION } from '@/lib/api/base'
 import { mailUs } from '@/lib/mail'
@@ -65,9 +66,11 @@ export default function More() {
   const reminders = useReminders((s) => s.prefs)
   const [capability, setCapability] = useState<LockCapability | null>(null)
   const [lockAfterOpen, setLockAfterOpen] = useState(false)
+  const [notifications, setNotifications] = useState<Permission | null>(null)
   // Read on focus: Face ID can be set up in iOS Settings while the app waits in the background.
   useFocusEffect(useCallback(() => {
     void lockCapability().then(setCapability)
+    void readPermission().then(setNotifications)
   }, []))
   const { showNewTag } = useWhatsNewState()
   const [exporting, setExporting] = useState(false)
@@ -129,7 +132,7 @@ export default function More() {
           dimmed={!appLock}
           onPress={() => setLockAfterOpen(true)}
         />
-        <SettingsRow kind="value" icon="bell" tint="amber" label="Reminders" value={remindersValue(reminders)} onPress={() => router.push('/reminders')} />
+        <SettingsRow kind="value" icon="bell" tint="amber" label="Reminders" value={notifications === 'granted' ? remindersValue(reminders) : 'Off'} onPress={() => router.push('/reminders')} />
       </Card>
 
       <Caps header style={styles.groupLabel}>Your data</Caps>
