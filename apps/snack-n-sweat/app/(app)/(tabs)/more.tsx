@@ -14,21 +14,26 @@ import { signOut } from '@/lib/account'
 import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { fieldFor, goalText } from '@/lib/goals'
 import { initialsOf } from '@/lib/initials'
+import { APP_VERSION } from '@/lib/api/base'
 import { mailUs } from '@/lib/mail'
-import { DATA_REQUEST_EMAIL } from '@/lib/notice'
+import { ANSWER_DAYS, DATA_REQUEST_EMAIL } from '@/lib/notice'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
-import { spacing } from '@/theme'
+import { useWhatsNewState } from '@/store/whatsNew'
+import { colors, spacing } from '@/theme'
 
 const KCAL = fieldFor('kcalTarget')
 
-// More (design 2.1, mockup 09), laid out as Save n Spend's More: the profile card (opens
-// Account), privacy mode and Goals, then your data, then Sign out alone in its own card.
-// Privacy mode is switched only here; the header eye only peeks.
+// More is Snack n Sweat's settings page (m3-design Q1, mockup more.html): the profile card
+// (opens Account), Goals, then This phone, Your data and App, then Sign out alone. Privacy mode
+// is switched only here; the header eye only peeks. Diagnostics shows once seven taps in
+// What's new switch it on.
 export default function More() {
   const masked = usePrivacyMask()
   const user = useSession((s) => s.user)
   const privacyMode = useSettings((s) => s.privacyMode)
+  const diagnostics = useSettings((s) => s.diagnostics)
+  const { showNewTag } = useWhatsNewState()
   const [exporting, setExporting] = useState(false)
   const kcalTarget = user?.goals.kcalTarget ?? null
   const shownName = user?.name ?? user?.email ?? ''
@@ -47,17 +52,8 @@ export default function More() {
 
       <Card padded={false} style={styles.group}>
         <SettingsRow
-          kind="toggle"
-          first
-          icon="privacy"
-          tint="violet"
-          label="Privacy mode"
-          sub="Hides every figure on this phone. Tap a hidden figure to peek."
-          on={privacyMode}
-          onToggle={(on) => useSettings.getState().setPrivacyMode(on)}
-        />
-        <SettingsRow
           kind="value"
+          first
           icon="goals"
           tint="orange"
           label="Goals"
@@ -67,11 +63,43 @@ export default function More() {
         />
       </Card>
 
+      <Caps header style={styles.groupLabel}>This phone</Caps>
+      <Card padded={false} style={styles.group}>
+        <SettingsRow
+          kind="toggle"
+          first
+          icon="privacy"
+          tint="violet"
+          label="Privacy mode"
+          sub="Hides every figure on this phone. Tap a hidden figure to peek."
+          on={privacyMode}
+          onToggle={(on) => useSettings.getState().setPrivacyMode(on)}
+        />
+      </Card>
+
       <Caps header style={styles.groupLabel}>Your data</Caps>
       <Card padded={false} style={styles.group}>
         <SettingsRow kind="nav" first icon="export" tint="teal" label="Export my data" sub="JSON or CSV, to your share sheet" onPress={() => setExporting(true)} />
         <SettingsRow kind="nav" icon="info" tint="amber" label="About the figures" sub="USDA FoodData Central, our recipes, 2024 Adult Compendium" onPress={() => router.push('/about')} />
-        <SettingsRow kind="nav" icon="mail" tint="blue" label="Data requests" sub={`${DATA_REQUEST_EMAIL} · answered within 90 days`} onPress={() => void mailUs('Snack n Sweat data request')} />
+        <SettingsRow kind="nav" icon="mail" tint="blue" label="Data requests" sub={`${DATA_REQUEST_EMAIL} · answered within ${ANSWER_DAYS} days`} onPress={() => void mailUs('Snack n Sweat data request')} />
+      </Card>
+
+      <Caps header style={styles.groupLabel}>App</Caps>
+      <Card padded={false} style={styles.group}>
+        <SettingsRow
+          kind="value"
+          first
+          icon="sparkles"
+          tint="pink"
+          label="What's new"
+          value={APP_VERSION}
+          tag={showNewTag ? <View style={styles.newTag}><AppText size="xs" weight="black" color="onBrand">NEW</AppText></View> : undefined}
+          accessibilityLabel={`What's new, ${APP_VERSION}${showNewTag ? ', new notes' : ''}`}
+          onPress={() => router.push('/whats-new')}
+        />
+        <SettingsRow kind="nav" icon="help" tint="teal" label="Help" sub="How the figures and the streak work" onPress={() => router.push('/help')} />
+        <SettingsRow kind="nav" icon="privacy" tint="violet" label="Privacy policy" onPress={() => router.push('/privacy-policy')} />
+        {diagnostics && <SettingsRow kind="nav" icon="tools" tint="lime" label="Diagnostics" onPress={() => router.push('/diagnostics')} />}
       </Card>
 
       <Card padded={false} style={styles.group}>
@@ -87,4 +115,5 @@ const styles = StyleSheet.create({
   profileInfo: { flex: 1, gap: 3 },
   groupLabel: { paddingHorizontal: 2, marginTop: spacing.xs },
   group: { paddingVertical: 2 },
+  newTag: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: colors.primary },
 })
