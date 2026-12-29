@@ -7,7 +7,7 @@ import express from "express";
 import type { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import { connectSnwDB, isLoopbackUri, snwConnection } from "../src/config/db";
 import { routeNotFound } from "../src/middleware/errorHandler";
-import { authLimiter, refreshLimiter } from "../src/middleware/rateLimiter";
+import { authLimiter, clientErrorLimiter, refreshLimiter } from "../src/middleware/rateLimiter";
 import { URI_ENV, startReplSet } from "./mongo";
 
 export type Reply = { status: number; headers: Headers; text: string; json: any };
@@ -90,7 +90,7 @@ export const startTestApi = async (): Promise<TestApi> => {
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
     const resetLimits = () => {
-        for (const key of ["127.0.0.1", "::ffff:127.0.0.1", "::1"]) { void authLimiter.resetKey(key); void refreshLimiter.resetKey(key); }
+        for (const key of ["127.0.0.1", "::ffff:127.0.0.1", "::1"]) { void authLimiter.resetKey(key); void refreshLimiter.resetKey(key); void clientErrorLimiter.resetKey(key); }
     };
 
     const user: TestApi["user"] = async (tag = "user", extra = {}) => {

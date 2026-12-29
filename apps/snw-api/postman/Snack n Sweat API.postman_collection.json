@@ -1040,6 +1040,58 @@
           }
         }
       ]
+    },
+    {
+      "name": "Diagnostics",
+      "item": [
+        {
+          "name": "Report an app error (no token needed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Test crash from Diagnostics\",\n  \"screen\": \"/crash-test\",\n  \"requestId\": \"7K2QXB\",\n  \"appVersion\": \"0.1.1\"\n}"
+            },
+            "url": {
+              "raw": "{{snwBase}}/api/v1/diagnostics/client-errors",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diagnostics",
+                "client-errors"
+              ]
+            }
+          }
+        },
+        {
+          "name": "My last 50 log rows",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/diagnostics/requests",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "diagnostics",
+                "requests"
+              ]
+            }
+          }
+        }
+      ]
     }
   ]
 }

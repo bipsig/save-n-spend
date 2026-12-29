@@ -90,6 +90,13 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | GET `/foods` | `If-None-Match` | `FoodTable` | The food table. `ETag: "foods-v1"`, `Cache-Control: private, max-age=86400`; 304 when unchanged. Signed in and behind the current notice, like every data route. |
 | GET `/export` | `?format=json\|csv` | a file | JSON: `ExportFile`. CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
 
+## Diagnostics
+
+| Route | Body / query | Reply | Notes |
+|---|---|---|---|
+| POST `/diagnostics/client-errors` | `{ message (1–500), stack? (≤ 4000), screen? (route pattern, ≤ 120, letters, digits and `/-_[]():.` only), requestId? (6-character Ref), appVersion? (≤ 20) }` | `{ requestId }` | No token needed (a crash can happen on Sign in); a valid token names the account. 30 an hour per IP, its own counter. Not behind the notice. Saved in `snw_requestlogs` as a `source: "app"` row with `route` = the screen and `status` null, kept 7 days. The phone scrubs quoted text from the message before sending. |
+| GET `/diagnostics/requests` | | `ServerLogRow[]` | The caller's own last 50 log rows, newest first, without `stack`, `userId` or `_id`. Each has `source` (`api` or `app`). Not behind the notice. |
+
 ## Calories burned
 
 kcal = MET × kg × hours, rounded to the nearest 10. MET comes from one 2024 Adult Compendium activity per kind, sport and effort (`src/data/activities.v1.json`). The weight is the latest entry on or before the workout's day; with none there is no estimate. The estimate is stored with the workout, so a later weight doesn't change it; editing the workout works it out again.

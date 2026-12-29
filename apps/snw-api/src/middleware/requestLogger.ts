@@ -7,10 +7,12 @@ import { log } from "../utils/logger";
 
 const SKIP = new Set(["/health"]);
 
-/** `/snw/api/v1/meals/6a76…c688?x=1` → `/snw/api/v1/meals/:id`; a dish key in the URL becomes `:key`. */
+/** `/snw/api/v1/meals/6a76…c688?x=1` → `/snw/api/v1/meals/:id`; a dish key in the URL becomes
+ *  `:key` and a day key `:day`, so the log doesn't say which days were touched. */
 export const routePattern = (url: string): string =>
     (url.split("?")[0]
         .replace(/\/[a-f0-9]{24}(?=\/|$)/gi, "/:id")
+        .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/g, "/:day")
         .replace(/\/my-foods\/[^/]+/, "/my-foods/:key")
         .replace(/\/+$/, "")) || "/";
 

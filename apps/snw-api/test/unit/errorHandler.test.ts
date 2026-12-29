@@ -48,8 +48,9 @@ test("every fixed message and error-map sentence follows the message rules", () 
     assert.equal(messageFor({ code: "invalid_type", path: ["email"], input: undefined }), "Email is required");
 });
 
-test("the log's route pattern drops ids, dish keys and the query", () => {
+test("the log's route pattern drops ids, dish keys, day keys and the query", () => {
     assert.equal(routePattern("/snw/api/v1/meals/6a76aa11bb22cc33dd44c688?x=1"), "/snw/api/v1/meals/:id");
     assert.equal(routePattern("/snw/api/v1/my-foods/masala%20dosa"), "/snw/api/v1/my-foods/:key");
-    assert.equal(routePattern("/snw/api/v1/weights/2026-12-28/"), "/snw/api/v1/weights/2026-12-28");
+    assert.equal(routePattern("/snw/api/v1/weights/2026-12-28/"), "/snw/api/v1/weights/:day");
+    assert.equal(routePattern("/snw/api/v1/water/2026-12-28"), "/snw/api/v1/water/:day");
 });
