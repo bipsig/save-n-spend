@@ -34,6 +34,43 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2.9.1",
+    build: 29,
+    date: "2026-12-29",
+    headline: "Stay signed in, and report a problem from the app",
+    notes: [
+      {
+        kind: "new",
+        title: "Report a problem from Settings.",
+        detail: "Send a bug report or an idea from Settings or Help, with the screen it's about and only the device details you leave ticked. My reports shows what happens to each one, and any reply.",
+        highlight: true,
+        link: "/feedback",
+      },
+      {
+        kind: "new",
+        title: "Report an error from the error screen.",
+        detail: "When a screen fails, Report this opens Report a problem with the error's reference already filled in.",
+      },
+      {
+        kind: "improved",
+        title: "You stay signed in.",
+        detail: "The app renews your sign-in while you use it, so it no longer signs you out every week. It signs you out only when you sign out yourself or go a month without opening it.",
+        highlight: true,
+      },
+      {
+        kind: "fixed",
+        title: "A mistyped amount is caught before it saves.",
+        detail: "Every amount field reads what you type the same way, and a typo in a form, a split, a trip budget or a refund now shows an error instead of saving a different amount or zero.",
+        highlight: true,
+      },
+      {
+        kind: "fixed",
+        title: "Deleting a goal says what it really keeps.",
+        detail: "A goal's progress is a tally, not money in an account, so deleting it changes no balance, and past Reviews still show what you added.",
+      },
+    ],
+  },
+  {
     version: "2.9.0",
     build: 28,
     date: "2026-12-09",

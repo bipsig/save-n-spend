@@ -8,6 +8,7 @@ const DESTINATIONS: Record<string, string> = {
   "/bills?suggestions=1": "Bills, with the recurring payments it found",
   "/budget": "Budget",
   "/cash-flow": "Cash flow",
+  "/feedback": "Report a problem",
   "/health": "your health score",
   "/help": "Help & FAQ",
   "/insights": "Insights",
