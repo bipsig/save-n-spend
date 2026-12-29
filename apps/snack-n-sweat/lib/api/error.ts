@@ -64,6 +64,18 @@ export const errorFromResponse = (status: number, text: string, retryAfter: stri
 /** True for the gateway's reply while Render boots the instance. */
 export const isWaking = (err: ApiError): boolean => err.message === WAKING_MESSAGE && err.code === 'internal'
 
+/** A failed save split for a form (Save n Spend's lib/apiError splitIssues): each field's own
+ *  problem under that field, and whatever is left above the button. */
+export const splitIssues = <K extends string>(err: unknown, fields: Record<K, string>, fallback: string): { byField: Partial<Record<K, string>>; rest: string | null } => {
+  const byField: Partial<Record<K, string>> = {}
+  if (!(err instanceof ApiError)) return { byField, rest: fallback }
+  for (const key of Object.keys(fields) as K[]) {
+    const issue = err.issues.find((i) => i.path === fields[key])
+    if (issue) byField[key] = issue.message
+  }
+  return { byField, rest: Object.keys(byField).length ? null : err.message || fallback }
+}
+
 /** The message a screen shows for any thrown value. */
 export const messageOf = (err: unknown): string =>
   err instanceof ApiError ? err.message : UNREADABLE_MESSAGE

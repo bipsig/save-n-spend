@@ -70,6 +70,7 @@ const NOUNS: Record<string, [string, string]> = {
   diagnostics: ['the server log', 'the server log'],
   status: ['the server', 'the server'],
   feedback: ['reports', 'a report'],
+  triage: ['reports', 'a report'],
   restore: ['a restore', 'a restore'],
 }
 
@@ -86,11 +87,13 @@ const SPECIAL: Record<string, string> = {
   'GET /export': 'make your export',
   'POST /diagnostics/client-errors': 'report an app error',
   'GET /diagnostics/requests': 'load the server log',
+  'POST /feedback': 'send a report',
+  'POST /triage/feedback/fixed': 'mark reports fixed',
 }
 
 const PAST: Record<string, string> = {
   load: 'Loaded', save: 'Saved', delete: 'Deleted', create: 'Created', sign: 'Signed', renew: 'Renewed',
-  change: 'Changed', check: 'Checked', agree: 'Agreed', close: 'Closed', make: 'Made', report: 'Reported',
+  change: 'Changed', check: 'Checked', agree: 'Agreed', close: 'Closed', make: 'Made', report: 'Reported', send: 'Sent', mark: 'Marked',
 }
 
 /** The verb phrase ("save a meal"), or null for a route no one named. */

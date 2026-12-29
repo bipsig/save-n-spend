@@ -1,7 +1,7 @@
 import { fitFontSize } from "./fitText";
 import type { IconName } from "./icons";
 
-export type HeaderActionKind = "reorder" | "markAllRead" | "export" | "edit" | "new";
+export type HeaderActionKind = "reorder" | "markAllRead" | "copy" | "export" | "edit" | "list" | "new";
 
 export type HeaderAction = {
   kind: HeaderActionKind;
@@ -26,7 +26,7 @@ export const titleFontSize = (naturalWidth: number, boxWidth: number, base: numb
   fitFontSize(naturalWidth, boxWidth, base, TITLE_MIN_SCALE);
 
 // New is last so it always sits at the right edge, whatever else the screen has.
-const ORDER: HeaderActionKind[] = ["reorder", "markAllRead", "export", "edit", "new"];
+const ORDER: HeaderActionKind[] = ["reorder", "markAllRead", "copy", "export", "edit", "list", "new"];
 
 export const orderHeaderActions = (actions: readonly HeaderAction[]): HeaderAction[] =>
   actions
@@ -37,8 +37,10 @@ export const orderHeaderActions = (actions: readonly HeaderAction[]): HeaderActi
 const ICONS: Record<HeaderActionKind, IconName> = {
   reorder: "reorder",
   markAllRead: "doneAll",
+  copy: "copy",
   export: "download",
   edit: "edit",
+  list: "list",
   new: "add",
 };
 

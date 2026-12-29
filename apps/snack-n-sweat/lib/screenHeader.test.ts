@@ -21,6 +21,7 @@ test("New sits last at the right edge, whatever order the screen passes", () => 
   assert.deepEqual(kinds([act("edit"), act("export")]), ["export", "edit"]);
   assert.deepEqual(kinds([act("new"), act("reorder")]), ["reorder", "new"]);
   assert.deepEqual(kinds([act("new"), act("edit"), act("markAllRead"), act("export")]), ["markAllRead", "export", "edit", "new"]);
+  assert.deepEqual(kinds([act("new"), act("list"), act("copy"), act("edit")]), ["copy", "edit", "list", "new"]);
 });
 
 test("ordering keeps same-kind actions in the order given and doesn't touch the input", () => {
@@ -36,6 +37,8 @@ test("each kind has one glyph; reorder shows a tick while the mode is on", () =>
   assert.equal(headerActionIcon({ kind: "edit" }), "edit");
   assert.equal(headerActionIcon({ kind: "reorder" }), "reorder");
   assert.equal(headerActionIcon({ kind: "markAllRead" }), "doneAll");
+  assert.equal(headerActionIcon({ kind: "list" }), "list");
+  assert.equal(headerActionIcon({ kind: "copy" }), "copy");
   assert.equal(headerActionIcon({ kind: "reorder", selected: true }), "check");
   assert.equal(headerActionIcon({ kind: "edit", selected: true }), "edit");
 });

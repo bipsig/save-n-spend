@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native'
+import { router } from 'expo-router'
 import Card from '@/components/data/Card'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
@@ -9,7 +10,7 @@ import { mailUs } from '@/lib/mail'
 import { spacing } from '@/theme'
 
 // More > Help: one card per question, each answer the rule the code follows (lib/help.ts).
-// Report a problem joins the footer with SNW-49.
+// The footer sends a report (SNW-49), and keeps the email for anyone who can't sign in.
 export default function Help() {
   return (
     <ScreenScaffold title="Help" back peek={false}>
@@ -24,7 +25,9 @@ export default function Help() {
       ))}
       <Card style={styles.footer}>
         <AppText size="sm" weight="bold">Still stuck?</AppText>
-        <AppText size="xs" color="inkDim">Tell us what happened, and we&apos;ll reply by email.</AppText>
+        <AppText size="xs" color="inkDim">Tell us what happened. Replies show under My reports.</AppText>
+        <Button label="Report a problem" icon="bug" size="sm" onPress={() => router.push({ pathname: '/feedback', params: { from: '/help' } })} />
+        <AppText size="xs" color="inkDim">Can&apos;t sign in? Email us and we&apos;ll reply by email.</AppText>
         <Button label="Email us" icon="mail" variant="secondary" size="sm" onPress={() => void mailUs('Snack n Sweat help')} />
       </Card>
     </ScreenScaffold>

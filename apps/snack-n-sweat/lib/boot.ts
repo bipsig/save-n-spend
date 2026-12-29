@@ -5,6 +5,7 @@
 import { get } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/error'
 import type { MeReply } from '@snack-n-sweat/types'
+import type { TriageFlag } from '@/lib/api/contract'
 import { consentCurrentFor } from '@/lib/notice'
 import { useSession } from '@/store/session'
 import { useReminders } from '@/store/reminders'
@@ -28,8 +29,9 @@ const run = async (): Promise<void> => {
   await useWake.getState().probe()
   if (!useSession.getState().tokens || useSession.getState().user) return
   try {
-    const { user } = await get<MeReply>('/me')
+    const { user, canTriage } = await get<MeReply & TriageFlag>('/me')
     useSession.getState().setUser(user, consentCurrentFor(user.consent.noticeVersion))
+    useSession.setState({ canTriage: canTriage === true })
   }
   catch (err) {
     if (err instanceof ApiError && err.status === 401) return // the client already signed out

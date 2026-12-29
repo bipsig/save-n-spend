@@ -53,6 +53,11 @@ export const colors = {
   dangerDeep: '#F5525C',
   warning: '#FFB15C',
   warningSoft: 'rgba(255,177,92,0.16)',
+  // Report badges and kind chips (SNW-49): Looking at it, and an idea.
+  info: '#7FB4FF',
+  infoSoft: 'rgba(127,180,255,0.16)',
+  violet: '#B0A2FF',
+  violetSoft: 'rgba(176,162,255,0.16)',
 } as const
 
 export type ColorToken = keyof typeof colors
