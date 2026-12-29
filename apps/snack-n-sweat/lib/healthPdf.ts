@@ -137,7 +137,8 @@ export const weightChart = (days: ReportDay[], targetG: number | null): string |
   const line = points.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(avg[k]).toFixed(1)}`).join(' ')
   const target = targetG === null ? '' : `<line x1="0" y1="${y(targetG).toFixed(1)}" x2="${W}" y2="${y(targetG).toFixed(1)}" stroke="${PDF_COLORS.coral}" stroke-dasharray="4 4" opacity=".7"/>`
   const dots = points.map((p) => `<circle cx="${x(p.i).toFixed(1)}" cy="${y(p.g).toFixed(1)}" r="2.6" fill="${PDF_COLORS.dot}"/>`).join('')
-  return `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="0" y1="${H - 1}" x2="${W}" y2="${H - 1}" stroke="${PDF_COLORS.rule}"/>${target}<path d="${line}" fill="none" stroke="${PDF_COLORS.orange}" stroke-width="2"/>${dots}</svg>`
+  // Full width of the page's text column, whatever scale WebKit prints at; the height follows.
+  return `<svg class="chart" width="100%" viewBox="0 0 ${W} ${H}"><line x1="0" y1="${H - 1}" x2="${W}" y2="${H - 1}" stroke="${PDF_COLORS.rule}"/>${target}<path d="${line}" fill="none" stroke="${PDF_COLORS.orange}" stroke-width="2"/>${dots}</svg>`
     + (targetG === null ? '' : `<div class="note">target ${kg(targetG)} kg</div>`)
 }
 

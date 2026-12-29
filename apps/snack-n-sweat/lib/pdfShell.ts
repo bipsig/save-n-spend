@@ -14,6 +14,9 @@ export const PDF_COLORS = {
   dot: '#7a6a60',
 } as const
 
+/** Page margins in points (A4 is 595 × 842), passed to expo-print. */
+export const PDF_MARGINS = { left: 28, right: 28, top: 30, bottom: 30 } as const
+
 /** Every string from the account (a name, what was eaten) goes through this before the HTML. */
 export const htmlEscape = (value: string): string =>
   value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
@@ -32,7 +35,6 @@ export const table = (head: string[], rows: string[][]): string =>
 
 const CSS = `
   * { box-sizing: border-box; }
-  @page { margin: 28px 26px; }
   body { font-family: -apple-system, "Helvetica Neue", Helvetica, sans-serif; color: ${PDF_COLORS.ink}; margin: 0; font-size: 12px; }
   .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid ${PDF_COLORS.ink}; padding-bottom: 10px; }
   .brand { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }

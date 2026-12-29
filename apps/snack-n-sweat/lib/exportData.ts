@@ -7,6 +7,7 @@ import { get, request } from '@/lib/api/client'
 import type { HealthReport } from '@/lib/api/contract'
 import type { ExportFormat } from '@snack-n-sweat/types'
 import { healthPdfHtml, pdfFileName, periodRange, type PdfOptions, type PdfPeriod } from './healthPdf'
+import { PDF_MARGINS } from './pdfShell'
 
 export const EXPORT_FORMATS: { key: ExportFormat; label: string; blurb: string }[] = [
   { key: 'json', label: 'JSON', blurb: 'Everything: account, goals, meals, usual meals, your figures, workouts, weights, water and the consent log.' },
@@ -30,7 +31,8 @@ export const exportPdf = async (period: PdfPeriod, opts: Omit<PdfOptions, 'timeZ
   const range = periodRange(period, today)
   const path = `/export/report?from=${range.from}&to=${range.to}&meals=${opts.meals ? 1 : 0}`
   const report = await get<HealthReport>(path, { cache: false })
-  const { uri } = await Print.printToFileAsync({ html: healthPdfHtml(report, { ...opts, timeZone }), width: 595, height: 842 })
+  // iOS ignores CSS @page margins when printing HTML, so the page margins go here.
+  const { uri } = await Print.printToFileAsync({ html: healthPdfHtml(report, { ...opts, timeZone }), width: 595, height: 842, margins: PDF_MARGINS })
   const named = `${FileSystem.cacheDirectory}${pdfFileName(range)}`
   await FileSystem.deleteAsync(named, { idempotent: true })
   await FileSystem.moveAsync({ from: uri, to: named })
