@@ -51,3 +51,13 @@ test("the policy shows the notice's sections first, and opens signed out", () =>
 test("the notice no longer points at a Settings screen Snack n Sweat doesn't have", () => {
   for (const s of [...n.NOTICE_SECTIONS, ...n.POLICY_SECTIONS]) assert.doesNotMatch(s.body, /Settings >/, s.title);
 });
+
+test("Agree and continue goes back to the screen the notice took over, with its params, and only to an app path", () => {
+  const back = n.noticeBack("/feedback", { kind: "bug", from: "/crash-test", crashRef: "8QPS8Y" });
+  assert.equal(back, "/feedback?kind=bug&from=%2Fcrash-test&crashRef=8QPS8Y");
+  assert.equal(n.afterNotice(back), back);
+  assert.equal(n.noticeBack("/feedback", {}), "/feedback");
+  assert.equal(n.noticeBack("/", {}), undefined);
+  assert.equal(n.afterNotice(undefined), "/");
+  for (const bad of ["https://example.com", "//example.com", "/notice", "/notice?back=/feedback", "/(app)/feedback", "feedback"]) assert.equal(n.afterNotice(bad), "/", bad);
+});

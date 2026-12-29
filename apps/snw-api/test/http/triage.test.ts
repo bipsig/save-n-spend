@@ -112,7 +112,8 @@ describe("triage routes", () => {
         assert.deepEqual([r.status, r.json.data], [200, { updated: 2, skipped: 1 }]);
         const after = await triager.send("GET", `/triage/feedback/${done._id}`);
         assert.equal(after.json.data.status, "wontDo");
-        assert.equal((await triager.send("POST", "/triage/feedback/fixed", { ids: [], fixedIn: "0.2.1" })).status, 400);
+        const none = await triager.send("POST", "/triage/feedback/fixed", { ids: [], fixedIn: "0.2.1" });
+        assert.deepEqual([none.status, none.json.message], [400, "Pick at least one report"]);
     });
 
     it("lets a triage account past the 50-waiting cap", async () => {

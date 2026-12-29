@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import type { FeedbackStatus, TriageReport } from "@/lib/api/contract";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import Card from "@/components/data/Card";
@@ -148,7 +148,7 @@ const TriageDetail = ({ report, zone }: { report: TriageReport; zone: string }) 
   );
 };
 
-export default function TriageDetailScreen() {
+const TriageDetailView = () => {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const query = useTriageReport(id);
   const zone = useSession((s) => s.user?.timeZone ?? phoneZone());
@@ -161,6 +161,12 @@ export default function TriageDetailScreen() {
       </ScrollView>
     </ScreenScaffold>
   );
+};
+
+// As Triage: a deep link reaches this route for anyone, and it is only for canTriage.
+export default function TriageDetailScreen() {
+  const canTriage = useSession((s) => s.canTriage);
+  return canTriage ? <TriageDetailView /> : <Redirect href="/" />;
 }
 
 const styles = StyleSheet.create({

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { StyleSheet } from 'react-native'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import NoticeList from '@/components/account/NoticeList'
 import Card from '@/components/data/Card'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
@@ -9,13 +9,14 @@ import Button from '@/components/ui/Button'
 import FormError from '@/components/ui/FormError'
 import { agreeToNotice } from '@/lib/account'
 import { messageOf } from '@/lib/api/error'
-import { NOTICE_CHANGES, NOTICE_VERSION } from '@/lib/notice'
+import { NOTICE_CHANGES, NOTICE_VERSION, afterNotice } from '@/lib/notice'
 import { useSession } from '@/store/session'
 import { spacing } from '@/theme'
 
 // A newer notice (mockup 08, New notice version). Until the user agrees, data routes answer
 // 403 consent_update_required; declining is the same delete as in Settings.
 export default function Notice() {
+  const { back } = useLocalSearchParams<{ back?: string }>()
   const user = useSession((s) => s.user)
   // In the account's zone, like every date the app prints.
   const agreedOn = user && new Date(user.consent.givenAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: user.timeZone })
@@ -27,7 +28,7 @@ export default function Notice() {
     setBusy(true)
     try {
       await agreeToNotice()
-      router.replace('/')
+      router.replace(afterNotice(back))
     }
     catch (err) {
       setError(messageOf(err))

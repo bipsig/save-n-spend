@@ -52,3 +52,18 @@ export const POLICY_SECTIONS: NoticeSection[] = [
 export const NOTICE_CHANGES: { title: string; body: string }[] = []
 
 export const consentCurrentFor = (userNoticeVersion: number): boolean => userNoticeVersion >= NOTICE_VERSION
+
+/** The screen a newer notice took over, with its params, for Agree and continue to go back to:
+ *  a refused Send then lands on its form with the draft. Undefined for home. */
+export const noticeBack = (pathname: string, params: Record<string, string | string[] | undefined>): string | undefined => {
+  if (pathname === '/' || !pathname.startsWith('/')) return undefined
+  const query = Object.entries(params)
+    .filter((e): e is [string, string] => typeof e[1] === 'string')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&')
+  return query ? `${pathname}?${query}` : pathname
+}
+
+/** Where Agree and continue goes. `back` can come from a link, so only an app path is followed. */
+export const afterNotice = (back: string | undefined): string =>
+  back && /^\/[a-z]/.test(back) && !/^\/notice\b/.test(back) ? back : '/'

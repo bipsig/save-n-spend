@@ -30,8 +30,9 @@ const run = async (): Promise<void> => {
   if (!useSession.getState().tokens || useSession.getState().user) return
   try {
     const { user, canTriage } = await get<MeReply & TriageFlag>('/me')
-    useSession.getState().setUser(user, consentCurrentFor(user.consent.noticeVersion))
+    // Before setUser makes the session authed, so a triager's deep link to Triage isn't sent home.
     useSession.setState({ canTriage: canTriage === true })
+    useSession.getState().setUser(user, consentCurrentFor(user.consent.noticeVersion))
   }
   catch (err) {
     if (err instanceof ApiError && err.status === 401) return // the client already signed out

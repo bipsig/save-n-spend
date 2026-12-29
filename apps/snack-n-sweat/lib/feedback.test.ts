@@ -68,6 +68,14 @@ test("the screen comes from the route pattern the form was opened from", () => {
   for (const s of f.SCREENS) assert.ok(server.includes(`"${s.key}"`), s.key);
 });
 
+test("a crash's Report this always names a screen; a plain open leaves an unnamed one empty", () => {
+  assert.equal(f.draftScreen("bug", "/crash-test", "8QPS8Y"), "elsewhere");
+  assert.equal(f.draftScreen("bug", "/food", "8QPS8Y"), "food");
+  assert.equal(f.draftScreen("bug", "/help", null), null);
+  assert.equal(f.draftScreen("bug", "/more", null), "more");
+  assert.equal(f.draftScreen("idea", "/crash-test", "8QPS8Y"), null);
+});
+
 test("form rules count what you can see, as the server does", () => {
   assert.deepEqual(f.formErrors({ kind: "bug", title: "Water", body: "It went back by one." }), {});
   assert.ok(f.formErrors({ kind: "bug", title: "\u200b\u200bab", body: "It went back by one." }).title);
