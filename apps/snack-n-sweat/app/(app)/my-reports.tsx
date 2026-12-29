@@ -36,7 +36,7 @@ const ReportRow = ({ report, first, seen, zone }: { report: Report; first: boole
           <AppText size="sm" weight="bold" numberOfLines={2}>{report.title}</AppText>
           <AppText size="xs" color="inkDim" numberOfLines={1}>{sentLine}</AppText>
         </View>
-        <Badge size="sm" tone={look.tone} label={look.label} />
+        <Badge size="sm" tone={look.tone} label={look.label} style={styles.badge} />
       </View>
     </PressableScale>
   );
@@ -96,4 +96,5 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4 },
   dotOn: { backgroundColor: colors.primary },
   text: { flex: 1, gap: 4 },
+  badge: { alignSelf: "center" },
 });

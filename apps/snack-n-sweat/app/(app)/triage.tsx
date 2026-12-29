@@ -59,7 +59,7 @@ const Row = ({ report, first, selecting, selected, zone, onPress }: { report: Tr
           <AppText size="sm" weight="bold" numberOfLines={2}>{report.title}</AppText>
           <AppText size="xs" color="inkDim" numberOfLines={1}>{line}</AppText>
         </View>
-        <Badge size="sm" tone={look.tone} label={look.label} />
+        <Badge size="sm" tone={look.tone} label={look.label} style={styles.badge} />
       </View>
     </PressableScale>
   );
@@ -192,6 +192,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: 13, paddingHorizontal: 14 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   text: { flex: 1, gap: 4 },
+  badge: { alignSelf: "center" },
   meta: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   sheet: { gap: spacing.md, paddingBottom: spacing.lg },
 });

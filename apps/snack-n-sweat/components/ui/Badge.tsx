@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { AppText } from './AppText'
 import { colors, radius, spacing } from '@/theme'
 import type { ColorToken } from '@/theme'
@@ -11,6 +11,8 @@ type Props = {
   /** One of five tones: bright text on a soft fill. */
   tone?: BadgeTone
   size?: Size
+  /** `alignSelf: 'center'` beside a row's text. */
+  style?: StyleProp<ViewStyle>
 }
 
 type Look = { soft: ColorToken; ink: ColorToken }
@@ -25,10 +27,10 @@ const toneColors: Record<BadgeTone, Look> = {
   neutral: { soft: 'surface2', ink: 'inkDim' },
 }
 
-const Badge = ({ label, tone = 'neutral', size = 'md' }: Props) => {
+const Badge = ({ label, tone = 'neutral', size = 'md', style }: Props) => {
   const c = toneColors[tone]
   return (
-    <View style={[styles.base, size === 'sm' ? styles.sm : styles.md, { backgroundColor: colors[c.soft] }, tone === 'neutral' && styles.neutral]}>
+    <View style={[styles.base, size === 'sm' ? styles.sm : styles.md, { backgroundColor: colors[c.soft] }, tone === 'neutral' && styles.neutral, style]}>
       <AppText weight="black" size="xs" color={c.ink}>{label}</AppText>
     </View>
   )

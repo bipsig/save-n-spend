@@ -72,7 +72,7 @@ const ReportDetail = ({ report, zone }: { report: Report; zone: string }) => {
 
       <Button
         label="Add more to this"
-        variant="secondary"
+        variant="ghost"
         onPress={() => router.push({
           pathname: "/feedback",
           params: { kind: report.kind, followsUp: report._id, title: followUpTitle(report.title), ...(report.screen ? { about: report.screen } : {}) },
