@@ -5,6 +5,7 @@ import { request } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/error'
 import type { MealPatchBody, MealReply } from '@snack-n-sweat/types'
 import { sendKeyed } from '@/lib/idempotency'
+import { replanReminders } from '@/lib/reminderSchedule'
 import { clearDraft, mealBody, saveDraft, type MealDraft } from './draft'
 
 export type SaveResult = { saved: true } | { saved: false; draft: true }
@@ -31,5 +32,7 @@ export const saveMeal = async (draft: MealDraft): Promise<SaveResult> => {
     if (!(err instanceof ApiError && err.code === 'duplicate' && !draft.mealId)) throw err
   }
   await clearDraft()
+  // A logged slot takes today's reminder for it off the week's plan.
+  void replanReminders()
   return { saved: true }
 }

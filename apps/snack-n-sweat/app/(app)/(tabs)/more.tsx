@@ -17,10 +17,12 @@ import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { fieldFor, goalText } from '@/lib/goals'
 import { initialsOf } from '@/lib/initials'
 import { authenticate, lockCapability, type LockCapability } from '@/lib/lock'
+import { remindersValue } from '@/lib/reminders'
 import { APP_VERSION } from '@/lib/api/base'
 import { mailUs } from '@/lib/mail'
 import { ANSWER_DAYS, DATA_REQUEST_EMAIL } from '@/lib/notice'
 import { useSession } from '@/store/session'
+import { useReminders } from '@/store/reminders'
 import { autoLockLabel, useSettings } from '@/store/settings'
 import { toast } from '@/store/toast'
 import { useWhatsNewState } from '@/store/whatsNew'
@@ -60,6 +62,7 @@ export default function More() {
   const diagnostics = useSettings((s) => s.diagnostics)
   const appLock = useSettings((s) => s.appLock)
   const autoLockSeconds = useSettings((s) => s.autoLockSeconds)
+  const reminders = useReminders((s) => s.prefs)
   const [capability, setCapability] = useState<LockCapability | null>(null)
   const [lockAfterOpen, setLockAfterOpen] = useState(false)
   // Read on focus: Face ID can be set up in iOS Settings while the app waits in the background.
@@ -126,6 +129,7 @@ export default function More() {
           dimmed={!appLock}
           onPress={() => setLockAfterOpen(true)}
         />
+        <SettingsRow kind="value" icon="bell" tint="amber" label="Reminders" value={remindersValue(reminders)} onPress={() => router.push('/reminders')} />
       </Card>
 
       <Caps header style={styles.groupLabel}>Your data</Caps>

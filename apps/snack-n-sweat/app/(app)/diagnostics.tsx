@@ -18,6 +18,7 @@ import {
 } from '@/lib/diagnostics'
 import { goBackOrHome } from '@/lib/navigation'
 import { LOG_RETENTION_DAYS } from '@/lib/notice'
+import { scheduledCount } from '@/lib/reminderSchedule'
 import { REQUEST_LOG_MAX, useRequestLog } from '@/store/requestLog'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -60,6 +61,11 @@ export default function Diagnostics() {
   const local = useRequestLog((s) => s.entries)
   const [view, setView] = useState<View_>('phone')
   const [filter, setFilter] = useState<DiagFilter>('all')
+  // What iOS holds for this phone's reminders (SNW-54): read back, not worked out.
+  const [queued, setQueued] = useState<number | null>(null)
+  useEffect(() => {
+    void scheduledCount().then(setQueued)
+  }, [])
   const [server, setServer] = useState<{ rows: ServerLogRow[] | null; error: string | null; loading: boolean }>({ rows: null, error: null, loading: false })
 
   // Never from the offline cache: an old copy of the log would read as the current one.
@@ -119,6 +125,11 @@ export default function Diagnostics() {
               <AppText size="xs" color="inkDim">
                 Slowest: <AppText size="xs" weight="bold" color="ink">{labelOf(summary.slowest).replace(/^Loaded /, '')} · {formatMs(summary.slowest.durationMs ?? 0)}</AppText>
                 {summary.waking ? ' (the server was waking)' : ''}
+              </AppText>
+            )}
+            {view === 'phone' && queued !== null && (
+              <AppText size="xs" color="inkDim">
+                Reminders queued: <AppText size="xs" weight="bold" color="ink">{String(queued)}</AppText>
               </AppText>
             )}
           </View>

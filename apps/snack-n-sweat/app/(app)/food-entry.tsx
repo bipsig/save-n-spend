@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { BottomSheetModalProvider, BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import Card from '@/components/data/Card'
 import ItemEditSheet from '@/components/food/ItemEditSheet'
@@ -45,9 +45,12 @@ export default function FoodEntry() {
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const offline = useConnectivity((s) => s.offline)
   const { value: index, loading: tableLoading, error: tableError, load } = useFoodTable()
+  // A reminder tap opens on its own slot (SNW-54); otherwise the slot follows the time of day.
+  const { slot: asked } = useLocalSearchParams<{ slot?: string }>()
   const [draft, setDraft] = useState<MealDraft>(() => {
     const meal = takeEditing()
-    return meal ? draftFromMeal(meal) : newDraft(slotFor(new Date(), timeZone))
+    if (meal) return draftFromMeal(meal)
+    return newDraft(SLOTS.find((s) => s === asked) ?? slotFor(new Date(), timeZone))
   })
   const [read, setRead] = useState(draft.items.length > 0)
   const [editing, setEditing] = useState<DraftItem | null>(null)

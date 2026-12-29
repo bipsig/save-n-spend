@@ -15,6 +15,8 @@ import WhatsNewHost from '@/components/whatsNew/WhatsNewHost'
 import { boot } from '@/lib/boot'
 import { installGlobalErrorHandler, screenPattern, setCurrentScreen } from '@/lib/errorReporting'
 import { queryClient } from '@/lib/query/useApiQuery'
+// Loaded here so sign-out clears the reminders whichever screen it starts from.
+import '@/lib/reminderSchedule'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useColors } from '@/theme'
