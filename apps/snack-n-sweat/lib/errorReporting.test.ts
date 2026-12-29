@@ -56,7 +56,7 @@ test("reporting returns its Ref at once, sends the token when signed in, and nev
   const calls: { url: string; init: RequestInit }[] = [];
   let resolve!: () => void;
   const pending = new Promise<Response>((r) => { resolve = () => r(new Response("{}")); });
-  const ref = er.reportError(new Error("boom"), ((url: string, init: RequestInit) => { calls.push({ url, init }); return pending; }) as typeof fetch);
+  const ref = er.reportError(new Error("boom"), { send: ((url: string, init: RequestInit) => { calls.push({ url, init }); return pending; }) as typeof fetch });
   assert.match(ref, /^[2-9A-HJKMNP-Z]{6}$/);
   assert.equal(calls.length, 1, "sent before the reply");
   const headers = calls[0].init.headers as Record<string, string>;
@@ -65,8 +65,14 @@ test("reporting returns its Ref at once, sends the token when signed in, and nev
   assert.equal(JSON.parse(String(calls[0].init.body)).screen, "/progress");
   resolve();
 
-  assert.doesNotThrow(() => er.reportError(new Error("x"), (() => Promise.reject(new TypeError("offline"))) as typeof fetch));
-  assert.doesNotThrow(() => er.reportError(new Error("x"), (() => { throw new Error("sync"); }) as typeof fetch));
+  // The crash screen makes its Ref first and names its own screen.
+  const send = ((url: string, init: RequestInit) => { calls.push({ url, init }); return Promise.resolve(new Response("{}")); }) as typeof fetch;
+  assert.equal(er.reportError(new Error("boom"), { screen: "/crash-test", requestId: "ABC234", send }), "ABC234");
+  assert.equal((calls[1].init.headers as Record<string, string>)["X-Request-Id"], "ABC234");
+  assert.equal(JSON.parse(String(calls[1].init.body)).screen, "/crash-test");
+
+  assert.doesNotThrow(() => er.reportError(new Error("x"), { send: (() => Promise.reject(new TypeError("offline"))) as typeof fetch }));
+  assert.doesNotThrow(() => er.reportError(new Error("x"), { send: (() => { throw new Error("sync"); }) as typeof fetch }));
   await new Promise((r) => setTimeout(r, 0));
 });
 

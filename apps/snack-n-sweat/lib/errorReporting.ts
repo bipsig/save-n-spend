@@ -53,9 +53,18 @@ export const clientErrorBody = (error: unknown, screen: string, requestId: strin
   }
 }
 
+type ReportOptions = {
+  screen?: string
+  /** A Ref made ahead, so a screen can show it before the report goes. */
+  requestId?: string
+  send?: typeof fetch
+}
+
 /** Reports one error and returns the Ref it was filed under, for the crash screen to show. */
-export const reportError = (error: unknown, send: typeof fetch = fetch, screen: string = screenNow): string => {
-  const requestId = makeRequestId()
+export const reportError = (
+  error: unknown,
+  { screen = screenNow, requestId = makeRequestId(), send = fetch }: ReportOptions = {},
+): string => {
   const token = useSession.getState().tokens?.accessToken
   try {
     void send(`${BASE_URL}/diagnostics/client-errors`, {

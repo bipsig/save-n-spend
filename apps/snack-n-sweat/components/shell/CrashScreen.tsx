@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, Share, StyleSheet, View } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import GlowBackground from '@/components/shell/GlowBackground'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Icon from '@/components/ui/Icon'
+import { makeRequestId } from '@/lib/api/requestId'
 import { APP_VERSION_LABEL, currentScreen, reportError } from '@/lib/errorReporting'
 import { colors, spacing } from '@/theme'
 
@@ -28,8 +29,12 @@ type Props = {
 // fallback renders outside every provider. Report this joins with SNW-49.
 export default function CrashScreen({ error, onRetry, onHome, homeLabel, screen: thrownOn }: Props) {
   const [screen] = useState(() => thrownOn ?? currentScreen())
-  const [ref] = useState(() => reportError(error, undefined, screen))
+  const [ref] = useState(makeRequestId)
   const [open, setOpen] = useState(false)
+  // Sent from an effect: React may render this and throw that render away, which would report twice.
+  useEffect(() => {
+    reportError(error, { screen, requestId: ref })
+  }, [error, screen, ref])
 
   const share = () => {
     void Share.share({ message: `Snack n Sweat error · Ref ${ref} · on ${screen} · v${APP_VERSION_LABEL}` })
