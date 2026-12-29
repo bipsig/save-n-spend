@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api/error'
 import type { MeReply } from '@snack-n-sweat/types'
 import { consentCurrentFor } from '@/lib/notice'
 import { useSession } from '@/store/session'
+import { useRequestLog } from '@/store/requestLog'
 import { useSettings } from '@/store/settings'
 import { useWake } from '@/store/wake'
 
@@ -14,7 +15,7 @@ let running: Promise<void> | null = null
 
 const run = async (): Promise<void> => {
   if (useSession.getState().status === 'loading' && !useSession.getState().tokens) {
-    await Promise.all([useSession.getState().hydrate(), useSettings.getState().hydrate()])
+    await Promise.all([useSession.getState().hydrate(), useSettings.getState().hydrate(), useRequestLog.getState().hydrate()])
   }
   await useWake.getState().probe()
   if (!useSession.getState().tokens || useSession.getState().user) return
