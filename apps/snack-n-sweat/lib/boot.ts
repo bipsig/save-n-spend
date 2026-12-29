@@ -12,6 +12,7 @@ import { useReminders } from '@/store/reminders'
 import { useRequestLog } from '@/store/requestLog'
 import { useSettings } from '@/store/settings'
 import { useWake } from '@/store/wake'
+import { useTour } from '@/store/tour'
 import { useWhatsNew } from '@/store/whatsNew'
 
 let running: Promise<void> | null = null
@@ -22,7 +23,8 @@ const run = async (): Promise<void> => {
       useSession.getState().hydrate(),
       useSettings.getState().hydrate(),
       useRequestLog.getState().hydrate(),
-      useWhatsNew.getState().hydrate(),
+      // The tour reads whether this is a fresh install from the What's new store.
+      useWhatsNew.getState().hydrate().then(() => useTour.getState().hydrate()),
       useReminders.getState().hydrate(),
     ])
   }

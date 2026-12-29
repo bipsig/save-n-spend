@@ -1,6 +1,6 @@
 // When the post-update sheet may appear. Pure, so the rule is tested without React;
-// components/whatsNew/WhatsNewHost gathers the inputs. The tour (SNW-59) adds its own
-// condition when it lands.
+// components/whatsNew/WhatsNewHost gathers the inputs. The welcome tour (SNW-59) is signed out
+// and off the tabs, so `signedIn` and `onTabs` already keep the sheet off it.
 
 export interface SheetGate {
   /** The store is read and has a sheet for this version. */
