@@ -121,6 +121,13 @@ export default function Triage() {
       peek={false}
       strip={<StatusStrip fromCache={query.fromCache} />}
       onRefresh={query.refetch}
+      footer={selecting ? (
+        <Button
+          label={picked.length ? `Mark ${picked.length} fixed` : "Pick the reports a release fixed"}
+          disabled={!picked.length}
+          onPress={() => fixRef.current?.present()}
+        />
+      ) : undefined}
       actions={[
         { kind: "copy", label: "Copy open reports", onPress: () => void copyOpen() },
         { kind: "edit", label: selecting ? "Stop selecting" : "Select reports to mark fixed", onPress: toggleSelect, selected: selecting },
@@ -154,14 +161,6 @@ export default function Triage() {
           </AppText>
         </>
       )}
-      {selecting && (
-        <Button
-          label={picked.length ? `Mark ${picked.length} fixed` : "Pick the reports a release fixed"}
-          disabled={!picked.length}
-          onPress={() => fixRef.current?.present()}
-        />
-      )}
-
       <AppSheet
         ref={fixRef}
         footer={
