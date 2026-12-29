@@ -19,7 +19,7 @@ snw-api, the API of the Snack n Sweat app. The types for every request and reply
 | Bodies | Strict: an unknown field is 400 `invalid_input` ("This request had something the server didn't expect"). Bodies must be JSON (`Content-Type: application/json`), at most 1 MB. |
 | Lists | `?page` (from 1) and `?limit` (default 50, at most 100) → `{ items, page, limit, hasNextPage, total }`. Ranges are `?from&to`, inclusive, at most 92 days. |
 | Idempotency | Writes marked (I) take an optional `Idempotency-Key` (`[A-Za-z0-9_-]{1,255}`). The same key and body again gives the stored reply with `Idempotent-Replayed: true`. The same key with another body is 422 `idempotency_mismatch`. While the first is still running it is 409 `idempotency_in_progress` with `Retry-After`. Keys are per user and kept 90 days. |
-| Limits | Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export: 10 an hour per user. Reports: 5 sent a day per account (a replay or a refused one doesn't count). Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
+| Limits | Sign-up, sign-in, change password and delete account: 10 per IP per 15 minutes. Refresh and sign-out: 60 per IP per 15 minutes. Data routes: 120 reads and 30 writes a minute per user. Export (the file and the report): 10 an hour per user. Restore: 5 an hour per user, refused ones included. Reports: 5 sent a day per account (a replay or a refused one doesn't count). Food table: 10 full downloads an hour per user (a 304 is not counted). Over a limit: 429 `rate_limited` with `Retry-After`. |
 | Consent | While the user agreed to an older notice than `currentNotice`, data routes answer 403 `consent_update_required`. Open anyway: `/auth/*`, `GET /me`, `PUT /consent`, `DELETE /me`, `GET /export`, `GET /status`. |
 | Paused | While snw-api's database is not open, every route except `/snw/health` and `GET /status` answers 503 `paused` with `Retry-After: 5`. When the host has Snack n Sweat switched off, everything under `/snw` answers that 503. |
 
@@ -90,6 +90,14 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | PUT `/water/:day` (I) | `{ glasses }` (0–40) | `{ day, glasses }` | |
 | GET `/foods` | `If-None-Match` | `FoodTable` | The food table. `ETag: "foods-v1"`, `Cache-Control: private, max-age=86400`; 304 when unchanged. Signed in and behind the current notice, like every data route. |
 | GET `/export` | `?format=json\|csv` | a file | JSON: `{ app: "snack-n-sweat", version: 1 }` first (since batch 4, so a restore can tell the file apart; additive, an older reader ignores both), then `ExportFile`, plus `reports` (each report's kind, title, description, status, fixed in, reply, sent and replied times; never restored). CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
+
+## Restore from a file
+
+SNW-56, ruling Q11: a merge, never a replace. Save n Spend's restore wipes the account and loads the backup; this one only adds what the account lacks.
+
+| Route | Body / query | Reply | Notes |
+|---|---|---|---|
+| POST `/restore` (I) | a JSON export from GET `/export`, as is (at most 10 MB, 20,000 entries) | `{ added: { meals, workouts, weights, water, usualMeals, myFoods, goals: boolean }, skipped: { …the same six } }` | Chain: protect → requireConsent → restoreLimiter (5 an hour) → validate → withIdempotency. `app` must be `snack-n-sweat` (a newer `version` is refused); a file with neither `app` nor `version` is read as a 0.1.x export when it has `exportedAt` and `meals`. A Save n Spend backup (has `transactions` or `accounts`) gets 400 "That's a Save n Spend backup, not a Snack n Sweat export". Every entry is checked with the rules of the route that saves it (only its own fields are read; the file's `day`, `kcal`, burned estimate, ids and stamps are worked out again); one bad entry refuses the file with 400 "N entries in this file aren't valid, so nothing was added" and up to 20 `issues` (`meals.3`). Then: meals and workouts by `clientId`, weights and water by day (the account's value wins), usual meals by name (any case), your figures by key, goals only when the account never set any. Never read: the account's email, name, zone, the consent log, reports. The caps still hold (50 meals and 20 workouts a day, 30 usual meals, 500 figures): over one, 409 `limit_reached` and nothing is added. Everything goes in one transaction. Over 10 MB: 413 `body_too_large`. |
 
 ## Diagnostics
 

@@ -63,12 +63,20 @@ export const feedbackLimiter = rateLimit({
     keyGenerator: byUser, skipFailedRequests: true, handler: rateLimitHandler(MESSAGES.rateLimitedFeedback),
 });
 
+/** Restore from a file reads and checks a whole export: 5 an hour per account, refused ones
+ *  included (Save n Spend's restoreLimiter). */
+export const restoreLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: byUser, handler: rateLimitHandler(MESSAGES.rateLimitedRestore),
+});
+
 /** For tests: forget one user's counts. */
 export const resetUserLimits = (userId: string): void => {
     void userReads.resetKey(`user:${userId}`);
     void userWrites.resetKey(`user:${userId}`);
     void exportLimiter.resetKey(`user:${userId}`);
     void feedbackLimiter.resetKey(`user:${userId}`);
+    void restoreLimiter.resetKey(`user:${userId}`);
 };
 
 /** Refresh and sign-out: a phone refreshes about hourly, so this only stops a flood. 60 per IP per 15 minutes. */

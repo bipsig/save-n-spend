@@ -27,7 +27,12 @@ const app = express();
 app.use(cors({ exposedHeaders: ["X-Request-Id", "Idempotent-Replayed", "ETag"] }));
 app.use(helmet());
 app.use(requestLogger);
-app.use(express.json({ limit: "1mb" }));
+// 1 MB everywhere but a restore, whose body is a whole export: a heavy year is about 1 MB, so
+// 10 MB is about eight. One parser per request, so neither reads the body after the other.
+const RESTORE_PATH = "/api/v1/restore";
+const json = express.json({ limit: "1mb" });
+const restoreJson = express.json({ limit: "10mb" });
+app.use((req, res, next) => (req.path === RESTORE_PATH ? restoreJson : json)(req, res, next));
 app.use(requireJsonBody);
 
 // Answers as soon as the app is mounted, whether or not the database is open yet: the wake

@@ -8,7 +8,7 @@ This is the real order, as the code runs it.
 
 ```
 /snw                                    the app (src/app.ts, export default app)
-  cors → helmet → requestLogger → express.json (1 MB) → requireJsonBody
+  cors → helmet → requestLogger → express.json (1 MB; 10 MB for /api/v1/restore) → requireJsonBody
   ├─ GET /health                        liveness, before the database is open
   └─ /api                               routes/router.ts
        ├─ GET /v1/status                outside the gate
@@ -23,6 +23,7 @@ This is the real order, as the code runs it.
             ├─ POST /feedback           protect → requireConsent → refuseBlockedReporter → validate → withIdempotency → feedbackLimiter
             ├─ GET /feedback[/:id]      protect → requireConsent → userLimiter → validate
             ├─ /triage/feedback/*       protect → requireTriage (404 unless on SNW_TRIAGE_USER_IDS) → validate
+            ├─ POST /restore            protect → requireConsent → restoreLimiter → validate → withIdempotency → restoreService (one transaction)
             └─ data routes              dataRoute = protect → userLimiter → requireConsent
                                         → validate → withIdempotency (writes) → controller → service → model
                  └─ GET /foods          dataRoute → foodsLimiter → the table, read once (ETag, 304)
