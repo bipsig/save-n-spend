@@ -48,6 +48,9 @@ const walk = (stack: Layer[], prefix = ""): Route[] => stack.flatMap((layer): Ro
 
 const ROUTES = walk((app as unknown as { _router: { stack: Layer[] } })._router.stack);
 const isPublic = (r: Route) => PUBLIC.has(r.key);
+/** Triage reads every user's reports by design, behind TRIAGE_USER_IDS; test/http/triage.test.ts
+ *  covers who can reach them. The cross-user checks below skip them. */
+const isTriage = (r: Route) => r.path.startsWith("/api/v1/triage/");
 const isWrite = (r: Route) => r.method !== "GET";
 const params = (r: Route) => [...r.path.matchAll(/:(\w+)/g)].map((m) => m[1]);
 const BASE = "/api/v1";
@@ -58,12 +61,15 @@ const rel = (path: string) => (path.startsWith(BASE) ? path.slice(BASE.length) :
  * The only routes that answer without a token. Anything else that does is a failure.
  * - /health: Render's uptime ping and the app's wake poll, before anyone signs in.
  * - register, login: how a token is got.
+ * - refresh, logout: they take the refresh token, because the access token may have run out.
  * - client-errors: a crash can happen on the sign-in screen (capped per IP instead).
  */
 const PUBLIC = new Set([
     "GET /health",
     "POST /api/v1/auth/register",
     "POST /api/v1/auth/login",
+    "POST /api/v1/auth/refresh",
+    "POST /api/v1/auth/logout",
     "POST /api/v1/diagnostics/client-errors",
 ]);
 
@@ -72,8 +78,10 @@ const PUBLIC = new Set([
 type Ctx = {
     user: TestUser; bank: string; person: string; invest: string; cat: string; myCat: string; tx: string; bill: string;
     budget: string; goal: string; notification: string; trip: string; tripExpense: string; income: string; feedback: string; backup: Record<string, unknown>;
+    /** Refresh tokens of the user's own sessions, one per send: each refresh spends one. */
+    refreshTokens: string[];
 };
-type IdKey = Exclude<keyof Ctx, "user" | "backup">;
+type IdKey = Exclude<keyof Ctx, "user" | "backup" | "refreshTokens">;
 
 const iso = (daysFromNow = 0) => new Date(Date.now() + daysFromNow * 86_400_000).toISOString();
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -117,6 +125,13 @@ const seed = async (u: TestUser): Promise<Ctx> => {
     c.income = await created(u, "/cash-flow/income", { name: "Matrix salary", amount: 100_000, anchorDay: 28, account: bank });
     c.feedback = await created(u, "/feedback", report("Matrix report"));
     c.backup = (await u.send("GET", "/backup")).json.data;
+    c.refreshTokens = [];
+    for (let i = 0; i < 3; i++) {
+        const r = await u.send("POST", "/auth/login", { email: u.email, password: PASSWORD, session: true });
+        assert.equal(r.status, 200, r.text);
+        c.refreshTokens.push(r.json.data.refreshToken);
+    }
+    api.resetLimits();
     return c;
 };
 
@@ -156,6 +171,9 @@ const SPECS: Record<string, Spec> = {
     "POST /api/v1/auth/login": { body: (c) => ({ email: c.user.email, password: PASSWORD }) },
     "GET /api/v1/auth/me": {},
     "POST /api/v1/auth/change-password": { body: () => ({ currentPassword: PASSWORD, newPassword: "matrix-other-1" }) },
+    "POST /api/v1/auth/refresh": { body: (c) => ({ refreshToken: c.refreshTokens.shift() ?? "spent" }) },
+    "POST /api/v1/auth/logout": { body: () => ({ refreshToken: "not-one-of-ours" }) },
+    "POST /api/v1/auth/session": { body: () => ({}) },
 
     "GET /api/v1/users/me": {},
     "PATCH /api/v1/users/me": { body: () => ({ name: "Matrix renamed" }) },
@@ -359,6 +377,11 @@ const SPECS: Record<string, Spec> = {
     "GET /api/v1/feedback": {},
     "GET /api/v1/feedback/:id": {},
 
+    "GET /api/v1/triage/feedback": {},
+    "POST /api/v1/triage/feedback/fixed": { body: (c) => ({ ids: [c.feedback], fixedIn: "2.9.1" }) },
+    "GET /api/v1/triage/feedback/:id": {},
+    "PATCH /api/v1/triage/feedback/:id": { body: () => ({ ticket: 301 }) },
+
     "GET /api/v1/trips": {},
     "POST /api/v1/trips": {
         body: (c) => tripDraft(c),
@@ -453,6 +476,8 @@ before(async () => {
     await api.ready();
     a = await seed(await api.user("matrix-a"));
     b = await seed(await api.user("matrix-b"));
+    // b triages, so the /triage routes get past requireTriage to the checks below.
+    process.env.TRIAGE_USER_IDS = b.user.id;
 });
 
 const spec = (r: Route) => SPECS[r.key] ?? {};
@@ -514,7 +539,7 @@ test("signed out: every route but the allowlist is 401 with the error shape; the
 
 test("lists and reports: another user's records never appear in a GET", async () => {
     const theirs = [a.user.email, a.user.id, a.bank, a.person, a.invest, a.myCat, a.tx, a.bill, a.budget, a.goal, a.notification, a.trip, a.tripExpense, a.income, a.feedback];
-    for (const r of ROUTES.filter((x) => x.method === "GET" && !isPublic(x) && !params(x).length)) {
+    for (const r of ROUTES.filter((x) => x.method === "GET" && !isPublic(x) && !params(x).length && !isTriage(x))) {
         const res = await b.user.send("GET", rel(r.path));
         assert.equal(res.status, 200, `${r.key}: ${res.status} ${res.text.slice(0, 300)}`);
         for (const id of theirs) assert.ok(!res.text.includes(id), `${r.key} sends another user's ${id}`);
@@ -534,7 +559,7 @@ test("ids in the path: malformed and missing are 404 not_found, never a 400 or a
 
 test("another user's ids: 404 not_found on every route, and nothing of theirs changes", async () => {
     const before = await snapshot(a.user.id);
-    for (const r of ROUTES.filter((x) => params(x).length)) {
+    for (const r of ROUTES.filter((x) => params(x).length && !isTriage(x))) {
         const ps = params(r);
         // Every mix with at least one of theirs: (theirs, theirs), (mine, theirs), (theirs, mine).
         for (let mask = 1; mask < 2 ** ps.length; mask += 1) {

@@ -1,43 +1,28 @@
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import type { TextInputProps } from 'react-native'
 import { AppText } from '@/components/ui/AppText'
 import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
+import { StepButton } from '@/components/ui/Stepper'
 import { goalProblem, stepGoal, type GoalField } from '@/lib/goals'
-import { haptics } from '@/lib/haptics'
-import { spacing, touchTarget, useColors } from '@/theme'
+import { spacing } from '@/theme'
 
 type Props = {
   field: GoalField
   /** What's typed; empty is "not set". */
   text: string
   onChangeText: (text: string) => void
+  /** gorhom's BottomSheetTextInput when the stepper sits in a sheet. */
+  InputComponent?: React.ComponentType<TextInputProps>
 }
 
 // One goal: its label, − the field +, and the unit. Typed or stepped; the steps stay in the
 // server's bounds (lib/goals).
-export default function GoalStepper({ field, text, onChangeText }: Props) {
-  const c = useColors()
+export default function GoalStepper({ field, text, onChangeText, InputComponent }: Props) {
   const value = field.fromText(text)
   const problem = goalProblem(field, text)
-  const step = (dir: 1 | -1) => {
-    haptics.select()
-    onChangeText(field.toText(stepGoal(field, problem ? null : value, dir)))
-  }
-  const button = (dir: 1 | -1) => {
-    const atEnd = value !== null && !problem && (dir === 1 ? value >= field.max : value <= field.min)
-    return (
-      <Pressable
-        onPress={() => step(dir)}
-        disabled={atEnd}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel={`${dir === 1 ? 'More' : 'Less'}, ${field.label}`}
-        style={({ pressed }) => [styles.step, { backgroundColor: c.surface2, borderColor: c.fieldBorder }, (pressed || atEnd) && { opacity: 0.5 }]}
-      >
-        <AppText size="lg" weight="black" color="inkSecondary">{dir === 1 ? '+' : '−'}</AppText>
-      </Pressable>
-    )
-  }
+  const atEnd = (dir: 1 | -1) => value !== null && !problem && (dir === 1 ? value >= field.max : value <= field.min)
+  const step = (dir: 1 | -1) => onChangeText(field.toText(stepGoal(field, problem ? null : value, dir)))
   return (
     <View style={styles.wrap}>
       <View style={styles.head}>
@@ -45,7 +30,7 @@ export default function GoalStepper({ field, text, onChangeText }: Props) {
         <AppText size="xs" color="inkDim">{field.sub}</AppText>
       </View>
       <View style={styles.row}>
-        {button(-1)}
+        <StepButton dir={-1} label={field.label} onPress={() => step(-1)} disabled={atEnd(-1)} />
         <View style={styles.flex}>
           <Input
             value={text}
@@ -54,10 +39,11 @@ export default function GoalStepper({ field, text, onChangeText }: Props) {
             keyboardType={field.key === 'targetWeightG' ? 'decimal-pad' : 'number-pad'}
             accessibilityLabel={`${field.label}, ${field.unit}`}
             rightSlot={<AppText size="sm" color="inkDim">{field.unit}</AppText>}
+            InputComponent={InputComponent}
             style={styles.center}
           />
         </View>
-        {button(1)}
+        <StepButton dir={1} label={field.label} onPress={() => step(1)} disabled={atEnd(1)} />
       </View>
       {problem && (
         <View style={styles.problem}>
@@ -74,7 +60,6 @@ const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  step: { width: touchTarget, height: touchTarget, borderRadius: touchTarget / 2, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   problem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
 })

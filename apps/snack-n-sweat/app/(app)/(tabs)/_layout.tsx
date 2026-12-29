@@ -18,10 +18,12 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // As in Save n Spend: a tab switch is instant, the label 11/600, inactive in inkDim.
+        animation: 'none',
         tabBarActiveTintColor: c.primary,
-        tabBarInactiveTintColor: c.gray500,
-        tabBarStyle: { backgroundColor: c.tabBar, borderTopColor: c.line },
-        tabBarLabelStyle: { fontWeight: '700' },
+        tabBarInactiveTintColor: c.inkDim,
+        tabBarStyle: { backgroundColor: c.tabBar, borderTopColor: 'rgba(255,220,200,0.09)' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         sceneStyle: { backgroundColor: c.bg },
       }}
       screenListeners={{ tabPress: () => haptics.select() }}
@@ -32,7 +34,7 @@ export default function TabsLayout() {
           name={t.name}
           options={{
             title: t.title,
-            tabBarIcon: ({ focused }) => <Icon name={t.icon} size={24} color={focused ? 'primary' : 'gray500'} />,
+            tabBarIcon: ({ focused }) => <Icon name={t.icon} size={24} color={focused ? 'primary' : 'inkDim'} />,
           }}
         />
       ))}

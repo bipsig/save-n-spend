@@ -182,6 +182,8 @@ test("a write refetches what it changed on mounted screens, and marks the rest s
 test("which reads a write changes", () => {
   assert.equal(readsChangedBy("/transactions"), "all");
   assert.equal(readsChangedBy("/budgets/b1"), "all");
+  assert.deepEqual(readsChangedBy("/feedback"), ["feedback", "triage"], "a report moves no money");
+  assert.deepEqual(readsChangedBy("/triage/feedback/f1"), ["feedback", "triage"]);
   assert.equal(readsChangedBy("/trips/t1/import/commit"), "all");
   assert.deepEqual(readsChangedBy("/trips/t1/import/preview"), []);
   assert.equal(readsChangedBy("/users/me", { prefs: { timeZone: "Asia/Kolkata" } }), "all");

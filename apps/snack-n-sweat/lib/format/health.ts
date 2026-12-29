@@ -10,7 +10,7 @@ export type HealthKind =
   | 'kcal'
   /** target − eaten: "580 kcal left" or "120 kcal over" (words for the direction, not a sign). */
   | 'kcalLeft'
-  /** "About 290 kcal burned" on an entry; Today says it with `burnedLine`. */
+  /** "About 290 kcal burned" on an entry; Today's hero says it this way too. */
   | 'burned'
   /** grams: "71.4 kg". */
   | 'weight'
@@ -55,10 +55,6 @@ export const countText = (n: number, of: number | null, masked: boolean): string
   if (masked) return of === null ? '•' : '• of •'
   return of === null ? String(n) : `${n} of ${of}`
 }
-
-/** Today's line under the ring: shown beside the food figure, never taken off it (D7). */
-export const burnedLine = (kcal: number, masked: boolean): string =>
-  `Burned ${masked ? '•••' : `about ${groupDigits(Math.round(kcal))}`} kcal in workouts · estimate`
 
 /** What VoiceOver reads for a masked figure. */
 export const HIDDEN_LABEL = 'Hidden'

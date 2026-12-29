@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import type { Valid } from "../middleware/validate";
 import { createFeedbackSchemas, feedbackIdSchemas, listFeedbackSchemas } from "../schemas/feedbackSchema";
 import * as feedback from "../services/feedbackService";
+import { tellTriage } from "../services/triageService";
 import { AppError } from "../utils/AppError";
 import { notFound } from "../utils/messages";
 import * as reply from "../utils/response";
@@ -10,7 +11,10 @@ import * as reply from "../utils/response";
 
 export const createFeedback = async (req: Request, res: Response): Promise<void> => {
     const { body } = req.valid as Valid<typeof createFeedbackSchemas>;
-    reply.created(res, await feedback.createFeedback(req.user!.userId, body), "Report sent");
+    const created = await feedback.createFeedback(req.user!.userId, body);
+    // After the write, and never failing it: notifyUserId swallows its own errors.
+    await tellTriage(created);
+    reply.created(res, created, "Report sent");
 };
 
 export const listFeedback = async (req: Request, res: Response): Promise<void> => {

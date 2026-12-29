@@ -30,6 +30,11 @@ export const readsChangedBy = (path: string, body?: unknown): "all" | string[] =
     }
     case "recurring": // dismissing a suggestion
       return ["recurring"];
+    // Reports touch nothing about money: a sent one changes My reports (and Triage), a triage
+    // change changes both lists too.
+    case "feedback":
+    case "triage":
+      return ["feedback", "triage"];
     case "trips":
       return bare.endsWith("/import/preview") ? [] : "all";
     default:

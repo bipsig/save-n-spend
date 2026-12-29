@@ -4,6 +4,9 @@ type GlyphName = keyof typeof MaterialIcons.glyphMap
 
 // Every glyph the app uses, named by meaning. A screen asks for `meal`, never for a Material name.
 export const iconMap = {
+  // Brand mark (Logomark, wake gate)
+  logo: 'local-fire-department',
+
   // Tabs
   today: 'favorite',
   food: 'restaurant',
@@ -12,8 +15,10 @@ export const iconMap = {
 
   // Actions
   add: 'add',
+  remove: 'remove',
   close: 'close',
   back: 'chevron-left',
+  chevronLeft: 'chevron-left',
   chevronRight: 'chevron-right',
   check: 'check',
   edit: 'edit',
@@ -21,6 +26,10 @@ export const iconMap = {
   search: 'search',
   eye: 'visibility',
   eyeOff: 'visibility-off',
+  reorder: 'swap-vert',
+  doneAll: 'done-all',
+  download: 'file-download',
+  bell: 'notifications-none',
 
   // Things
   meal: 'restaurant',
@@ -28,7 +37,7 @@ export const iconMap = {
   weight: 'monitor-weight',
   water: 'water-drop',
   burned: 'local-fire-department',
-  streak: 'local-fire-department',
+  streak: 'whatshot',
   goals: 'flag',
   settings: 'settings',
   account: 'person-outline',
@@ -36,11 +45,13 @@ export const iconMap = {
   signOut: 'logout',
   info: 'info-outline',
   alert: 'error-outline',
+  warning: 'warning',
   offline: 'cloud-off',
   phone: 'smartphone',
   mail: 'mail-outline',
   export: 'ios-share',
   lock: 'lock-outline',
+  globe: 'public',
   boxOn: 'check-box',
   boxOff: 'check-box-outline-blank',
 

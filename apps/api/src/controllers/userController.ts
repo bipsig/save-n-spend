@@ -10,6 +10,8 @@ import { toDTO } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
 import { normalizeZone } from "../utils/timezone";
 import { reanchorDays } from "../services/storedDays";
+import { wipeSessions } from "../services/sessionService";
+import { canTriage } from "../middleware/userLists";
 
 // `protect` has already checked the user exists and isn't closed; this covers the moment
 // between that check and the handler.
@@ -22,7 +24,7 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
     throw signInAgain();
   }
 
-  reply.ok(res, toDTO(user), "Profile fetched");
+  reply.ok(res, { ...toDTO(user), canTriage: canTriage(String(user._id)) }, "Profile fetched");
 }
 
 /** The PATCH as one update document. Every field is its own dotted path, so two requests that
@@ -90,7 +92,7 @@ export const updateMe = async (req: Request, res: Response): Promise<void> => {
     throw signInAgain();
   }
 
-  reply.ok(res, toDTO(user), "Profile updated");
+  reply.ok(res, { ...toDTO(user), canTriage: canTriage(String(user._id)) }, "Profile updated");
 }
 
 // Deactivate the account. Nothing is erased.
@@ -103,6 +105,7 @@ export const updateMe = async (req: Request, res: Response): Promise<void> => {
 // What does happen immediately:
 //   - `deactivatedAt` is stamped, which makes `protect` turn every request with an existing
 //     token away, and drops it from the reminder job's sweep.
+//   - every refresh session is deleted, so no phone can renew its sign-in.
 //   - `pushToken` is unset, because a deactivated account must not keep sending
 //     notifications to a phone whose owner believes they left.
 //
@@ -116,7 +119,8 @@ export const deleteMe = async (req: Request, res: Response): Promise<void> => {
     throw signInAgain();
   }
 
-  user.deactivatedAt = new Date();
+  const cutoff = await wipeSessions(user._id);
+  user.deactivatedAt = cutoff;
   user.set("pushToken", undefined);
   // Every token ends here, this one too: signing in again (which reopens the account) is the
   // only way back (gaps row 42).

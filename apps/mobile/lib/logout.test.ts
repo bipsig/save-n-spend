@@ -13,9 +13,9 @@ test("the logout sheet names what hasn't synced and what is still in its undo wi
   assert.equal(logoutBody(0, 3), `The deletes you just made are sent first. ${LOGOUT_BASE}`);
 });
 
-const launch = (opts: { deleteFails?: boolean; flushFails?: boolean } = {}) => {
+const launch = (opts: { deleteFails?: boolean; flushFails?: boolean; refreshToken?: string; logoutFails?: boolean } = {}) => {
   const order: string[] = [];
-  const session = createStore(() => ({ user: { _id: "u1" }, signOut: async () => { order.push("signOut"); } }));
+  const session = createStore(() => ({ user: { _id: "u1" }, refreshToken: opts.refreshToken ?? null, signOut: async () => { order.push("signOut"); } }));
   fake("@/store/session", { useSession: session });
   fake("@/store/pendingDeletes", { usePendingDeletes: { getState: () => ({ flushAll: async () => { order.push("flush"); if (opts.flushFails) throw new Error("x"); } }) } });
   fake("@/lib/push", { detachPush: async () => { order.push("detachPush"); } });
@@ -24,7 +24,12 @@ const launch = (opts: { deleteFails?: boolean; flushFails?: boolean } = {}) => {
   fake("@/lib/zone", { deviceZone: () => "Asia/Kolkata" });
   fake("@/lib/api", {
     del: async (path: string) => { order.push(`DELETE ${path}`); if (opts.deleteFails) throw new Error("offline"); return null; },
-    patch: async () => null, post: async () => null,
+    patch: async () => null,
+    post: async (path: string, body: { refreshToken?: string }) => {
+      order.push(`POST ${path} ${body?.refreshToken ?? ""}`.trim());
+      if (opts.logoutFails) throw new Error("offline");
+      return null;
+    },
   });
   relaunch();
   return { profile: require("./profile") as typeof import("./profile"), order };
@@ -49,4 +54,13 @@ test("deleting the account goes the same way, and stays signed in when the delet
   const bad = launch({ deleteFails: true });
   await assert.rejects(bad.profile.deleteAccount());
   assert.deepEqual(bad.order, ["flush", "detachPush", "DELETE /users/me"]);
+});
+
+test("with a refresh session, logOut ends it on the server before signing out; offline still signs out", async () => {
+  const app = launch({ refreshToken: "r1" });
+  await app.profile.logOut();
+  assert.deepEqual(app.order, ["flush", "detachPush", "POST /auth/logout r1", "clearSeen u1", "clearFeedback u1", "signOut"]);
+  const offline = launch({ refreshToken: "r1", logoutFails: true });
+  await offline.profile.logOut();
+  assert.deepEqual(offline.order, ["flush", "detachPush", "POST /auth/logout r1", "clearSeen u1", "clearFeedback u1", "signOut"]);
 });

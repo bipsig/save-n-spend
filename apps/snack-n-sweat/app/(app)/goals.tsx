@@ -1,28 +1,40 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import Screen from '@/components/shell/Screen'
+import { useRef, useState } from 'react'
+import { StyleSheet } from 'react-native'
+import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
+import Card from '@/components/data/Card'
+import SettingsRow from '@/components/rows/SettingsRow'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import StatusStrip from '@/components/shell/StatusStrip'
 import GoalStepper from '@/components/goals/GoalStepper'
-import Sheet from '@/components/sheets/Sheet'
+import AppSheet from '@/components/sheets/AppSheet'
+import SheetFooter from '@/components/sheets/SheetFooter'
+import { usePresented } from '@/components/sheets/usePresented'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
-import Icon from '@/components/ui/Icon'
 import type { Goals, MeReply } from '@snack-n-sweat/types'
 import { messageOf } from '@/lib/api/error'
 import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
-import { EMPTY_GOALS, GOAL_FIELDS, goalText, parseGoal, type GoalField } from '@/lib/goals'
+import { EMPTY_GOALS, GOAL_FIELDS, goalText, parseGoal, type GoalField, type GoalKey } from '@/lib/goals'
+import type { IconName } from '@/lib/icons'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { saveGoals } from '@/lib/saveGoals'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
 import { toast } from '@/store/toast'
-import { radius, spacing, useColors } from '@/theme'
+import type { ChipTint } from '@/theme'
+import { spacing } from '@/theme'
+
+const CHIP: Record<GoalKey, { icon: IconName; tint: ChipTint }> = {
+  kcalTarget: { icon: 'meal', tint: 'orange' },
+  workoutsPerWeek: { icon: 'workout', tint: 'violet' },
+  targetWeightG: { icon: 'weight', tint: 'teal' },
+  waterGlasses: { icon: 'water', tint: 'blue' },
+}
 
 // More > Goals (design 2.7, mockup 06): the four goals as rows; each opens its stepper in a
 // sheet. Privacy mode masks the values; a tap on a masked row peeks first.
 export default function GoalsScreen() {
-  const c = useColors()
   const masked = usePrivacyMask()
   const paused = useConnectivity((s) => s.paused)
   const saved = useSession((s) => s.user?.goals)
@@ -60,49 +72,55 @@ export default function GoalsScreen() {
 
   const parsed = editing ? parseGoal(editing, text) : null
   const current = editing ? goals[editing.key] : null
+  const sheet = usePresented(editing !== null)
+  // The goal stays drawn while the sheet slides away after a save.
+  const lastField = useRef<GoalField | null>(null)
+  if (editing) lastField.current = editing
+  const sheetField = editing ?? lastField.current
   return (
-    <Screen title="Goals" back>
-      <StatusStrip fromCache={fromCache} />
-      <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line }]}>
-        {GOAL_FIELDS.map((field) => (
-          <Pressable
+    <ScreenScaffold title="Goals" back strip={<StatusStrip fromCache={fromCache} />}>
+      <Card padded={false} style={styles.group}>
+        {GOAL_FIELDS.map((field, i) => (
+          <SettingsRow
             key={field.key}
-            onPress={() => open(field)}
-            disabled={paused}
-            accessibilityRole="button"
+            kind="value"
+            first={i === 0}
+            icon={CHIP[field.key].icon}
+            tint={CHIP[field.key].tint}
+            label={field.label}
+            value={goalText(field, goals[field.key], masked)}
+            locked={paused}
             accessibilityLabel={`${field.label}, ${masked && goals[field.key] !== null ? HIDDEN_LABEL : goalText(field, goals[field.key], false)}`}
-            accessibilityHint={masked ? 'Shows the figures for a moment' : 'Opens it to change'}
-            style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
-          >
-            <AppText size="sm" weight="semibold" style={styles.flex}>{field.label}</AppText>
-            <AppText size="sm" weight="black" color={goals[field.key] === null ? 'inkDim' : 'ink'}>{goalText(field, goals[field.key], masked)}</AppText>
-            <Icon name="chevronRight" size={20} color="gray500" />
-          </Pressable>
+            onPress={() => open(field)}
+          />
         ))}
-      </View>
-      <AppText size="xs" color="inkDim">Your own numbers, set by you. Today and Progress show how you're doing against them. Change or clear them any time.</AppText>
+      </Card>
+      <AppText size="xs" color="inkDim" style={styles.note}>Your own numbers, set by you. Today and Progress show how you're doing against them. Change or clear them any time.</AppText>
 
-      <Sheet visible={editing !== null} onClose={() => setEditing(null)} label={editing?.label ?? 'Goal'}>
-        {editing && (
-          <>
-            <GoalStepper field={editing} text={text} onChangeText={setText} />
-            {error && <AppText size="sm" weight="bold" color="danger">{error}</AppText>}
-            <Button
-              label="Save goal"
-              onPress={() => parsed?.ok && void save(parsed.value)}
-              disabled={!parsed?.ok || parsed.value === current}
-              loading={busy}
-            />
-            {current !== null && <Button label="Clear this goal" variant="ghost" size="sm" onPress={() => void save(null)} disabled={busy} />}
-          </>
-        )}
-      </Sheet>
-    </Screen>
+      <AppSheet
+        ref={sheet}
+        onDismiss={() => setEditing(null)}
+        footer={
+          sheetField && (
+            <SheetFooter error={error}>
+              <Button
+                label="Save goal"
+                onPress={() => parsed?.ok && void save(parsed.value)}
+                disabled={!parsed?.ok || parsed.value === current}
+                loading={busy}
+              />
+              {current !== null && <Button label="Clear this goal" variant="ghost" size="sm" onPress={() => void save(null)} disabled={busy} />}
+            </SheetFooter>
+          )
+        }
+      >
+        {sheetField && <GoalStepper field={sheetField} text={text} onChangeText={setText} InputComponent={BottomSheetTextInput} />}
+      </AppSheet>
+    </ScreenScaffold>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  card: { borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52 },
+  group: { paddingVertical: 2 },
+  note: { paddingHorizontal: 2, marginTop: -spacing.sm },
 })

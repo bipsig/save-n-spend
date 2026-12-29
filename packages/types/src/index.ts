@@ -55,9 +55,37 @@ export interface IUser {
   currency: string
   pushToken?: string
   prefs: IUserPrefs
+  /** May triage reports (TRIAGE_USER_IDS on the server). Computed on each read, never stored. */
+  canTriage?: boolean
   createdAt?: string
   updatedAt?: string
 }
+
+/** A session's tokens (gaps row 249): sign-in with `session: true`, `/auth/refresh` and
+ *  `/auth/session`. The refresh token rotates on every refresh; send the newest one. */
+export interface AuthTokens {
+  accessToken: string
+  refreshToken: string
+  /** Seconds the access token lives. */
+  expiresIn: number
+}
+
+/** POST /auth/login. Without `session: true` (the 2.9.0 app) only `accessToken`, good for 7
+ *  days, and `userData` come back. */
+export interface LoginBody {
+  email: string
+  password: string
+  session?: true
+}
+export type LoginReply = { accessToken: string; userData: { name: string; email: string } } & Partial<Omit<AuthTokens, 'accessToken'>>
+
+/** POST /auth/refresh and POST /auth/logout. */
+export interface RefreshBody {
+  refreshToken: string
+}
+
+/** POST /auth/change-password: a session's phone keeps its refresh token and gets `expiresIn`. */
+export type ChangePasswordReply = Pick<AuthTokens, 'accessToken'> & Partial<Pick<AuthTokens, 'expiresIn'>>
 
 export interface IAccount {
   _id: string
@@ -603,7 +631,7 @@ export type NotificationType =
 export interface NotificationLink {
   // 'accounts' is local-only — the on-device owed-money nudge is the sole source of it, so
   // the server never writes this value; see rescheduleLocalNotifications.
-  screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments' | 'transaction' | 'feedback'
+  screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments' | 'transaction' | 'feedback' | 'triage'
   id?: string
 }
 
@@ -679,6 +707,28 @@ export interface IFeedback {
   /** When `status` last changed, or null while it is still `received`. */
   statusChangedAt: string | null
   createdAt: string
+}
+
+/** A report as triage sees it: who sent it, and the tracking row it became. */
+export interface ITriageFeedback extends IFeedback {
+  reporter: { name: string; email: string } | null
+  /** The gaps.md row, `SNS-<ticket>`. */
+  ticket: number | null
+}
+
+export type TriageFilter = 'open' | 'looking' | 'closed' | 'all'
+
+export interface TriageList extends Paginated<ITriageFeedback> {
+  /** Reports waiting (Received or Looking at it), for the Open chip. */
+  open: number
+}
+
+/** PATCH /triage/feedback/:id. `fixed` needs `fixedIn`; `wontDo` needs a reply. */
+export interface TriageUpdateBody {
+  status?: FeedbackStatus
+  fixedIn?: string | null
+  reply?: string | null
+  ticket?: number | null
 }
 
 // The one shape every paged list answers with (2.8.0 on). `page` is 1-based; `total` counts

@@ -281,8 +281,13 @@ hidden Diagnostics screen.
 
 ## Authentication
 
-Registration and login return a JWT that is valid for 7 days. Every other route
-is wrapped in `protect` (`middleware/authMiddleware.ts`), which expects:
+Login with `session: true` (the app since gaps row 249) returns a JWT valid for
+1 hour and a refresh token valid for 30 days from its last use; `POST
+/auth/refresh` swaps the refresh token for a new pair, and a replayed one ends
+its session (`services/sessionService.ts`, collection `sessions`). Registration,
+and login without `session` (the 2.9.0 app), return a JWT valid for 7 days and
+no refresh token. Every other route is wrapped in `protect`
+(`middleware/authMiddleware.ts`), which expects:
 
 ```
 Authorization: Bearer <token>
@@ -297,10 +302,15 @@ one yields `401 Invalid or expired token`.
 (20 sent reports a day), so it sits after `protect`. The API sets `trust proxy 1` so the limiter keys
 off the real client IP rather than the hosting proxy's.
 
-On the client, the token lives in `store/session.ts`, persisted with
-expo-secure-store and hydrated synchronously on boot. `lib/api.ts` reads it per
-request, and signs the user out automatically on any 401 outside `/auth/*` —
-which is what returns them to the login screen.
+On the client, the access and refresh tokens live in `store/session.ts`,
+persisted with expo-secure-store and hydrated on boot. `lib/api.ts` reads the
+access token per request. On a 401 (outside sign-in, sign-up and the refresh
+routes) it refreshes once, with one refresh in flight for every waiting request,
+and sends the request again. Only a refused refresh signs the user out, which is
+what returns them to the login screen; a refresh with no answer leaves them
+signed in on saved copies. A 7-day token with no refresh token is moved to a
+session at boot (`POST /auth/session`), and until then a 401 outside `/auth/*`
+signs out as before.
 
 ### Deactivated accounts
 
@@ -1205,7 +1215,7 @@ Set these in `apps/api/.env`.
 | `DISABLE_REMINDERS` | No | `true` stops `startReminderJob` from scheduling. Set it on any instance that shares a database with another one, and locally, so a dev run cannot notify real users. |
 | `EXPO_ACCESS_TOKEN` | No | Required only once push security is enabled in the Expo project. Without it the SDK sends unauthenticated, which works until then. |
 | `FEEDBACK_BLOCKED_USER_IDS` | No | Comma-separated account ids that may not send reports (`POST /feedback` answers 403 `forbidden`); everything else keeps working for them. Read on every request (`middleware/userLists.ts`), so a change on Render needs no release. Unset or empty lists nobody. |
-| `TRIAGE_USER_IDS` | No | Comma-separated account ids that may triage reports, same format and reading. Used from FB-T3 (triage); unset means nobody can. |
+| `TRIAGE_USER_IDS` | No | Comma-separated account ids that may triage reports (`/triage/*`, `canTriage` on the user, the Triage row in Settings), same format and reading. Others get 404 on every triage route. Unset means nobody can. |
 
 There is no `MONGO_URI`. `config/db.ts` assembles the connection string from
 `DB_USERNAME` and `DB_PASSWORD` against a fixed cluster host, then selects the

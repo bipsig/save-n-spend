@@ -6,6 +6,7 @@ import { inTransaction } from "../utils/inTransaction";
 import { MESSAGES } from "../utils/messages";
 import { paginate } from "../utils/paginate";
 import { makeRequestId } from "../utils/requestId";
+import { canTriage } from "../middleware/userLists";
 
 /** Reports a user may have waiting (Received or Looking at it) before a new one is refused. */
 export const OPEN_CAP = 50;
@@ -41,7 +42,8 @@ export const createFeedback = async (userId: string, body: CreateFeedbackBody): 
 
     // shortcut: counted before the write, so two reports sent at the same moment can land one
     // over the cap; harmless at 50.
-    if (await Feedback.countDocuments({ userId: uid, status: { $in: OPEN_STATUSES } }) >= OPEN_CAP) {
+    // Triage accounts are exempt: their test reports and notes to self shouldn't hit it.
+    if (!canTriage(userId) && await Feedback.countDocuments({ userId: uid, status: { $in: OPEN_STATUSES } }) >= OPEN_CAP) {
         throw AppError.conflict(MESSAGES.feedbackOpenCap);
     }
     if (body.followsUp && !(await Feedback.exists({ _id: body.followsUp, userId: uid }))) {

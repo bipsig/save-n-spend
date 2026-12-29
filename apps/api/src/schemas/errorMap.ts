@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
     status: "Status", confirm: "Confirmation", kind: "Kind", parent: "Parent category", transactionIds: "Payments",
     message: "Report", stack: "Report", screen: "Report", requestId: "Report", appVersion: "Report",
     body: "Description", followsUp: "The report this adds to", crashRef: "Report",
+    fixedIn: "Fixed in", reply: "Reply", ticket: "Ticket",
     "context.appVersion": "Device details", "context.build": "Device details", "context.os": "Device details", "context.model": "Device details",
     "context.timeZone": "Device details", "context.deviceTimeZone": "Device details", "context.fromScreen": "Device details",
     "context.recentRefs": "Device details", "context.privacyMode": "Device details", "context.offline": "Device details", context: "Device details",

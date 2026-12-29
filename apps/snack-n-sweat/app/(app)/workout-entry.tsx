@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
+import Card from '@/components/data/Card'
+import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import Caps from '@/components/ui/Caps'
 import Chip from '@/components/ui/Chip'
 import Icon from '@/components/ui/Icon'
+import Input from '@/components/ui/Input'
+import OptionTile from '@/components/ui/OptionTile'
+import PressableScale from '@/components/ui/PressableScale'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import { request } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
@@ -15,22 +20,17 @@ import { takeEditingWorkout } from '@/lib/workout/editing'
 import { todayIn } from '@/lib/days'
 import { usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
-import type { IconName } from '@/lib/icons'
 import { makeIdempotencyKey, sendKeyed } from '@/lib/idempotency'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useActivityTable } from '@/lib/tables'
 import { burnedPreview, effortDoesNotChange, KINDS, MINUTE_CHIPS, SPORTS } from '@/lib/workout/burned'
+import { KIND_LOOK } from '@/lib/workout/kindLook'
 import { useSession } from '@/store/session'
-import { caps, radius, spacing, useColors } from '@/theme'
-
-const KIND_ICON: Record<WorkoutKind, IconName> = {
-  walk: 'walk', run: 'run', cycle: 'cycle', gym: 'workout', yoga: 'yoga', swim: 'swim', sport: 'sport', other: 'more',
-}
+import { spacing } from '@/theme'
 
 // Add a workout (design 2.6, mockup 05). The burned estimate is shown beside the food figure,
 // never taken off it (D7); with no weight there is no estimate, and the workout saves anyway.
 export default function WorkoutEntry() {
-  const c = useColors()
   const masked = usePrivacyMask()
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const { value: table, load } = useActivityTable()
@@ -78,114 +78,104 @@ export default function WorkoutEntry() {
   }
 
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: c.bg }]}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close" style={[styles.round, { backgroundColor: c.surface2 }]}>
-          <Icon name="close" size={22} />
-        </Pressable>
-        <AppText size="lg" weight="black" accessibilityRole="header">{editing ? 'Edit workout' : 'Add a workout'}</AppText>
+    <ScreenScaffold
+      title={editing ? 'Edit workout' : 'Add a workout'}
+      back="close"
+      footer={
+        <>
+          <Button label={`Save workout · ${minutes} min`} onPress={() => void save()} disabled={!valid} loading={busy} />
+          {editing && (
+            <Button
+              label="Delete workout"
+              variant="dangerGhost"
+              size="sm"
+              disabled={busy}
+              onPress={() => {
+                deleteWorkout(editing)
+                router.back()
+              }}
+            />
+          )}
+          {day?.workouts.goal && !editing ? (
+            <AppText size="xs" color="inkDim" style={styles.center}>{masked ? 'Workouts this week hidden' : `${day.workouts.week} of ${day.workouts.goal} this week before this one`}</AppText>
+          ) : null}
+        </>
+      }
+    >
+      <View style={styles.kinds}>
+        {KINDS.map((k) => (
+          <OptionTile
+            key={k.kind}
+            label={k.label}
+            icon={KIND_LOOK[k.kind].icon}
+            tint={KIND_LOOK[k.kind].tint}
+            selected={k.kind === kind}
+            onPress={() => { haptics.select(); setKind(k.kind) }}
+          />
+        ))}
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.kinds}>
-          {KINDS.map((k) => {
-            const on = k.kind === kind
-            return (
-              <Pressable
-                key={k.kind}
-                onPress={() => { haptics.select(); setKind(k.kind) }}
-                accessibilityRole="button"
-                accessibilityLabel={k.label}
-                accessibilityState={{ selected: on }}
-                style={[styles.kind, { backgroundColor: on ? c.primarySoft : c.card, borderColor: on ? c.primary : c.line }]}
-              >
-                <Icon name={KIND_ICON[k.kind]} size={22} color={on ? 'primary' : 'inkSecondary'} />
-                <AppText size="xs" weight="bold" color={on ? 'primary' : 'ink'}>{k.label}</AppText>
-              </Pressable>
-            )
-          })}
+      {kind === 'sport' && (
+        <View style={styles.chips}>
+          {SPORTS.map((s) => <Chip key={s.sport} label={s.label} size="sm" selected={sport === s.sport} onPress={() => setSport(s.sport)} />)}
         </View>
-        {kind === 'sport' && (
-          <View style={styles.chips}>
-            {SPORTS.map((s) => <Chip key={s.sport} label={s.label} size="sm" selected={sport === s.sport} onPress={() => setSport(s.sport)} />)}
-          </View>
-        )}
+      )}
 
-        <AppText weight="bold" color="inkDim" style={[caps.md, styles.caps]}>Minutes</AppText>
+      <View style={styles.section}>
+        <Caps header>Minutes</Caps>
         <View style={styles.chips}>
           {MINUTE_CHIPS.map((m) => <Chip key={m} label={String(m)} size="sm" selected={!custom && minutes === m} onPress={() => { setCustom(false); setMinutes(m) }} />)}
           <Chip label="Other..." size="sm" selected={custom} onPress={() => setCustom(true)} />
         </View>
         {custom && (
-          <TextInput
+          <Input
             value={String(minutes)}
             onChangeText={(v) => setMinutes(Math.min(600, Number(v.replace(/\D/g, '')) || 0))}
             keyboardType="number-pad"
             accessibilityLabel="Minutes"
-            style={[styles.input, { color: c.ink, borderColor: c.fieldBorder, backgroundColor: c.card }]}
+            rightSlot={<AppText size="sm" color="inkDim">min</AppText>}
           />
         )}
+      </View>
 
-        <AppText weight="bold" color="inkDim" style={[caps.md, styles.caps]}>Effort</AppText>
+      <View style={styles.section}>
+        <Caps header>Effort</Caps>
         <SegmentedControl
           segments={[{ key: 'easy', label: 'Easy' }, { key: 'moderate', label: 'Moderate' }, { key: 'hard', label: 'Hard' }]}
           value={effort}
           onChange={setEffort}
           accessibilityLabel="Effort"
         />
-        {sameForEveryEffort && sport && <AppText size="xs" color="gray700">Effort doesn't change the estimate for {SPORTS.find((s) => s.sport === sport)?.label.toLowerCase()}.</AppText>}
-
-        {preview && (
-          <View style={[styles.estimate, { backgroundColor: c.card, borderColor: preview.kind === 'estimate' ? c.primary : c.line }]} accessible={preview.kind !== 'needs-weight'} accessibilityLabel={preview.kind === 'estimate' ? preview.spoken : preview.line}>
-            <Icon name={preview.kind === 'needs-weight' ? 'weight' : 'burned'} size={22} color="primary" />
-            <View style={styles.flex}>
-              <AppText size="sm" weight="black">
-                {preview.line}
-                {preview.kind === 'estimate' && <AppText size="xs" weight="bold" color="inkDim"> · estimate</AppText>}
-              </AppText>
-              {preview.kind === 'estimate' && <AppText size="xs" color="gray700">{preview.under}</AppText>}
-              {preview.kind === 'needs-weight' && <AppText size="xs" color="gray700">The workout saves without it.</AppText>}
-            </View>
-            {preview.kind === 'needs-weight' && (
-              <Pressable onPress={() => router.push('/add-weight')} accessibilityRole="link" accessibilityLabel="Add weight" hitSlop={8}>
-                <AppText size="sm" weight="bold" color="primary">Add weight</AppText>
-              </Pressable>
-            )}
-          </View>
-        )}
-        {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
-      </ScrollView>
-      <View style={styles.footer}>
-        <Button label={`Save workout · ${minutes} min`} onPress={() => void save()} disabled={!valid} loading={busy} />
-        {editing && (
-          <Button
-            label="Delete workout"
-            variant="secondary"
-            disabled={busy}
-            onPress={() => {
-              deleteWorkout(editing)
-              router.back()
-            }}
-          />
-        )}
-        {day?.workouts.goal && !editing ? (
-          <AppText size="xs" color="inkDim" style={styles.center}>{masked ? 'Workouts this week hidden' : `${day.workouts.week} of ${day.workouts.goal} this week before this one`}</AppText>
-        ) : null}
+        {sameForEveryEffort && sport && <AppText size="xs" color="inkDim">Effort doesn't change the estimate for {SPORTS.find((s) => s.sport === sport)?.label.toLowerCase()}.</AppText>}
       </View>
-    </SafeAreaView>
+
+      {preview && (
+        <Card style={styles.estimate} accessible={preview.kind !== 'needs-weight'} accessibilityLabel={preview.kind === 'estimate' ? preview.spoken : preview.line}>
+          <Icon name={preview.kind === 'needs-weight' ? 'weight' : 'burned'} size={18} containerSize={38} containerRadius={12} container="square" gradient="amber" />
+          <View style={styles.flex}>
+            <AppText size="sm" weight="black">
+              {preview.line}
+              {preview.kind === 'estimate' && <AppText size="xs" weight="bold" color="inkDim"> · estimate</AppText>}
+            </AppText>
+            {preview.kind === 'estimate' && <AppText size="xs" color="inkDim">{preview.under}</AppText>}
+            {preview.kind === 'needs-weight' && <AppText size="xs" color="inkDim">The workout saves without it.</AppText>}
+          </View>
+          {preview.kind === 'needs-weight' && (
+            <PressableScale onPress={() => router.push('/add-weight')} scaleTo={0.9} accessibilityRole="link" accessibilityLabel="Add weight" hitSlop={8}>
+              <AppText size="sm" weight="bold" color="primary">Add weight</AppText>
+            </PressableScale>
+          )}
+        </Card>
+      )}
+      {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
+    </ScreenScaffold>
   )
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, minHeight: 52 },
-  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: spacing.xl, paddingTop: spacing.sm, gap: spacing.md },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  kind: { width: '23%', flexGrow: 1, alignItems: 'center', gap: 2, borderWidth: 1, borderRadius: radius.md, paddingVertical: spacing.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  caps: { textTransform: 'uppercase', marginTop: spacing.xs },
-  input: { borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, fontSize: 18, fontWeight: '700' },
-  estimate: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderWidth: 1.5, borderRadius: radius.md, padding: spacing.md },
-  footer: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md, gap: spacing.sm },
+  section: { gap: spacing.sm },
+  estimate: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
   center: { textAlign: 'center' },
 })

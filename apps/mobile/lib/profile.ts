@@ -1,4 +1,4 @@
-import type { IUser, IUserPrefs, INotificationPrefs } from "@save-n-spend/types";
+import type { ChangePasswordReply, IUser, IUserPrefs, INotificationPrefs, RefreshBody } from "@save-n-spend/types";
 import { del, patch, post } from "@/lib/api";
 import { deviceZone } from "@/lib/zone";
 import { useSession } from "@/store/session";
@@ -34,9 +34,10 @@ export const updatePrefs = async (prefs: PrefsPatch): Promise<IUser> =>
   applyUser(await patch<IUser>("/users/me", { prefs }));
 
 // Since 2.8.6 a password change ends every other login and answers with a fresh token for
-// this phone, kept like a sign-in's. An older API answers null; the current token stays.
+// this phone, kept like a sign-in's; its refresh token stays. An older API answers null; the
+// current token stays.
 export const changePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
-  const data = await post<{ accessToken?: string } | null>("/auth/change-password", { currentPassword, newPassword });
+  const data = await post<ChangePasswordReply | null>("/auth/change-password", { currentPassword, newPassword });
   if (data?.accessToken) await useSession.getState().signIn(data.accessToken);
 };
 
@@ -54,6 +55,12 @@ export const logOut = async ({ deleteAccount = false }: { deleteAccount?: boolea
   await usePendingDeletes.getState().flushAll().catch(() => {});
   await detachPush().catch(() => {});
   if (deleteAccount) await del<null>("/users/me");
+  // Ends this phone's refresh session on the server; offline, it runs out by itself.
+  const refreshToken = useSession.getState().refreshToken;
+  if (refreshToken) {
+    const body: RefreshBody = { refreshToken };
+    await post("/auth/logout", body, { invalidate: false }).catch(() => {});
+  }
   // What this phone kept as seen for the account (gaps row 185) goes with it.
   const userId = useSession.getState().user?._id;
   if (userId) await clearPerUser(userId).catch(() => {});
