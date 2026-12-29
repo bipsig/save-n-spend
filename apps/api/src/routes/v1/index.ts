@@ -20,6 +20,7 @@ import diagnosticsRoutes from "./diagnosticsRoutes";
 import tripRoutes from "./tripRoutes";
 import coverRoutes from "./coverRoutes";
 import feedbackRoutes from "./feedbackRoutes";
+import triageRoutes from "./triageRoutes";
 
 const router = Router();
 
@@ -44,5 +45,6 @@ router.use ('/diagnostics', diagnosticsRoutes);
 router.use ('/trips', tripRoutes);
 router.use ('/cover', coverRoutes);
 router.use ('/feedback', feedbackRoutes);
+router.use ('/triage', triageRoutes);
 
 export default router;

@@ -1609,8 +1609,9 @@ plus `unread`.
 `type` is one of `billReminder`, `billOverdue`, `budgetWarning`,
 `budgetExceeded`, `goalMilestone`, `goalDeadline`, `dailySummary`,
 `weeklySummary`, `monthlySummary`, `revalueInvestments`, `recurringFound`,
-`returnWindow`, `warrantyEnding`, `feedbackUpdate` (`NotificationType`). Nothing raises
-`feedbackUpdate` yet; triage (FB-T3) will, with `link: { screen: "feedback", id }`.
+`returnWindow`, `warrantyEnding`, `feedbackUpdate` (`NotificationType`). `feedbackUpdate` is a
+report's answer (link `{ screen: "feedback", id }`) or, for a triage account, a new report (link
+`{ screen: "triage", id }`); see [Triage](#triage).
 
 `link` is `{ screen, id? }` and is what the row opens when tapped. A
 notification with no `link` is informational and navigates nowhere. `pushedAt`
@@ -3255,7 +3256,45 @@ malformed, missing or someone else's.
 | `createdAt` | string | ISO instant. |
 
 `userId` and the internal `ticket` (the tracking row) are never returned. Status and reply are
-set by triage (FB-T3); until then every report stays `received`.
+set by triage, below.
+
+A new report raises a `feedbackUpdate` notification for each account on `TRIAGE_USER_IDS`:
+`New bug report` / `New idea` / `New report`, body `Open Triage to read it`, link
+`{ screen: "triage", id }`, dedupe key `feedback:<id>:new`. A triage account is exempt from the
+50-open cap.
+
+### Triage
+
+Every route is `protect` → `requireTriage`. `requireTriage` answers anyone whose id is not in
+`TRIAGE_USER_IDS` (read per request; unset lists nobody) with `404` `route_not_found`, the
+answer an unknown route gets, so the routes aren't advertised. Triage is the only cross-user
+read in the API. `GET /auth/me`, `GET /users/me` and `PATCH /users/me` carry `canTriage`
+(computed, never stored), which shows the Triage row in Settings.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/triage/feedback` | Query `status` (`open` default, `looking`, `closed`, `all`), `kind`, `page`, `limit` (≤ 100, default 50). Waiting reports oldest first; `closed` and `all` newest first. Returns `Paginated<ITriageFeedback>` plus `open` (reports waiting). |
+| `GET` | `/triage/feedback/{id}` | One report with `reporter: { name, email }` and `ticket`. |
+| `PATCH` | `/triage/feedback/{id}` | Strict body: `status`, `fixedIn` (`X.Y.Z`), `reply` (≤ 1000), `ticket` (row number). Title, description and context can't be changed. |
+| `POST` | `/triage/feedback/fixed` | Strict body `{ ids (1–50), fixedIn }`. Reports still waiting become `fixed`; answered or unknown ids are skipped. Returns `{ updated, skipped }`. |
+
+`fixed` without a version is `400` `invalid_input` on `fixedIn`, `Say which version it's fixed
+in`; `wontDo` without a reply is `400` on `reply`, `Add a reply so they know why`. Leaving
+`fixed` clears `fixedIn`. A status change (or a new `fixedIn`) sets `statusChangedAt`; a changed
+reply sets `repliedAt`. Either one sends the reporter a `feedbackUpdate` notification, link
+`{ screen: "feedback", id }`, dedupe key `feedback:<id>:<status>:<time>`, so saving the same
+values again sends nothing. The words never include what the reporter typed:
+
+| Change | Title | Body |
+|---|---|---|
+| `looking` | `We're looking at your bug report` | `Open My reports to see it` |
+| `fixed` | `Your bug report is fixed in 2.9.1` (an idea: `Your idea is in 2.9.1`) | `Update from What's new to get it` |
+| `wontDo`, or a new reply with any other change (back to `received` included) | `Sagnik replied to your bug report` | `Open My reports to read it` |
+
+Going back to `received` without a reply sends nothing.
+(`idea` and `report` replace `bug report` for those kinds.) An app older than 2.9.1, or one that
+sends no `X-App-Version`, gets `feedbackUpdate` rows in `GET /notifications` as
+`type: "billReminder"`, words unchanged: the 2.9.0 feed has no look for the new type.
 
 ## Diagnostics
 

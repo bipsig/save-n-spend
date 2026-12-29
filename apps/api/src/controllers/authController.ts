@@ -15,6 +15,7 @@ import { toDTO } from '../utils/dto';
 import Account from '../models/Account';
 import { defaultCategories } from '../data/defaultCategories';
 import Category from '../models/Category';
+import { canTriage } from '../middleware/userLists';
 
 const EMAIL_TAKEN = "An account with this email already exists. Sign in instead";
 const WRONG_CREDENTIALS = "That email and password don't match";
@@ -192,7 +193,7 @@ export const me = async (req: Request, res: Response): Promise<void> => {
     throw signInAgain();
   }
 
-  reply.ok(res, toDTO(user), "User fetched");
+  reply.ok(res, { ...toDTO(user), canTriage: canTriage(String(user._id)) }, "User fetched");
 }
 
 export const changePassword = async (req: Request, res: Response): Promise<void> => {

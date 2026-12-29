@@ -501,6 +501,16 @@ const SettingsScreen = () => {
           tag={showNewTag ? <Badge size="sm" tone="neutral" label="New" /> : undefined}
           onPress={() => router.push("/whats-new")}
         />
+        {user?.canTriage && (
+          <SettingsRow
+            kind="nav"
+            icon="triage"
+            tint="indigo"
+            label="Triage"
+            sub="Reports from everyone, to answer"
+            onPress={() => router.push("/triage")}
+          />
+        )}
         {diagnostics && (
           <SettingsRow
             kind="nav"

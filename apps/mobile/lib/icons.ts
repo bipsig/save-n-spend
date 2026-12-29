@@ -82,6 +82,9 @@ export const iconMap = {
   list: 'list',
   inbox: 'inbox',
   layers: 'layers',
+  checkCircle: 'check-circle',
+  circle: 'radio-button-unchecked',
+  triage: 'fact-check',
   logout: 'logout',
   star: 'star-border',
 

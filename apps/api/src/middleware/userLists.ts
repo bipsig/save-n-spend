@@ -16,3 +16,13 @@ export const refuseBlockedReporter = (req: Request, _res: Response, next: NextFu
     if (isListed("FEEDBACK_BLOCKED_USER_IDS", req.user?.userId)) return next(AppError.forbidden(MESSAGES.feedbackBlocked));
     next();
 };
+
+/** May this user triage reports? Account ids in TRIAGE_USER_IDS; nobody when it is unset. */
+export const canTriage = (userId: string | undefined): boolean => isListed("TRIAGE_USER_IDS", userId);
+
+/** After `protect` on every /triage route: anyone not on TRIAGE_USER_IDS gets the answer an
+ *  unknown route gets, so the routes aren't advertised. Triage is the one cross-user read. */
+export const requireTriage = (req: Request, _res: Response, next: NextFunction): void => {
+    if (!canTriage(req.user?.userId)) return next(new AppError(404, MESSAGES.routeNotFound, { code: "route_not_found" }));
+    next();
+};

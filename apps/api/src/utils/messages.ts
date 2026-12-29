@@ -36,6 +36,8 @@ export const MESSAGES = {
     feedbackBadScreen: "Screen isn't one of the options",
     feedbackBadCrashRef: "The error Ref isn't valid",
     feedbackBadFollowsUp: "The report this adds to isn't valid",
+    feedbackWontDoNeedsReply: "Add a reply so they know why",
+    feedbackFixedNeedsVersion: "Say which version it's fixed in",
     idempotencyInProgress: "This is still being saved. Wait a moment and try again",
     idempotencyMismatch: "This doesn't match what was sent before. Please update the app",
     alreadySaved: "This was already saved",

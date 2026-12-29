@@ -48,6 +48,9 @@ const walk = (stack: Layer[], prefix = ""): Route[] => stack.flatMap((layer): Ro
 
 const ROUTES = walk((app as unknown as { _router: { stack: Layer[] } })._router.stack);
 const isPublic = (r: Route) => PUBLIC.has(r.key);
+/** Triage reads every user's reports by design, behind TRIAGE_USER_IDS; test/http/triage.test.ts
+ *  covers who can reach them. The cross-user checks below skip them. */
+const isTriage = (r: Route) => r.path.startsWith("/api/v1/triage/");
 const isWrite = (r: Route) => r.method !== "GET";
 const params = (r: Route) => [...r.path.matchAll(/:(\w+)/g)].map((m) => m[1]);
 const BASE = "/api/v1";
@@ -374,6 +377,11 @@ const SPECS: Record<string, Spec> = {
     "GET /api/v1/feedback": {},
     "GET /api/v1/feedback/:id": {},
 
+    "GET /api/v1/triage/feedback": {},
+    "POST /api/v1/triage/feedback/fixed": { body: (c) => ({ ids: [c.feedback], fixedIn: "2.9.1" }) },
+    "GET /api/v1/triage/feedback/:id": {},
+    "PATCH /api/v1/triage/feedback/:id": { body: () => ({ ticket: 301 }) },
+
     "GET /api/v1/trips": {},
     "POST /api/v1/trips": {
         body: (c) => tripDraft(c),
@@ -468,6 +476,8 @@ before(async () => {
     await api.ready();
     a = await seed(await api.user("matrix-a"));
     b = await seed(await api.user("matrix-b"));
+    // b triages, so the /triage routes get past requireTriage to the checks below.
+    process.env.TRIAGE_USER_IDS = b.user.id;
 });
 
 const spec = (r: Route) => SPECS[r.key] ?? {};
@@ -529,7 +539,7 @@ test("signed out: every route but the allowlist is 401 with the error shape; the
 
 test("lists and reports: another user's records never appear in a GET", async () => {
     const theirs = [a.user.email, a.user.id, a.bank, a.person, a.invest, a.myCat, a.tx, a.bill, a.budget, a.goal, a.notification, a.trip, a.tripExpense, a.income, a.feedback];
-    for (const r of ROUTES.filter((x) => x.method === "GET" && !isPublic(x) && !params(x).length)) {
+    for (const r of ROUTES.filter((x) => x.method === "GET" && !isPublic(x) && !params(x).length && !isTriage(x))) {
         const res = await b.user.send("GET", rel(r.path));
         assert.equal(res.status, 200, `${r.key}: ${res.status} ${res.text.slice(0, 300)}`);
         for (const id of theirs) assert.ok(!res.text.includes(id), `${r.key} sends another user's ${id}`);
@@ -549,7 +559,7 @@ test("ids in the path: malformed and missing are 404 not_found, never a 400 or a
 
 test("another user's ids: 404 not_found on every route, and nothing of theirs changes", async () => {
     const before = await snapshot(a.user.id);
-    for (const r of ROUTES.filter((x) => params(x).length)) {
+    for (const r of ROUTES.filter((x) => params(x).length && !isTriage(x))) {
         const ps = params(r);
         // Every mix with at least one of theirs: (theirs, theirs), (mine, theirs), (theirs, mine).
         for (let mask = 1; mask < 2 ** ps.length; mask += 1) {

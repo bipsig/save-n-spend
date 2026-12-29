@@ -52,7 +52,7 @@ export const writeMayNotify = (path: string): boolean => /^\/(transactions|bills
  * The stored link names a screen rather than a path, so renaming a route here cannot orphan a
  * notification written months ago.
  */
-export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | `/warranties?txn=${string}` | `/report-detail?id=${string}` | "/my-reports" | null => {
+export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | `/warranties?txn=${string}` | `/report-detail?id=${string}` | "/my-reports" | `/triage-detail?id=${string}` | "/triage" | null => {
   switch (link?.screen) {
     // The recurring-payments nudge (id: "suggestions") opens Bills with the review list up.
     case "bills": return link.id === "suggestions" ? "/bills?suggestions=1" : "/bills";
@@ -67,6 +67,8 @@ export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestion
     case "transaction": return link.id ? `/warranties?txn=${encodeURIComponent(link.id)}` : null;
     // A report's status or reply changed (SNS-250).
     case "feedback": return link.id ? `/report-detail?id=${encodeURIComponent(link.id)}` : "/my-reports";
+    // A new report, to a triage account.
+    case "triage": return link.id ? `/triage-detail?id=${encodeURIComponent(link.id)}` : "/triage";
     default: return null;
   }
 };

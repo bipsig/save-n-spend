@@ -12,9 +12,14 @@ import { appAtLeast } from "../utils/appVersion";
 // Kinds an app before 2.9.0 has no look for: its feed row reads `LOOK[type]` with no fallback, so
 // an unknown type would break the row. It gets them as a bill reminder's look, words unchanged.
 const NEW_IN_290 = new Set(["returnWindow", "warrantyEnding"]);
+// Report a problem arrives in the first release after 2.9.0; 2.9.0 has no look for it either.
+const NEW_AFTER_290 = new Set(["feedbackUpdate"]);
 const forApp = <T extends object>(req: Request, doc: T): T => {
     const type = (doc as { type?: unknown }).type;
-    return typeof type === "string" && NEW_IN_290.has(type) && !appAtLeast(req, [2, 9, 0]) ? { ...doc, type: "billReminder" } : doc;
+    if (typeof type !== "string") return doc;
+    if (NEW_IN_290.has(type) && !appAtLeast(req, [2, 9, 0])) return { ...doc, type: "billReminder" };
+    if (NEW_AFTER_290.has(type) && !appAtLeast(req, [2, 9, 1])) return { ...doc, type: "billReminder" };
+    return doc;
 };
 
 // The in-app feed behind the bell. It is the source of truth for what has been sent:
