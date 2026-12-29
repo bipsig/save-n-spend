@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ScrollView, Share, StyleSheet, View } from "react-native";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { TriageFilter, TriageReport } from "@/lib/api/contract";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
@@ -65,7 +65,7 @@ const Row = ({ report, first, selecting, selected, zone, onPress }: { report: Tr
   );
 };
 
-export default function Triage() {
+const TriageList = () => {
   const [filter, setFilter] = useState<TriageFilter>("open");
   const query = useTriageList(filter);
   const zone = useSession((s) => s.user?.timeZone ?? phoneZone());
@@ -183,6 +183,12 @@ export default function Triage() {
       </AppSheet>
     </ScreenScaffold>
   );
+};
+
+// A deep link reaches this route for anyone; like More's row, it is only for canTriage.
+export default function Triage() {
+  const canTriage = useSession((s) => s.canTriage);
+  return canTriage ? <TriageList /> : <Redirect href="/" />;
 }
 
 const styles = StyleSheet.create({

@@ -161,3 +161,22 @@ test("a closed account at launch signs out and takes its report draft with it, t
   assert.equal(files.has("/docs/snw-feedback-u1.json"), false, "the owner's draft is gone");
   assert.equal(files.has("/docs/snw-feedback-u2.json"), true, "another account's is left");
 });
+
+// The Triage screens leave for home unless canTriage, so the flag must be there by the time the
+// session turns authed and the screens draw: a triager's deep link at launch stays on Triage.
+test("canTriage from GET /me is set before the session turns authed, and false when /me doesn't say so", async () => {
+  for (const [reply, expected] of [[{ user, canTriage: true }, true], [{ user, canTriage: false }, false], [{ user }, false]] as const) {
+    keychain.set("snw.accessToken", jwt("u1"));
+    keychain.set("snw.refreshToken", "r1");
+    const app = load();
+    globalThis.fetch = (async (url: string) =>
+      String(url).endsWith("/snw/health")
+        ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+        : new Response(JSON.stringify({ success: true, statusCode: 200, message: "ok", data: reply }), { status: 200 })) as typeof fetch;
+    const atAuthed: boolean[] = [];
+    const stop = app.session.subscribe((s, prev) => { if (s.status === "authed" && prev.status !== "authed") atAuthed.push(s.canTriage); });
+    await app.boot();
+    stop();
+    assert.deepEqual(atAuthed, [expected], JSON.stringify(reply));
+  }
+});
