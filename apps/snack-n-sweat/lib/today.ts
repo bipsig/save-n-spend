@@ -33,17 +33,14 @@ export const dayHeading = (day: string): string => {
 export const mealsInOrder = (meals: Meal[]): Meal[] =>
   [...meals].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || a.eatenAt.localeCompare(b.eatenAt))
 
-/** "Logged 6 days in a row"; nothing until there is a streak. */
-export const streakLine = (days: number): string | null => {
-  if (days <= 0) return null
-  return days === 1 ? 'Logged 1 day in a row' : `Logged ${days} days in a row`
-}
-
 /** The water tile's bars: one per glass of the goal (8 when there's none), the first `glasses` filled. */
 export const waterBars = (glasses: number, goal: number | null): boolean[] => {
   const total = Math.max(goal ?? 8, 1)
   return Array.from({ length: Math.min(total, 20) }, (_, i) => i < glasses)
 }
+
+/** "glass" or "glasses" after the water count: "1 glass", "6 of 8 glasses", "1 of 1 glass". */
+export const glassesWord = (glasses: number, goal: number | null): string => ((goal ?? glasses) === 1 ? 'glass' : 'glasses')
 
 export const isEmptyDay = (day: Pick<DayReply, 'meals' | 'workouts'>): boolean => day.meals.length === 0 && day.workouts.today === 0
 

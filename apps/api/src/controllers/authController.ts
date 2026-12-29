@@ -5,8 +5,11 @@ import { AppError } from '../utils/AppError';
 import * as reply from '../utils/response';
 import type { Valid } from '../middleware/validate';
 import { AUTH_MESSAGES } from '../middleware/authMiddleware';
-import { changePasswordSchemas, loginSchemas, registerSchemas } from '../schemas/authSchema';
+import type { ChangePasswordReply, LoginReply } from '@save-n-spend/types';
+import { changePasswordSchemas, loginSchemas, logoutSchemas, refreshSchemas, registerSchemas } from '../schemas/authSchema';
+import { accessFor, endSession, restartMove, rotateSession, startSession, wipeSessions } from '../services/sessionService';
 import { generateAccessToken } from '../utils/generateAccessToken';
+import { MESSAGES } from '../utils/messages';
 import { inTransaction } from '../utils/inTransaction';
 import { toDTO } from '../utils/dto';
 import Account from '../models/Account';
@@ -105,7 +108,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 }
 
 export const login = async (req: Request, res: Response): Promise<void> => {
-  const { body: { email, password } } = req.valid as Valid<typeof loginSchemas>;
+  const { body: { email, password, session } } = req.valid as Valid<typeof loginSchemas>;
 
   const user = await User.findOne({
     email
@@ -130,16 +133,55 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     await user.save();
   }
 
-  const accessToken: string = generateAccessToken (user);
-  const responseData = {
-    accessToken,
-    userData: {
-      name: user.name,
-      email: user.email
-    }
-  };
+  const userData = { name: user.name, email: user.email };
+  const responseData: LoginReply = session
+    ? { ...(await startSession(user)), userData }
+    : { accessToken: generateAccessToken(user), userData };
 
   reply.ok(res, responseData, "User signed in");
+}
+
+export const refresh = async (req: Request, res: Response): Promise<void> => {
+  const { body: { refreshToken } } = req.valid as Valid<typeof refreshSchemas>;
+  const result = await rotateSession(refreshToken);
+  if (!result.ok) throw new AppError(401, AUTH_MESSAGES.sessionEnded, { code: "unauthenticated" });
+  reply.ok(res, result.tokens, "Session renewed");
+}
+
+// 200 for any token: an unknown or spent one has no session left to end.
+export const logout = async (req: Request, res: Response): Promise<void> => {
+  const { body: { refreshToken } } = req.valid as Valid<typeof logoutSchemas>;
+  await endSession(refreshToken);
+  reply.noContent(res, "Signed out");
+}
+
+// For a phone updated from 2.9.0, so the update doesn't sign it out when its 7-day token ends.
+// One session per 7-day token: repeating it would pile up sessions and, past MAX_SESSIONS, evict
+// the owner's phones. A repeat before that session's first refresh is a phone whose reply was
+// lost, so it gets that session again with new tokens, up to 20 times; after the first refresh
+// it is a 409.
+// The refresh token a restart replaces is kept as dead: that phone never got it, so whoever
+// sends it also holds the 7-day token (a copy that displaced the owner, or the owner displaced
+// by a copy), and the refresh is a replay that ends the session and cuts the 7-day token.
+// shortcut: the mark lives on the session it made, so once that session ends (sign out, 30 idle
+// days, evicted) the same token can move again. Keep moved tokens on the user if that matters.
+// shortcut: a restart kills the unreceived refresh token, but its access token lives out its hour
+// (protect doesn't look up sessions). Stamp a per-session cutoff if that matters.
+export const startSessionFromToken = async (req: Request, res: Response): Promise<void> => {
+  const alreadyRenews = () => new AppError(409, MESSAGES.alreadyRenews, { code: "conflict" });
+  const movedFrom = req.user?.loginTime;
+  if (req.user?.sid || !movedFrom) throw alreadyRenews();
+  const user = await User.findById(req.user?.userId).select("name email");
+  if (!user) throw signInAgain();
+  try {
+    const tokens = await restartMove(user, movedFrom) ?? await startSession(user, { movedFrom });
+    reply.ok(res, tokens, "Session started");
+  }
+  catch (err) {
+    // Its session was refreshed already, or a move running alongside this one made it first.
+    if (isDuplicateKey(err)) throw alreadyRenews();
+    throw err;
+  }
 }
 
 // A closed account never gets here: `protect` turns it away on every route, this one
@@ -181,11 +223,15 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
   const saltRounds: number = Number(process.env.SALT_ROUNDS) || 12;
   user.password = await bcrypt.hash(newPassword, saltRounds);
 
-  // Every other login ends (gaps row 42). This phone keeps its session: it gets a fresh token
-  // (2.8.6 stores it), and the token it sent stays valid too, since 2.8.5 ignores the reply.
-  user.tokensValidAfter = new Date();
+  // Every other login ends (gaps row 42), refresh sessions included. This phone keeps its
+  // session: it gets a fresh token (2.8.6 stores it), and the token it sent stays valid too,
+  // since 2.8.5 ignores the reply.
+  const sid = req.user?.sid;
+  const cutoff = await wipeSessions(user._id, { except: sid });
+  user.tokensValidAfter = cutoff;
   user.tokenKept = req.user?.loginTime ?? null;
   await user.save();
 
-  reply.ok(res, { accessToken: generateAccessToken(user) }, "Password changed");
+  const data: ChangePasswordReply = sid ? accessFor(user, sid, cutoff) : { accessToken: generateAccessToken(user, { loginTime: cutoff }) };
+  reply.ok(res, data, "Password changed");
 }
