@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { router } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import Card from '@/components/data/Card'
 import SettingsRow from '@/components/rows/SettingsRow'
+import { withoutCover } from '@/components/shell/AppLockGate'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import ExportSheet from '@/components/sheets/ExportSheet'
+import LockAfterSheet from '@/components/sheets/LockAfterSheet'
 import { AppText } from '@/components/ui/AppText'
 import Avatar from '@/components/ui/Avatar'
 import Caps from '@/components/ui/Caps'
@@ -14,25 +16,56 @@ import { signOut } from '@/lib/account'
 import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { fieldFor, goalText } from '@/lib/goals'
 import { initialsOf } from '@/lib/initials'
+import { authenticate, lockCapability, type LockCapability } from '@/lib/lock'
 import { APP_VERSION } from '@/lib/api/base'
 import { mailUs } from '@/lib/mail'
 import { ANSWER_DAYS, DATA_REQUEST_EMAIL } from '@/lib/notice'
 import { useSession } from '@/store/session'
-import { useSettings } from '@/store/settings'
+import { autoLockLabel, useSettings } from '@/store/settings'
+import { toast } from '@/store/toast'
 import { useWhatsNewState } from '@/store/whatsNew'
 import { colors, spacing } from '@/theme'
 
 const KCAL = fieldFor('kcalTarget')
 
+// Turning the lock on proves the phone can do it and that it's the owner, as Save n Spend's
+// Settings does: a switch that turns on with no Face ID set up would lock nothing.
+const toggleAppLock = async (on: boolean) => {
+  if (!on) {
+    useSettings.getState().setAppLock(false)
+    toast.info('App lock is off')
+    return
+  }
+  const capability = await lockCapability()
+  if (!capability.available) {
+    toast.error(capability.label)
+    return
+  }
+  if (!(await withoutCover(() => authenticate("Confirm it's you to turn on App lock")))) {
+    toast.error("Couldn't confirm it was you, so App lock stayed off.")
+    return
+  }
+  useSettings.getState().setAppLock(true)
+  toast.success('App lock is on')
+}
+
 // More is Snack n Sweat's settings page (m3-design Q1, mockup more.html): the profile card
-// (opens Account), Goals, then This phone, Your data and App, then Sign out alone. Privacy mode
-// is switched only here; the header eye only peeks. Diagnostics shows once seven taps in
+// (opens Account), Goals, then This phone (privacy mode, App lock, Lock after, Reminders), Your
+// data and App, then Sign out alone. Privacy mode is switched only here; the header eye only peeks. Diagnostics shows once seven taps in
 // What's new switch it on.
 export default function More() {
   const masked = usePrivacyMask()
   const user = useSession((s) => s.user)
   const privacyMode = useSettings((s) => s.privacyMode)
   const diagnostics = useSettings((s) => s.diagnostics)
+  const appLock = useSettings((s) => s.appLock)
+  const autoLockSeconds = useSettings((s) => s.autoLockSeconds)
+  const [capability, setCapability] = useState<LockCapability | null>(null)
+  const [lockAfterOpen, setLockAfterOpen] = useState(false)
+  // Read on focus: Face ID can be set up in iOS Settings while the app waits in the background.
+  useFocusEffect(useCallback(() => {
+    void lockCapability().then(setCapability)
+  }, []))
   const { showNewTag } = useWhatsNewState()
   const [exporting, setExporting] = useState(false)
   const kcalTarget = user?.goals.kcalTarget ?? null
@@ -75,6 +108,24 @@ export default function More() {
           on={privacyMode}
           onToggle={(on) => useSettings.getState().setPrivacyMode(on)}
         />
+        <SettingsRow
+          kind="toggle"
+          icon="faceId"
+          tint="blue"
+          label="App lock"
+          sub={capability?.label}
+          on={appLock}
+          onToggle={(on) => void toggleAppLock(on)}
+        />
+        <SettingsRow
+          kind="value"
+          icon="clock"
+          tint="indigo"
+          label="Lock after"
+          value={autoLockLabel(autoLockSeconds)}
+          dimmed={!appLock}
+          onPress={() => setLockAfterOpen(true)}
+        />
       </Card>
 
       <Caps header style={styles.groupLabel}>Your data</Caps>
@@ -106,6 +157,7 @@ export default function More() {
         <SettingsRow kind="danger" first icon="signOut" label="Sign out" onPress={() => void signOut()} />
       </Card>
       <ExportSheet visible={exporting} onClose={() => setExporting(false)} />
+      <LockAfterSheet visible={lockAfterOpen} onClose={() => setLockAfterOpen(false)} />
     </ScreenScaffold>
   )
 }

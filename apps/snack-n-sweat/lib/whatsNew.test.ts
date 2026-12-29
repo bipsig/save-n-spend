@@ -83,8 +83,8 @@ test("seven quick taps switch Diagnostics; a pause starts the count again", () =
   assert.equal(w.nextTap(5, 0, 10_000).count, 1);
 });
 
-test("the sheet waits for sign-in, the notice, the wake gate and the tabs", () => {
-  const ok = { hasSheet: true, signedIn: true, consentCurrent: true, awake: true, onTabs: true };
+test("the sheet waits for sign-in, the notice, the wake gate, the tabs and the lock", () => {
+  const ok = { hasSheet: true, signedIn: true, consentCurrent: true, awake: true, onTabs: true, unlocked: true };
   assert.equal(showsSheet(ok), true);
   for (const k of Object.keys(ok) as (keyof typeof ok)[]) assert.equal(showsSheet({ ...ok, [k]: false }), false, k);
 });
