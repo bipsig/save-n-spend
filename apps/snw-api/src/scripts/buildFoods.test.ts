@@ -201,6 +201,7 @@ describe("checkTable", () => {
         assert.deepEqual(recipeGaps(table), ["recipe:mango-pickle lacks mufa, pufa"]);
         assert.ok(table.foods.length > 5000);
         for (const [key, ids] of Object.entries(readHandMade().aliases)) assert.deepEqual(table.aliases[key], ids, key);
+        assert.deepEqual(table.aliases.salt, ["fdc:173468"]);
     });
 
     it("salts the savoury recipes, so their sodium is near USDA's own cooked dishes, and leaves the sweet ones unsalted", () => {
