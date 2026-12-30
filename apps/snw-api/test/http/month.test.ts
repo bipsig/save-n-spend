@@ -46,7 +46,8 @@ describe("GET /day/month", () => {
         });
         assert.ok(!/kcal"?:\s*\d/.test(JSON.stringify(r.json.data.days)), "no day carries kcal");
         assert.deepEqual((await u.send("GET", "/day/month?month=2026-10")).json.data.days, [{ day: "2026-10-31", meals: 1, withinTarget: true }]);
-        assert.deepEqual((await other.send("GET", "/day/month?month=2026-11")).json.data.days, [], "another user's meals are theirs, and before their own first day they count nothing");
+        const theirs = (await other.send("GET", "/day/month?month=2026-11")).json.data;
+        assert.deepEqual([theirs.since, theirs.days], ["2026-11-05", [{ day: "2026-11-05", meals: 1, withinTarget: null }]], "another user's meals are theirs; one older than their account moves their since back");
     });
 
     it("never counts today as within, and has no answer without a target", async () => {
@@ -59,14 +60,21 @@ describe("GET /day/month", () => {
         assert.equal((await u.send("GET", `/day/month?month=${today.slice(0, 7)}`)).json.data.days[0].withinTarget, null, "today isn't over");
     });
 
-    it("counts nothing before the account's first day, and refuses a future or malformed month", async () => {
+    it("starts at the account's first day, or its first meal's day when older, and refuses a future or malformed month", async () => {
         const u = await api.user("month-bounds");
         await madeOn(u.id, "2026-02-27T00:00:00Z");
         await u.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-02-28T06:00:00Z", slot: "lunch", parser: "picker", items: [item(500)] });
-        await u.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-02-20T06:00:00Z", slot: "lunch", parser: "picker", items: [item(500)] });
         const feb = (await u.send("GET", "/day/month?month=2026-02")).json.data;
         assert.deepEqual([feb.since, feb.days.map((d: { day: string }) => d.day)], ["2026-02-27", ["2026-02-28"]]);
-        assert.deepEqual((await u.send("GET", "/day/month?month=2026-01")).json.data.days, [], "a month before the account");
+        assert.equal((await u.send("GET", "/me")).json.data.user.firstDay, "2026-02-27");
+        // A restore brings meals from before sign-up: they show, and the calendar reaches them.
+        await u.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-01-20T06:00:00Z", slot: "lunch", parser: "picker", items: [item(500)] });
+        const jan = (await u.send("GET", "/day/month?month=2026-01")).json.data;
+        assert.deepEqual([jan.since, jan.days.map((d: { day: string }) => d.day)], ["2026-01-20", ["2026-01-20"]]);
+        assert.equal((await u.send("GET", "/me")).json.data.user.firstDay, "2026-01-20");
+        assert.equal((await u.send("PATCH", "/me", { timeZone: "Pacific/Auckland" })).json.data.user.firstDay, "2026-01-20", "PATCH /me sends it too");
+        await u.send("PATCH", "/me", { timeZone: "Asia/Kolkata" });
+        assert.deepEqual((await u.send("GET", "/day/month?month=2025-12")).json.data.days, [], "a month before any history");
         const today = dayKeyInZone(new Date(), "Asia/Kolkata");
         const next = addDays(`${today.slice(0, 7)}-28`, 7).slice(0, 7);
         const future = await u.send("GET", `/day/month?month=${next}`);

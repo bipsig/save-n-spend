@@ -22,7 +22,7 @@ import { milestoneLine } from '@/lib/progress/milestones'
 import { FIRST_RANGE, rangeFor, RANGES, toTargetText, trendStats, weightsPath, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading } from '@/lib/today'
-import { dayMonth, todayIn } from '@/lib/days'
+import { dayMonth, firstDayOf, todayIn } from '@/lib/days'
 import { pastWeeks } from '@/lib/weekReview'
 import { useConnectivity } from '@/store/connectivity'
 import { useOutbox } from '@/store/outbox'
@@ -45,7 +45,7 @@ export default function Progress() {
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
   const today = todayIn(timeZone)
-  const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : null
+  const sinceDay = user ? firstDayOf(user, timeZone) : null
   const masked = usePrivacyMask()
   const paused = useConnectivity((s) => s.paused)
   const offline = useConnectivity((s) => s.offline)

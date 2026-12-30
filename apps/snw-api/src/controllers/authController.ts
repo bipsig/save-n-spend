@@ -10,6 +10,7 @@ import ConsentLog from "../models/ConsentLog";
 import User from "../models/User";
 import { loginSchemas, logoutSchemas, refreshSchemas, registerSchemas } from "../schemas/authSchema";
 import { firstStepsOf, type FirstSteps } from "../services/firstStepsService";
+import { historySince } from "../services/monthService";
 import { endSession, rotateSession, startSession } from "../services/sessionService";
 import { AppError } from "../utils/AppError";
 import { userDto } from "../utils/dto";
@@ -86,7 +87,7 @@ export const getMe = async (req: Request, res: Response): Promise<void> => {
     const user = await User.findById(req.snwUser!.userId);
     if (!user) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
     const data: MeReply & { canTriage: boolean; firstSteps: FirstSteps } = {
-        user: userDto(user),
+        user: { ...userDto(user), firstDay: await historySince(user._id, user.createdAt, user.timeZone) },
         canTriage: canTriage(String(user._id)),
         firstSteps: await firstStepsOf(String(user._id)),
     };

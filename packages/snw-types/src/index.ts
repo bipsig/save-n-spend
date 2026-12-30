@@ -140,6 +140,9 @@ export interface User {
   timeZone: string;
   /** When the account was made. */
   since: IsoDateTime;
+  /** The first day with history in the user's zone: the day the account was made, or its first
+   *  meal's day when older (restored history). Sent by GET and PATCH /me only. */
+  firstDay?: DayKey;
   consent: Consent;
   goals: Goals;
   /** Read meals with the on-device model when the phone has it. */
@@ -469,7 +472,7 @@ export interface MonthReply {
   month: string;
   /** Today in the user's zone. */
   today: DayKey;
-  /** The account's first day. */
+  /** The first day with history: the account's first day, or its first meal's day when older. */
   since: DayKey;
   kcalTarget: number | null;
   /** Only days with a meal, oldest first. `withinTarget` is the day rule (`dayFacts`): null with

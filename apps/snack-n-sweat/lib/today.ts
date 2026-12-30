@@ -1,6 +1,6 @@
 // What Today shows, worked out from GET /day. Pure, so it's tested under node; the screen only
 // lays it out. Times and dates are cut in the account's zone, never the phone's.
-import type { DayReply, Meal, Slot, Workout } from '@snack-n-sweat/types'
+import type { DayReply, Meal, Slot, User, Workout } from '@snack-n-sweat/types'
 import { fab, spacing } from '../theme/spacing'
 
 // A padded Card's content on Today ends 39 pt in from the screen's right edge: the scaffold's
@@ -66,11 +66,35 @@ export const noteStack = (show: { failed: boolean; weekly: boolean; getStarted: 
   return show.failed ? ['failed', ...notes] : notes
 }
 
-/** The /day reply when it is of `today`, else nothing: the app open across midnight still holds
- *  yesterday's, and its meals must not show under Meals today, nor a water tap go to it
- *  (SNW-73, SNW-78). */
-export const replyOfToday = <R extends Pick<DayReply, 'date'>>(reply: R | undefined, today: string): R | undefined =>
-  reply && reply.date === today ? reply : undefined
+/** The /day reply Today shows: one of `today`, or the server's own answer of another day once it
+ *  was read again. The app open across midnight still holds yesterday's, and its meals must not
+ *  show under Meals today (SNW-73); a saved copy of another day never shows. Water checks the day
+ *  again before it writes (SNW-78). */
+export const replyOfToday = <R extends Pick<DayReply, 'date'>>(
+  reply: R | undefined,
+  today: string,
+  served: { fromCache: boolean; readAgain: boolean } = { fromCache: true, readAgain: false },
+): R | undefined =>
+  // The server cuts the day in the account's zone, so its answer read again after this phone's
+  // day began is the account's today, even when this phone's zone or clock says otherwise.
+  reply && (reply.date === today || (served.readAgain && !served.fromCache)) ? reply : undefined
+
+/** When Today asked /day again for a reply of another day: on which of this phone's days, and the
+ *  answer's fetchedAt then. */
+export type Reread = { today: string; after: number }
+
+/** Whether the answer on hand came after Today's reread of this same day. */
+export const isReread = (reread: Reread | null, today: string, fetchedAt: number | null): boolean =>
+  !!reread && reread.today === today && fetchedAt !== null && fetchedAt > reread.after
+
+/** What a fresh GET /me changes in the session's user: the zone and the first day, when the
+ *  server's differ (set on another phone, a restore). Null when nothing does. */
+export const meChanges = (session: Pick<User, 'timeZone' | 'firstDay'>, me: Pick<User, 'timeZone' | 'firstDay'>): Partial<Pick<User, 'timeZone' | 'firstDay'>> | null => {
+  const out: Partial<Pick<User, 'timeZone' | 'firstDay'>> = {}
+  if (me.timeZone !== session.timeZone) out.timeZone = me.timeZone
+  if (me.firstDay !== undefined && me.firstDay !== session.firstDay) out.firstDay = me.firstDay
+  return Object.keys(out).length ? out : null
+}
 
 /** A water tap on a day that has just ended. */
 export const NEW_DAY_WATER = 'A new day has started. Tap again once Today has loaded.'
