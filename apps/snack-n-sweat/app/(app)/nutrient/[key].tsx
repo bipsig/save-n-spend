@@ -11,7 +11,7 @@ import Button from '@/components/ui/Button'
 import SectionHeader from '@/components/ui/SectionHeader'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import StatTile from '@/components/ui/StatTile'
-import { firstDayOf, todayIn } from '@/lib/days'
+import { firstDayOf } from '@/lib/days'
 import { HIDDEN_LABEL, nutrientSpoken, nutrientText, usePrivacyMask } from '@/lib/format/health'
 import {
   AVERAGE_HELP, chartDays, chartSummary, countedDays, isNutrientRange, NUTRIENT_RANGES, nutrientAverage, nutrientDaysPath,
@@ -21,6 +21,7 @@ import { isNutrientKey, midName, NUTRIENT } from '@/lib/nutrients/list'
 import { targetText } from '@/lib/nutrients/targets'
 import { stacks } from '@/lib/nutrients/view'
 import { useApiQuery } from '@/lib/query/useApiQuery'
+import { useTodayReply } from '@/lib/query/useTodayReply'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -38,7 +39,8 @@ export default function NutrientPage() {
   const stacked = stacks(useWindowDimensions().fontScale)
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
-  const today = todayIn(timeZone)
+  // The account's today, as Today takes it: the server's day when this phone's date differs.
+  const { today } = useTodayReply(timeZone)
   const sinceDay = user ? firstDayOf(user, timeZone) : null
   const [range, setRange] = useState<NutrientRange>(isNutrientRange(params.range) ? params.range : '1m')
   const [active, setActive] = useState<number | null>(null)

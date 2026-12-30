@@ -22,8 +22,9 @@ import { nutrientDaysPath, PROGRESS_RANGE, rangeOf } from '@/lib/nutrients/avera
 import { milestoneLine } from '@/lib/progress/milestones'
 import { FIRST_RANGE, rangeFor, RANGES, toTargetText, trendStats, weightsPath, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
+import { useTodayReply } from '@/lib/query/useTodayReply'
 import { dayHeading } from '@/lib/today'
-import { dayMonth, firstDayOf, todayIn } from '@/lib/days'
+import { dayMonth, firstDayOf } from '@/lib/days'
 import { pastWeeks } from '@/lib/weekReview'
 import { useConnectivity } from '@/store/connectivity'
 import { useOutbox } from '@/store/outbox'
@@ -45,7 +46,8 @@ const VIEWS: { key: ProgressView; label: string }[] = [
 export default function Progress() {
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
-  const today = todayIn(timeZone)
+  // The account's today, as Today takes it: the server's day when this phone's date differs.
+  const { today } = useTodayReply(timeZone)
   const sinceDay = user ? firstDayOf(user, timeZone) : null
   const masked = usePrivacyMask()
   // "Nutrients", the longest label, is about 85 pt wide in bold at the default size (measured on

@@ -76,6 +76,8 @@ export const nutrientTop = async (userId: Types.ObjectId, key: NutrientKey, from
         { $unwind: "$items" },
         { $match: { [`items.nutrients.n.${key}`]: { $type: "number" } } },
         { $group: { _id: { $toLower: "$items.name" }, name: { $first: "$items.name" }, amount: { $sum: `$items.nutrients.n.${key}` }, times: { $sum: 1 } } },
+        // An item that gave none of it (a known 0, as egg for fibre) isn't one it came from.
+        { $match: { amount: { $gt: 0 } } },
         { $sort: { amount: -1, _id: 1 } },
         { $limit: TOP_ITEMS },
         { $project: { _id: 0, name: 1, amount: 1, times: 1 } },
