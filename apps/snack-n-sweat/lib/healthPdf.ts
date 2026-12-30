@@ -2,7 +2,7 @@
 // sections: summary figures, the weight chart (a switch), the day table, and every meal (a
 // switch). Figures are never masked here: the file is the user's own, as the JSON and CSV are.
 // Every kcal figure says it is an estimate. Pure, so it's tested under node.
-import type { HealthReport, ReportDay, ReportMeal } from '@/lib/api/contract'
+import type { HealthReport, ReportDay, ReportMeal, ReportSize } from '@/lib/api/contract'
 import { addDays } from './days'
 import { groupDigits, healthText } from './format/health'
 import { figureCard, figureRow, htmlEscape, pdfDocument, PDF_COLORS, table } from './pdfShell'
@@ -34,32 +34,54 @@ export const daysIn = (r: { from: string; to: string }): number =>
 export const PDF_SOURCES = 'Food figures: USDA FoodData Central and Snack n Sweat recipe estimates. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.'
 export const PDF_TARGET_NOTE = 'Target: your current daily goal.'
 
-// Page room, measured on the A4 page expo-print makes: the summary and chart fill about half of
-// page one. Meals are guessed at 3 a day before the report is read.
-const ROWS_FIRST_PAGE = 12
-const ROWS_FIRST_PAGE_NO_CHART = 20
+// The page, in points, as expo-print lays it out on A4 (measured from the phone's PDFs): the day
+// table, then every meal, each meal kept whole on a page (page-break-inside: avoid).
+const PAGE = 785
+/** Text stops a little above the bottom margin: a meal or the footer that would end below it moves on. */
+const BOTTOM = 770
+const ROW = 21.4
+const ROWS_FIRST_PAGE = 17
+const ROWS_FIRST_PAGE_NO_CHART = 25
 const ROWS_PER_PAGE = 36
-const MEALS_PER_PAGE = 26
-const MEALS_A_DAY_GUESS = 3
+/** From the last table row to the first meal: the Every meal heading and the first day's. */
+const MEALS_HEAD = 53.7
+const DAY_HEAD = 14.4
+const LINE = 12
+const MEAL_PAD = 7.2
+const FOOTER = 42
+/** Characters of an item line that fit across the page, allowing for where the words wrap. */
+const LINE_CHARS = 85
 
-/** About how many pages; `meals` is the real count once the report is read. */
-export const pageEstimate = (days: number, opts: { chart: boolean; meals: boolean }, meals = days * MEALS_A_DAY_GUESS): number => {
-  const first = opts.chart ? ROWS_FIRST_PAGE : ROWS_FIRST_PAGE_NO_CHART
-  const table = 1 + Math.max(0, Math.ceil((days - first) / ROWS_PER_PAGE))
-  return table + (opts.meals ? mealPages(meals) : 0)
+/** How many pages the PDF prints: the table for `days` days, then, when `size` is given, every
+ *  meal it counts. Lays the meals out as the page does, so a heavy day of long meals counts. */
+export const pageEstimate = (days: number, chart: boolean, size: ReportSize | null = null): number => {
+  const first = chart ? ROWS_FIRST_PAGE : ROWS_FIRST_PAGE_NO_CHART
+  const rest = Math.max(0, days - first)
+  let pages = 1 + Math.ceil(rest / ROWS_PER_PAGE)
+  let y = rest ? (rest % ROWS_PER_PAGE || ROWS_PER_PAGE) * ROW : PAGE - (first - days) * ROW
+  if (size) y += MEALS_HEAD
+  size?.days.forEach((day, i) => {
+    if (i) y += DAY_HEAD
+    for (const chars of day.itemChars) {
+      const h = MEAL_PAD + LINE * (1 + Math.max(1, Math.ceil(chars / LINE_CHARS)))
+      if (y + h > BOTTOM) { pages++; y = 0 }
+      y += h
+    }
+  })
+  // The sources footer, which runs onto a page of its own when the last meal fills one.
+  return y + FOOTER > BOTTOM ? pages + 1 : pages
 }
 
-const mealPages = (meals: number): number => Math.max(1, Math.ceil(meals / MEALS_PER_PAGE))
-
-/** "adds about 4 pages" under the Every meal switch. */
-export const mealPagesLine = (days: number): string => {
-  const n = mealPages(days * MEALS_A_DAY_GUESS)
-  return `Adds about ${n} ${n === 1 ? 'page' : 'pages'}`
+/** Under the Every meal switch: "Adds about 4 pages", or the count still on its way. */
+export const mealPagesLine = (days: number, chart: boolean, size: ReportSize | null): string => {
+  if (!size) return 'Counting the meals…'
+  const n = pageEstimate(days, chart, size) - pageEstimate(days, chart)
+  return n === 0 ? 'Fits on the pages above' : `Adds about ${n} ${n === 1 ? 'page' : 'pages'}`
 }
 
-/** "About 2 pages", and the privacy-mode warning when it's on. */
-export const pagesLine = (pages: number, privacyMode: boolean): string =>
-  `About ${pages} ${pages === 1 ? 'page' : 'pages'}${privacyMode ? ' · the PDF shows every figure, even with privacy mode on.' : ''}`
+/** "About 2 pages" (null while the meals are counted), and the privacy-mode warning when it's on. */
+export const pagesLine = (pages: number | null, privacyMode: boolean): string =>
+  `${pages === null ? 'Counting pages…' : `About ${pages} ${pages === 1 ? 'page' : 'pages'}`}${privacyMode ? ' · the PDF shows every figure, even with privacy mode on.' : ''}`
 
 const kg = (g: number): string => (Math.round(g / 100) / 10).toFixed(1)
 const oneDecimal = (n: number): string => (Math.round(n * 10) / 10).toString()

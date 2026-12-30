@@ -72,3 +72,24 @@ export const buildReport = async (userId: Types.ObjectId, from: string, to: stri
         } : {}),
     };
 };
+
+/** What the "Every meal" pages will hold, without the meals themselves: each day that has a
+ *  meal, newest first as the PDF prints them, with the characters of each meal's item line. */
+export type ReportSize = { days: { day: string; itemChars: number[] }[] };
+
+// The PDF prints each item as "name (qty unit, kcal kcal)", joined by ", ": 13 characters
+// besides the name, the quantity, the unit and the kcal.
+const ITEM_FRAME_CHARS = 13;
+
+/** GET /export/report/size: one aggregation on the `{userId, day}` index; only numbers leave the database. */
+export const reportSize = async (userId: Types.ObjectId, from: string, to: string): Promise<ReportSize> => {
+    const len = (v: string) => ({ $strLenCP: { $toString: v } });
+    const days = await MealModel.aggregate<{ _id: string; itemChars: number[] }>([
+        { $match: { userId, day: { $gte: from, $lte: to } } },
+        { $sort: { day: 1, eatenAt: 1, _id: 1 } },
+        { $project: { day: 1, chars: { $sum: { $map: { input: "$items", in: { $add: [len("$$this.name"), len("$$this.qty"), len("$$this.unit"), len("$$this.kcal"), ITEM_FRAME_CHARS] } } } } } },
+        { $group: { _id: "$day", itemChars: { $push: "$chars" } } },
+        { $sort: { _id: -1 } },
+    ]);
+    return { days: days.map((d) => ({ day: d._id, itemChars: d.itemChars })) };
+};

@@ -156,3 +156,7 @@ export type HealthReport = {
   /** Only with `meals=1`. */
   meals?: ReportMeal[]
 }
+
+/** GET /export/report/size?from&to → 200 ReportSize: each day with a meal, newest first, and the
+ *  characters of each meal's item line as the PDF prints it. Counts only; the read allowance. */
+export type ReportSize = { days: { day: string; itemChars: number[] }[] }

@@ -1,9 +1,9 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import type { Valid } from "../middleware/validate";
-import { exportSchemas, reportSchemas } from "../schemas/exportSchema";
+import { exportSchemas, reportSchemas, reportSizeSchemas } from "../schemas/exportSchema";
 import { writeCsvExport, writeJsonExport } from "../services/exportService";
-import { buildReport } from "../services/reportService";
+import { buildReport, reportSize } from "../services/reportService";
 import * as reply from "../utils/response";
 import { userZone } from "../utils/userZone";
 import { dayKeyInZone } from "../utils/timezone";
@@ -29,4 +29,11 @@ export const getReport = async (req: Request, res: Response): Promise<void> => {
     const { query } = req.valid as Valid<typeof reportSchemas>;
     res.setHeader("Cache-Control", "no-store");
     reply.ok(res, await buildReport(new Types.ObjectId(req.snwUser!.userId), query.from, query.to, query.meals === "1"));
+};
+
+/** GET /export/report/size?from&to: how much the PDF's meal pages will hold, for the sheet's page line. */
+export const getReportSize = async (req: Request, res: Response): Promise<void> => {
+    const { query } = req.valid as Valid<typeof reportSizeSchemas>;
+    res.setHeader("Cache-Control", "no-store");
+    reply.ok(res, await reportSize(new Types.ObjectId(req.snwUser!.userId), query.from, query.to));
 };
