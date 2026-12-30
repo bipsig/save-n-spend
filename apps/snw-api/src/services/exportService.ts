@@ -57,7 +57,7 @@ export const EXPORT_VERSION = 1;
 export const writeJsonExport = async (userId: Types.ObjectId, out: Writable): Promise<boolean> => {
     const user = await UserModel.findById(userId).lean();
     if (!user) return false;
-    await write(out, `{"app":${JSON.stringify(EXPORT_APP)},"version":${EXPORT_VERSION},"exportedAt":${JSON.stringify(new Date().toISOString())},"user":${JSON.stringify(without_id(userDto(user)))}`);
+    await write(out, `{"app":${JSON.stringify(EXPORT_APP)},"version":${EXPORT_VERSION},"exportedAt":${JSON.stringify(new Date().toISOString())},"user":${JSON.stringify(without_id(userDto(user)))},"targetStart":${JSON.stringify(user.targetStart ?? null)}`);
     for (const s of SECTIONS) {
         await write(out, `,${JSON.stringify(s.key)}:[`);
         let first = true;

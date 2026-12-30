@@ -11,6 +11,9 @@ export interface IUser {
     timeZone: string;
     consent: { givenAt: Date; noticeVersion: number; adult: true };
     goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null };
+    /** Where the way to the target weight starts (SNW-72). Set by the server, never sent by the
+     *  phone; outside `goals`, as PUT /goals and a restore replace that object whole. */
+    targetStart: { day: string; weightG: number } | null;
     useModel: boolean;
     /** Access tokens issued at or before this are refused (password change, refresh-token reuse, account closed). */
     tokensValidAfter: Date | null;
@@ -36,6 +39,7 @@ const UserSchema = new Schema<IUser>({
         targetWeightG: { type: Number, default: null },
         waterGlasses: { type: Number, default: null },
     },
+    targetStart: { type: new Schema({ day: { type: String, required: true }, weightG: { type: Number, required: true } }, { _id: false }), default: null },
     useModel: { type: Boolean, default: true },
     tokensValidAfter: { type: Date, default: null },
     deactivatedAt: { type: Date, default: null },
