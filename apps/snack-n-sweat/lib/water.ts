@@ -5,6 +5,15 @@
 /** The server's bounds for one day (PUT /water/:day). */
 export const MAX_GLASSES = 40
 
+let settled: () => void = () => {}
+
+/** Run after every queue empties. lib/reminderSchedule sets it, so this file stays free of
+ *  native modules: the glass that reaches the water goal takes the rest of today's water
+ *  reminders off the plan (SNW-71), and one taken off puts them back. */
+export const onWaterSettled = (run: () => void): void => {
+  settled = run
+}
+
 export const nextGlasses = (glasses: number, dir: 1 | -1): number => Math.min(MAX_GLASSES, Math.max(0, glasses + dir))
 
 export type WaterQueue = {
@@ -36,6 +45,7 @@ export const createWaterQueue = (
     }
     busy = false
     onIdle()
+    settled()
   }
   return {
     push: (day, glasses) => {

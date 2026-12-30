@@ -6,7 +6,7 @@ import { fake } from "../test/node";
 fake("expo-file-system/legacy", { documentDirectory: "/docs/" });
 const { errorFromResponse, offlineError } = require("./api/error") as typeof import("./api/error");
 const { drainQueue } = require("./outboxDrain") as typeof import("./outboxDrain");
-const { MAX_ITEMS, idOf, pathOf, withEntry, withoutSent } = require("./outbox") as typeof import("./outbox");
+const { MAX_ITEMS, idOf, pathOf, syncReplansReminders, withEntry, withoutSent } = require("./outbox") as typeof import("./outbox");
 type OutboxItem = import("./outbox").OutboxItem;
 type OutboxEntry = import("./outbox").OutboxEntry;
 
@@ -144,4 +144,13 @@ test("withoutSent leaves a replaced body; the queue holds at most 50 entries", (
   // A replacement still fits: it doesn't add an entry.
   assert.ok(withEntry([...full.slice(1), ...queueOf(water("2026-12-29", 1))], water("2026-12-29", 2), "k", 1));
   assert.equal(idOf(workout("w1abcdefgh")), "workout:w1abcdefgh");
+});
+
+test("a synced glass of water re-plans reminders as a meal or a weight does; a workout alone doesn't", () => {
+  assert.equal(syncReplansReminders([water("2026-12-29", 8)]), true, "the offline glass that reached the goal");
+  assert.equal(syncReplansReminders([meal("m1abcdefgh")]), true);
+  assert.equal(syncReplansReminders([weight("2026-12-29", 70000)]), true);
+  assert.equal(syncReplansReminders([workout("w1abcdefgh")]), false);
+  assert.equal(syncReplansReminders([workout("w1abcdefgh"), water("2026-12-29", 8)]), true);
+  assert.equal(syncReplansReminders([]), false);
 });

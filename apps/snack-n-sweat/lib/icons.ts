@@ -27,6 +27,7 @@ export const iconMap = {
   eye: 'visibility',
   eyeOff: 'visibility-off',
   reorder: 'swap-vert',
+  repeat: 'repeat',
   doneAll: 'done-all',
   download: 'file-download',
   upload: 'file-upload',

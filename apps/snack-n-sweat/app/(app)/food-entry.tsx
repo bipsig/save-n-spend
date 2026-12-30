@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { BottomSheetModalProvider, BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import Card from '@/components/data/Card'
@@ -13,15 +13,19 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Caps from '@/components/ui/Caps'
 import Chip from '@/components/ui/Chip'
+import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
+import PressableScale from '@/components/ui/PressableScale'
 import { post, put } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
-import type { ListReply, MyFood, MyFoodReply, UsualMeal, UsualMealBody, UsualMealReply } from '@snack-n-sweat/types'
+import type { ListReply, Meal, MyFood, MyFoodReply, Page, UsualMeal, UsualMealBody, UsualMealReply } from '@snack-n-sweat/types'
 import { draftFromMeal, draftProblem, newDraft, type MealDraft } from '@/lib/food/draft'
 import { takeEditing } from '@/lib/food/editing'
-import { deleteMeal, deleteUsualMeal, usualKey } from '@/lib/deletes'
+import { todayIn } from '@/lib/days'
+import { deleteMeal, deleteUsualMeal, mealKey, usualKey } from '@/lib/deletes'
 import { applyPick, usePick } from '@/lib/food/pick'
 import { itemsFromParsed, toMealItem, totalKcal, type DraftItem } from '@/lib/food/items'
+import { draftWithRecent, recentLabel, recentMeals, recentMealsPath, recentWhen } from '@/lib/food/recent'
 import { MAX_TEXT, parseMeal } from '@/lib/food/ruleParser'
 import { saveMeal } from '@/lib/food/save'
 import { slotFor } from '@/lib/food/slot'
@@ -31,13 +35,14 @@ import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useFoodTable } from '@/lib/tables'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
-import { SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
+import { pendingMeals } from '@/lib/pendingDay'
+import { dayHeading, itemsLine, SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
-import { QUEUED_MESSAGE } from '@/store/outbox'
+import { QUEUED_MESSAGE, useOutbox } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { toast } from '@/store/toast'
 import { useSession } from '@/store/session'
-import { spacing } from '@/theme'
+import { colors, spacing } from '@/theme'
 
 // Add or edit a meal (design 2.4, mockup 03): type it, read it with the rule parser, check and
 // fix the items, save. Nothing is read until "Read meal", nothing saved until the CTA.
@@ -61,6 +66,13 @@ export default function FoodEntry() {
   const { data: mineReply } = useApiQuery<ListReply<MyFood>>('/my-foods')
   const pending = usePendingDeletes((p) => p.keys)
   const usuals = (usualReply?.items ?? []).filter((u) => !pending.has(usualKey(u._id)))
+  // Recent meals (SNW-70) come from the Food tab's own read, so offline they're its saved copy.
+  const today = todayIn(timeZone)
+  const { data: weekReply } = useApiQuery<Page<Meal>>(draft.mealId ? null : recentMealsPath(today))
+  const outbox = useOutbox((s) => s.items)
+  const week = weekReply?.items ?? []
+  const recent = recentMeals([...week, ...pendingMeals(outbox, timeZone, week)], usualReply?.items ?? [], (m) => pending.has(mealKey(m._id)))
+  const stacked = useWindowDimensions().fontScale >= 1.5
   const [naming, setNaming] = useState<string | null>(null)
   const [namingBusy, setNamingBusy] = useState(false)
   const [namingError, setNamingError] = useState<string | null>(null)
@@ -105,6 +117,13 @@ export default function FoodEntry() {
     haptics.press()
     setError(null)
     setDraft(draftWithUsual(draft, usual))
+    setRead(true)
+  }
+
+  const pickRecent = (meal: Meal) => {
+    haptics.press()
+    setError(null)
+    setDraft(draftWithRecent(draft, meal))
     setRead(true)
   }
 
@@ -163,6 +182,8 @@ export default function FoodEntry() {
   }
 
   const total = totalKcal(draft.items)
+  // A meal from an earlier day, opened to edit, says its day (SNW-74).
+  const mealDay = todayIn(timeZone, new Date(draft.eatenAt))
   const problem = draftProblem(draft)
   const title = read ? SLOT_LABEL[draft.slot] : draft.mealId ? 'Edit meal' : 'Add a meal'
 
@@ -217,7 +238,7 @@ export default function FoodEntry() {
             {SLOTS.map((s) => <Chip key={s} label={SLOT_LABEL[s]} size="sm" selected={draft.slot === s} onPress={() => setDraft({ ...draft, slot: s })} />)}
           </View>
           <AppText size="xs" color="inkDim">
-            Today, {timeIn(draft.eatenAt, timeZone)}
+            {mealDay === today ? 'Today' : dayHeading(mealDay)}, {timeIn(draft.eatenAt, timeZone)}
             {read && draft.text && draft.parser !== 'usual' ? ` · “${draft.text}”` : ''}
           </AppText>
         </View>
@@ -267,6 +288,31 @@ export default function FoodEntry() {
             <AppText size="xs" color="inkDim">Tap to add it. Long press to remove one.</AppText>
           </View>
         )}
+        {!read && !draft.mealId && recent.length > 0 && (
+          <View style={styles.usual}>
+            <Caps header>Recent</Caps>
+            <Card padded={false}>
+              {recent.map((meal, i) => (
+                <PressableScale
+                  key={meal._id}
+                  onPress={() => pickRecent(meal)}
+                  scaleTo={0.985}
+                  accessibilityRole="button"
+                  accessibilityLabel={recentLabel(meal, today, masked)}
+                  accessibilityHint="Adds these items to check and save"
+                  style={[styles.recent, stacked && styles.recentStacked, i > 0 && styles.divider]}
+                >
+                  {!stacked && <Icon name="repeat" size={17} containerSize={34} containerRadius={11} container="square" gradient="orange" />}
+                  <View style={!stacked && styles.recentText}>
+                    <AppText size="sm" weight="bold" numberOfLines={stacked ? undefined : 1}>{itemsLine(meal)}</AppText>
+                    <AppText size="xs" color="inkDim">{recentWhen(meal, today)}</AppText>
+                  </View>
+                  <AppText size="sm" weight="black">{formatHealth(meal.kcal, 'kcal')}</AppText>
+                </PressableScale>
+              ))}
+            </Card>
+          </View>
+        )}
         {read && draft.items.length > 0 && !draftProblem(draft) && draft.parser !== 'usual' && (
           <Button label="Save as a usual meal" variant="ghost" size="sm" icon="add" onPress={() => { setNamingError(null); setNaming(usualNameFor(draft.items)) }} />
         )}
@@ -299,4 +345,8 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end' },
   center: { textAlign: 'center' },
   usual: { gap: spacing.sm },
+  recent: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingHorizontal: 16, minHeight: 60 },
+  recentStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
+  recentText: { flex: 1 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.surface2 },
 })

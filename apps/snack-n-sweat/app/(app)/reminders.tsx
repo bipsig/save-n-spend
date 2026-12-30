@@ -7,8 +7,9 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Icon from '@/components/ui/Icon'
 import { askPermission, readPermission, type Permission } from '@/lib/reminderSchedule'
-import { REMINDER_KEYS, REMINDER_LABEL, REMINDER_WHEN, WEIGH_IN_SKIP_DAYS, type ReminderKey } from '@/lib/reminders'
+import { hasWaterGoal, REMINDER_KEYS, REMINDER_LABEL, REMINDER_WHEN, WEIGH_IN_SKIP_DAYS, type ReminderKey } from '@/lib/reminders'
 import { useReminders } from '@/store/reminders'
+import { useSession } from '@/store/session'
 import { spacing } from '@/theme'
 
 // More > This phone > Reminders (SNW-54, mockup reminders.html). Local reminders only, kept on
@@ -16,6 +17,7 @@ import { spacing } from '@/theme'
 // the period, never the hour (ruling Q12).
 export default function Reminders() {
   const prefs = useReminders((s) => s.prefs)
+  const waterGoal = useSession((s) => s.user?.goals.waterGlasses ?? null)
   const [permission, setPermission] = useState<Permission | null>(null)
 
   const refresh = useCallback(() => void readPermission().then((answer) => {
@@ -63,8 +65,8 @@ export default function Reminders() {
             key={key}
             kind="toggle"
             first={i === 0}
-            icon="bell"
-            tint="amber"
+            icon={key === 'water' ? 'water' : 'bell'}
+            tint={key === 'water' ? 'blue' : 'amber'}
             label={REMINDER_LABEL[key]}
             sub={REMINDER_WHEN[key]}
             on={permission === 'granted' && prefs[key]}
@@ -80,10 +82,13 @@ export default function Reminders() {
         </AppText>
       )}
       <AppText size="xs" color="inkDim" style={styles.note}>
-        {`A reminder is skipped on a day you've already logged that meal, and the weigh-in when you added a weight in the last ${WEIGH_IN_SKIP_DAYS} days.`}
+        {`A reminder is skipped on a day you've already logged that meal, the weigh-in when you added a weight in the last ${WEIGH_IN_SKIP_DAYS} days, and water for the rest of the day once you reach your water goal.`}
       </AppText>
+      {!hasWaterGoal(waterGoal) && (
+        <AppText size="xs" color="inkDim" style={styles.note}>Set a water goal in Goals to skip them once you reach it.</AppText>
+      )}
       <AppText size="xs" color="inkDim" style={styles.note}>
-        Reminders say only which meal. They never show what you ate or any figure, even with privacy mode off. They pause if you don&apos;t open the app for a week.
+        Reminders say only which meal, or water. They never show what you ate or any figure, even with privacy mode off. They pause if you don&apos;t open the app for a week.
       </AppText>
     </ScreenScaffold>
   )
