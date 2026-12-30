@@ -419,6 +419,33 @@
           }
         },
         {
+          "name": "Set nutrient targets (replaces the set; {} clears)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/nutrient-targets",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "nutrient-targets"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prot\": 120000,\n  \"fib\": 30000\n}"
+            }
+          }
+        },
+        {
           "name": "Delete account (closes it; signing in again reopens it)",
           "request": {
             "method": "DELETE",
@@ -709,7 +736,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"label\": \"Poha\",\n  \"unit\": \"plate\",\n  \"grams\": 180,\n  \"kcalPerUnit\": 270\n}"
+              "raw": "{\n  \"label\": \"Poha\",\n  \"unit\": \"plate\",\n  \"grams\": 180,\n  \"kcalPerUnit\": 270,\n  \"nutrientsPerUnit\": { \"prot\": 6000, \"na\": 300000 }\n}"
             }
           }
         },
