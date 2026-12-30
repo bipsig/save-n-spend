@@ -25,6 +25,17 @@ const ROUTES: [string, string][] = [
   ["/my-foods/2026-12-28", "/my-foods/:key"],
   ["/workouts", "/workouts"],
   ["/workouts/6a76aa11bb22cc33dd44c688", "/workouts/:id"],
+  ["/workouts/latest?kind=gym", "/workouts/latest"],
+  ["/exercises", "/exercises"],
+  ["/exercises/stats", "/exercises/stats"],
+  ["/exercises/bench_press/history?from=2026-10-01&to=2026-12-31", "/exercises/:key/history"],
+  ["/exercises/m%3Ak3j9x0a1b2/history?from=2026-10-01&to=2026-12-31", "/exercises/:key/history"],
+  ["/exercises/m:k3j9x0a1b2/history", "/exercises/:key/history"],
+  ["/my-exercises", "/my-exercises"],
+  ["/my-exercises/m:k3j9x0a1b2", "/my-exercises/:key"],
+  ["/my-exercises/m%3Ak3j9x0a1b2", "/my-exercises/:key"],
+  ["/routines", "/routines"],
+  ["/routines/6a76aa11bb22cc33dd44c688", "/routines/:id"],
   ["/activities", "/activities"],
   ["/weights?range=3m", "/weights"],
   ["/weights/2026-12-28", "/weights/:day"],
@@ -38,7 +49,7 @@ const ROUTES: [string, string][] = [
 test("the log keeps a route's pattern: no query, id, dish or day", () => {
   for (const [path, pattern] of ROUTES) {
     assert.equal(routePattern(path), pattern, path);
-    assert.doesNotMatch(routePattern(path), /\d{4}-\d{2}-\d{2}|[a-f0-9]{24}|\?|dosa/i, path);
+    assert.doesNotMatch(routePattern(path), /\d{4}-\d{2}-\d{2}|[a-f0-9]{24}|\?|dosa|bench|m:|m%3A/i, path);
   }
   assert.equal(routePattern("/meals/"), "/meals");
   assert.equal(routePattern(""), "/");
