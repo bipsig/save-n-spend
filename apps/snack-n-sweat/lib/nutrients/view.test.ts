@@ -189,6 +189,11 @@ test("the full list has every nutrient once, and calories make it 34", () => {
   assert.equal(NUTRIENT_COUNT, 34);
 });
 
+test("a meal with no figures names one item in the singular", () => {
+  assert.equal(v.noFiguresLine(1), "Nutrients not tracked for this item");
+  assert.equal(v.noFiguresLine(2), "Nutrients not tracked for these items");
+});
+
 test("Day nutrients reads today through /day, and a saved /day from another day falls back to the dated read", () => {
   const today = "2026-12-30";
   assert.deepEqual(v.dayReads("2026-12-29", today, { error: null }), { today: null, dated: "/day?date=2026-12-29" });

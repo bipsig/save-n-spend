@@ -126,6 +126,9 @@ export const untrackedLine = (list: Pick<MealItem, 'nutrients'>[]): string | nul
   return k ? `${items(k)} not tracked` : null
 }
 
+/** In place of the meal line when no item has a figure. */
+export const noFiguresLine = (count: number): string => `Nutrients not tracked for ${count === 1 ? 'this item' : 'these items'}`
+
 /** What Day nutrients reads. Today goes through GET /day, the reply Today keeps fresh, so offline
  *  both screens show the same saved copy. A saved /day from an earlier day, or none at all, falls
  *  back to the dated read. */
