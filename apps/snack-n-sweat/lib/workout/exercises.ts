@@ -284,10 +284,11 @@ export const ownNameProblem = (name: string, library: ExerciseTable | null, mine
 
 // What a set and the Last time line read.
 
-/** "40 × 12", "12", "12 · +10 kg", "1:05". Masked, the figures are dots and the words stay. */
+/** "40 × 12", "12", "12 (+10 kg)", "1:05". Masked, the figures are dots and the words stay. The
+ *  added weight is in brackets so it can't read as one more set beside the " · " between sets. */
 export const setText = (measure: ExerciseMeasure, s: ExerciseSet, masked: boolean): string => {
   const dots = '••'
-  const added = measure !== 'weight' && s.weightG !== undefined ? ` · +${masked ? dots : liftKg(s.weightG)} kg` : ''
+  const added = measure !== 'weight' && s.weightG !== undefined ? ` (+${masked ? dots : liftKg(s.weightG)} kg)` : ''
   if (measure === 'weight') return masked ? `${dots} × ${dots}` : `${liftKg(s.weightG ?? 0)} × ${groupDigits(s.reps ?? 0)}`
   if (measure === 'reps') return `${masked ? dots : groupDigits(s.reps ?? 0)}${added}`
   return `${masked ? dots : clockText(s.seconds ?? 0)}${added}`

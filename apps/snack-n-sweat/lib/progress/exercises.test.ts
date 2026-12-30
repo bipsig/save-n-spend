@@ -134,7 +134,7 @@ test("a session's line marks its best set, and masks figures but keeps the set c
   assert.deepEqual(x.sessionParts("weight", benchSessions[0], false), [{ text: "40 × 12", best: false }, { text: "45 × 10", best: false }, { text: "50 × 8", best: true }]);
   const twice = session("2026-12-20", [{ reps: 15 }, { reps: 15 }], { reps: 15 }, 30);
   assert.deepEqual(x.sessionParts("reps", twice, false).map((p) => p.best), [true, false], "only the first of equal sets");
-  assert.deepEqual(x.sessionParts("reps", session("d", [{ reps: 12, weightG: 10000 }], null, 0), false), [{ text: "12 · +10 kg", best: false }]);
+  assert.deepEqual(x.sessionParts("reps", session("d", [{ reps: 12, weightG: 10000 }], null, 0), false), [{ text: "12 (+10 kg)", best: false }], "one set, not two (SNW-158)");
   assert.deepEqual(x.sessionParts("weight", benchSessions[0], true).map((p) => p.text), ["•• × ••", "•• × ••", "•• × ••"]);
   assert.equal(x.sessionVolumeText("weight", 2_340_000, false), "2,340 kg volume");
   assert.equal(x.sessionVolumeText("reps", 48, false), "48 reps in all");
