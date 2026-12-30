@@ -29,6 +29,7 @@ import { todayIn } from '@/lib/days'
 import { usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
 import { makeIdempotencyKey, sendKeyed } from '@/lib/idempotency'
+import { withQueuedOwn } from '@/lib/pendingDay'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useActivityTable, useExerciseTable } from '@/lib/tables'
 import { burnedPreview, effortDoesNotChange, KINDS, MINUTE_CHIPS, SPORTS, variantFor } from '@/lib/workout/burned'
@@ -39,7 +40,7 @@ import {
 import { KIND_LOOK } from '@/lib/workout/kindLook'
 import { defaultRoutineName, EXERCISE_KINDS, filledLine, repeatLabel, routineBody, showsExercises } from '@/lib/workout/routines'
 import { useConnectivity } from '@/store/connectivity'
-import { QUEUED_MESSAGE, writeOrQueue } from '@/store/outbox'
+import { QUEUED_MESSAGE, useOutbox, writeOrQueue } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useSession } from '@/store/session'
 import { toast } from '@/store/toast'
@@ -87,8 +88,9 @@ export default function WorkoutEntry() {
   const { data: routinesReply } = useApiQuery<ListReply<Routine>>(editing ? null : '/routines')
   const { data: latestReply } = useApiQuery<LatestWorkoutReply>(!editing && EXERCISE_KINDS.includes(kind) ? `/workouts/latest?kind=${kind}` : null)
   const hidden = usePendingDeletes((p) => p.keys)
+  const outbox = useOutbox((s) => s.items)
   const stats = statsReply?.items ?? []
-  const mine = mineReply?.items ?? []
+  const mine = withQueuedOwn(mineReply?.items ?? [], outbox)
   const routines = (routinesReply?.items ?? []).filter((r) => !hidden.has(routineKey(r._id)))
   const latest = latestReply?.workout ?? null
   const lookup = { library, mine, stats }
