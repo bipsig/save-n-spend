@@ -64,10 +64,10 @@ test("an empty period has dashes and plain words, no NaN", () => {
 
 test("the day table goes newest first, with dashes where a day has nothing", () => {
   assert.deepEqual(pdf.dayRows(report().days), [
-    ["29 Dec", "—", "—", "1", "—", "—"],
-    ["28 Dec", "1,771", "165", "1", "8", "71.6"],
-    ["27 Dec", "2,120", "—", "0", "5", "—"],
-    ["26 Dec", "1,690", "330", "1", "7", "71.9"],
+    ["29 Dec", "—", "—", "1", "—", "—", "—", "—", "—"],
+    ["28 Dec", "1,771", "165", "1", "8", "71.6", "—", "—", "—"],
+    ["27 Dec", "2,120", "—", "0", "5", "—", "—", "—", "—"],
+    ["26 Dec", "1,690", "330", "1", "7", "71.9", "—", "—", "—"],
   ]);
 });
 

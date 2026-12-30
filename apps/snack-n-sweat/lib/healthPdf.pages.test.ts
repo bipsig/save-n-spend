@@ -26,12 +26,13 @@ test("the page estimate counts what prints, as the phone's PDFs came out", () =>
 
 test("a long meal takes its own room; no meals add nothing", () => {
   assert.equal(pdf.pageEstimate(7, true, { days: [] }), 1);
-  // Two short meals fit under a week's table; a 20-item one doesn't.
-  assert.equal(pdf.pageEstimate(7, true, { days: [{ day: "a", itemChars: [30, 60] }] }), 1);
+  // With the nutrient cards (SNW-67) the summary is a card row taller, so two short meals no
+  // longer fit under a week's table; a 20-item one never did.
+  assert.equal(pdf.pageEstimate(7, true, { days: [{ day: "a", itemChars: [30, 60] }] }), 2);
   assert.equal(pdf.pageEstimate(7, true, { days: [{ day: "a", itemChars: [1530, 1530] }] }), 2);
   // Without the chart the table starts higher up, so more of it fits on page one.
-  assert.equal(pdf.pageEstimate(22, false), 1);
-  assert.equal(pdf.pageEstimate(22, true), 2);
+  assert.equal(pdf.pageEstimate(19, false), 1);
+  assert.equal(pdf.pageEstimate(19, true), 2);
 });
 
 test("the sheet's lines", () => {
@@ -42,4 +43,14 @@ test("the sheet's lines", () => {
   assert.equal(pdf.pagesLine(2, false), "About 2 pages");
   assert.equal(pdf.pagesLine(1, true), "About 1 page · the PDF shows every figure, even with privacy mode on.");
   assert.equal(pdf.pagesLine(null, false), "Counting pages…");
+});
+
+test("the nutrient cards and the Nutrients section take their room (SNW-67)", () => {
+  // Three nutrient cards make the summary three card rows; a fourth (one target) a fourth row.
+  assert.equal(pdf.pageEstimate(11, true), 1);
+  assert.equal(pdf.pageEstimate(11, true, null, { cards: 4, nutrients: 0 }), 2);
+  assert.equal(pdf.pageEstimate(7, true, null, { cards: 3, nutrients: 33 }), 2);
+  assert.equal(pdf.nutrientPagesLine(7, true, 3), "Adds about 1 page");
+  assert.equal(pdf.nutrientPagesLine(30, true, 3), "Adds about 1 page");
+  assert.equal(pdf.NUTRIENT_ROWS, 33);
 });
