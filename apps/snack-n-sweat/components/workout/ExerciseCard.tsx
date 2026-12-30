@@ -81,7 +81,7 @@ export default function ExerciseCard({ exercise: e, lastLine, bestYet, stacked, 
             {fields.map((f) => {
               const go = nav(i, f)
               return (
-                <View key={f} style={styles.flex}>
+                <View key={f} style={styles.field}>
                   {stacked && <Caps size="sm" style={styles.stackHead}>{HEAD[f](each)}</Caps>}
                   <SetField
                     ref={go.register}
@@ -133,6 +133,8 @@ export default function ExerciseCard({ exercise: e, lastLine, bestYet, stacked, 
 const styles = StyleSheet.create({
   card: { gap: spacing.sm },
   flex: { flex: 1 },
+  // A heading that wraps at the largest text ("kg each") keeps the fields of a set level.
+  field: { flex: 1, justifyContent: 'flex-end' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

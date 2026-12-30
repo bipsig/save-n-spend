@@ -80,7 +80,7 @@ const SetField = forwardRef<TextInput, Props>(({ id, field, value, onChangeText,
 SetField.displayName = 'SetField'
 
 const styles = StyleSheet.create({
-  cell: { flex: 1, minWidth: 64 },
+  cell: { minWidth: 64 },
   input: {
     minHeight: 44,
     borderWidth: 1,
