@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { router } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import Card from '@/components/data/Card'
 import AppHeader from '@/components/shell/AppHeader'
 import GradientCard from '@/components/shell/GradientCard'
@@ -27,7 +27,7 @@ import { haptics } from '@/lib/haptics'
 import { buildSteps, progressOf, showsGetStarted } from '@/lib/onboarding'
 import { failedItems, failedLine, isPending, ringNote, withQueued } from '@/lib/pendingDay'
 import { loadTables } from '@/lib/tables'
-import { useApiQuery } from '@/lib/query/useApiQuery'
+import { refetchIfStale, useApiQuery } from '@/lib/query/useApiQuery'
 import { glassesWord, mealsInOrder, ringShare, waterBars, withoutPending } from '@/lib/today'
 import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
@@ -79,6 +79,8 @@ export default function Today() {
   // Get started (SNW-59): goals and the four firsts from GET /me, which every write marks stale,
   // so a step ticks when the screen that did it closes.
   const { data: me } = useApiQuery<MeReply & FirstStepsFlag>('/me')
+  // And on coming back to Today, for what changed off this phone (another phone, a restore).
+  useFocusEffect(useCallback(() => refetchIfStale('/me'), []))
   const userId = user?._id ?? null
   useEffect(() => {
     if (userId) void useSeen.getState().hydrate(userId)

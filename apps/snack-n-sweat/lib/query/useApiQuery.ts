@@ -35,6 +35,14 @@ useConnectivity.subscribe((state, prev) => {
   if ((prev.offline && !state.offline) || (prev.paused && !state.paused)) void queryClient.invalidateQueries()
 })
 
+/** Reads `path` again only when its answer is older than STALE_MS. A write has already read every
+ * screen's answers again, so coming back to a screen after one costs no second read. */
+export const refetchIfStale = (path: string) => {
+  const owner = useSession.getState().user?._id
+  // cancelRefetch false: a read already on its way (the screen's first) is joined, not restarted.
+  if (owner) void queryClient.refetchQueries({ queryKey: [owner, path], stale: true }, { cancelRefetch: false })
+}
+
 export type ApiQuery<T> = {
   data: T | undefined
   loading: boolean
