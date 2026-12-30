@@ -199,9 +199,9 @@ export const weighInsLine = (n: number): string => `${plural(n, 'weigh-in', 'wei
 
 // ── The rest ────────────────────────────────────────────────────────────────
 
-/** Entries from the week still on this phone: named, never added in (W14). */
+/** Queued entries from the week still on this phone: named, never added in (W14). Failed ones show in the "didn't sync" row instead. */
 export const waitingInWeek = (items: OutboxItem[], r: Pick<WeekReview, 'week'>, timeZone: string): number =>
-  items.filter((i) => { const d = itemDay(i, timeZone); return d >= r.week.start && d <= r.week.end }).length
+  items.filter((i) => { if (i.status !== 'queued') return false; const d = itemDay(i, timeZone); return d >= r.week.start && d <= r.week.end }).length
 
 export const waitingLine = (n: number): string =>
   `${plural(n, 'entry', 'entries')} from this week ${n === 1 ? 'is' : 'are'} waiting to sync, so ${n === 1 ? "it isn't" : "they aren't"} counted yet`

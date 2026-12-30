@@ -190,9 +190,14 @@ test("entries from the week still on the phone are counted, by the day they land
   const items = [
     { kind: "meal", body: { clientId: "a", eatenAt: "2026-12-27T18:20:00Z", slot: "dinner", parser: "rules", items: [] }, id: "meal:a", idempotencyKey: "k", createdAt: 0, status: "queued" },
     { kind: "meal", body: { clientId: "b", eatenAt: "2026-12-27T18:40:00Z", slot: "dinner", parser: "rules", items: [] }, id: "meal:b", idempotencyKey: "k", createdAt: 0, status: "queued" },
-    { kind: "weight", day: "2026-12-22", body: { weightG: 71_000 }, id: "weight:2026-12-22", idempotencyKey: "k", createdAt: 0, status: "failed" },
+    { kind: "weight", day: "2026-12-22", body: { weightG: 71_000 }, id: "weight:2026-12-22", idempotencyKey: "k", createdAt: 0, status: "queued" },
   ] as unknown as Parameters<typeof w.waitingInWeek>[0];
   assert.equal(w.waitingInWeek(items, review(), "Asia/Kolkata"), 2, "Sunday 23:50 counts, Monday 00:10 is next week");
+  const failed = [
+    ...items,
+    { kind: "water", day: "2026-12-23", body: { glasses: 1 }, id: "water:2026-12-23", idempotencyKey: "k", createdAt: 0, status: "failed" },
+  ] as unknown as Parameters<typeof w.waitingInWeek>[0];
+  assert.equal(w.waitingInWeek(failed, review(), "Asia/Kolkata"), 2, "a failed entry shows in the didn't-sync row, not as waiting");
   assert.equal(w.waitingLine(1), "1 entry from this week is waiting to sync, so it isn't counted yet");
   assert.equal(w.waitingLine(2), "2 entries from this week are waiting to sync, so they aren't counted yet");
 });
