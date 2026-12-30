@@ -53,6 +53,10 @@
       "value": ""
     },
     {
+      "key": "routineId",
+      "value": ""
+    },
+    {
       "key": "feedbackId",
       "value": ""
     }
@@ -1072,6 +1076,243 @@
               ]
             },
             "description": "Workouts that hold it keep it."
+          }
+        },
+        {
+          "name": "Latest workout of a kind (Repeat)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/workouts/latest?kind=gym",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workouts",
+                "latest"
+              ],
+              "query": [
+                {
+                  "key": "kind",
+                  "value": "gym"
+                }
+              ]
+            },
+            "description": "Your newest workout of that kind with an exercise, in the last 60 days, or null."
+          }
+        },
+        {
+          "name": "Exercise stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/exercises/stats",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exercises",
+                "stats"
+              ]
+            },
+            "description": "One row per exercise you have logged, last done first: sessions, last sets, best over all time."
+          }
+        },
+        {
+          "name": "Exercise history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/exercises/bench_press/history?from=2026-01-01&to={{day}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "exercises",
+                "bench_press",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "to",
+                  "value": "{{day}}"
+                }
+              ]
+            },
+            "description": "One exercise's sessions in the range (at most 1,830 days), newest first, at most 2,000; best over all time."
+          }
+        },
+        {
+          "name": "Routines",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/routines",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "routines"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Save a routine from a workout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/routines",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "routines"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Push day\",\n  \"fromWorkoutId\": \"{{workoutId}}\"\n}"
+            },
+            "description": "Copies kind, sport, minutes, effort and exercises; the workout needs an exercise. 20 at most."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data; if (d) pm.collectionVariables.set('routineId', d.routine._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save a routine given in full",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/routines",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "routines"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Core\",\n  \"kind\": \"gym\",\n  \"minutes\": 20,\n  \"effort\": \"easy\",\n  \"exercises\": [\n    {\n      \"key\": \"plank\",\n      \"measure\": \"time\",\n      \"sets\": [\n        {\n          \"seconds\": 60\n        }\n      ]\n    },\n    {\n      \"key\": \"crunch\",\n      \"measure\": \"reps\",\n      \"sets\": [\n        {\n          \"reps\": 20\n        }\n      ]\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Create workout from a routine",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/workouts",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workouts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{$guid}}\",\n  \"at\": \"{{$isoTimestamp}}\",\n  \"kind\": \"gym\",\n  \"minutes\": 40,\n  \"effort\": \"moderate\",\n  \"routineId\": \"{{routineId}}\",\n  \"exercises\": [\n    {\n      \"key\": \"push_up\",\n      \"measure\": \"reps\",\n      \"sets\": [\n        {\n          \"reps\": 15\n        }\n      ]\n    }\n  ]\n}"
+            },
+            "description": "The routine's uses goes up by one. A routine that isn't yours: 404, nothing saved."
+          }
+        },
+        {
+          "name": "Rename or replace a routine",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/routines/{{routineId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "routines",
+                "{{routineId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Push A\"\n}"
+            },
+            "description": "{ name } renames; { fromWorkoutId } replaces kind, sport, minutes, effort and exercises. uses stays."
+          }
+        },
+        {
+          "name": "Delete routine",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/routines/{{routineId}}",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "routines",
+                "{{routineId}}"
+              ]
+            }
           }
         }
       ]
