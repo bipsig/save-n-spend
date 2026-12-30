@@ -164,6 +164,30 @@ describe("GET /day and GET /nutrients/days", () => {
         resetUserLimits(u.id);
     });
 
+    it("reads a meal whose items an older server replaced as saved before nutrients, in the meal, GET /day and GET /nutrients/days", async () => {
+        const u = await api.user("nutr-rollback");
+        const m = (await u.send("POST", "/meals", meal([roti, dal]))).json.data.meal;
+        assert.ok(m.nutrients.n.prot > m.items[0].nutrients.n.prot);
+        // What the server from before nutrients does on PATCH { items: [roti] }: its $set replaces
+        // the items, which it stores without nutrients, and never touches the meal's own figures.
+        await api.db().collection("snw_meals").updateOne({ _id: oid(m._id) }, { $set: { items: [roti], kcal: 239, updatedAt: new Date() } });
+        assert.ok((await stored(u))[0].nutrients.n.prot > 0, "the stale total is still stored");
+
+        const day = (await u.send("GET", "/day?date=2026-12-20")).json.data;
+        assert.equal(day.meals[0].kcal, 239);
+        assert.equal(day.meals[0].nutrients, null);
+        assert.equal(day.meals[0].items[0].nutrients, null);
+        assert.deepEqual([day.nutrients.meals, day.nutrients.trackedMeals, day.nutrients.miss.prot, day.nutrients.n.prot], [1, 0, 1, undefined]);
+        const range = (await u.send("GET", "/nutrients/days?from=2026-12-20&to=2026-12-20")).json.data.days;
+        assert.deepEqual(range, [{ day: "2026-12-20", n: day.nutrients.n, miss: day.nutrients.miss, meals: 1, untrackedMeals: 1 }]);
+        const list = (await u.send("GET", "/meals?from=2026-12-20&to=2026-12-20")).json.data.items;
+        assert.deepEqual([list.length, list[0].nutrients], [1, null]);
+
+        const again = (await u.send("PATCH", `/meals/${m._id}`, { items: [roti] })).json.data.meal;
+        assert.equal(again.nutrients.n.prot, again.items[0].nutrients.n.prot, "saved on this server, it's tracked again");
+        resetUserLimits(u.id);
+    });
+
     it("caps the range at 366 days and checks the dates", async () => {
         const u = await api.user("nutr-range");
         assert.equal((await u.send("GET", "/nutrients/days?from=2026-01-01&to=2027-01-01")).status, 200);

@@ -10,7 +10,7 @@ import { iso } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
 import { MESSAGES, notFound } from "../utils/messages";
 import { dayKeyInZone } from "../utils/timezone";
-import { itemNutrients, mealNutrients } from "./nutrients";
+import { itemNutrients, mealNutrients, savedNutrients } from "./nutrients";
 
 type WithId<T> = T & { _id: Types.ObjectId };
 
@@ -18,9 +18,14 @@ const itemDto = (i: IMealItem): MealItem => ({ name: i.name, foodId: i.foodId ??
 const loggedItemDto = (i: ILoggedItem): MealItem => ({ ...itemDto(i), nutrients: i.nutrients ?? null });
 const total = (items: { kcal: number }[]): number => items.reduce((s, i) => s + i.kcal, 0);
 
+const mealNutrientsDto = (m: IMeal): Meal["nutrients"] => {
+    const saved = savedNutrients(m);
+    return saved ? { n: saved.n ?? {}, miss: saved.miss ?? {} } : null;
+};
+
 export const mealDto = (m: WithId<IMeal>): Meal => ({
     _id: String(m._id), day: m.day, eatenAt: m.eatenAt.toISOString(), slot: m.slot, text: m.text ?? null, parser: m.parser,
-    items: m.items.map(loggedItemDto), kcal: m.kcal, nutrients: m.nutrients ? { n: m.nutrients.n ?? {}, miss: m.nutrients.miss ?? {} } : null,
+    items: m.items.map(loggedItemDto), kcal: m.kcal, nutrients: mealNutrientsDto(m),
     clientId: m.clientId, createdAt: m.createdAt.toISOString(), updatedAt: m.updatedAt.toISOString(),
 });
 

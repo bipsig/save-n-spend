@@ -62,20 +62,31 @@ export const mealNutrients = (items: ItemNutrients[]): MealNutrients => {
     return { n, miss };
 };
 
+/**
+ * A stored meal's nutrients, or null when it was saved before them. A meal whose items carry none
+ * counts as that too: a server from before nutrients that edits the items leaves the meal's own
+ * figures behind, and they no longer match its items (design 12.5).
+ */
+export const savedNutrients = <T>(m: { nutrients?: T | null; items: { nutrients?: unknown }[] }): T | null =>
+    m.nutrients && m.items.some((i) => i.nutrients) ? m.nutrients : null;
+
+type StoredMeal = { nutrients?: { n?: Nutrients; miss?: NutrientMiss } | null; items: { nutrients?: unknown }[] };
+
 /** A day from its meals. A meal with no nutrients (saved before them) lacks every one. */
-export const dayNutrients = (meals: { nutrients?: { n?: Nutrients; miss?: NutrientMiss } | null }[]): Omit<DayNutrients, "targets"> => {
+export const dayNutrients = (stored: StoredMeal[]): Omit<DayNutrients, "targets"> => {
+    const meals = stored.map(savedNutrients);
     const n: Nutrients = {};
     const miss: NutrientMiss = {};
     for (const k of NUTRIENT_KEYS) {
         let full = 0;
         for (const m of meals) {
-            const v = m.nutrients?.n?.[k];
+            const v = m?.n?.[k];
             if (v === undefined) continue;
             n[k] = (n[k] ?? 0) + v;
-            if (!m.nutrients?.miss?.[k]) full += 1;
+            if (!m?.miss?.[k]) full += 1;
         }
         if (full < meals.length) miss[k] = meals.length - full;
     }
-    const trackedMeals = meals.filter((m) => Object.keys(m.nutrients?.n ?? {}).length > 0).length;
+    const trackedMeals = meals.filter((m) => Object.keys(m?.n ?? {}).length > 0).length;
     return { n, miss, meals: meals.length, trackedMeals };
 };

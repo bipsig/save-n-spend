@@ -29,6 +29,8 @@ export const nutrientDays = async (userId: Types.ObjectId, from: string, to: str
     const [rows, targets] = await Promise.all([
         MealModel.aggregate<Record<string, number> & { _id: string }>([
             { $match: { userId, day: { $gte: from, $lte: to } } },
+            // As savedNutrients: a meal whose items carry no nutrients counts as saved before them.
+            { $set: { nutrients: { $cond: [{ $anyElementTrue: [{ $map: { input: "$items", in: { $ne: [{ $ifNull: ["$$this.nutrients", null] }, null] } } }] }, "$nutrients", "$$REMOVE"] } } },
             { $group: group as PipelineStage.Group["$group"] },
             { $sort: { _id: 1 } },
         ]),

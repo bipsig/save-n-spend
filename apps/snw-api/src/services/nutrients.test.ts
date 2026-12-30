@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { MealItemBody } from "@snack-n-sweat/types";
 import { NUTRIENTS, NUTRIENT_KEYS } from "../data/nutrients";
-import { dayNutrients, itemNutrients, mealNutrients, type TableFood } from "./nutrients";
+import { dayNutrients, itemNutrients, mealNutrients, savedNutrients, type TableFood } from "./nutrients";
 
 // Made-up per-100 g figures: protein 11.3 g, sodium 512 mg, B12 0.4 µg, the rest not known.
 const n = NUTRIENTS.map((x) => ({ prot: 11.3, na: 512, b12: 0.4 }[x.key as string] ?? null));
@@ -78,16 +78,26 @@ describe("mealNutrients and dayNutrients", () => {
     });
 
     it("counts a meal from before nutrients as lacking every one, and a partly tracked meal as lacking its gaps", () => {
+        const items = [{ nutrients: {} }];
         const day = dayNutrients([
-            { nutrients: { n: { prot: 9040 }, miss: {} } },
-            { nutrients: { n: { prot: 1000 }, miss: { prot: 1 } } },
-            { nutrients: null },
-            { nutrients: { n: {}, miss: { prot: 2 } } },
+            { nutrients: { n: { prot: 9040 }, miss: {} }, items },
+            { nutrients: { n: { prot: 1000 }, miss: { prot: 1 } }, items },
+            { nutrients: null, items: [{}] },
+            { nutrients: { n: {}, miss: { prot: 2 } }, items },
         ]);
         assert.equal(day.n.prot, 10_040);
         assert.equal(day.miss.prot, 3, "partly, before nutrients, and nothing known");
         assert.equal(day.miss.na, 4);
         assert.deepEqual([day.meals, day.trackedMeals], [4, 2]);
         assert.deepEqual(dayNutrients([]), { n: {}, miss: {}, meals: 0, trackedMeals: 0 });
+    });
+
+    it("counts a meal whose items carry no nutrients as saved before them, whatever its own figures say", () => {
+        // Roti and dal makhani saved with nutrients, then PATCHed to roti only by a server from before them.
+        const rolledBack = { nutrients: { n: { prot: 13_435 }, miss: {} }, items: [{ nutrients: undefined }] };
+        assert.equal(savedNutrients(rolledBack), null);
+        assert.deepEqual(savedNutrients({ ...rolledBack, items: [{ nutrients: { n: { prot: 6280 } } }] }), rolledBack.nutrients);
+        const day = dayNutrients([rolledBack, { nutrients: { n: { prot: 6280 }, miss: {} }, items: [{ nutrients: { n: { prot: 6280 } } }] }]);
+        assert.deepEqual([day.n.prot, day.miss.prot, day.trackedMeals], [6280, 1, 1]);
     });
 });
