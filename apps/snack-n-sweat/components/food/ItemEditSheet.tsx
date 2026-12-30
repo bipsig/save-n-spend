@@ -83,6 +83,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
     <AppSheet
       ref={sheet}
       onDismiss={onClose}
+      // The eight nutrient boxes outgrow a small phone, more so at large text or with the keyboard up.
+      scrollable
       footer={
         draft && (
           <SheetFooter>
