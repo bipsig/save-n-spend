@@ -458,13 +458,15 @@ export interface WorkoutBody {
   note?: string | null;
   /** Up to 20 exercises, 20 sets each, 100 sets in all; one entry per key. */
   exercises?: WorkoutExerciseBody[];
+  /** The routine this workout was started from: its `uses` goes up by one. Not yours: 404, nothing saved. */
+  routineId?: Id;
 }
 
 /**
  * PATCH /workouts/:id (I) → 200 WorkoutReply; the estimate is worked out again. `exercises`
  * present replaces the list (`[]` clears it); absent leaves it as it is.
  */
-export type WorkoutPatchBody = Partial<Omit<WorkoutBody, 'clientId'>>;
+export type WorkoutPatchBody = Partial<Omit<WorkoutBody, 'clientId' | 'routineId'>>;
 
 export interface WorkoutReply {
   workout: Workout;
@@ -474,6 +476,14 @@ export interface WorkoutReply {
 export type WorkoutsQuery = MealsQuery;
 
 // DELETE /workouts/:id → 204.
+
+/**
+ * GET /workouts/latest?kind= → 200 LatestWorkoutReply: your newest workout of that kind that has
+ * at least one exercise, on or after the day 60 days ago, or null. Feeds Repeat.
+ */
+export interface LatestWorkoutReply {
+  workout: Workout | null;
+}
 
 /** A built-in exercise. Keys are never removed or renamed, and keep their measure. */
 export interface LibraryExercise {
@@ -517,6 +527,91 @@ export interface MyExerciseReply {
 }
 
 // DELETE /my-exercises/:key → 204. Past workouts keep its name.
+
+/** A saved list of exercises to start a workout from, the workout twin of a usual meal. */
+export interface Routine {
+  _id: Id;
+  /** 1 to 40 characters. */
+  name: string;
+  kind: WorkoutKind;
+  sport: Sport | null;
+  minutes: number | null;
+  effort: Effort | null;
+  /** As saved, 1 to 20. */
+  exercises: WorkoutExercise[];
+  uses: number;
+  lastUsedAt: IsoDateTime | null;
+}
+
+/** GET /routines → 200 ListReply<Routine>, most recently used first, then newest. */
+/**
+ * POST /routines (I) → 201 RoutineReply: from one of your workouts (kind, sport, minutes, effort
+ * and exercises copied; it needs an exercise), or given in full. Up to 20 routines
+ * (409 `limit_reached`). Exercises are resolved as on POST /workouts.
+ */
+export type RoutineBody =
+  | { name: string; fromWorkoutId: Id }
+  | { name: string; kind: WorkoutKind; sport?: Sport | null; minutes?: number | null; effort?: Effort | null; exercises: WorkoutExerciseBody[] };
+/** PATCH /routines/:id (I) → 200 RoutineReply: rename, or replace from one of your workouts. `uses` stays. */
+export interface RoutinePatchBody {
+  name?: string;
+  fromWorkoutId?: Id;
+}
+export interface RoutineReply {
+  routine: Routine;
+}
+
+// DELETE /routines/:id → 204.
+
+/** One exercise you have logged, over all your workouts. GET /exercises/stats → 200 ListReply<ExerciseStat>, last done first. */
+export interface ExerciseStat {
+  key: string;
+  /** The current name: the list's, your own exercise's, else the newest workout's. */
+  name: string;
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+  /** Workouts that hold it. */
+  sessions: number;
+  firstDay: DayKey;
+  lastDay: DayKey;
+  /** The newest session's sets. */
+  lastSets: ExerciseSet[];
+  /** Over all time; null when every set carried added weight. On a full tie, the earliest. */
+  best: ExerciseSet | null;
+  bestDay: DayKey | null;
+}
+
+/** GET /exercises/:key/history?from&to: DayKeys, inclusive, at most 1,830 days. */
+export interface ExerciseHistoryQuery {
+  from: DayKey;
+  to: DayKey;
+}
+
+/** One workout's sets of one exercise. */
+export interface ExerciseSession {
+  workoutId: Id;
+  day: DayKey;
+  at: IsoDateTime;
+  sets: ExerciseSet[];
+  /** Null when every set carried added weight. */
+  best: ExerciseSet | null;
+  /** In the measure's unit: rep·grams for `weight`, reps, seconds. */
+  volume: number;
+}
+
+/** → 200 ExerciseHistory. A key that is not in the list, not yours and in none of your workouts: 404. */
+export interface ExerciseHistory {
+  key: string;
+  name: string;
+  measure: ExerciseMeasure;
+  /** In the range, newest first, at most 2,000. */
+  sessions: ExerciseSession[];
+  /** Over all time, not just the range. */
+  best: ExerciseSet | null;
+  bestDay: DayKey | null;
+  /** More than 2,000 sessions in the range; the newest are sent. */
+  truncated: boolean;
+}
 
 // Weight and water
 
@@ -793,6 +888,8 @@ export interface ExportFile {
   workouts: Omit<Workout, '_id'>[];
   /** Absent in files from before exercises. */
   myExercises?: MyExercise[];
+  /** Absent in files from before routines. */
+  routines?: Omit<Routine, '_id'>[];
   weights: WeightEntry[];
   water: { day: DayKey; glasses: number }[];
   consentLog: { action: 'given' | 'updated'; noticeVersion: number; at: IsoDateTime }[];

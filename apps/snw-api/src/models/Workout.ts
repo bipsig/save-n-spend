@@ -38,7 +38,7 @@ const ExerciseSetSchema = new Schema<ExerciseSet>({
     seconds: { type: Number },
 }, { _id: false });
 
-const WorkoutExerciseSchema = new Schema<IWorkoutExercise>({
+export const WorkoutExerciseSchema = new Schema<IWorkoutExercise>({
     key: { type: String, required: true },
     name: { type: String, required: true },
     measure: { type: String, enum: ["reps", "weight", "time"], required: true },

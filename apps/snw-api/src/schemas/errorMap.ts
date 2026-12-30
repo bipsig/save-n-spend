@@ -14,7 +14,7 @@ const LABELS: Record<string, string> = {
     clientId: "The entry's id", eatenAt: "When you ate", slot: "Meal", text: "What you ate", parser: "How the meal was read",
     items: "The items", "items.name": "An item's name", "items.foodId": "An item's dish", "items.source": "An item's source",
     "items.qty": "An item's quantity", "items.unit": "An item's unit", "items.grams": "An item's grams", "items.kcal": "An item's calories",
-    usualMealId: "The usual meal", fromMealId: "The meal",
+    usualMealId: "The usual meal", fromMealId: "The meal", routineId: "The routine", fromWorkoutId: "The workout",
     label: "Dish name", unit: "Unit", grams: "Grams", kcalPerUnit: "Calories",
     at: "When", kind: "Kind of workout", sport: "Sport", minutes: "Minutes", effort: "Effort", note: "Note",
     weightG: "Weight", glasses: "Glasses", date: "Date", day: "Date", from: "Start date", to: "End date", range: "Range",

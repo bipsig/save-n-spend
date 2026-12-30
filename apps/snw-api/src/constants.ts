@@ -34,6 +34,14 @@ export const CAPS = {
     secondsPerSet: 7_200,
     myExercises: 200,
     myExerciseName: 40,
+    routines: 20,
+    routineName: 40,
+    /** How far back Repeat looks for your last workout of a kind. */
+    latestDays: 60,
+    /** Longest range an exercise's history reads at once: 5 years. */
+    historyDays: 1_830,
+    /** Sessions an exercise's history sends at most, newest first. */
+    historySessions: 2_000,
     /** Longest range a list reads at once. */
     listDays: 92,
 } as const;
