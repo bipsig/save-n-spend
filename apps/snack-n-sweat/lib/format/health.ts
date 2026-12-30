@@ -86,19 +86,22 @@ export const nutrientAmount = (v: number, digits: number): string => {
 
 type Unit = Pick<NutrientInfo, 'unit' | 'digits'>
 
+/** A no-break space: at the largest text sizes "15.7 g" wraps as one piece, never leaving "g" alone. */
+const NB = '\u00a0'
+
 /** "32.4 g", "at least 28 g"; masked "•• g". `atLeast` when some of what was eaten has no figure. */
 export const nutrientText = (v: number, info: Unit, masked: boolean, atLeast = false): string =>
-  `${atLeast ? 'at least ' : ''}${masked ? '••' : nutrientAmount(v, info.digits)} ${info.unit}`
+  `${atLeast ? 'at least ' : ''}${masked ? '••' : nutrientAmount(v, info.digits)}${NB}${info.unit}`
 
 /** "62 of 120 g"; masked "•• of •• g". */
 export const nutrientOfText = (v: number, target: number, info: Unit, masked: boolean, atLeast = false): string =>
-  `${atLeast ? 'at least ' : ''}${masked ? '•• of ••' : `${nutrientAmount(v, info.digits)} of ${nutrientAmount(target, info.digits)}`} ${info.unit}`
+  `${atLeast ? 'at least ' : ''}${masked ? '•• of ••' : `${nutrientAmount(v, info.digits)} of ${nutrientAmount(target, info.digits)}`}${NB}${info.unit}`
 
 /** target − eaten in words, as kcal does: "58 g left", "12 g over". With a part not known, "at
  *  most 58 g left" or "at least 12 g over", which stay true whatever the missing part is. */
 export const nutrientLeftText = (left: number, info: Unit, masked: boolean, atLeast = false): string => {
-  if (masked) return `•• ${info.unit} left`
-  const amount = `${nutrientAmount(Math.abs(left), info.digits)} ${info.unit}`
+  if (masked) return `••${NB}${info.unit} left`
+  const amount = `${nutrientAmount(Math.abs(left), info.digits)}${NB}${info.unit}`
   if (left >= 0) return `${atLeast ? 'at most ' : ''}${amount} left`
   return `${atLeast ? 'at least ' : ''}${amount} over`
 }

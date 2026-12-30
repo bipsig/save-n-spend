@@ -21,34 +21,34 @@ const P = NUTRIENT.prot;
 const NA = NUTRIENT.na;
 
 test("a nutrient amount reads in its unit with its decimals, no trailing zero, Indian grouping", () => {
-  assert.equal(h.nutrientText(32_400, P, false), "32.4 g");
-  assert.equal(h.nutrientText(78_000, P, false), "78 g");
-  assert.equal(h.nutrientText(188_340, P, false), "188 g", "100 and up in whole units");
-  assert.equal(h.nutrientText(1_840_400, NA, false), "1,840 mg");
-  assert.equal(h.nutrientText(120_000_000, NA, false), "1,20,000 mg");
-  assert.equal(h.nutrientText(20, NUTRIENT.vd, false), "< 0.1 µg", "a trace isn't shown as 0");
-  assert.equal(h.nutrientText(0, NUTRIENT.sug, false), "0 g", "a known 0 is 0");
-  assert.equal(h.nutrientText(28_000, P, false, true), "at least 28 g");
-  assert.equal(h.nutrientText(400, NUTRIENT.b2, false), "0.4 mg");
+  assert.equal(h.nutrientText(32_400, P, false), "32.4\u00a0g");
+  assert.equal(h.nutrientText(78_000, P, false), "78\u00a0g");
+  assert.equal(h.nutrientText(188_340, P, false), "188\u00a0g", "100 and up in whole units");
+  assert.equal(h.nutrientText(1_840_400, NA, false), "1,840\u00a0mg");
+  assert.equal(h.nutrientText(120_000_000, NA, false), "1,20,000\u00a0mg");
+  assert.equal(h.nutrientText(20, NUTRIENT.vd, false), "< 0.1\u00a0µg", "a trace isn't shown as 0");
+  assert.equal(h.nutrientText(0, NUTRIENT.sug, false), "0\u00a0g", "a known 0 is 0");
+  assert.equal(h.nutrientText(28_000, P, false, true), "at least 28\u00a0g");
+  assert.equal(h.nutrientText(400, NUTRIENT.b2, false), "0.4\u00a0mg");
 });
 
 test("privacy mode masks every nutrient figure and target, and keeps the words", () => {
-  assert.equal(h.nutrientText(32_400, P, true), "•• g");
-  assert.equal(h.nutrientText(28_000, P, true, true), "at least •• g");
-  assert.equal(h.nutrientOfText(62_000, 120_000, P, true), "•• of •• g");
-  assert.equal(h.nutrientLeftText(58_000, P, true), "•• g left");
-  assert.equal(h.nutrientLeftText(-12_000, P, true), "•• g left", "masked doesn't say over or left by itself");
+  assert.equal(h.nutrientText(32_400, P, true), "••\u00a0g");
+  assert.equal(h.nutrientText(28_000, P, true, true), "at least ••\u00a0g");
+  assert.equal(h.nutrientOfText(62_000, 120_000, P, true), "•• of ••\u00a0g");
+  assert.equal(h.nutrientLeftText(58_000, P, true), "••\u00a0g left");
+  assert.equal(h.nutrientLeftText(-12_000, P, true), "••\u00a0g left", "masked doesn't say over or left by itself");
   assert.equal(h.nutrientSpoken(28_000, P, true, true), "Hidden");
   assert.equal(v.barShare(62_000, 120_000, true), 0, "an empty bar while masked");
-  assert.equal(v.figureText({ state: "known", value: 9040 }, "prot", true), "•• g");
+  assert.equal(v.figureText({ state: "known", value: 9040 }, "prot", true), "••\u00a0g");
 });
 
 test("a target reads in words, left or over, never a sign, and partial stays true", () => {
-  assert.equal(h.nutrientOfText(62_000, 120_000, P, false), "62 of 120 g");
-  assert.equal(h.nutrientLeftText(58_000, P, false), "58 g left");
-  assert.equal(h.nutrientLeftText(-12_000, P, false), "12 g over");
-  assert.equal(h.nutrientLeftText(58_000, P, false, true), "at most 58 g left");
-  assert.equal(h.nutrientLeftText(-12_000, P, false, true), "at least 12 g over");
+  assert.equal(h.nutrientOfText(62_000, 120_000, P, false), "62 of 120\u00a0g");
+  assert.equal(h.nutrientLeftText(58_000, P, false), "58\u00a0g left");
+  assert.equal(h.nutrientLeftText(-12_000, P, false), "12\u00a0g over");
+  assert.equal(h.nutrientLeftText(58_000, P, false, true), "at most 58\u00a0g left");
+  assert.equal(h.nutrientLeftText(-12_000, P, false, true), "at least 12\u00a0g over");
   assert.equal(v.barShare(150_000, 120_000, false), 1, "full, the same colour, over the target");
   assert.equal(v.barShare(60_000, 120_000, false), 0.5);
 });
@@ -62,8 +62,8 @@ test("VoiceOver reads the unit as a word", () => {
 test("not known is never 0: no figure reads Not tracked, a partial one at least", () => {
   assert.deepEqual(v.figureOf({}, {}, "prot"), { state: "none", value: 0 });
   assert.equal(v.figureText(v.figureOf({}, { prot: 1 }, "prot"), "prot", false), "Not tracked");
-  assert.equal(v.figureText(v.figureOf({ prot: 28_000 }, { prot: 1 }, "prot"), "prot", false), "at least 28 g");
-  assert.equal(v.figureText(v.figureOf({ sug: 0 }, {}, "sug"), "sug", false), "0 g");
+  assert.equal(v.figureText(v.figureOf({ prot: 28_000 }, { prot: 1 }, "prot"), "prot", false), "at least 28\u00a0g");
+  assert.equal(v.figureText(v.figureOf({ sug: 0 }, {}, "sug"), "sug", false), "0\u00a0g");
 });
 
 test("Today lists protein, carbs and fat, then nutrients with a target, Main first, at most 6", () => {
@@ -90,7 +90,7 @@ test("a meal is tracked, partly tracked or not; before nutrients counts as not t
   assert.equal(v.dayMissLine({}, "prot"), null);
 });
 
-// A v2-shaped table with one food: 11.3 g protein, 512 mg sodium per 100 g, the rest not known.
+// A v2-shaped table with one food: 11.3\u00a0g protein, 512\u00a0mg sodium per 100 g, the rest not known.
 const roti: Food = { id: "fdc:1", name: "Bread, chapati or roti", kcal100: 297, n: NUTRIENTS.map((x) => ({ prot: 11.3, na: 512 }[x.key as string] ?? null)), portions: [{ unit: "piece", grams: 40 }], source: "usda" };
 const table = (over: Partial<FoodTable> = {}): FoodTable => ({ version: 2, nutrients: [...NUTRIENTS], foods: [roti], aliases: {}, portions: {}, ...over });
 
@@ -104,7 +104,7 @@ test("the preview needs a v2 table in this app's order; without one nothing is s
   assert.deepEqual(p.items.map((i) => i.nutrients), [{ n: { prot: 9040, na: 409_600 } }, { untracked: "guess" }, { untracked: "edited" }]);
   assert.equal(p.nutrients.n.prot, 9040);
   assert.equal(p.nutrients.miss.prot, 2);
-  assert.equal(v.mealLine(p.nutrients, false), "At least 9 g protein", "carbs and fat aren't known, so they aren't shown");
+  assert.equal(v.mealLine(p.nutrients, false), "At least 9\u00a0g protein", "carbs and fat aren't known, so they aren't shown");
   assert.equal(v.untrackedLine(p.items), "2 items not tracked");
 });
 
@@ -148,9 +148,9 @@ test("a meal's line and lists name what's missing, never a 0", () => {
     item({ name: "roti", nutrients: { n: { prot: 13_100, carb: 40_000, fat: 2_000, sug: 1_000 } } }),
     item({ name: "paneer tikka", source: "guess", foodId: null, nutrients: { untracked: "guess" } }),
   ];
-  assert.equal(v.mealLine({ n: { prot: 32_400, carb: 78_000, fat: 18_200 }, miss: {} }, false), "32.4 g protein · 78 g carbs · 18.2 g fat");
-  assert.equal(v.mealLine({ n: { prot: 12_000, carb: 48_000, fat: 9_000 }, miss: { prot: 1, carb: 1, fat: 1 } }, false), "At least 12 g protein · 48 g carbs · 9 g fat");
-  assert.equal(v.mealLine({ n: { prot: 12_000 }, miss: {} }, true), "•• g protein");
+  assert.equal(v.mealLine({ n: { prot: 32_400, carb: 78_000, fat: 18_200 }, miss: {} }, false), "32.4\u00a0g protein · 78\u00a0g carbs · 18.2\u00a0g fat");
+  assert.equal(v.mealLine({ n: { prot: 12_000, carb: 48_000, fat: 9_000 }, miss: { prot: 1, carb: 1, fat: 1 } }, false), "At least 12\u00a0g protein · 48\u00a0g carbs · 9\u00a0g fat");
+  assert.equal(v.mealLine({ n: { prot: 12_000 }, miss: {} }, true), "••\u00a0g protein");
   assert.equal(v.mealLine({ n: {}, miss: { prot: 2 } }, false), null);
   assert.equal(v.untrackedLine(list), "1 item not tracked");
   assert.equal(v.untrackedLine(list.slice(0, 2)), null);
@@ -176,10 +176,10 @@ test("a meal's saved figures apply only while its items are unchanged", () => {
 });
 
 test("a row with a target shows of, left and a bar; without one, the figure alone; not tracked has no bar", () => {
-  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, false), { name: "Protein", value: "62 of 120 g", left: "58 g left", bar: 62 / 120, label: "Protein, 62 grams, of 120 grams, 58 g left" });
-  assert.deepEqual(v.nutrientRow("carb", { carb: 188_000 }, { carb: 1 }, undefined, false), { name: "Carbs", value: "at least 188 g", left: null, bar: null, label: "Carbs, at least 188 grams" });
+  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, false), { name: "Protein", value: "62 of 120\u00a0g", left: "58\u00a0g left", bar: 62 / 120, label: "Protein, 62 grams, of 120 grams, 58\u00a0g left" });
+  assert.deepEqual(v.nutrientRow("carb", { carb: 188_000 }, { carb: 1 }, undefined, false), { name: "Carbs", value: "at least 188\u00a0g", left: null, bar: null, label: "Carbs, at least 188 grams" });
   assert.deepEqual(v.nutrientRow("prot", {}, { prot: 1 }, 120_000, false), { name: "Protein", value: "Not tracked", left: null, bar: null, label: "Protein, not tracked" });
-  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, true), { name: "Protein", value: "•• of •• g", left: "•• g left", bar: 0, label: "Protein, Hidden" });
+  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, true), { name: "Protein", value: "•• of ••\u00a0g", left: "••\u00a0g left", bar: 0, label: "Protein, Hidden" });
 });
 
 test("the full list has every nutrient once, and calories make it 34", () => {
