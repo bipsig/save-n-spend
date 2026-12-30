@@ -241,6 +241,7 @@ export default function Today() {
             }
           })}
 
+          {/* A data card, not a note: it sits under the note stack and isn't one of its two. */}
           {nutrients && meals.length > 0 && (
             <NutrientsCard
               day={nutrients}
