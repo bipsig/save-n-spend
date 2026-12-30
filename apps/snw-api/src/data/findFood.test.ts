@@ -126,7 +126,7 @@ describe("findFood on the checked-in table", () => {
     });
 
     it("prefers the user's own figure, and matches a plural to the alias", () => {
-        const mine: MyFood = { key: "chai", label: "My chai", unit: "cup", grams: 150, kcalPerUnit: 90, updatedAt: "2026-12-28T00:00:00.000Z" };
+        const mine: MyFood = { key: "chai", label: "My chai", unit: "cup", grams: 150, kcalPerUnit: 90, nutrientsPerUnit: null, updatedAt: "2026-12-28T00:00:00.000Z" };
         assert.deepEqual(findFood("Chai", index, [mine]), { via: "mine", myFood: mine });
         assert.deepEqual(ids("Samosas"), ["fdc:2708730"]);
     });

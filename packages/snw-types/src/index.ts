@@ -144,6 +144,8 @@ export interface User {
   goals: Goals;
   /** Read meals with the on-device model when the phone has it. */
   useModel: boolean;
+  /** The user's own daily nutrient targets (SNW-67), in 1/1000 of each unit. A key that's absent has no target. */
+  nutrientTargets: Nutrients;
 }
 
 // ── 4.1 Accounts and tokens ───────────────────────────────────────────────────
@@ -237,6 +239,16 @@ export interface StatusReply {
 export type GoalsBody = Goals;
 export interface GoalsReply {
   goals: Goals;
+}
+
+/**
+ * PUT /nutrient-targets (I) → 200 NutrientTargetsReply. Replaces the targets with the keys sent;
+ * a key left out has no target. Each is above 0 and under a ceiling that only catches typos.
+ * Its own route, so an older app's PUT /goals (which replaces all four goals) never touches them.
+ */
+export type NutrientTargetsBody = Nutrients;
+export interface NutrientTargetsReply {
+  nutrientTargets: Nutrients;
 }
 
 // Meals
@@ -341,8 +353,14 @@ export interface MyFood {
   unit: string;
   grams: number | null;
   kcalPerUnit: number;
+  /** The Main nutrients for one unit, as on a pack label, in 1/1000 units. Null when none was typed; an absent key wasn't typed (not 0). */
+  nutrientsPerUnit: OwnNutrients | null;
   updatedAt: IsoDateTime;
 }
+
+/** The nutrients an own figure can carry: the Main ones a pack label shows. */
+export type OwnNutrientKey = 'prot' | 'carb' | 'fat' | 'fib' | 'sug' | 'sat' | 'na' | 'chol';
+export type OwnNutrients = Partial<Record<OwnNutrientKey, number>>;
 
 /** GET /my-foods → 200 ListReply<MyFood>. */
 /** PUT /my-foods/:key (I) → 200 MyFoodReply. `key`: 1 to 80 of lower-case letters, digits, spaces and hyphens. */
@@ -351,6 +369,8 @@ export interface MyFoodBody {
   unit: string;
   grams?: number | null;
   kcalPerUnit: number;
+  /** Left out or null: none. Replaces what was saved, so a new kcal with no nutrients clears them. */
+  nutrientsPerUnit?: OwnNutrients | null;
 }
 export interface MyFoodReply {
   myFood: MyFood;

@@ -74,7 +74,7 @@ test("a saved own figure is what reading the dish gives next time", () => {
   const index = indexFoods(table);
   const [plain] = itemsFromParsed([{ name: "poha", qty: 1, unit: null }], index);
   assert.equal(plain.source, "usda");
-  const [own] = itemsFromParsed([{ name: "poha", qty: 2, unit: null }], index, [{ key: "poha", label: "poha", unit: "plate", grams: 160, kcalPerUnit: 250, updatedAt: "2026-12-28T00:00:00Z" }]);
+  const [own] = itemsFromParsed([{ name: "poha", qty: 2, unit: null }], index, [{ key: "poha", label: "poha", unit: "plate", grams: 160, kcalPerUnit: 250, nutrientsPerUnit: null, updatedAt: "2026-12-28T00:00:00Z" }]);
   assert.equal(own.source, "mine");
   assert.equal(own.kcal, 500);
   assert.equal(own.grams, 320);
