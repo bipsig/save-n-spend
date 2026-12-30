@@ -61,3 +61,14 @@ test("Agree and continue goes back to the screen the notice took over, with its 
   assert.equal(n.afterNotice(undefined), "/");
   for (const bad of ["https://example.com", "//example.com", "/notice", "/notice?back=/feedback", "/(app)/feedback", "feedback"]) assert.equal(n.afterNotice(bad), "/", bad);
 });
+
+test("a refused Send keeps the form as the way back when the layout renders again on /today before the notice", () => {
+  // The order seen on the simulator: the form first, then the tabs' path once the stack is gone.
+  let held = n.holdNoticeBack(null, n.noticeBack("/feedback", { from: "/more" }));
+  held = n.holdNoticeBack(held, n.noticeBack("/today", {}));
+  assert.equal(n.afterNotice(held.back), "/feedback?from=%2Fmore");
+  assert.equal(n.holdNoticeBack(null, undefined).back, undefined);
+  const layout = readFileSync(join(ROOT_DIR, "app", "(app)", "_layout.tsx"), "utf8");
+  assert.match(layout, /holdNoticeBack\(noticeHold\.current, noticeBack\(pathname, params\)\)/);
+  assert.match(layout, /if \(consentCurrent\) noticeHold\.current = null/);
+});

@@ -64,6 +64,13 @@ export const noticeBack = (pathname: string, params: Record<string, string | str
   return query ? `${pathname}?${query}` : pathname
 }
 
+/** What the (app) layout keeps while a newer notice waits: null until it redirects. */
+export type NoticeHold = { back?: string } | null
+
+/** The layout's redirect unmounts its stack, so the layout renders once more on the tabs' path
+ *  (`/today`) before the notice shows. The first screen taken over is the one to go back to. */
+export const holdNoticeBack = (held: NoticeHold, back: string | undefined): { back?: string } => held ?? { back }
+
 /** Where Agree and continue goes. `back` can come from a link, so only an app path is followed. */
 export const afterNotice = (back: string | undefined): string =>
   back && /^\/[a-z]/.test(back) && !/^\/notice\b/.test(back) ? back : '/'
