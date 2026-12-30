@@ -1,8 +1,10 @@
 // The arithmetic behind the highlights (SNW-68, small-features design 3.5): rows read once per
 // request turned into facts (runs, months, weeks). Pure, on day keys already cut in the user's
 // zone when each entry was saved; no clock inside, `today` is handed in.
-import { addDays, dayKeyInZone, isoWeekday } from "../utils/timezone";
+import type { ExerciseMeasure, ExerciseSet } from "@snack-n-sweat/types";
+import { addDays, dayKeyInZone, daysBetween, isoWeekday } from "../utils/timezone";
 import { withinTarget } from "./dayFacts";
+import { bestOf } from "./exerciseMath";
 
 export type MealDay = { day: string; meals: number; kcal: number };
 export type CountDay = { day: string; count: number };
@@ -10,7 +12,7 @@ export type WaterDay = { day: string; glasses: number };
 export type Run = { start: string; end: string; length: number };
 
 /** How far back each read goes (design 3.5). */
-export const WINDOW = { mealDays: 400, repeatDays: 14, waterDays: 60, workoutMonths: 13 } as const;
+export const WINDOW = { mealDays: 400, repeatDays: 14, waterDays: 60, workoutMonths: 13, exerciseDays: 7 } as const;
 
 /** The days the snapshot reads, cut in the account's zone at `now`. */
 export const windowsAt = (now: Date, zone: string) => {
@@ -23,6 +25,7 @@ export const windowsAt = (now: Date, zone: string) => {
         repeatFrom: addDays(today, 1 - WINDOW.repeatDays),
         waterFrom: addDays(today, 1 - WINDOW.waterDays),
         workoutsFrom: back,
+        exercisesFrom: addDays(today, 1 - WINDOW.exerciseDays),
     };
 };
 
@@ -115,4 +118,46 @@ export const repeatedMeals = (meals: RecentMeal[], usual: Set<string>): { signat
         else { g.times += 1; if (m.eatenAt > g.newest.eatenAt) g.newest = m; }
     }
     return [...by.values()].filter((g) => g.times > 1).sort((a, b) => b.times - a.times || b.newest.eatenAt - a.newest.eatenAt);
+};
+
+/** One exercise's sessions in its current measure, oldest first. `at` is ms. */
+export type ExerciseSessions = { key: string; name: string; measure: ExerciseMeasure; sessions: { day: string; at: number; sets: ExerciseSet[] }[] };
+/** A session in the window that beat every earlier one; `value` is grams, reps or seconds. */
+export type ExerciseBest = { key: string; name: string; measure: ExerciseMeasure; day: string; at: number; value: number };
+
+/** The figure a record is about: the weight for `weight` (the title says heaviest), else reps or seconds. */
+const recordValue = (measure: ExerciseMeasure, set: ExerciseSet): number =>
+    measure === "weight" ? set.weightG ?? 0 : measure === "reps" ? set.reps ?? 0 : set.seconds ?? 0;
+
+/** SNW-120 16.1: the earlier sessions a record needs, and how far before it the first of them is. */
+export const EXERCISE_FLOOR = { earlierSessions: 3, earlierDays: 21 } as const;
+
+/**
+ * Each exercise's newest session from `from` to `today` whose best set (E19) beats every earlier
+ * session's, after at least 3 earlier sessions, the first at least 21 days before it. A session
+ * with no counted set (only added weight on `reps` and `time`) is not a session here. For `weight`
+ * it must be heavier, not just more reps at the same weight. Newest first.
+ */
+export const exerciseBests = (exercises: ExerciseSessions[], from: string, today: string): ExerciseBest[] => {
+    const out: ExerciseBest[] = [];
+    for (const e of exercises) {
+        let top: number | null = null;
+        let count = 0;
+        let first: string | null = null;
+        let found: ExerciseBest | null = null;
+        for (const s of e.sessions) {
+            if (s.day > today) break;
+            const best = bestOf(e.measure, s.sets);
+            if (!best) continue;
+            const value = recordValue(e.measure, best);
+            if (s.day >= from && first !== null && top !== null && value > top && count >= EXERCISE_FLOOR.earlierSessions && daysBetween(first, s.day) >= EXERCISE_FLOOR.earlierDays) {
+                found = { key: e.key, name: e.name, measure: e.measure, day: s.day, at: s.at, value };
+            }
+            top = top === null ? value : Math.max(top, value);
+            count += 1;
+            first ??= s.day;
+        }
+        if (found) out.push(found);
+    }
+    return out.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at || a.key.localeCompare(b.key));
 };

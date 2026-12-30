@@ -4,11 +4,11 @@
 // it; no template holds a digit. Facts about the person's own entries only: no rule looks at a
 // day over the target, and none advises.
 import { createHash } from "crypto";
-import type { FigureKind, Highlight, HighlightRule, HighlightsReply, MilestoneQuarter, WeightMilestones } from "@snack-n-sweat/types";
+import type { ExerciseMeasure, FigureKind, Highlight, HighlightRule, HighlightsReply, MilestoneQuarter, WeightMilestones } from "@snack-n-sweat/types";
 import { addDays, daysBetween } from "../utils/timezone";
 import {
     bucketOf, daysLoggedIn, goalWeeks, loggingRuns, monthCounts, previousMonth, repeatedMeals, targetRun, waterRun,
-    type CountDay, type MealDay, type RecentMeal, type WaterDay,
+    type CountDay, type ExerciseBest, type MealDay, type RecentMeal, type WaterDay,
 } from "./highlightSnapshotMath";
 
 export interface HighlightSnapshot {
@@ -25,6 +25,8 @@ export interface HighlightSnapshot {
     /** The last 14 days' meals. */
     recentMeals: RecentMeal[];
     usual: { count: number; signatures: string[] };
+    /** Records set in the last 7 days, newest first (`exerciseBests`). */
+    exerciseBests: ExerciseBest[];
 }
 
 /** Every sentence a highlight can carry. `{name}` and `{month}` are words, put in by the server. */
@@ -44,12 +46,21 @@ export const COPY = {
     repeatNote: "Save it as a usual meal to add it in one tap.",
     repeatAction: "Save as a usual meal",
     monthLogged: "You logged meals on {days} days in {month}",
+    exerciseBest: {
+        weight: "Heaviest {name} yet: {lift}",
+        reps: "Most {name} in one set yet: {reps}",
+        time: "Longest {name} yet: {seconds}",
+    } as Record<ExerciseMeasure, string>,
 } as const;
+
+/** The token, and its figure's kind, an exercise_best title carries per measure. */
+const BEST_FIGURE: Record<ExerciseMeasure, FigureKind> = { weight: "lift", reps: "reps", time: "seconds" };
 
 export const RANK: Record<HighlightRule, number> = {
     weight_milestone: 100,
     workouts_month_best: 80,
     logging_best: 80,
+    exercise_best: 70,
     target_run: 60,
     water_run: 60,
     workout_weeks: 60,
@@ -151,10 +162,21 @@ const monthLogged = (s: HighlightSnapshot): Fired | null => {
     return make("month_logged", `month_logged:${last}`, days, COPY.monthLogged.replace("{month}", name), { days: figure("days", days) }, { route: `/progress?view=days&month=${last}` });
 };
 
+/** SNW-120 16.1, E24: only the newest record, so exercises never take both of Today's places. */
+const exerciseBest = (s: HighlightSnapshot): Fired | null => {
+    const b = s.exerciseBests[0];
+    const name = b ? cut(words(b.name).toLowerCase(), FLOOR.nameChars) : "";
+    if (!b || !name) return null;
+    const kind = BEST_FIGURE[b.measure];
+    return make("exercise_best", `exercise_best:${b.key}:${b.value}`, b.value, COPY.exerciseBest[b.measure].replace("{name}", () => name), { [kind]: figure(kind, b.value) }, {
+        route: `/progress?view=exercises&key=${encodeURIComponent(b.key)}`,
+    });
+};
+
 // No protein or fibre run in v1 (SNW-113): "within" is at or under the target, which praises
 // the opposite for an amount to reach. They come back once a target says at least or at most.
 const RULES: ((s: HighlightSnapshot) => Fired | null)[] = [
-    weightMilestone, workoutsMonthBest, loggingBest, dayTargetRun, waterGoalRun, workoutWeeks, repeatMeal, monthLogged,
+    weightMilestone, workoutsMonthBest, loggingBest, exerciseBest, dayTargetRun, waterGoalRun, workoutWeeks, repeatMeal, monthLogged,
 ];
 
 /** The account's first 7 days, or fewer than 5 days with a meal (design 3.6). */

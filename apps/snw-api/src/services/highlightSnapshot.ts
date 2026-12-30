@@ -10,8 +10,9 @@ import WorkoutModel from "../models/Workout";
 import { AppError } from "../utils/AppError";
 import { notFound } from "../utils/messages";
 import { fillTargetStart } from "./dayService";
+import { recentExerciseSessions } from "./exerciseReads";
 import { highlightsFrom, type HighlightSnapshot } from "./highlightRules";
-import { windowsAt } from "./highlightSnapshotMath";
+import { exerciseBests, windowsAt } from "./highlightSnapshotMath";
 import { historySince } from "./monthService";
 import { milestonesFrom } from "./weightMilestones";
 
@@ -36,7 +37,7 @@ export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: D
     const w = windowsAt(now, zone);
     const user = await UserModel.findById(userId).select("goals targetStart createdAt").lean();
     if (!user) throw AppError.notFound(notFound("account"));
-    const [since, mealDays, recent, workoutDays, waterDays, milestones, usual] = await Promise.all([
+    const [since, mealDays, recent, workoutDays, waterDays, milestones, usual, exercises] = await Promise.all([
         historySince(userId, user.createdAt, zone),
         MealModel.aggregate<{ _id: string; meals: number; kcal: number }>([
             { $match: { userId, day: { $gte: w.mealsFrom, $lte: w.today } } },
@@ -51,6 +52,7 @@ export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: D
         DayModel.find({ userId, day: { $gte: w.waterFrom, $lte: w.today } }, { day: 1, waterGlasses: 1 }).lean(),
         milestonesOf(userId, user.goals?.targetWeightG ?? null, user.targetStart ?? null),
         UsualMealModel.find({ userId }, { "items.name": 1, "items.qty": 1, "items.unit": 1 }).lean(),
+        recentExerciseSessions(userId, w.exercisesFrom, w.today),
     ]);
     return {
         today: w.today,
@@ -62,6 +64,7 @@ export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: D
         milestones,
         recentMeals: recent.map((m) => ({ id: String(m._id), signature: mealSignature(m.items), line: itemsLine(m.items), eatenAt: m.eatenAt.getTime() })),
         usual: { count: usual.length, signatures: usual.map((u) => mealSignature(u.items)) },
+        exerciseBests: exerciseBests(exercises, w.exercisesFrom, w.today),
     };
 };
 

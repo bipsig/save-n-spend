@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import type { ExerciseHistory, ExerciseMeasure, ExerciseSet, ExerciseStat } from "@snack-n-sweat/types";
+import type { ExerciseSessions } from "./highlightSnapshotMath";
 import { CAPS } from "../constants";
 import { libraryExercise } from "../data/exercises";
 import MyExerciseModel from "../models/MyExercise";
@@ -91,6 +92,15 @@ export const buildHistory = (key: string, held: Held[], own: Map<string, OwnExer
     };
 };
 
+/** Each exercise's sessions in its current measure, oldest first, with its current name, as the
+ *  stats count them. Pure; `held` is newest first. */
+export const buildSessions = (held: Held[], own: Map<string, OwnExercise>): ExerciseSessions[] =>
+    [...byKey(held)].flatMap(([key, found]) => {
+        const s = sessionsOf(key, found, own);
+        if (!s?.done.length) return [];
+        return [{ key, name: s.current.name, measure: s.current.measure, sessions: s.done.map((d) => ({ day: d.day, at: d.at.getTime(), sets: d.sets })).reverse() }];
+    });
+
 const NEWEST = { day: -1, at: -1, _id: -1 } as const;
 /**
  * Gym, Yoga and Other workouts that hold an exercise (the kinds the phone offers exercises on). Exercises kept on a workout edited to another kind
@@ -117,4 +127,23 @@ export const exerciseHistory = async (userId: Types.ObjectId, key: string, from:
     ]);
     const own = new Map(mine ? [[mine.key, { name: mine.name, measure: mine.measure, bodyweight: mine.bodyweight }]] : []);
     return buildHistory(key, held, own, from, to);
+};
+
+/**
+ * The exercises done from `from` to `to`, each with every session up to `to` (the highlights'
+ * exercise_best). One small read of the window; only when it holds an exercise, a second read
+ * of those exercises' workouts, on the partial index.
+ */
+export const recentExerciseSessions = async (userId: Types.ObjectId, from: string, to: string): Promise<ExerciseSessions[]> => {
+    const recent = await WorkoutModel.find({ userId, ...HOLDS, day: { $gte: from, $lte: to } }, { "exercises.key": 1 }).lean();
+    const keys = [...new Set(recent.flatMap((w) => (w.exercises ?? []).map((e) => e.key)))];
+    if (!keys.length) return [];
+    const [held, own] = await Promise.all([
+        WorkoutModel.find({ userId, ...HOLDS, "exercises.key": { $in: keys }, day: { $lte: to } }, { day: 1, at: 1, exercises: 1 }).sort(NEWEST).lean<Held[]>(),
+        MyExerciseModel.find({ userId, key: { $in: keys.filter((k) => k.startsWith("m:")) } }, { key: 1, name: 1, measure: 1, bodyweight: 1 }).lean(),
+    ]);
+    const wanted = new Set(keys);
+    // A workout read for one key also holds others, whose sessions here would be partial.
+    const only = held.map((w) => ({ ...w, exercises: (w.exercises ?? []).filter((e) => wanted.has(e.key)) }));
+    return buildSessions(only, new Map(own.map((e) => [e.key, { name: e.name, measure: e.measure, bodyweight: e.bodyweight }])));
 };

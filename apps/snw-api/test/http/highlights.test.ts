@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "crypto";
 import { Types } from "mongoose";
 import { useTestApi, type TestUser } from "../harness";
+import { resetUserLimits } from "../../src/middleware/rateLimiter";
 import { addDays, dayKeyInZone } from "../../src/utils/timezone";
 
 const api = useTestApi();
@@ -52,6 +53,36 @@ describe("GET /highlights", () => {
 
         const theirs = (await other.send("GET", "/highlights")).json.data;
         assert.deepEqual([theirs.warmingUp, theirs.highlights], [true, []], "a new account warms up whatever it logged");
+    });
+
+    it("names the newest exercise record of the week, one at most, from the account's own workouts (SNW-120)", async () => {
+        const today = dayKeyInZone(new Date(), "Asia/Kolkata");
+        const u = await api.user("hl-ex");
+        const other = await api.user("hl-ex-other");
+        await madeDaysAgo(u.id, 60);
+        for (let i = 5; i >= 1; i--) await eat(u, addDays(today, -i), [item("Idli", 200)]);
+        const gym = async (who: TestUser, day: string, hour: number, exercises: unknown[]) => {
+            resetUserLimits(who.id);
+            const r = await who.send("POST", "/workouts", { clientId: cid(), at: `${day}T${String(hour).padStart(2, "0")}:00:00.000Z`, kind: "gym", minutes: 45, effort: "moderate", exercises });
+            assert.equal(r.status, 201, r.text);
+        };
+        const bench = (kg: number) => ({ key: "bench_press", measure: "weight", sets: [{ reps: 8, weightG: kg * 1000 }] });
+        const push = (reps: number) => ({ key: "push_up", measure: "reps", sets: [{ reps }] });
+        for (const back of [40, 30, 20]) await gym(u, addDays(today, -back), 6, [bench(50), push(20)]);
+        // Someone else's heavier sets on the same days change nothing here.
+        for (const back of [40, 30, 20, 1]) await gym(other, addDays(today, -back), 6, [bench(100)]);
+        await gym(u, addDays(today, -1), 6, [bench(52.5)]);
+        await gym(u, addDays(today, -1), 7, [push(25)]);
+
+        resetUserLimits(u.id);
+        const r = await u.send("GET", "/highlights");
+        assert.equal(r.status, 200, r.text);
+        const records = r.json.data.highlights.filter((h: { ruleId: string }) => h.ruleId === "exercise_best");
+        assert.equal(records.length, 1, "two records this week, one note");
+        assert.deepEqual(records[0], {
+            ruleId: "exercise_best", key: "exercise_best:push_up:25", rank: 70, title: "Most push-ups in one set yet: {reps}", body: null,
+            figures: { reps: { kind: "reps", value: 25 } }, route: "/progress?view=exercises&key=push_up", action: null,
+        });
     });
 
     it("warms up for a 3-day-old account", async () => {
