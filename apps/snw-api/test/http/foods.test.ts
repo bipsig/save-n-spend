@@ -1,17 +1,19 @@
 import { before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import http from "http";
 import zlib from "zlib";
 import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import { client, type TestUser, useTestApi } from "../harness";
+import { foodTable } from "../../src/data/foodTable";
 import { TABLE_VERSION } from "../../src/scripts/buildFoods";
 import { CONSENT_MESSAGE } from "../../src/middleware/requireConsent";
 import { MESSAGES } from "../../src/utils/messages";
 
 const api = useTestApi();
-const ETAG = `"foods-v${TABLE_VERSION}"`;
+let ETAG = "";
+before(async () => { ETAG = (await foodTable()).etag; });
 const secret = () => process.env.SNW_JWT_SECRET!;
 
 describe("GET /foods", () => {
@@ -71,7 +73,7 @@ const raw = (url: string, headers: Record<string, string>): Promise<{ status: nu
     });
 
 describe("GET /foods gzip", () => {
-    it("sends gzip that decodes to the same table when the phone accepts it, plain JSON when not, and 304 on foods-v2", async () => {
+    it("sends gzip that decodes to the same table when the phone accepts it, plain JSON when not, and 304 only on this content's ETag", async () => {
         const u = await api.user("foods-gzip");
         const url = `${api.base}/snw/api/v1/foods`;
         const auth = { Authorization: `Bearer ${u.accessToken}` };
@@ -85,10 +87,14 @@ describe("GET /foods gzip", () => {
         assert.ok(zipped.body.length * 4 < plain.body.length, `${zipped.body.length} B gzipped of ${plain.body.length} B`);
         assert.equal(zlib.gunzipSync(zipped.body).toString("utf8"), plain.body.toString("utf8"));
         assert.equal(JSON.parse(plain.body.toString("utf8")).data.version, 2);
-        const fresh = await raw(url, { ...auth, "Accept-Encoding": "gzip", "If-None-Match": '"foods-v2"' });
-        assert.deepEqual([fresh.status, fresh.body.length, fresh.headers.etag], [304, 0, '"foods-v2"']);
-        const v1 = await raw(url, { ...auth, "Accept-Encoding": "gzip", "If-None-Match": '"foods-v1"' });
-        assert.equal(v1.status, 200, "a phone on the v1 table gets v2");
+        const etag = `"foods-v2-${createHash("sha256").update(plain.body).digest("hex").slice(0, 16)}"`;
+        assert.deepEqual([zipped.headers.etag, plain.headers.etag], [etag, etag], "the ETag is a hash of the table as served");
+        const fresh = await raw(url, { ...auth, "Accept-Encoding": "gzip", "If-None-Match": etag });
+        assert.deepEqual([fresh.status, fresh.body.length, fresh.headers.etag], [304, 0, etag]);
+        for (const held of ['"foods-v1"', '"foods-v2"', '"foods-v2-0000000000000000"']) {
+            const r = await raw(url, { ...auth, "Accept-Encoding": "gzip", "If-None-Match": held });
+            assert.equal(r.status, 200, `a phone holding ${held} gets this table`);
+        }
     });
 });
 

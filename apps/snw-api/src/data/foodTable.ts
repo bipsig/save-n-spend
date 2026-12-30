@@ -3,6 +3,7 @@
 // the first request that needs it, not at boot (ruling Q15), so a cold start that serves no
 // meal stays fast.
 
+import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 import { promisify } from "util";
@@ -37,7 +38,8 @@ export const foodTable = (): Promise<LoadedFoodTable> => {
             const body = JSON.stringify(envelope);
             return {
                 version: file.version,
-                etag: `"foods-v${file.version}"`,
+                // The content, not only the version: a value fixed inside v2 reaches phones that hold v2.
+                etag: `"foods-v${file.version}-${createHash("sha256").update(body).digest("hex").slice(0, 16)}"`,
                 body,
                 gzipped: await gzip(body),
                 byId: new Map(file.foods.map((f) => [f.id, f])),
