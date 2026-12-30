@@ -403,8 +403,47 @@ export interface Workout {
   /** About this many kcal, rounded to 10; null when there's no estimate. */
   kcalBurned: number | null;
   clientId: string;
+  /** [] for a workout without exercises. */
+  exercises: WorkoutExercise[];
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
+}
+
+/** How an exercise's sets are counted: reps, reps with weight, or time. */
+export type ExerciseMeasure = 'reps' | 'weight' | 'time';
+
+/** One set. Which fields are there depends on the exercise's measure. */
+export interface ExerciseSet {
+  /** `reps` and `weight`: 1 to 1,000. */
+  reps?: number;
+  /** `weight`: 0 to 500,000 (0 is the bar or machine at its lightest). `reps` and `time`: added weight, 1 to 300,000. */
+  weightG?: number;
+  /** `time`: 1 to 7,200. */
+  seconds?: number;
+}
+
+export interface WorkoutExercise {
+  /** A library key (`push_up`) or your own (`m:` and 10 of a-z0-9). */
+  key: string;
+  /** As it was named when saved, so a rename never rewrites history. */
+  name: string;
+  measure: ExerciseMeasure;
+  /** True when the body is the load (push-ups, plank). Picks the calorie activity. */
+  bodyweight: boolean;
+  sets: ExerciseSet[];
+}
+
+/**
+ * What the phone sends for one exercise. For a library key, or one of your own the server has,
+ * the server ignores `name` and `bodyweight` and uses its own; `measure` must match. An own key
+ * the account doesn't have needs `name` and `bodyweight`, and is created with the workout.
+ */
+export interface WorkoutExerciseBody {
+  key: string;
+  name?: string;
+  measure: ExerciseMeasure;
+  bodyweight?: boolean;
+  sets: ExerciseSet[];
 }
 
 /** POST /workouts (I) → 201 WorkoutReply. `sport` is required for kind `sport` and refused otherwise. */
@@ -417,9 +456,14 @@ export interface WorkoutBody {
   effort: Effort;
   /** At most 140 characters. */
   note?: string | null;
+  /** Up to 20 exercises, 20 sets each, 100 sets in all; one entry per key. */
+  exercises?: WorkoutExerciseBody[];
 }
 
-/** PATCH /workouts/:id (I) → 200 WorkoutReply; the estimate is worked out again. */
+/**
+ * PATCH /workouts/:id (I) → 200 WorkoutReply; the estimate is worked out again. `exercises`
+ * present replaces the list (`[]` clears it); absent leaves it as it is.
+ */
 export type WorkoutPatchBody = Partial<Omit<WorkoutBody, 'clientId'>>;
 
 export interface WorkoutReply {
@@ -430,6 +474,49 @@ export interface WorkoutReply {
 export type WorkoutsQuery = MealsQuery;
 
 // DELETE /workouts/:id → 204.
+
+/** A built-in exercise. Keys are never removed or renamed, and keep their measure. */
+export interface LibraryExercise {
+  key: string;
+  name: string;
+  aliases: string[];
+  group: 'chest' | 'back' | 'shoulders' | 'arms' | 'legs' | 'core' | 'full_body' | 'cardio';
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+  /** Weight is per dumbbell or kettlebell ("kg each"). */
+  each?: boolean;
+  /** Done one side at a time; a set's figure is per side. */
+  perSide?: boolean;
+}
+
+/** GET /exercises → 200 ApiOk<ExerciseTable>, `ETag: "exercises-v<version>"`. */
+export interface ExerciseTable {
+  version: number;
+  exercises: LibraryExercise[];
+}
+
+/** One of your own exercises. Its measure and bodyweight never change. */
+export interface MyExercise {
+  key: string;
+  name: string;
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+  updatedAt: IsoDateTime;
+}
+
+/** GET /my-exercises → 200 ListReply<MyExercise>, by name. */
+/** PUT /my-exercises/:key (I) → 200 MyExerciseReply: creates it, or renames it (measure and bodyweight must match). */
+export interface MyExerciseBody {
+  /** 1 to 40 characters, unique among yours, and not a built-in name or alias. */
+  name: string;
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+}
+export interface MyExerciseReply {
+  myExercise: MyExercise;
+}
+
+// DELETE /my-exercises/:key → 204. Past workouts keep its name.
 
 // Weight and water
 
@@ -678,9 +765,14 @@ export interface Activity {
   kind: WorkoutKind;
   sport: Sport | null;
   effort: Effort;
+  /**
+   * `bodyweight`: a Gym workout whose exercises are all bodyweight. Rows with a variant come after
+   * every row without one, so a first match on kind, sport and effort finds the plain row.
+   */
+  variant?: 'bodyweight';
 }
 
-/** GET /activities → 200 ApiOk<ActivityTable>, `ETag: "activities-v<version>"`. One row per kind, sport and effort. */
+/** GET /activities → 200 ApiOk<ActivityTable>, `ETag: "activities-v<version>"`. One plain row per kind, sport and effort, then the variant rows. */
 export interface ActivityTable {
   version: number;
   activities: Activity[];
@@ -699,6 +791,8 @@ export interface ExportFile {
   usualMeals: Omit<UsualMeal, '_id'>[];
   myFoods: MyFood[];
   workouts: Omit<Workout, '_id'>[];
+  /** Absent in files from before exercises. */
+  myExercises?: MyExercise[];
   weights: WeightEntry[];
   water: { day: DayKey; glasses: number }[];
   consentLog: { action: 'given' | 'updated'; noticeVersion: number; at: IsoDateTime }[];

@@ -13,6 +13,7 @@ export const workoutDto = (w: IWorkout & { _id: Types.ObjectId }): Workout => ({
     _id: String(w._id), day: w.day, at: w.at.toISOString(), kind: w.kind, sport: w.sport ?? null, minutes: w.minutes, effort: w.effort,
     note: w.note ?? null, activityCode: w.activityCode ?? null, met10: w.met10 ?? null, weightGUsed: w.weightGUsed ?? null,
     weightDayUsed: w.weightDayUsed ?? null, kcalBurned: w.kcalBurned ?? null, clientId: w.clientId,
+    exercises: w.exercises ?? [],
     createdAt: w.createdAt.toISOString(), updatedAt: w.updatedAt.toISOString(),
 });
 

@@ -23,6 +23,17 @@ export const CAPS = {
     myFoods: 500,
     workoutsPerDay: 20,
     workoutNote: 140,
+    exercisesPerWorkout: 20,
+    setsPerExercise: 20,
+    setsPerWorkout: 100,
+    repsPerSet: 1_000,
+    /** Grams, for an exercise counted in reps and weight. */
+    weightGPerSet: 500_000,
+    /** Grams, added to a bodyweight or timed set (a vest, a plate on a belt). */
+    addedWeightG: 300_000,
+    secondsPerSet: 7_200,
+    myExercises: 200,
+    myExerciseName: 40,
     /** Longest range a list reads at once. */
     listDays: 92,
 } as const;
