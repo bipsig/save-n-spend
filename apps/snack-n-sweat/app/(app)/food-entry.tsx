@@ -5,6 +5,7 @@ import { BottomSheetModalProvider, BottomSheetTextInput } from '@gorhom/bottom-s
 import Card from '@/components/data/Card'
 import ItemEditSheet from '@/components/food/ItemEditSheet'
 import ItemRow from '@/components/food/ItemRow'
+import MealNutrients from '@/components/food/MealNutrients'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import AppSheet from '@/components/sheets/AppSheet'
 import SheetFooter from '@/components/sheets/SheetFooter'
@@ -48,9 +49,10 @@ export default function FoodEntry() {
   const { value: index, loading: tableLoading, error: tableError, load } = useFoodTable()
   // A reminder tap opens on its own slot (SNW-54); otherwise the slot follows the time of day.
   const { slot: asked } = useLocalSearchParams<{ slot?: string }>()
+  // The saved meal as it was opened: its server figures apply while its items are unchanged.
+  const [opened] = useState(takeEditing)
   const [draft, setDraft] = useState<MealDraft>(() => {
-    const meal = takeEditing()
-    if (meal) return draftFromMeal(meal)
+    if (opened) return draftFromMeal(opened)
     return newDraft(SLOTS.find((s) => s === asked) ?? slotFor(new Date(), timeZone))
   })
   const [read, setRead] = useState(draft.items.length > 0)
@@ -246,6 +248,9 @@ export default function FoodEntry() {
                 <AppText size="xs" color="inkDim">Estimate</AppText>
               </View>
             </View>
+            {!draft.items.some((i) => i.unmatched) && (
+              <MealNutrients items={draft.items.map(toMealItem)} opened={opened} index={index} slot={SLOT_LABEL[draft.slot]} masked={masked} />
+            )}
           </>
         )}
         {!read && !draft.mealId && usuals.length > 0 && (
