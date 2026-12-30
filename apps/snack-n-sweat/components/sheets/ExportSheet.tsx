@@ -10,9 +10,10 @@ import Chip from '@/components/ui/Chip'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Toggle from '@/components/ui/Toggle'
 import type { ExportFormat } from '@snack-n-sweat/types'
-import { firstDayOf, todayIn } from '@/lib/days'
+import { firstDayOf } from '@/lib/days'
 import type { ReportSize } from '@/lib/api/contract'
 import { EXPORT_FORMATS, exportData, exportPdf, reportSize } from '@/lib/exportData'
+import { useTodayReply } from '@/lib/query/useTodayReply'
 import { NUTRIENT_ROWS, PDF_PERIODS, daysIn, mealPagesLine, nutrientCardKeys, nutrientPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
@@ -43,6 +44,8 @@ export default function ExportSheet({ visible, onClose }: Props) {
   const privacyMode = useSettings((s) => s.privacyMode)
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
+  // The account's today, as Today takes it, so a PDF's period ends on the day Today shows.
+  const { today } = useTodayReply(timeZone)
   useEffect(() => {
     if (!visible) return
     setFormat('json')
@@ -55,7 +58,7 @@ export default function ExportSheet({ visible, onClose }: Props) {
   const sheet = usePresented(visible)
   const pdf = format === 'pdf'
   const chosen = EXPORT_FORMATS.find((f) => f.key === format)
-  const range = periodRange(period, todayIn(timeZone))
+  const range = periodRange(period, today)
   const days = daysIn(range)
   // The nutrient cards: protein, carbs and fat, and one per other nutrient with a target.
   const cards = nutrientCardKeys(user?.nutrientTargets).length
@@ -74,11 +77,11 @@ export default function ExportSheet({ visible, onClose }: Props) {
     setBusy(true)
     try {
       if (pdf) {
-        await exportPdf(period, { chart, meals, nutrients, name: user?.name ?? '', sinceDay: user ? firstDayOf(user, timeZone) : null }, todayIn(timeZone), timeZone)
+        await exportPdf(period, { chart, meals, nutrients, name: user?.name ?? '', sinceDay: user ? firstDayOf(user, timeZone) : null }, today, timeZone)
         toast.success('Your report exported as PDF')
       }
       else {
-        await exportData(format, todayIn(timeZone))
+        await exportData(format, today)
         toast.success(`Your data exported as ${chosen?.label ?? format.toUpperCase()}`)
       }
       onClose()
