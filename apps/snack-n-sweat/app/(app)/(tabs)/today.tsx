@@ -30,7 +30,7 @@ import { failedItems, failedLine, isPending, ringNote, withQueued } from '@/lib/
 import { loadTables } from '@/lib/tables'
 import { refetchIfStale, useApiQuery } from '@/lib/query/useApiQuery'
 import { todayIn } from '@/lib/days'
-import { glassesWord, mealsInOrder, noteStack, ringShare, waterBars, withoutPending } from '@/lib/today'
+import { glassesWord, mealsInOrder, NEW_DAY_WATER, noteStack, replyOfToday, ringShare, waterBars, withoutPending } from '@/lib/today'
 import { showsWeekCard, waitingInWeek, weekPath, weekToAsk } from '@/lib/weekReview'
 import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
@@ -52,7 +52,14 @@ export default function Today() {
   const paused = useConnectivity((s) => s.paused)
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
-  const { data: served, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
+  const { data: reply, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
+  // Only today's day shows: across midnight the reply on hand is yesterday's, so it reads again.
+  const today = todayIn(timeZone)
+  const served = replyOfToday(reply, today)
+  const staleReply = !!reply && !served
+  useEffect(() => {
+    if (staleReply) void refetch()
+  }, [staleReply, refetch])
   const { data: workoutPage } = useApiQuery<Page<Workout>>(served ? `/workouts?from=${served.date}&to=${served.date}` : null)
   // Entries in their undo window are already gone from every figure here (SNW-27).
   const pending = usePendingDeletes((p) => p.keys)
@@ -94,7 +101,6 @@ export default function Today() {
   const showGetStarted = !!progress && showsGetStarted({ hidden, seenReady, allDone: progress.allDone })
   // The weekly review (SNW-66): last week, from Monday until × or the next Monday. Asked by its
   // Monday, so a saved copy is always of the week it names; with none, offline shows no card.
-  const today = todayIn(timeZone)
   const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : null
   const weekHidden = useSeen((s) => s.weekCardHidden)
   const weekStart = seenReady ? weekToAsk({ today, hiddenWeek: weekHidden, sinceDay }) : null
@@ -123,6 +129,13 @@ export default function Today() {
   const glasses = glassesShown ?? day?.water.glasses ?? 0
   const changeWater = (dir: 1 | -1) => {
     if (!day) return
+    // A new day since this reply was read: the tap would go to yesterday (SNW-78).
+    if (day.date !== todayIn(timeZone)) {
+      haptics.warning()
+      toast.info(NEW_DAY_WATER)
+      void refetch()
+      return
+    }
     const next = nextGlasses(glasses, dir)
     if (next === glasses) return haptics.warning()
     if (dir === 1) haptics.tap()
@@ -140,7 +153,7 @@ export default function Today() {
       floating={!paused && <Fab label="Add a meal" onPress={() => router.push('/food-entry')} />}
     >
       {error && !day && <AppText size="sm" weight="bold" color="danger">{error}</AppText>}
-      {loading && !day && <AppText size="sm" color="inkDim">Loading today...</AppText>}
+      {(loading || (staleReply && !error)) && !day && <AppText size="sm" color="inkDim">Loading today...</AppText>}
       {day && (
         <View style={[styles.gap, paused && styles.dim]}>
           <PressableScale onPress={peek} disabled={!masked} scaleTo={0.98} haptic={masked} accessibilityRole="summary" accessibilityHint={masked ? 'Shows the figures for a moment' : undefined}>
