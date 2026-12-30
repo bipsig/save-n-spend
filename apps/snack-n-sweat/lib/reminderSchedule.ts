@@ -8,12 +8,14 @@ import { router } from 'expo-router'
 import type { DayReply } from '@snack-n-sweat/types'
 import { withoutCover } from '@/components/shell/AppLockGate'
 import { get } from '@/lib/api/client'
-import { REMINDER_KEYS, REMINDER_ROUTE, planReminders, reminderKeyOf, type ReminderKey } from '@/lib/reminders'
+import { todayIn } from '@/lib/days'
+import { REMINDER_KEYS, REMINDER_ROUTE, dayFacts, planReminders, reminderKeyOf, type ReminderKey } from '@/lib/reminders'
+import { onWaterSettled } from '@/lib/water'
 import { tapMayRoute, useAppLock } from '@/store/appLock'
 import { useReminders } from '@/store/reminders'
 import { useSession } from '@/store/session'
 
-// A reminder that comes while the app is open still shows: it names a meal, nothing more.
+// A reminder that comes while the app is open still shows: it names a meal or water, nothing more.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 })
@@ -55,19 +57,17 @@ const planOnce = async (): Promise<void> => {
     return
   }
   if ((await readPermission()) !== 'granted') return
-  // Today's meals and latest weight decide what is skipped. Offline, the client answers from
-  // its saved copy; with none, nothing counts as logged yet.
-  let loggedToday: DayReply['meals'][number]['slot'][] = []
-  let lastWeightDay: string | null = null
+  // Today's meals, latest weight and water decide what is skipped. Offline, the client answers
+  // from its saved copy, which may be from an earlier day; dayFacts then counts nothing.
+  let day: DayReply | null = null
   try {
-    const day = await get<DayReply>('/day')
-    loggedToday = day.meals.map((m) => m.slot)
-    lastWeightDay = day.weight.day
+    day = await get<DayReply>('/day')
   }
   catch {
     // Planned without them: a reminder too many beats none.
   }
-  const plan = planReminders({ now: new Date(), zone: user.timeZone, prefs, loggedToday, lastWeightDay })
+  const now = new Date()
+  const plan = planReminders({ now, zone: user.timeZone, prefs, ...dayFacts(day, todayIn(user.timeZone, now)) })
   if (started !== epoch) return
   const keep = new Set(plan.map((p) => p.id))
   try {
@@ -130,6 +130,7 @@ useSession.subscribe((s, prev) => {
 useReminders.subscribe((s, prev) => {
   if (s.prefs !== prev.prefs && s.hydrated) void replanReminders()
 })
+onWaterSettled(() => void replanReminders())
 
 /** A tap waiting for the lock and the notice to be out of the way. */
 const pendingTap = { key: null as ReminderKey | null }
@@ -145,7 +146,7 @@ const take = (response: Notifications.NotificationResponse | null): ReminderKey 
 
 /**
  * Mounted in the signed-in layout: plans on launch and on every return to the app, and opens
- * Add a meal (or Add weight) for a tapped reminder once the lock is gone.
+ * Add a meal (or Add weight, or Today for water) for a tapped reminder once the lock is gone.
  */
 export const useReminderBridge = (): void => {
   const locked = useAppLock((s) => s.locked)

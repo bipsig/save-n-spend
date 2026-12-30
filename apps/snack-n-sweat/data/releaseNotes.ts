@@ -33,6 +33,16 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    // Written ahead of the bump: the version, build and date are set when it is built.
+    version: '0.3.0',
+    build: 4,
+    date: '2026-12-31',
+    headline: 'Your week in review',
+    notes: [
+      { kind: 'new', icon: 'review', highlight: true, title: 'A weekly review on Today.', detail: 'From Monday, a card shows the week just ended: what you ate on average, your workouts against your weekly goal, and your weight against the week before. Close it with the cross, and past weeks stay under Progress.' },
+    ],
+  },
+  {
     // Written ahead of the bump: the date is set when 0.2.0 is built.
     version: '0.2.0',
     build: 3,

@@ -488,6 +488,69 @@ export interface NutrientDaysReply {
   targets: Nutrients;
 }
 
+// Weekly review (SNW-66)
+
+/** `full`: a normal week. `first`: the account was made inside it, and it holds nothing from
+ *  before that day. `empty`: no meal, workout or weigh-in Monday to Sunday. */
+export type WeekState = 'full' | 'first' | 'empty';
+
+export interface WeekWorkout {
+  day: DayKey;
+  kind: WorkoutKind;
+  sport: Sport | null;
+  minutes: number;
+  effort: Effort;
+  kcalBurned: number | null;
+}
+
+/**
+ * GET /review/week?start=YYYY-MM-DD (a Monday, of a week already over in the user's zone) →
+ * 200 WeekReview. Worked out on each read from the entries; nothing is stored. Numbers only:
+ * the app writes the words, so privacy mode can mask every figure. Fields are only ever added
+ * (a later nutrients block among them), so an older app reads a newer reply.
+ */
+export interface WeekReview {
+  week: { start: DayKey; end: DayKey };
+  /** The first day counted: `week.start`, or the day the account was made in a first week. */
+  from: DayKey;
+  state: WeekState;
+  /** Today's goals: no goal history is kept. */
+  goals: { kcalTarget: number | null; workoutsPerWeek: number | null };
+  food: {
+    /** Days from `from` to `week.end` with at least one meal. */
+    loggedDays: number;
+    /** Days from `from` to `week.end`. */
+    countedDays: number;
+    /** Over the logged days only; null when none is. */
+    avgKcal: number | null;
+    /** Every day from `from` to `week.end`; `kcal` null means no meal that day. */
+    days: { day: DayKey; kcal: number | null }[];
+  };
+  workouts: {
+    count: number;
+    minutes: number;
+    /** Of the workouts with an estimate; null when none has one. */
+    burnedKcal: number | null;
+    /** How many have an estimate. */
+    estimated: number;
+    /** Oldest first. */
+    items: WeekWorkout[];
+  };
+  weight: {
+    weighIns: number;
+    /** The week's last weigh-in. */
+    lastG: number | null;
+    lastDay: DayKey | null;
+    /** The last weigh-in before the week, up to 28 days back. */
+    previousG: number | null;
+    previousDay: DayKey | null;
+    /** lastG − previousG, when both are there. */
+    changeG: number | null;
+    /** The week's weigh-in is the account's first one ever. */
+    firstEver: boolean;
+  };
+}
+
 // Tables (ETag; send `If-None-Match`, a 304 has no body)
 
 export interface FoodPortion {

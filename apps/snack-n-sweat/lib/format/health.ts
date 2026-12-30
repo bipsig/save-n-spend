@@ -17,6 +17,17 @@ export type HealthKind =
   | 'weight'
   /** grams: "−0.6 kg", "+0.4 kg", "No change". */
   | 'weightChange'
+  /** a past average − the target: "57 under your target", "120 over your target", "On your target". */
+  | 'kcalVsTarget'
+  /** the same, short, after "Daily target 2,000 · ": "57 under", "120 over", "on target". */
+  | 'kcalGap'
+  /** "135 min". */
+  | 'minutes'
+
+/** A gap this small or smaller reads as on the target: half the goals stepper's 50. The weekly
+ *  average rule only: a day is judged by snw-api's `dayFacts.withinTarget`, with no tolerance
+ *  (snw-weekly-review-design.md, "Two target rules"). */
+export const ON_TARGET_KCAL = 25
 
 /** Indian grouping, as the app's users read numbers: 1,25,000. */
 export const groupDigits = (n: number): string => {
@@ -48,6 +59,16 @@ export const healthText = (value: number, kind: HealthKind, masked: boolean): st
       if (k === '0.0') return 'No change'
       return `${value < 0 ? '−' : '+'}${k} kg`
     }
+    case 'kcalVsTarget':
+    case 'kcalGap': {
+      const long = kind === 'kcalVsTarget'
+      if (masked) return long ? 'target •••' : '•••'
+      const gap = Math.round(value)
+      if (Math.abs(gap) <= ON_TARGET_KCAL) return long ? 'On your target' : 'on target'
+      return `${groupDigits(Math.abs(gap))} ${gap < 0 ? 'under' : 'over'}${long ? ' your target' : ''}`
+    }
+    case 'minutes':
+      return `${masked ? '•••' : groupDigits(Math.round(value))} min`
   }
 }
 

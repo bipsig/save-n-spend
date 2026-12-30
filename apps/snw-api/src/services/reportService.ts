@@ -26,38 +26,55 @@ export const REPORT_MAX_DAYS = 366;
 /** How far back the streak looks, as GET /day. */
 const STREAK_WINDOW_DAYS = 730;
 
-export const buildReport = async (userId: Types.ObjectId, from: string, to: string, withMeals: boolean): Promise<HealthReport> => {
+/** One day's figures, with the two counts the weekly review needs besides the PDF's. */
+export type ReportDayFull = ReportDay & { meals: number; workoutMinutes: number };
+
+/** Every day from `from` to `to`, each worked out as GET /day works out that day. */
+export const reportDays = async (userId: Types.ObjectId, from: string, to: string): Promise<ReportDayFull[]> => {
     const range = { userId, day: { $gte: from, $lte: to } };
-    const [user, mealDays, meals, workouts, water, weights, streakDays] = await Promise.all([
-        UserModel.findById(userId).select("goals").lean(),
-        MealModel.aggregate<{ _id: string; kcal: number }>([{ $match: range }, { $group: { _id: "$day", kcal: { $sum: "$kcal" } } }]),
-        withMeals ? MealModel.find(range).sort({ day: 1, eatenAt: 1, _id: 1 }).lean() : Promise.resolve(null),
-        WorkoutModel.aggregate<{ _id: string; n: number; burned: number; estimated: number }>([
+    const [mealDays, workouts, water, weights] = await Promise.all([
+        MealModel.aggregate<{ _id: string; kcal: number; n: number }>([{ $match: range }, { $group: { _id: "$day", kcal: { $sum: "$kcal" }, n: { $sum: 1 } } }]),
+        WorkoutModel.aggregate<{ _id: string; n: number; minutes: number; burned: number; estimated: number }>([
             { $match: range },
             // A number sorts above null in BSON order, so `$gt: null` counts the ones with an estimate.
-            { $group: { _id: "$day", n: { $sum: 1 }, burned: { $sum: { $ifNull: ["$kcalBurned", 0] } }, estimated: { $sum: { $cond: [{ $gt: ["$kcalBurned", null] }, 1, 0] } } } },
+            { $group: { _id: "$day", n: { $sum: 1 }, minutes: { $sum: "$minutes" }, burned: { $sum: { $ifNull: ["$kcalBurned", 0] } }, estimated: { $sum: { $cond: [{ $gt: ["$kcalBurned", null] }, 1, 0] } } } },
         ]),
         DayModel.find(range, { day: 1, waterGlasses: 1 }).lean(),
         WeightModel.find(range, { day: 1, weightG: 1 }).lean(),
-        MealModel.distinct("day", { userId, day: { $lte: to, $gte: addDays(to, -STREAK_WINDOW_DAYS) } }),
     ]);
-    const eaten = new Map(mealDays.map((d) => [d._id, d.kcal]));
+    const eaten = new Map(mealDays.map((d) => [d._id, d]));
     const worked = new Map(workouts.map((d) => [d._id, d]));
     const glasses = new Map(water.map((d) => [d.day, d.waterGlasses]));
     const weighed = new Map(weights.map((d) => [d.day, d.weightG]));
-    const days: ReportDay[] = [];
+    const days: ReportDayFull[] = [];
     for (let i = 0, n = daysBetween(from, to); i <= n; i++) {
         const day = addDays(from, i);
         const w = worked.get(day);
+        const m = eaten.get(day);
         days.push({
             day,
-            eatenKcal: eaten.get(day) ?? 0,
+            eatenKcal: m?.kcal ?? 0,
             burnedKcal: w && w.estimated > 0 ? w.burned : null,
             workouts: w?.n ?? 0,
             waterGlasses: glasses.get(day) ?? null,
             weightG: weighed.get(day) ?? null,
+            meals: m?.n ?? 0,
+            workoutMinutes: w?.minutes ?? 0,
         });
     }
+    return days;
+};
+
+export const buildReport = async (userId: Types.ObjectId, from: string, to: string, withMeals: boolean): Promise<HealthReport> => {
+    const range = { userId, day: { $gte: from, $lte: to } };
+    const [user, full, meals, streakDays] = await Promise.all([
+        UserModel.findById(userId).select("goals").lean(),
+        reportDays(userId, from, to),
+        withMeals ? MealModel.find(range).sort({ day: 1, eatenAt: 1, _id: 1 }).lean() : Promise.resolve(null),
+        MealModel.distinct("day", { userId, day: { $lte: to, $gte: addDays(to, -STREAK_WINDOW_DAYS) } }),
+    ]);
+    // The PDF's reply keeps exactly its own fields.
+    const days: ReportDay[] = full.map(({ meals: _meals, workoutMinutes: _minutes, ...d }) => d);
     const g = user?.goals;
     return {
         range: { from, to },

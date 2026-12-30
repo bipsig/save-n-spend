@@ -2,7 +2,7 @@
 // meals and workouts as rows of their own, the ring with the waiting meals added, and the queued
 // weight and water in place of the server's. Pure, so it's tested under node.
 import type { DayReply, Meal, MealItem, Workout } from '@snack-n-sweat/types'
-import { addDays, todayIn } from './days'
+import { addDays, mondayOf, todayIn } from './days'
 import { healthText } from './format/health'
 import type { OutboxItem } from './outbox'
 import { SLOT_LABEL, itemsLine, timeIn } from './today'
@@ -16,6 +16,15 @@ const kcalOf = (items: MealItem[]): number => items.reduce((s, i) => s + i.kcal,
 
 /** The day an instant falls on in the account's zone, as the server will cut it. */
 const dayOf = (iso: string, timeZone: string): string => todayIn(timeZone, new Date(iso))
+
+/** The day a waiting entry will land on. */
+export const itemDay = (item: OutboxItem, timeZone: string): string => {
+  switch (item.kind) {
+    case 'meal': return dayOf(item.body.eatenAt, timeZone)
+    case 'workout': return dayOf(item.body.at, timeZone)
+    default: return item.day
+  }
+}
 
 const waiting = (items: OutboxItem[]) => items.filter((i) => i.status === 'queued')
 
@@ -47,8 +56,6 @@ export const pendingWorkouts = (items: OutboxItem[], timeZone: string, served: {
     }]
   })
 }
-
-const mondayOf = (day: string): string => addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7))
 
 type Shown = Pick<DayReply, 'date' | 'kcal' | 'meals' | 'workouts' | 'weight' | 'water'>
 

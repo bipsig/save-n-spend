@@ -32,6 +32,15 @@ test("the burned answer names the Compendium edition the server reads", () => {
   assert.match(h.HELP_ITEMS.find((i) => i.question.includes("burned"))!.answer, /never taken off your daily target/);
 });
 
+test("the weekly review answer is the server's rule: logged days only, four weeks back for weight", () => {
+  const math = api("services", "weekMath.ts");
+  assert.match(math, /PREVIOUS_WEIGH_IN_DAYS = 28;/);
+  assert.match(math, /d\.meals > 0/);
+  const answer = h.HELP_ITEMS.find((i) => i.question.includes("weekly review"))!.answer;
+  assert.match(answer, /only the days with a meal logged/);
+  assert.match(answer, /up to four weeks/);
+});
+
 test("the source tags the help explains are the ones the app shows", () => {
   const items = readFileSync(join(ROOT_DIR, "lib", "food", "items.ts"), "utf8");
   for (const tag of ["Recipe estimate", "Your figure"]) assert.match(items, new RegExp(`'${tag}'`));

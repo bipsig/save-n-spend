@@ -51,6 +51,21 @@ export const waterBars = (glasses: number, goal: number | null): boolean[] => {
 /** "glass" or "glasses" after the water count: "1 glass", "6 of 8 glasses", "1 of 1 glass". */
 export const glassesWord = (glasses: number, goal: number | null): string => ((goal ?? glasses) === 1 ? 'glass' : 'glasses')
 
+/** The note cards between the tiles and Meals today, in the order they stack. */
+export type NoteCard = 'weekly' | 'getStarted' | 'highlights'
+export type StackItem = 'failed' | NoteCard
+
+/** Most note cards at once, so Meals today's first row stays above the fold. */
+export const MAX_NOTES = 2
+
+/** What Today stacks, top to bottom: the "didn't sync" row (a problem, not a note, so never
+ *  capped), then at most two notes: the weekly review on its week, Get started, highlights. Each
+ *  feature only says whether its card qualifies; the order lives here. */
+export const noteStack = (show: { failed: boolean; weekly: boolean; getStarted: boolean; highlights: boolean }): StackItem[] => {
+  const notes = (['weekly', 'getStarted', 'highlights'] as const).filter((k) => show[k]).slice(0, MAX_NOTES)
+  return show.failed ? ['failed', ...notes] : notes
+}
+
 export const isEmptyDay = (day: Pick<DayReply, 'meals' | 'workouts'>): boolean => day.meals.length === 0 && day.workouts.today === 0
 
 /** Today's figures with the entries in their undo window taken out, so the totals drop the

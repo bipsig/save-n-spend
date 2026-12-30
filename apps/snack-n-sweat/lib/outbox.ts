@@ -57,6 +57,11 @@ export const withEntry = (items: OutboxItem[], entry: OutboxEntry, idempotencyKe
 export const withoutSent = (items: OutboxItem[], sent: Pick<OutboxItem, 'id' | 'idempotencyKey'>): OutboxItem[] =>
   items.filter((i) => !(i.id === sent.id && i.idempotencyKey === sent.idempotencyKey))
 
+/** A synced meal, weight or water changes what today's reminders skip, so the week is planned
+ *  again; a workout never does. */
+export const syncReplansReminders = (synced: Pick<OutboxEntry, 'kind'>[]): boolean =>
+  synced.some((i) => i.kind === 'meal' || i.kind === 'weight' || i.kind === 'water')
+
 const DIR = `${FileSystem.documentDirectory}snw-outbox/`
 const fileFor = (userId: string): string => `${DIR}snw-outbox.${userId}.json`
 

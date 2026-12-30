@@ -73,6 +73,7 @@ const NOUNS: Record<string, [string, string]> = {
   feedback: ['reports', 'a report'],
   triage: ['reports', 'a report'],
   restore: ['a restore', 'a restore'],
+  review: ['your weekly review', 'your weekly review'],
 }
 
 // Calls with a name of their own, by method and pattern.

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import Card from '@/components/data/Card'
 import WeightChart from '@/components/progress/WeightChart'
+import WeekRow, { AllWeeksRow } from '@/components/review/WeekRow'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import StatusStrip from '@/components/shell/StatusStrip'
 import { AppText } from '@/components/ui/AppText'
@@ -15,7 +16,8 @@ import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { rangeFor, RANGES, toTargetText, trendStats, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading } from '@/lib/today'
-import { todayIn } from '@/lib/days'
+import { dayMonth, todayIn } from '@/lib/days'
+import { pastWeeks } from '@/lib/weekReview'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -24,7 +26,12 @@ import { colors, spacing } from '@/theme'
 // Progress (design 2.7, mockup 07): the weight trend over a range, three tiles in words, and
 // the entries. One tooltip, owned here: a tap outside the chart or a new range closes it.
 export default function Progress() {
-  const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
+  const user = useSession((s) => s.user)
+  const timeZone = user?.timeZone ?? 'Asia/Kolkata'
+  const today = todayIn(timeZone)
+  // Weekly reviews (SNW-66): the last three closed weeks, dates only, then All weeks.
+  const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : null
+  const weeks = sinceDay ? pastWeeks(today, sinceDay) : []
   const masked = usePrivacyMask()
   const paused = useConnectivity((s) => s.paused)
   const [range, setRange] = useState<WeightRange>('3m')
@@ -83,7 +90,7 @@ export default function Progress() {
               />
             </Card>
             <View style={styles.tiles}>
-              <StatTile label="Now" value={formatHealth(stats.latestG as number, 'weight')} sub={latest.day === todayIn(timeZone) ? 'today' : 'latest'} onPress={masked ? peek : undefined} accessibilityLabel={masked ? `Now, ${HIDDEN_LABEL}` : undefined} />
+              <StatTile label="Now" value={formatHealth(stats.latestG as number, 'weight')} sub={latest.day === today ? 'today' : 'latest'} onPress={masked ? peek : undefined} accessibilityLabel={masked ? `Now, ${HIDDEN_LABEL}` : undefined} />
               <StatTile
                 label={rangeFor(range).since}
                 value={stats.changeG === null ? '—' : formatHealth(stats.changeG, 'weightChange')}
@@ -99,6 +106,15 @@ export default function Progress() {
                 accessibilityLabel={masked && stats.toTargetG !== null ? `To target, ${HIDDEN_LABEL}` : undefined}
               />
             </View>
+          </>
+        )}
+        {weeks.length > 0 && sinceDay && (
+          <>
+            <SectionHeader label="Weekly reviews" />
+            <Card padded={false}>
+              {weeks.slice(0, RECENT_WEEKS).map((start, i) => <WeekRow key={start} start={start} today={today} first={i === 0} />)}
+              <AllWeeksRow since={dayMonth(sinceDay)} />
+            </Card>
           </>
         )}
         {newestFirst.length > 0 && (
@@ -118,6 +134,8 @@ export default function Progress() {
     </ScreenScaffold>
   )
 }
+
+const RECENT_WEEKS = 3
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
