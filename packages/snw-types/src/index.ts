@@ -760,6 +760,8 @@ export interface WeekWorkout {
   minutes: number;
   effort: Effort;
   kcalBurned: number | null;
+  /** SNW-120: how many exercises it holds, 0 for none. Absent from a server before it. */
+  exercises?: number;
 }
 
 /**
@@ -823,12 +825,15 @@ export type HighlightRule =
   | 'water_run'
   | 'workout_weeks'
   | 'repeat_meal'
-  | 'month_logged';
+  | 'month_logged'
+  | 'exercise_best';
 
-/** How the phone fills a token: `days`, `weeks` and `times` never mask; the rest do. */
-export type FigureKind = 'days' | 'weeks' | 'times' | 'count' | 'kcal' | 'weight' | 'glasses';
+/** How the phone fills a token: `days`, `weeks` and `times` never mask; the rest do. `lift`
+ *  (grams), `reps` and `seconds` are a set's figures (SNW-120). */
+export type FigureKind = 'days' | 'weeks' | 'times' | 'count' | 'kcal' | 'weight' | 'glasses' | 'lift' | 'reps' | 'seconds';
 
-export type HighlightRoute = '/progress?view=days' | `/progress?view=days&month=${string}` | '/progress?view=weight';
+/** `key` is an exercise key, URI-encoded (an own key's `:` is `%3A`). */
+export type HighlightRoute = '/progress?view=days' | `/progress?view=days&month=${string}` | '/progress?view=weight' | `/progress?view=exercises&key=${string}`;
 
 /**
  * A fact about the person's own entries. `title` and `body` carry `{token}`s, each filled on the
