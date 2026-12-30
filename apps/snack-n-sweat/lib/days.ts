@@ -5,6 +5,11 @@ export const todayIn = (timeZone: string, now: Date = new Date()): string =>
   // en-CA formats as YYYY-MM-DD.
   now.toLocaleDateString('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
 
+/** The first day with history, where the calendar and the weekly reviews start: the server's
+ *  `firstDay` (older than the account when restored history is), else the day it was made. */
+export const firstDayOf = (user: { since: string; firstDay?: string }, timeZone: string): string =>
+  user.firstDay ?? todayIn(timeZone, new Date(user.since))
+
 /** The day key `n` days after `day` (negative for before). Calendar arithmetic, no zone. */
 export const addDays = (day: string, n: number): string => {
   const d = new Date(`${day}T12:00:00Z`)
