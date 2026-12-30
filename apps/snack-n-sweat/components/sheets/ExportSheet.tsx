@@ -10,7 +10,7 @@ import Chip from '@/components/ui/Chip'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Toggle from '@/components/ui/Toggle'
 import type { ExportFormat } from '@snack-n-sweat/types'
-import { todayIn } from '@/lib/days'
+import { firstDayOf, todayIn } from '@/lib/days'
 import type { ReportSize } from '@/lib/api/contract'
 import { EXPORT_FORMATS, exportData, exportPdf, reportSize } from '@/lib/exportData'
 import { NUTRIENT_ROWS, PDF_PERIODS, daysIn, mealPagesLine, nutrientCardKeys, nutrientPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
@@ -74,7 +74,7 @@ export default function ExportSheet({ visible, onClose }: Props) {
     setBusy(true)
     try {
       if (pdf) {
-        await exportPdf(period, { chart, meals, nutrients, name: user?.name ?? '' }, todayIn(timeZone), timeZone)
+        await exportPdf(period, { chart, meals, nutrients, name: user?.name ?? '', sinceDay: user ? firstDayOf(user, timeZone) : null }, todayIn(timeZone), timeZone)
         toast.success('Your report exported as PDF')
       }
       else {

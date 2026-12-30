@@ -9,7 +9,7 @@ import type { HealthReport, ReportDay, ReportMeal, ReportSize } from '@/lib/api/
 import { addDays, dayCount } from './days'
 import { groupDigits, healthText } from './format/health'
 import { ALWAYS_SHOWN, NUTRIENT, NUTRIENT_KEYS } from './nutrients/list'
-import { nutrientAverage, pdfAmount, pdfDayCell, trackedLine, type DayFigures } from './nutrients/average'
+import { countedDays, nutrientAverage, pdfAmount, pdfDayCell, trackedLine, type DayFigures } from './nutrients/average'
 import { figureCard, figureRow, htmlEscape, pdfDocument, PDF_COLORS, table } from './pdfShell'
 import { movingAverage, weightScale } from './progress/weightTrend'
 import { SLOT_LABEL, timeIn } from './today'
@@ -142,6 +142,11 @@ export const targetLine = (avg: number, target: number | null): string => {
 
 export type Figure = { label: string; value: string; sub: string }
 
+/** The days the PDF's "N of M" counts: the period, from the first day with history when that is
+ *  later, as the nutrient page and Progress count them. `sinceDay` is `firstDayOf` the user. */
+export const reportOf = (report: HealthReport, sinceDay: string | null): number =>
+  countedDays(report.range, sinceDay, report.days.filter((d) => d.nutrients || d.eatenKcal > 0))
+
 /** The six summary cards, from the report's days. */
 export const summaryFigures = (report: HealthReport): Figure[] => {
   const { days, goals } = report
@@ -181,11 +186,12 @@ export const nutrientCardKeys = (targets: HealthReport['nutrientTargets']): Nutr
   [...ALWAYS_SHOWN, ...NUTRIENT_KEYS.filter((k) => !ALWAYS_SHOWN.includes(k) && targets?.[k] !== undefined)]
 
 /** "Protein a day": the average over the fully tracked days, "18 of 30 days tracked", and the target. */
-export const nutrientFigures = (report: HealthReport): Figure[] => {
+export const nutrientFigures = (report: HealthReport, sinceDay: string | null = null): Figure[] => {
   const days = nutrientDaysOf(report.days)
   const targets = report.nutrientTargets ?? {}
+  const of = reportOf(report, sinceDay)
   return nutrientCardKeys(targets).map((key) => {
-    const a = nutrientAverage(days, key, report.days.length)
+    const a = nutrientAverage(days, key, of)
     const target = targets[key]
     return {
       label: `${NUTRIENT[key].name} a day`,
@@ -196,11 +202,12 @@ export const nutrientFigures = (report: HealthReport): Figure[] => {
 }
 
 /** The Nutrients section: every nutrient with a tracked day, its average a day and the target. */
-export const nutrientTableRows = (report: HealthReport): string[][] => {
+export const nutrientTableRows = (report: HealthReport, sinceDay: string | null = null): string[][] => {
   const days = nutrientDaysOf(report.days)
   const targets = report.nutrientTargets ?? {}
+  const of = reportOf(report, sinceDay)
   return NUTRIENT_KEYS.flatMap((key) => {
-    const a = nutrientAverage(days, key, report.days.length)
+    const a = nutrientAverage(days, key, of)
     if (a.value === null) return []
     const target = targets[key]
     return [[NUTRIENT[key].name, pdfAmount(a.value, key), `${a.tracked} of ${a.of}`, target === undefined ? DASH : pdfAmount(target, key)]]
@@ -240,8 +247,8 @@ export const weightChart = (days: ReportDay[], targetG: number | null): string |
     + (targetG === null ? '' : `<div class="note">target ${kg(targetG)} kg</div>`)
 }
 
-const nutrientSection = (report: HealthReport): string => {
-  const rows = nutrientTableRows(report)
+const nutrientSection = (report: HealthReport, sinceDay: string | null): string => {
+  const rows = nutrientTableRows(report, sinceDay)
   return rows.length ? table(['Nutrient', 'Average a day', 'Days tracked', 'Target'], rows) : '<div class="note">No tracked days in this period.</div>'
 }
 
@@ -256,18 +263,22 @@ const mealList = (meals: ReportMeal[], timeZone: string): string => {
     }).join('')}`).join('')
 }
 
-export type PdfOptions = { chart: boolean; meals: boolean; name: string; timeZone: string; /** The Nutrients section; off when left out. */ nutrients?: boolean }
+export type PdfOptions = {
+  chart: boolean; meals: boolean; name: string; timeZone: string; /** The Nutrients section; off when left out. */ nutrients?: boolean
+  /** The user's first day (`firstDayOf`), where "N of M days" starts when it is inside the period. */
+  sinceDay?: string | null
+}
 
 /** The whole document. Every string from the account is escaped. */
 export const healthPdfHtml = (report: HealthReport, opts: PdfOptions): string => {
   const chart = opts.chart ? weightChart(report.days, report.goals.targetWeightG) : null
   const body = [
     '<h3>Summary</h3>',
-    figureRow([...summaryFigures(report), ...nutrientFigures(report)].map((f) => figureCard(f.label, f.value, f.sub))),
+    figureRow([...summaryFigures(report), ...nutrientFigures(report, opts.sinceDay ?? null)].map((f) => figureCard(f.label, f.value, f.sub))),
     opts.chart ? `<h3>Weight</h3>${chart ?? '<div class="note">No weigh-ins in this period.</div>'}` : '',
     '<h3>Day by day</h3>',
     table(['Day', 'Eaten (kcal)', 'Burned (kcal)', 'Workouts', 'Water', 'Weight (kg)', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], dayRows(report.days)),
-    opts.nutrients ? `<h3>Nutrients</h3>${nutrientSection(report)}` : '',
+    opts.nutrients ? `<h3>Nutrients</h3>${nutrientSection(report, opts.sinceDay ?? null)}` : '',
     opts.meals && report.meals ? `<h3>Every meal</h3>${report.meals.length ? mealList(report.meals, opts.timeZone) : '<div class="note">No meals in this period.</div>'}` : '',
   ].join('')
   return pdfDocument({ rangeLabel: rangeLabel(report.range), meta: opts.name || undefined, body, footer: [PDF_SOURCES, PDF_TARGET_NOTE, PDF_NUTRIENT_NOTE] })

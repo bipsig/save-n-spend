@@ -146,6 +146,41 @@ test("the PDF's nutrient figures are the nutrient page's for the same days", () 
   assert.match(old, /No tracked days in this period/);
 });
 
+test("the PDF counts its N of M days from the first day with history, as the page and Progress do (SNW-99)", () => {
+  // Accounts from the batch 4 check, each as the page sees it (GET /nutrients/days: days with a
+  // meal) and as the PDF sees it (GET /export/report: every day of the period).
+  const tracked = { n: { prot: 15_000 }, miss: {} };
+  const reportOver = (range: { from: string; to: string }, mealDays: string[]): HealthReport => {
+    const out: HealthReport["days"] = [];
+    for (let d = range.from; d <= range.to; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) {
+      const meal = mealDays.includes(d);
+      out.push({ day: d, eatenKcal: meal ? 1500 : 0, burnedKcal: null, workouts: 0, waterGlasses: null, weightG: null, nutrients: meal ? tracked : null });
+    }
+    return { range, goals: { kcalTarget: null, workoutsPerWeek: null, targetWeightG: null, waterGlasses: null }, streakDays: 0, days: out, nutrientTargets: {} };
+  };
+  const dec = { from: "2026-12-01", to: "2026-12-30" };
+  const cases: { name: string; range: { from: string; to: string }; since: string | null; meals: string[]; of: number }[] = [
+    { name: "B, made today, meals backdated from 21 Dec", range: dec, since: "2026-12-30", meals: ["2026-12-21", "2026-12-22", "2026-12-24", "2026-12-29", "2026-12-30"], of: 10 },
+    { name: "D, an export restored into an empty account", range: dec, since: "2026-12-21", meals: ["2026-12-21", "2026-12-22", "2026-12-24", "2026-12-29", "2026-12-30"], of: 10 },
+    { name: "E, one meal on 29 Dec", range: dec, since: "2026-12-29", meals: ["2026-12-29"], of: 2 },
+    { name: "E over the last 7 days", range: { from: "2026-12-24", to: "2026-12-30" }, since: "2026-12-29", meals: ["2026-12-29"], of: 2 },
+    { name: "C, Los Angeles, over the year end", range: { from: "2025-12-28", to: "2026-01-03" }, since: "2025-12-30", meals: ["2025-12-31", "2026-01-01", "2026-01-02"], of: 5 },
+    { name: "A, history older than the period", range: dec, since: "2026-11-20", meals: ["2026-12-01", "2026-12-04", "2026-12-08"], of: 30 },
+    { name: "no first day known", range: dec, since: null, meals: ["2026-12-29"], of: 30 },
+  ];
+  for (const c of cases) {
+    const report = reportOver(c.range, c.meals);
+    const pageDays = pdf.nutrientDaysOf(report.days);
+    const page = a.nutrientAverage(pageDays, "prot", a.countedDays(c.range, c.since, pageDays));
+    assert.equal(page.of, c.of, c.name);
+    assert.equal(pdf.reportOf(report, c.since), c.of, c.name);
+    assert.match(pdf.nutrientFigures(report, c.since)[0].sub, new RegExp(` ${a.trackedLine(page)}`), c.name);
+    assert.equal(pdf.nutrientTableRows(report, c.since)[0][2], `${page.tracked} of ${page.of}`, c.name);
+    const html = pdf.healthPdfHtml(report, { chart: false, meals: false, nutrients: true, name: "", timeZone: "Asia/Kolkata", sinceDay: c.since });
+    assert.match(html, new RegExp(`${c.meals.length} of ${c.of} day`), c.name);
+  }
+});
+
 test("Progress's chips: protein first, then the nutrients with a target, then the rest of Main", () => {
   assert.deepEqual(a.progressKeys({}), ["prot", "carb", "fat", "fib", "sug", "sat", "na", "chol"]);
   assert.deepEqual(a.progressKeys({ fib: 30_000, na: 2_000_000, vc: 90_000 }).slice(0, 5), ["prot", "fib", "na", "vc", "carb"]);
