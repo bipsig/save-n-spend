@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import type { NutrientMiss, Nutrients } from "@snack-n-sweat/types";
 import DayModel from "../models/Day";
 import MealModel from "../models/Meal";
 import UserModel from "../models/User";
@@ -6,18 +7,24 @@ import WeightModel from "../models/Weight";
 import WorkoutModel from "../models/Workout";
 import { addDays, daysBetween } from "../utils/timezone";
 import { streakFrom } from "./dayService";
+import { nutrientDays } from "./nutrientDayService";
 
 // GET /export/report (SNW-60, ruling Q18): the figures the PDF prints, in one bounded read per
 // collection over the range on the `{userId, day}` indexes. Each day's figures are worked out as
-// GET /day works out that day's, so the two always agree. Nothing is stored or cached.
+// GET /day works out that day's, so the two always agree. Its nutrients are GET /nutrients/days's
+// own aggregation (SNW-67 design 10.3), so the PDF and the app's screens print the same figures.
+// Nothing is stored or cached.
 
 export type ReportDay = { day: string; eatenKcal: number; burnedKcal: number | null; workouts: number; waterGlasses: number | null; weightG: number | null };
+/** The PDF's day: null nutrients with no meal that day. */
+export type ReportDayOut = ReportDay & { nutrients: { n: Nutrients; miss: NutrientMiss } | null };
 export type ReportMeal = { day: string; eatenAt: string; slot: string; text: string | null; kcal: number; items: { name: string; qty: number; unit: string; kcal: number }[] };
 export type HealthReport = {
     range: { from: string; to: string };
     goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null };
     streakDays: number;
-    days: ReportDay[];
+    days: ReportDayOut[];
+    nutrientTargets: Nutrients;
     meals?: ReportMeal[];
 };
 
@@ -67,20 +74,23 @@ export const reportDays = async (userId: Types.ObjectId, from: string, to: strin
 
 export const buildReport = async (userId: Types.ObjectId, from: string, to: string, withMeals: boolean): Promise<HealthReport> => {
     const range = { userId, day: { $gte: from, $lte: to } };
-    const [user, full, meals, streakDays] = await Promise.all([
+    const [user, full, nutrients, meals, streakDays] = await Promise.all([
         UserModel.findById(userId).select("goals").lean(),
         reportDays(userId, from, to),
+        nutrientDays(userId, from, to),
         withMeals ? MealModel.find(range).sort({ day: 1, eatenAt: 1, _id: 1 }).lean() : Promise.resolve(null),
         MealModel.distinct("day", { userId, day: { $lte: to, $gte: addDays(to, -STREAK_WINDOW_DAYS) } }),
     ]);
     // The PDF's reply keeps exactly its own fields.
-    const days: ReportDay[] = full.map(({ meals: _meals, workoutMinutes: _minutes, ...d }) => d);
+    const byDay = new Map(nutrients.days.map((d) => [d.day, { n: d.n, miss: d.miss }]));
+    const days: ReportDayOut[] = full.map(({ meals: _meals, workoutMinutes: _minutes, ...d }) => ({ ...d, nutrients: byDay.get(d.day) ?? null }));
     const g = user?.goals;
     return {
         range: { from, to },
         goals: { kcalTarget: g?.kcalTarget ?? null, workoutsPerWeek: g?.workoutsPerWeek ?? null, targetWeightG: g?.targetWeightG ?? null, waterGlasses: g?.waterGlasses ?? null },
         streakDays: streakFrom(to, (streakDays as string[]).sort().reverse()),
         days,
+        nutrientTargets: nutrients.targets,
         ...(meals ? {
             meals: meals.map((m) => ({
                 day: m.day, eatenAt: m.eatenAt.toISOString(), slot: m.slot, text: m.text ?? null, kcal: m.kcal,

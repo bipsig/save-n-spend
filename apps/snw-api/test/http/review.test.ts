@@ -54,7 +54,7 @@ describe("weekly review", () => {
             assert.equal(reviewed.kcal, report.days.find((d: { day: string }) => d.day === date).eatenKcal, date);
         }
         // The PDF keeps exactly its own fields.
-        assert.deepEqual(Object.keys(report.days[0]).sort(), ["burnedKcal", "day", "eatenKcal", "waterGlasses", "weightG", "workouts"]);
+        assert.deepEqual(Object.keys(report.days[0]).sort(), ["burnedKcal", "day", "eatenKcal", "nutrients", "waterGlasses", "weightG", "workouts"]);
 
         // A zone change after the entries were saved moves none of them.
         assert.equal((await u.send("PATCH", "/me", { timeZone: "America/Los_Angeles" })).status, 200);
