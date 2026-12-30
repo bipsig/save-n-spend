@@ -21,10 +21,11 @@ import GetStarted from '@/components/today/GetStarted'
 import NutrientsCard from '@/components/today/NutrientsCard'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
 import WeekCard from '@/components/today/WeekCard'
-import MilestoneNote from '@/components/today/MilestoneNote'
-import type { DayReply, ListReply, MeReply, MyFood, Page, WeekReview, WeightsReply, Workout } from '@snack-n-sweat/types'
-import { todayMilestone } from '@/lib/progress/milestones'
-import { WEIGHTS_PATH } from '@/lib/progress/weightTrend'
+import Highlights from '@/components/today/Highlights'
+import type { DayReply, HighlightsReply, ListReply, MeReply, MyFood, Page, UsualMealBody, UsualMealReply, WeekReview, Workout } from '@snack-n-sweat/types'
+import { post } from '@/lib/api/client'
+import { todayHighlights, type ShownHighlight } from '@/lib/highlights'
+import { sendKeyed } from '@/lib/idempotency'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
@@ -126,13 +127,30 @@ export default function Today() {
   const weekStart = seenReady ? weekToAsk({ today, hiddenWeek: weekHidden, sinceDay }) : null
   const { data: week } = useApiQuery<WeekReview>(weekStart ? weekPath(weekStart) : null)
   const showWeek = !!weekStart && showsWeekCard({ reply: week, hiddenWeek: weekHidden, sinceDay })
-  // A weight milestone (SNW-72) for 7 days after it was reached, in the highlights place. The
-  // same path as Progress's first range, so it is one read and one saved copy for both.
-  const hasTarget = (me?.user.goals.targetWeightG ?? user?.goals.targetWeightG ?? null) !== null
-  const { data: weights } = useApiQuery<WeightsReply>(hasTarget ? WEIGHTS_PATH : null)
+  // Highlights (SNW-68), the weight milestone among them: every write marks them stale, and
+  // coming back to Today reads them again once they are.
+  const { data: highlightReply } = useApiQuery<HighlightsReply>('/highlights')
+  useFocusEffect(useCallback(() => refetchIfStale('/highlights'), []))
   const dismissed = useSeen((s) => s.dismissed)
-  const milestone = seenReady && hasTarget ? todayMilestone(weights?.milestones, today, dismissed) : null
-  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: !!milestone })
+  const highlights = seenReady ? todayHighlights(highlightReply, today, dismissed, masked) : []
+  const [savingUsual, setSavingUsual] = useState<string | null>(null)
+  const saveUsual = async (h: ShownHighlight) => {
+    if (!h.action || savingUsual) return
+    const { mealId, name } = h.action
+    const body: UsualMealBody = { fromMealId: mealId, name }
+    setSavingUsual(mealId)
+    try {
+      await sendKeyed(`usual:highlight:${mealId}`, 'POST', '/usual-meals', body, (idempotencyKey) => post<UsualMealReply>('/usual-meals', body, { idempotencyKey }))
+      toast.success(`${name} saved as a usual meal`)
+    }
+    catch (err) {
+      toast.fromError(err, "Couldn't save the usual meal")
+    }
+    finally {
+      setSavingUsual(null)
+    }
+  }
+  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: highlights.length > 0 })
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
 
@@ -270,14 +288,17 @@ export default function Today() {
                   />
                 ) : null
               case 'highlights':
-                return milestone ? (
-                  <MilestoneNote
+                return (
+                  <Highlights
                     key={note}
-                    title={milestone.title}
-                    onOpen={paused ? undefined : () => router.navigate({ pathname: '/progress', params: { view: 'weight' } })}
-                    onDismiss={paused ? undefined : () => useSeen.getState().dismiss(milestone.key, today)}
+                    items={highlights}
+                    saving={savingUsual}
+                    onOpen={paused ? undefined : (h) => h.link && router.navigate({ pathname: '/progress', params: h.link })}
+                    onPeek={peek}
+                    onAction={paused ? undefined : (h) => void saveUsual(h)}
+                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(h.key, today)}
                   />
-                ) : null
+                )
               default:
                 return null
             }

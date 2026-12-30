@@ -1,0 +1,114 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { Highlight, HighlightsReply } from '@snack-n-sweat/types'
+import { fake } from '../test/node'
+
+const keychain = new Map<string, string>()
+fake('expo-secure-store', {
+  getItemAsync: async (k: string) => keychain.get(k) ?? null,
+  setItemAsync: async (k: string, v: string) => void keychain.set(k, v),
+})
+const hl = require('./highlights') as typeof import('./highlights')
+const { noteStack } = require('./today') as typeof import('./today')
+const { useSeen, seenKey } = require('@/store/seen') as typeof import('@/store/seen')
+
+const base: Highlight = {
+  ruleId: 'target_run', key: 'target_run:2026-12-25:5', rank: 60,
+  title: '{days} days in a row within your daily target', body: 'Counted against your current daily target.',
+  figures: { days: { kind: 'days', value: 5 } }, route: '/progress?view=days', action: null,
+}
+const workouts: Highlight = {
+  ...base, ruleId: 'workouts_month_best', key: 'workouts_month_best:2026-12', rank: 80,
+  title: 'Your most workouts in a month: {count}', body: null, figures: { count: { kind: 'count', value: 14 } },
+}
+const reply = (highlights: Highlight[], over: Partial<HighlightsReply> = {}): HighlightsReply => ({ date: '2026-12-30', highlights, warmingUp: false, ...over })
+
+test('fills each token through its formatter; privacy masks counts, kcal and kg, and keeps day counts', () => {
+  const figures: Highlight['figures'] = {
+    days: { kind: 'days', value: 5 }, weeks: { kind: 'weeks', value: 3 }, times: { kind: 'times', value: 4 },
+    count: { kind: 'count', value: 14 }, kcal: { kind: 'kcal', value: 1820 }, weight: { kind: 'weight', value: 79_600 }, glasses: { kind: 'glasses', value: 8 },
+  }
+  const text = '{days}|{weeks}|{times}|{count}|{kcal}|{weight}|{glasses}'
+  assert.equal(hl.fillHighlight(text, figures, false), '5|3|4|14|1,820 kcal|79.6 kg|8')
+  assert.equal(hl.fillHighlight(text, figures, true), '5|3|4|•|••• kcal|•• kg|•')
+  assert.equal(hl.fillHighlight(text, figures, true, true), '5|3|4|Hidden|Hidden|Hidden|Hidden', 'VoiceOver hears Hidden')
+})
+
+test('a token with no figure, or a figure of an unknown kind, drops the highlight', () => {
+  assert.equal(hl.fillHighlight('{days} days and {weeks} weeks', { days: { kind: 'days', value: 5 } }, false), null)
+  assert.equal(hl.shownHighlight({ ...base, title: '{days} in a row since {start}' }, false), null)
+  assert.equal(hl.shownHighlight({ ...base, figures: { days: { kind: 'stones' as never, value: 5 } } }, false), null)
+  assert.equal(hl.shownHighlight({ ...base, figures: { days: { kind: 'days', value: 5 }, x: { kind: 'stones' as never, value: 1 } } }, false), null, 'even one the text does not use')
+  assert.equal(hl.shownHighlight({ ...base, body: 'Since {start}' }, false), null, 'a body counts too')
+  assert.equal(hl.shownHighlight({ ...base, figures: { days: { kind: 'days', value: Number.NaN } } }, false), null)
+  assert.equal(hl.fillHighlight('{constructor}', {}, false), null, 'only the figure object itself')
+})
+
+test("a shown highlight's words, VoiceOver sentence, link and look", () => {
+  const h = hl.shownHighlight(base, false)!
+  assert.equal(h.title, '5 days in a row within your daily target')
+  assert.equal(h.label, 'Highlight. 5 days in a row within your daily target. Counted against your current daily target. Opens Progress.')
+  assert.deepEqual([h.link, h.icon, h.hidesFigure], [{ view: 'days' }, 'burned', false])
+  const masked = hl.shownHighlight(workouts, true)!
+  assert.deepEqual([masked.title, masked.label, masked.hidesFigure], ['Your most workouts in a month: •', 'Highlight. Your most workouts in a month: Hidden. Opens Progress.', true])
+  assert.equal(hl.shownHighlight(base, true)!.hidesFigure, false, 'a day count hides nothing')
+  const unknown = hl.shownHighlight({ ...base, ruleId: 'sleep_run' as never }, false)!
+  assert.equal(unknown.icon, 'sparkles', "a newer server's rule still shows")
+})
+
+test('only known routes are followed', () => {
+  assert.deepEqual(hl.linkOf('/progress?view=weight'), { view: 'weight' })
+  assert.deepEqual(hl.linkOf('/progress?view=nutrients'), { view: 'nutrients' })
+  assert.deepEqual(hl.linkOf('/progress?view=days&month=2026-11'), { view: 'days', month: '2026-11' })
+  assert.equal(hl.linkOf('/progress?view=days&month=2026-13'), null)
+  assert.equal(hl.linkOf('/account/delete'), null)
+  assert.equal(hl.linkOf('https://example.com'), null)
+  assert.equal(hl.linkOf(null), null)
+  assert.equal(hl.shownHighlight({ ...base, route: '/somewhere' as never }, false)!.link, null, 'shown, with no tap')
+})
+
+test('the usual-meal action carries the meal and the name', () => {
+  const repeat: Highlight = {
+    ...base, ruleId: 'repeat_meal', key: 'repeat_meal:abc', rank: 40, title: 'Poha, chai, {times} times in two weeks', body: 'Save it as a usual meal to add it in one tap.',
+    figures: { times: { kind: 'times', value: 5 } }, route: null, action: { label: 'Save as a usual meal', kind: 'saveUsual', mealId: 'm1', name: 'Poha, chai' },
+  }
+  const h = hl.shownHighlight(repeat, true)!
+  assert.equal(h.title, 'Poha, chai, 5 times in two weeks', 'times stay with privacy mode on')
+  assert.deepEqual(h.action, { label: 'Save as a usual meal', mealId: 'm1', name: 'Poha, chai' })
+  assert.equal(hl.shownHighlight({ ...repeat, action: { ...repeat.action!, kind: 'logIt' as never } }, false)!.action, null, 'an action this app does not know is left off')
+})
+
+test("Today shows today's reply only, nothing while warming up, at most two", () => {
+  const three = [workouts, base, { ...base, ruleId: 'water_run' as const, key: 'water_run:2026-12-27:3', title: 'Water goal reached {days} days in a row', body: null, route: null }]
+  assert.deepEqual(hl.todayHighlights(reply(three), '2026-12-30', {}, false).map((h) => h.key), ['workouts_month_best:2026-12', 'target_run:2026-12-25:5'])
+  assert.deepEqual(hl.todayHighlights(reply(three), '2026-12-31', {}, false), [], "a saved copy of yesterday may no longer be true")
+  assert.deepEqual(hl.todayHighlights(reply(three, { warmingUp: true }), '2026-12-30', {}, false), [])
+  assert.deepEqual(hl.todayHighlights(undefined, '2026-12-30', {}, false), [])
+  // A broken one doesn't take a place: the next one shows.
+  const broken = { ...workouts, key: 'broken', title: '{nothing}' }
+  assert.deepEqual(hl.todayHighlights(reply([broken, ...three]), '2026-12-30', {}, false).map((h) => h.key), ['workouts_month_best:2026-12', 'target_run:2026-12-25:5'])
+})
+
+test('a dismissal holds for 7 days or until the key changes', () => {
+  const list = [base, workouts]
+  const dismissed = { 'target_run:2026-12-25:5': '2026-12-24' }
+  assert.deepEqual(hl.todayHighlights(reply(list), '2026-12-30', dismissed, false).map((h) => h.key), ['workouts_month_best:2026-12'], 'the 7th day')
+  assert.equal(hl.todayHighlights(reply(list, { date: '2026-12-31' }), '2026-12-31', dismissed, false).length, 2, 'the 8th day: back')
+  const next = { ...base, key: 'target_run:2026-12-25:7', figures: { days: { kind: 'days' as const, value: 7 } } }
+  assert.equal(hl.todayHighlights(reply([next]), '2026-12-30', dismissed, false)[0].title, '7 days in a row within your daily target', 'the next bucket is a new key')
+})
+
+test('dismissals are kept per account', async () => {
+  await useSeen.getState().hydrate('acct-hl')
+  useSeen.getState().dismiss('target_run:2026-12-25:5', '2026-12-30')
+  assert.deepEqual(JSON.parse(keychain.get(seenKey('acct-hl'))!).dismissed, { 'target_run:2026-12-25:5': '2026-12-30' })
+  await useSeen.getState().hydrate('acct-other')
+  assert.deepEqual(useSeen.getState().dismissed, {}, "another account's notes are its own")
+})
+
+test('the note stack: weekly, Get started, highlights, at most two; the sync row is never capped', () => {
+  assert.deepEqual(noteStack({ failed: false, weekly: true, getStarted: true, highlights: true }), ['weekly', 'getStarted'], 'a Monday for a new account: highlights wait')
+  assert.deepEqual(noteStack({ failed: false, weekly: false, getStarted: true, highlights: true }), ['getStarted', 'highlights'])
+  assert.deepEqual(noteStack({ failed: true, weekly: false, getStarted: false, highlights: true }), ['failed', 'highlights'])
+  assert.deepEqual(noteStack({ failed: false, weekly: false, getStarted: false, highlights: false }), [])
+})
