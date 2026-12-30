@@ -64,9 +64,6 @@ const SegmentedControl = <T extends string>({ segments, value, onChange, size = 
               color={selected ? 'surface' : 'inkDim'}
               numberOfLines={1}
               maxFontSizeMultiplier={maxFontSizeMultiplier}
-              // Shrinks only a label that would be cut: three segments at twice the size on an SE.
-              adjustsFontSizeToFit
-              minimumFontScale={0.6}
             >
               {segment.label}
             </AppText>

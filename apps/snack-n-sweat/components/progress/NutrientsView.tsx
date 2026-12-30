@@ -31,6 +31,7 @@ type Props = {
 
 // Progress → Nutrients (SNW-67 design 9.3, mockup trend.html): chips, protein first, then the
 // nutrients with a target, then the rest of Main; for the chosen one the last 30 days' average
+// ("of 30 days" says the range)
 // over the tracked days, with how many, and a small chart. "See …" opens the nutrient's page.
 export default function NutrientsView({ reply, range, sinceDay, loading, error, onRetry, masked, onPeek, activeIndex, onScrub }: Props) {
   const [chosen, setChosen] = useState<NutrientKey>('prot')
@@ -52,7 +53,7 @@ export default function NutrientsView({ reply, range, sinceDay, loading, error, 
   const spoken = avg.value === null ? 'no tracked days' : masked ? HIDDEN_LABEL : `${nutrientSpoken(avg.value, info, false)} a day`
   return (
     <>
-      <SectionHeader label="Nutrients" detail="Estimates, last 30 days" />
+      <SectionHeader label="Nutrients" detail="Estimates" />
       <View style={styles.chips} accessibilityRole="tablist" accessibilityLabel="Nutrient">
         {keys.map((k) => (
           <Chip

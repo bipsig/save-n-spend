@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Card from '@/components/data/Card'
 import MonthCalendar from '@/components/progress/MonthCalendar'
@@ -10,6 +10,7 @@ import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import StatusStrip from '@/components/shell/StatusStrip'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import Chip from '@/components/ui/Chip'
 import Icon from '@/components/ui/Icon'
 import SectionHeader from '@/components/ui/SectionHeader'
 import SegmentedControl from '@/components/ui/SegmentedControl'
@@ -47,6 +48,10 @@ export default function Progress() {
   const today = todayIn(timeZone)
   const sinceDay = user ? firstDayOf(user, timeZone) : null
   const masked = usePrivacyMask()
+  // "Nutrients", the longest label, is about 85 pt wide in bold at the default size (measured on
+  // an SE); a segment is a third of the screen less the margins and the track's padding.
+  const { fontScale, width } = useWindowDimensions()
+  const viewChips = Math.min(fontScale, 2) * VIEW_LABEL_W > (width - 48) / 3 - 8
   const paused = useConnectivity((s) => s.paused)
   const offline = useConnectivity((s) => s.offline)
   const peek = () => masked && useSettings.getState().peek()
@@ -100,16 +105,36 @@ export default function Progress() {
       actions={paused ? [] : [{ kind: 'new', label: 'Add weight', onPress: () => router.push('/add-weight') }]}
     >
       <Pressable onPress={close} accessible={false} style={styles.gap}>
-        <SegmentedControl
-          segments={VIEWS}
-          value={view}
-          onChange={(v) => {
-            setActive(null)
-            useSettings.getState().setProgressView(v)
-          }}
-          accessibilityLabel="Progress view"
-          maxFontSizeMultiplier={2}
-        />
+        {viewChips ? (
+          // At large sizes three segments can't hold their labels on an SE: a chip row
+          // wraps instead, each label whole and the same size.
+          <View style={styles.views} accessibilityRole="tablist" accessibilityLabel="Progress view">
+            {VIEWS.map((v) => (
+              <Chip
+                key={v.key}
+                label={v.label}
+                selected={view === v.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: view === v.key }}
+                onPress={() => {
+                  setActive(null)
+                  useSettings.getState().setProgressView(v.key)
+                }}
+              />
+            ))}
+          </View>
+        ) : (
+          <SegmentedControl
+            segments={VIEWS}
+            value={view}
+            onChange={(v) => {
+              setActive(null)
+              useSettings.getState().setProgressView(v)
+            }}
+            accessibilityLabel="Progress view"
+            maxFontSizeMultiplier={2}
+          />
+        )}
 
         {view === 'days' && (
           <>
@@ -240,6 +265,7 @@ export default function Progress() {
 }
 
 const RECENT_WEEKS = 3
+const VIEW_LABEL_W = 85
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
@@ -247,6 +273,7 @@ const styles = StyleSheet.create({
   card: { gap: spacing.xs },
   reached: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: -spacing.sm },
   tiles: { flexDirection: 'row', gap: spacing.sm },
+  views: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 8 },
   divider: { borderTopWidth: 1, borderTopColor: colors.surface2 },
 })
