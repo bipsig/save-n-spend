@@ -67,6 +67,7 @@ const NOUNS: Record<string, [string, string]> = {
   activities: ['the activity table', 'the activity table'],
   exercises: ['the exercise list', 'the exercise list'],
   'my-exercises': ['your exercises', 'your exercise'],
+  routines: ['your routines', 'a routine'],
   export: ['your export', 'your export'],
   me: ['your account', 'your account'],
   consent: ['the notice', 'the notice'],

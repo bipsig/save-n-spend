@@ -15,6 +15,7 @@ export const routePattern = (url: string): string =>
         .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/g, "/:day")
         .replace(/\/my-foods\/[^/]+/, "/my-foods/:key")
         .replace(/\/my-exercises\/[^/]+/, "/my-exercises/:key")
+        .replace(/\/exercises\/[^/]+\/history/, "/exercises/:key/history")
         .replace(/\/+$/, "")) || "/";
 
 export const requestLogger = (req: Request, res: Response, next: NextFunction): void => {

@@ -1,13 +1,14 @@
 import type { ClientSession, Types } from "mongoose";
 import type { Effort, Page, Sport, Workout, WorkoutExerciseBody, WorkoutKind } from "@snack-n-sweat/types";
 import { CAPS } from "../constants";
+import RoutineModel from "../models/Routine";
 import WeightModel from "../models/Weight";
 import WorkoutModel, { type IWorkout, type IWorkoutExercise } from "../models/Workout";
 import { SPORT_NEEDED, SPORT_ONLY_FOR_SPORT } from "../schemas/workoutSchema";
 import { AppError } from "../utils/AppError";
 import { MESSAGES, notFound } from "../utils/messages";
 import { inTransaction } from "../utils/inTransaction";
-import { dayKeyInZone } from "../utils/timezone";
+import { addDays, dayKeyInZone } from "../utils/timezone";
 import { activityFor, burnedKcal, variantFor } from "./activities";
 import { exerciseDto, insertOwn, resolveExercises, type Resolved } from "./exercises";
 
@@ -20,7 +21,7 @@ export const workoutDto = (w: IWorkout & { _id: Types.ObjectId }): Workout => ({
 
 type Shape = { kind: WorkoutKind; sport: Sport | null; effort: Effort; minutes: number; day: string; exercises?: IWorkoutExercise[] };
 
-const checkSport = (kind: WorkoutKind, sport: Sport | null): void => {
+export const checkSport = (kind: WorkoutKind, sport: Sport | null): void => {
     if (kind === "sport" && !sport) throw new AppError(400, SPORT_NEEDED, { code: "invalid_input", issues: [{ path: "sport", message: SPORT_NEEDED }] });
     if (kind !== "sport" && sport) throw new AppError(400, SPORT_ONLY_FOR_SPORT, { code: "invalid_input", issues: [{ path: "sport", message: SPORT_ONLY_FOR_SPORT }] });
 };
@@ -48,11 +49,24 @@ const checkDayCap = async (userId: Types.ObjectId, day: string, except?: Types.O
     if (n >= CAPS.workoutsPerDay) throw AppError.limitReached(MESSAGES.workoutsPerDayCap);
 };
 
-export type WorkoutInput = { clientId: string; at: Date; kind: WorkoutKind; sport?: Sport | null; minutes: number; effort: Effort; note?: string | null; exercises?: WorkoutExerciseBody[] };
+export type WorkoutInput = { clientId: string; at: Date; kind: WorkoutKind; sport?: Sport | null; minutes: number; effort: Effort; note?: string | null; exercises?: WorkoutExerciseBody[]; routineId?: string };
 
-/** Runs the write alone, or with the new own exercises in one transaction when there are any. */
-const withOwn = <T>(userId: Types.ObjectId, resolved: Resolved | null, write: (session?: ClientSession) => Promise<T>): Promise<T> =>
-    resolved?.created.size ? inTransaction(async (session) => { await insertOwn(userId, resolved.created, session); return write(session); }) : write();
+/** A routine started this workout: one more use. Not the user's: 404, and the transaction saves nothing. */
+const useRoutine = async (userId: Types.ObjectId, id: string, session: ClientSession): Promise<void> => {
+    const r = await RoutineModel.updateOne({ _id: id, userId }, { $inc: { uses: 1 }, $set: { lastUsedAt: new Date() } }, { session });
+    const message = notFound("routine");
+    if (!r.matchedCount) throw new AppError(404, message, { issues: [{ path: "routineId", message }] });
+};
+
+/** Runs the write alone, or in one transaction with the new own exercises and the routine's use when there are any. */
+const withOwn = <T>(userId: Types.ObjectId, resolved: Resolved | null, write: (session?: ClientSession) => Promise<T>, routineId?: string): Promise<T> =>
+    resolved?.created.size || routineId
+        ? inTransaction(async (session) => {
+            if (resolved) await insertOwn(userId, resolved.created, session);
+            if (routineId) await useRoutine(userId, routineId, session);
+            return write(session);
+        })
+        : write();
 
 export const createWorkout = async (userId: Types.ObjectId, zone: string, input: WorkoutInput): Promise<Workout> => {
     const sport = input.sport ?? null;
@@ -64,7 +78,7 @@ export const createWorkout = async (userId: Types.ObjectId, zone: string, input:
     const est = await estimate(userId, { kind: input.kind, sport, effort: input.effort, minutes: input.minutes, day, exercises });
     const doc = { userId, day, at: input.at, kind: input.kind, sport, minutes: input.minutes, effort: input.effort, note: input.note ?? null, clientId: input.clientId, ...(exercises ? { exercises } : {}), ...est };
     try {
-        const [saved] = await withOwn(userId, resolved, (session) => WorkoutModel.create([doc], { session }));
+        const [saved] = await withOwn(userId, resolved, (session) => WorkoutModel.create([doc], { session }), input.routineId);
         return workoutDto(saved.toObject());
     }
     catch (err) {
@@ -111,4 +125,15 @@ export const listWorkouts = async (userId: Types.ObjectId, q: { from: string; to
         WorkoutModel.countDocuments(filter),
     ]);
     return { items: rows.map(workoutDto), page: q.page, limit: q.limit, hasNextPage: q.page * q.limit < total, total };
+};
+
+/**
+ * Your newest workout of a kind that has an exercise, on or after the day 60 days ago, or null
+ * (Repeat, SNW-120 9.1). One read on the {userId, day} index, over the last 60 days only.
+ */
+export const latestWorkout = async (userId: Types.ObjectId, zone: string, kind: WorkoutKind): Promise<Workout | null> => {
+    const since = addDays(dayKeyInZone(new Date(), zone), -CAPS.latestDays);
+    const w = await WorkoutModel.findOne({ userId, kind, day: { $gte: since }, "exercises.0": { $exists: true } })
+        .sort({ day: -1, at: -1, _id: -1 }).hint({ userId: 1, day: -1 }).lean();
+    return w ? workoutDto(w) : null;
 };

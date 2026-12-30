@@ -1,0 +1,115 @@
+import type { Types } from "mongoose";
+import type { ExerciseHistory, ExerciseMeasure, ExerciseSet, ExerciseStat } from "@snack-n-sweat/types";
+import { CAPS } from "../constants";
+import { libraryExercise } from "../data/exercises";
+import MyExerciseModel from "../models/MyExercise";
+import WorkoutModel, { type IWorkoutExercise } from "../models/Workout";
+import { bestOf, volumeOf } from "./exerciseMath";
+import { exerciseDto, type OwnExercise } from "./exercises";
+
+// GET /exercises/stats and GET /exercises/:key/history (SNW-120 9.3), built in Node from the
+// workouts that hold exercises, because "best" depends on the measure. The builders are pure.
+
+/** A workout as these reads project it. */
+export type Held = { _id: Types.ObjectId; day: string; at: Date; exercises?: IWorkoutExercise[] };
+
+/** An exercise as it is now: the list's, your own exercise's, else the newest workout's snapshot. */
+const currentOf = (key: string, own: Map<string, OwnExercise>, newest: IWorkoutExercise): OwnExercise => {
+    const c = libraryExercise(key) ?? own.get(key) ?? newest;
+    return { name: c.name, measure: c.measure, bodyweight: c.bodyweight };
+};
+
+type Done = { workoutId: string; day: string; at: Date; sets: ExerciseSet[] };
+
+/** The best set over sessions given newest first, and its day; a full tie keeps the earliest. */
+const bestOver = (measure: ExerciseMeasure, sessions: Done[]): { best: ExerciseSet | null; bestDay: string | null } => {
+    let best: ExerciseSet | null = null;
+    let bestDay: string | null = null;
+    for (let i = sessions.length - 1; i >= 0; i--) {
+        const b = bestOf(measure, sessions[i].sets);
+        if (b && (!best || bestOf(measure, [best, b]) !== best)) { best = b; bestDay = sessions[i].day; }
+    }
+    return { best, bestDay };
+};
+
+/**
+ * One exercise's sessions from workouts given newest first, counting only the sessions in its
+ * current measure (an own key deleted and made again with another measure would mix kinds of sets).
+ */
+type Found = { w: Held; e: IWorkoutExercise }[];
+
+/** Each key's entries, in the order of `held`; keys in the order they first appear. */
+const byKey = (held: Held[]): Map<string, Found> => {
+    const out = new Map<string, Found>();
+    for (const w of held) for (const e of w.exercises ?? []) {
+        const list = out.get(e.key);
+        if (list) list.push({ w, e });
+        else out.set(e.key, [{ w, e }]);
+    }
+    return out;
+};
+
+const sessionsOf = (key: string, found: Found | undefined, own: Map<string, OwnExercise>): { current: OwnExercise; done: Done[] } | null => {
+    if (!found?.length) return null;
+    const current = currentOf(key, own, found[0].e);
+    const done = found.filter(({ e }) => e.measure === current.measure).map(({ w, e }) => ({ workoutId: String(w._id), day: w.day, at: w.at, sets: exerciseDto(e).sets }));
+    return { current, done };
+};
+
+/** One row per exercise ever logged, last done first. Pure; `held` is newest first. */
+export const buildStats = (held: Held[], own: Map<string, OwnExercise>): ExerciseStat[] => {
+    return [...byKey(held)].flatMap(([key, found]) => {
+        const s = sessionsOf(key, found, own);
+        if (!s?.done.length) return [];
+        const { current, done } = s;
+        return [{
+            key, name: current.name, measure: current.measure, bodyweight: current.bodyweight,
+            sessions: done.length, firstDay: done[done.length - 1].day, lastDay: done[0].day, lastSets: done[0].sets,
+            ...bestOver(current.measure, done),
+        }];
+    });
+};
+
+/**
+ * One exercise's sessions in [from, to], newest first, at most 2,000; `best` over all time. Pure;
+ * `held` is newest first. Null when the key is not in the list, not yours and in no workout.
+ */
+export const buildHistory = (key: string, held: Held[], own: Map<string, OwnExercise>, from: string, to: string): ExerciseHistory | null => {
+    const s = sessionsOf(key, byKey(held).get(key), own);
+    const known = libraryExercise(key) ?? own.get(key);
+    if (!s && !known) return null;
+    const current = s?.current ?? { name: known!.name, measure: known!.measure };
+    const done = s?.done ?? [];
+    const inRange = done.filter((d) => d.day >= from && d.day <= to);
+    return {
+        key, name: current.name, measure: current.measure,
+        sessions: inRange.slice(0, CAPS.historySessions).map((d) => ({
+            workoutId: d.workoutId, day: d.day, at: d.at.toISOString(), sets: d.sets, best: bestOf(current.measure, d.sets), volume: volumeOf(current.measure, d.sets),
+        })),
+        ...bestOver(current.measure, done),
+        truncated: inRange.length > CAPS.historySessions,
+    };
+};
+
+const NEWEST = { day: -1, at: -1, _id: -1 } as const;
+/** On the partial index: only workouts that hold an exercise. */
+const HOLDS = { "exercises.0": { $exists: true } } as const;
+
+/** shortcut: one projected read of every workout with exercises (about 1 MB for a heavy 5 years); a stored per-exercise summary if Diagnostics shows it slow on Render. */
+export const exerciseStats = async (userId: Types.ObjectId): Promise<ExerciseStat[]> => {
+    const [held, own] = await Promise.all([
+        WorkoutModel.find({ userId, ...HOLDS }, { day: 1, at: 1, exercises: 1 }).sort(NEWEST).lean<Held[]>(),
+        MyExerciseModel.find({ userId }, { key: 1, name: 1, measure: 1, bodyweight: 1 }).lean(),
+    ]);
+    return buildStats(held, new Map(own.map((e) => [e.key, { name: e.name, measure: e.measure, bodyweight: e.bodyweight }])));
+};
+
+/** shortcut: reads every session of the exercise, not just the range, for the all-time best; bounded by the workouts a person logs. */
+export const exerciseHistory = async (userId: Types.ObjectId, key: string, from: string, to: string): Promise<ExerciseHistory | null> => {
+    const [held, mine] = await Promise.all([
+        WorkoutModel.find({ userId, "exercises.key": key, ...HOLDS }, { day: 1, at: 1, exercises: { $elemMatch: { key } } }).sort(NEWEST).lean<Held[]>(),
+        MyExerciseModel.findOne({ userId, key }, { key: 1, name: 1, measure: 1, bodyweight: 1 }).lean(),
+    ]);
+    const own = new Map(mine ? [[mine.key, { name: mine.name, measure: mine.measure, bodyweight: mine.bodyweight }]] : []);
+    return buildHistory(key, held, own, from, to);
+};

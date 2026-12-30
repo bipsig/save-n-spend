@@ -2,7 +2,8 @@ import { z } from "./z";
 import { CAPS } from "../constants";
 import { LIBRARY_KEY, OWN_KEY } from "../data/exercises";
 import { MESSAGES } from "../utils/messages";
-import { clientId, idParams, instant, rangeQuery } from "./mealSchema";
+import { clientId, dayKey, idParams, instant, rangeQuery } from "./mealSchema";
+import { objectId } from "./fields";
 
 const kind = z.enum(["walk", "run", "cycle", "gym", "yoga", "swim", "sport", "other"]);
 const sport = z.enum(["badminton", "cricket", "football", "tennis", "table_tennis", "basketball", "volleyball"]);
@@ -67,6 +68,7 @@ const workoutBody = z.object({
     effort,
     note: note.optional(),
     exercises: exercisesBody.optional(),
+    routineId: objectId.optional(),
 });
 
 const workoutPatchBody = z.object({
@@ -86,6 +88,40 @@ export const createWorkoutSchemas = { body: workoutBody };
 export const patchWorkoutSchemas = { params: idParams, body: workoutPatchBody };
 export const workoutIdSchemas = { params: idParams };
 export const listWorkoutSchemas = { query: rangeQuery };
+export const latestWorkoutSchemas = { query: z.object({ kind }) };
+
+const routineName = z.string().trim().min(1, MESSAGES.exerciseNameNeeded).max(CAPS.routineName, MESSAGES.routineName);
+const GIVEN = ["kind", "sport", "minutes", "effort", "exercises"] as const;
+
+/** `{ name, fromWorkoutId }`, or `{ name, kind, sport?, minutes?, effort?, exercises }`; never both. */
+export const createRoutineSchemas = {
+    body: z.object({
+        name: routineName,
+        fromWorkoutId: objectId.optional(),
+        kind: kind.optional(),
+        sport: sport.nullable().optional(),
+        minutes: minutes.nullable().optional(),
+        effort: effort.nullable().optional(),
+        exercises: exercisesBody.optional(),
+    }).strict().superRefine((b, ctx) => {
+        if (b.fromWorkoutId) {
+            for (const k of GIVEN) if (b[k] !== undefined) ctx.addIssue({ code: "custom", path: [k], message: MESSAGES.unexpectedField });
+            return;
+        }
+        if (!b.kind) ctx.addIssue({ code: "custom", path: ["kind"], message: "Kind of workout is required" });
+        if (!b.exercises?.length) ctx.addIssue({ code: "custom", path: ["exercises"], message: MESSAGES.routineNeedsExercise });
+    }),
+};
+export const patchRoutineSchemas = { params: idParams, body: z.object({ name: routineName.optional(), fromWorkoutId: objectId.optional() }) };
+export const routineIdSchemas = { params: idParams };
+
+/** `from` and `to` inclusive, at most 1,830 days. */
+export const exerciseHistorySchemas = {
+    params: z.object({ key: exerciseKey }),
+    query: z.object({ from: dayKey, to: dayKey })
+        .refine((q) => q.from <= q.to, { message: "The start date is after the end date", path: ["from"] })
+        .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 < CAPS.historyDays, { message: MESSAGES.historyRange, path: ["to"] }),
+};
 
 const ownKeyParams = z.object({ key: z.string().regex(OWN_KEY) });
 export const myExerciseKeySchemas = { params: ownKeyParams };

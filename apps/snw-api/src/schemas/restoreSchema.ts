@@ -21,7 +21,7 @@ export const MAX_RESTORE_ENTRIES = 20_000;
 
 export const ENTRY_SCHEMAS = {
     meals: createMealSchemas.body.omit({ usualMealId: true }).strict(),
-    workouts: createWorkoutSchemas.body.strict(),
+    workouts: createWorkoutSchemas.body.omit({ routineId: true }).strict(),
     weights: z.object({ day: dayKey, weightG: putWeightSchemas.body.shape.weightG }).strict(),
     water: z.object({ day: dayKey, glasses: putWaterSchemas.body.shape.glasses }).strict(),
     usualMeals: z.object({
