@@ -21,6 +21,10 @@ const workouts: Highlight = {
   ...base, ruleId: 'workouts_month_best', key: 'workouts_month_best:2026-12', rank: 80,
   title: 'Your most workouts in a month: {count}', body: null, figures: { count: { kind: 'count', value: 14 } },
 }
+const repeat: Highlight = {
+  ...base, ruleId: 'repeat_meal', key: 'repeat_meal:abc', rank: 40, title: 'Poha, chai, {times} times in two weeks', body: 'Save it as a usual meal to add it in one tap.',
+  figures: { times: { kind: 'times', value: 5 } }, route: null, action: { label: 'Save as a usual meal', kind: 'saveUsual', mealId: 'm1', name: 'Poha, chai' },
+}
 const reply = (highlights: Highlight[], over: Partial<HighlightsReply> = {}): HighlightsReply => ({ date: '2026-12-30', highlights, warmingUp: false, ...over })
 
 test('fills each token through its formatter; privacy masks counts, kcal and kg, and keeps day counts', () => {
@@ -70,10 +74,6 @@ test('only known routes are followed', () => {
 })
 
 test('the usual-meal action carries the meal and the name', () => {
-  const repeat: Highlight = {
-    ...base, ruleId: 'repeat_meal', key: 'repeat_meal:abc', rank: 40, title: 'Poha, chai, {times} times in two weeks', body: 'Save it as a usual meal to add it in one tap.',
-    figures: { times: { kind: 'times', value: 5 } }, route: null, action: { label: 'Save as a usual meal', kind: 'saveUsual', mealId: 'm1', name: 'Poha, chai' },
-  }
   const h = hl.shownHighlight(repeat, true)!
   assert.equal(h.title, 'Poha, chai, 5 times in two weeks', 'times stay with privacy mode on')
   assert.deepEqual(h.action, { label: 'Save as a usual meal', mealId: 'm1', name: 'Poha, chai' })
@@ -100,13 +100,26 @@ test('a dismissal holds for 7 days or until the key changes', () => {
   assert.equal(hl.todayHighlights(reply([next]), '2026-12-30', dismissed, false)[0].title, '7 days in a row within your daily target', 'the next bucket is a new key')
 })
 
+test('a save or a × on any repeat_meal quiets every repeat_meal for 7 days (SNW-115)', () => {
+  const roti: Highlight = { ...repeat, key: 'repeat_meal:def', title: 'Roti, sabzi, {times} times in two weeks', action: { ...repeat.action!, mealId: 'm2', name: 'Roti, sabzi' } }
+  const shown = hl.shownHighlight(repeat, false)!
+  assert.deepEqual(hl.dismissKeysOf(shown), ['repeat_meal:abc', hl.REPEAT_MEAL_QUIET])
+  assert.deepEqual(hl.dismissKeysOf(hl.shownHighlight(base, false)!), ['target_run:2026-12-25:5'], 'other rules dismiss their own key only')
+  const quiet = { [hl.REPEAT_MEAL_QUIET]: '2026-12-24' }
+  assert.deepEqual(hl.todayHighlights(reply([roti, base]), '2026-12-30', quiet, false).map((h) => h.key), ['target_run:2026-12-25:5'], 'the 7th day: the next repeat waits, other rules show')
+  assert.deepEqual(hl.todayHighlights(reply([roti, base], { date: '2026-12-31' }), '2026-12-31', quiet, false).map((h) => h.key), ['repeat_meal:def', 'target_run:2026-12-25:5'], 'the 8th day: back')
+})
+
 test('dismissals are kept per account', async () => {
   await useSeen.getState().hydrate('acct-hl')
   useSeen.getState().dismiss('target_run:2026-12-25:5', '2026-12-30')
   assert.deepEqual(JSON.parse(keychain.get(seenKey('acct-hl'))!).dismissed, { 'target_run:2026-12-25:5': '2026-12-30' })
   await useSeen.getState().hydrate('acct-other')
   assert.deepEqual(useSeen.getState().dismissed, {}, "another account's notes are its own")
+  useSeen.getState().dismiss(['repeat_meal:abc', hl.REPEAT_MEAL_QUIET], '2026-12-30')
+  assert.deepEqual(JSON.parse(keychain.get(seenKey('acct-other'))!).dismissed, { 'repeat_meal:abc': '2026-12-30', repeat_meal: '2026-12-30' }, 'a × on a repeat writes both at once')
 })
+
 
 test('the note stack: weekly, Get started, highlights, at most two; the sync row is never capped', () => {
   assert.deepEqual(noteStack({ failed: false, weekly: true, getStarted: true, highlights: true }), ['weekly', 'getStarted'], 'a Monday for a new account: highlights wait')

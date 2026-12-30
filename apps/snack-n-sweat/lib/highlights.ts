@@ -74,6 +74,7 @@ const ICONS: Record<HighlightRule, { icon: IconName; tint: ChipTint }> = {
 
 export type ShownHighlight = {
   key: string
+  ruleId: HighlightRule
   title: string
   body: string | null
   /** The row's one VoiceOver sentence. */
@@ -105,6 +106,7 @@ export const shownHighlight = (h: Highlight, masked: boolean): ShownHighlight | 
   const hidesFigure = masked && Object.values(h.figures).some((f) => MASKS.has(f.kind))
   return {
     key: h.key,
+    ruleId: h.ruleId,
     title,
     body,
     // A masked row's tap peeks instead (SNW-114), so it says so only when it opens Progress.
@@ -117,14 +119,23 @@ export const shownHighlight = (h: Highlight, masked: boolean): ShownHighlight | 
   }
 }
 
+/** Dismissed with a save or a × on any `repeat_meal` (SNW-115): no `repeat_meal` then for the
+ *  same 7 days, so the prompt shows at most once a week. */
+export const REPEAT_MEAL_QUIET = 'repeat_meal'
+
+/** The keys a × on `h` dismisses. */
+export const dismissKeysOf = (h: Pick<ShownHighlight, 'key' | 'ruleId'>): string[] =>
+  h.ruleId === 'repeat_meal' ? [h.key, REPEAT_MEAL_QUIET] : [h.key]
+
 /** What Today's card shows: today's reply only (a saved copy of another day may no longer be
  *  true), nothing while warming up, none dismissed in the last 7 days, at most two. */
 export const todayHighlights = (reply: HighlightsReply | undefined, today: string, dismissed: Record<string, string>, masked: boolean): ShownHighlight[] => {
   if (!reply || reply.date !== today || reply.warmingUp || !Array.isArray(reply.highlights)) return []
   const hidden = pruneDismissed(dismissed, today)
   return reply.highlights
-    .filter((h) => !own(hidden, h.key))
+    .filter((h) => !own(hidden, h.key) && !(h.ruleId === 'repeat_meal' && own(hidden, REPEAT_MEAL_QUIET)))
     .map((h) => shownHighlight(h, masked))
     .filter((h): h is ShownHighlight => h !== null)
     .slice(0, MAX_HIGHLIGHTS)
 }
+

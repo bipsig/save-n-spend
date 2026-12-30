@@ -24,7 +24,7 @@ import WeekCard from '@/components/today/WeekCard'
 import Highlights from '@/components/today/Highlights'
 import type { DayReply, HighlightsReply, ListReply, MeReply, MyFood, Page, UsualMealBody, UsualMealReply, WeekReview, Workout } from '@snack-n-sweat/types'
 import { post } from '@/lib/api/client'
-import { todayHighlights, type ShownHighlight } from '@/lib/highlights'
+import { dismissKeysOf, REPEAT_MEAL_QUIET, todayHighlights, type ShownHighlight } from '@/lib/highlights'
 import { sendKeyed } from '@/lib/idempotency'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
@@ -136,6 +136,7 @@ export default function Today() {
     setSavingUsual(mealId)
     try {
       await sendKeyed(`usual:highlight:${mealId}`, 'POST', '/usual-meals', body, (idempotencyKey) => post<UsualMealReply>('/usual-meals', body, { idempotencyKey }))
+      useSeen.getState().dismiss(REPEAT_MEAL_QUIET, accountDay)
       toast.success(`${name} saved as a usual meal`)
     }
     catch (err) {
@@ -291,7 +292,7 @@ export default function Today() {
                     onOpen={paused ? undefined : (h) => h.link && router.navigate({ pathname: '/progress', params: h.link })}
                     onPeek={peek}
                     onAction={paused ? undefined : (h) => void saveUsual(h)}
-                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(h.key, accountDay)}
+                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(dismissKeysOf(h), accountDay)}
                   />
                 )
               default:
