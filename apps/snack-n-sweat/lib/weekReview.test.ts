@@ -162,6 +162,15 @@ test("the average against the target is on it within 25 kcal either way", () => 
   assert.equal(healthText(-57, "kcalVsTarget", true), "target •••");
 });
 
+test("a workout's line says how many exercises it has, and nothing when it has none (SNW-120 16.2)", () => {
+  const item = review().workouts.items[0];
+  assert.equal(w.workoutItemLine({ ...item, exercises: 6 }, false), "Mon 21 · 45 min · hard · 6 exercises");
+  assert.equal(w.workoutItemLine({ ...item, exercises: 1 }, false), "Mon 21 · 45 min · hard · 1 exercise");
+  assert.equal(w.workoutItemLine({ ...item, exercises: 0 }, false), "Mon 21 · 45 min · hard");
+  assert.equal(w.workoutItemLine({ ...item, exercises: undefined }, false), "Mon 21 · 45 min · hard", "a server before SNW-120 sends none");
+  assert.equal(w.workoutItemLine({ ...item, exercises: 6 }, true), "Mon 21 · ••• min · hard · 6 exercises", "a count, kept in privacy mode");
+});
+
 test("privacy mode masks every figure: digits stay only in dates and counts of days", () => {
   for (const r of [review(), firstWeek(), review({ goals: { kcalTarget: null, workoutsPerWeek: null } })]) {
     const texts = [

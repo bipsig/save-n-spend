@@ -6,6 +6,7 @@ import { addDays, dayMonth, mondayOf, weekdayShort } from './days'
 import { countText, groupDigits, healthText, HIDDEN_LABEL } from './format/health'
 import type { OutboxItem } from './outbox'
 import { itemDay } from './pendingDay'
+import { exercisesWord } from './workout/exercises'
 
 /** The read for one week. By its Monday, never "last week": a saved copy then always holds the
  *  week its path names, across midnight on Monday too. */
@@ -167,9 +168,10 @@ export const goalDots = (r: WeekReview, masked: boolean): boolean[] | null => {
   return Array.from({ length: Math.min(goal, 14) }, (_, i) => !masked && i < r.workouts.count)
 }
 
-/** "Mon 21 · 45 min · hard". */
+/** "Mon 21 · 45 min · hard", then " · 6 exercises" when it has any (SNW-120 16.2; a count, so
+ *  privacy mode keeps it, as Today's row does). */
 export const workoutItemLine = (w: WeekReview['workouts']['items'][number], masked: boolean): string =>
-  `${weekdayShort(w.day)} ${dateOf(w.day)} · ${healthText(w.minutes, 'minutes', masked)} · ${w.effort}`
+  `${weekdayShort(w.day)} ${dateOf(w.day)} · ${healthText(w.minutes, 'minutes', masked)} · ${w.effort}${w.exercises ? ` · ${exercisesWord(w.exercises)}` : ''}`
 
 // ── Weight (W8) ─────────────────────────────────────────────────────────────
 
