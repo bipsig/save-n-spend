@@ -51,11 +51,12 @@ const checkDayCap = async (userId: Types.ObjectId, day: string, except?: Types.O
 
 export type WorkoutInput = { clientId: string; at: Date; kind: WorkoutKind; sport?: Sport | null; minutes: number; effort: Effort; note?: string | null; exercises?: WorkoutExerciseBody[]; routineId?: string };
 
-/** A routine started this workout: one more use. Not the user's: 404, and the transaction saves nothing. */
+/**
+ * A routine started this workout: one more use. One that is gone or not the user's bumps nothing
+ * and the workout still saves, so a workout queued offline never fails forever on it.
+ */
 const useRoutine = async (userId: Types.ObjectId, id: string, session: ClientSession): Promise<void> => {
-    const r = await RoutineModel.updateOne({ _id: id, userId }, { $inc: { uses: 1 }, $set: { lastUsedAt: new Date() } }, { session });
-    const message = notFound("routine");
-    if (!r.matchedCount) throw new AppError(404, message, { issues: [{ path: "routineId", message }] });
+    await RoutineModel.updateOne({ _id: id, userId }, { $inc: { uses: 1 }, $set: { lastUsedAt: new Date() } }, { session });
 };
 
 /** Runs the write alone, or in one transaction with the new own exercises and the routine's use when there are any. */

@@ -139,7 +139,7 @@ describe("routines", () => {
         assert.deepEqual(await routinesOf(u), []);
     });
 
-    it("routineId on POST /workouts bumps uses and the last use; another user's is a 404, saves nothing and bumps nothing", async () => {
+    it("routineId on POST /workouts bumps uses and the last use; one that is gone or another user's saves the workout and bumps nothing", async () => {
         const a = await api.user("rt-use-a");
         const b = await api.user("rt-use-b");
         const first = (await send(a, "POST", "/routines", { name: "Pull day", kind: "gym", exercises: [pushUps()] })).json.data.routine;
@@ -153,16 +153,18 @@ describe("routines", () => {
         assert.deepEqual([used.name, used.uses], ["Pull day", 1], "used last comes first");
         assert.ok(Date.parse(used.lastUsedAt) >= before - 1000 && Date.parse(used.lastUsedAt) <= Date.now() + 1000);
 
-        // Another user's routine: 404, the workout isn't saved, and the routine is untouched.
-        const theirs = gym([pushUps()], { routineId: first._id });
-        const r = await send(b, "POST", "/workouts", theirs);
-        assert.deepEqual([r.status, r.json.code, r.json.message, r.json.issues?.[0]?.path], [404, "not_found", "That routine doesn't exist any more", "routineId"]);
-        assert.equal(await api.db().collection("snw_workouts").countDocuments({ userId: oid(b.id) }), 0);
+        // Another user's routine: the workout is saved as if none was named, and the routine is untouched.
+        const theirs = await workout(b, gym([pushUps()], { routineId: first._id }));
+        assert.equal(theirs.exercises[0].key, "push_up");
+        const stored = await api.db().collection("snw_workouts").findOne({ userId: oid(b.id) });
+        assert.equal(stored?.routineId, undefined, "no routineId is stored");
         assert.equal(await usesOf(first._id), 1);
-        // A routine that never existed, and one deleted since: the same.
-        assert.equal((await send(a, "POST", "/workouts", gym([pushUps()], { routineId: new Types.ObjectId().toString() }))).status, 404);
+        // A routine that never existed, and one deleted since (a workout queued before it went): the same.
+        await workout(a, gym([pushUps()], { routineId: new Types.ObjectId().toString() }));
         assert.equal((await send(a, "DELETE", `/routines/${second._id}`)).status, 204);
-        assert.equal((await send(a, "POST", "/workouts", gym([plank], { routineId: second._id }))).status, 404);
+        await workout(a, gym([plank], { routineId: second._id }));
+        assert.equal(await usesOf(first._id), 1);
+        assert.equal(await api.db().collection("snw_routines").countDocuments({ userId: oid(a.id) }), 1, "the deleted one isn't brought back");
         assert.equal((await send(a, "POST", "/workouts", gym([plank], { routineId: "not-an-id" }))).status, 400, "a malformed id in the body is a 400");
 
         // A replay with the same key answers the stored reply and bumps nothing again.

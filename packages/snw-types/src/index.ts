@@ -458,7 +458,7 @@ export interface WorkoutBody {
   note?: string | null;
   /** Up to 20 exercises, 20 sets each, 100 sets in all; one entry per key. */
   exercises?: WorkoutExerciseBody[];
-  /** The routine this workout was started from: its `uses` goes up by one. Not yours: 404, nothing saved. */
+  /** The routine this workout was started from: its `uses` goes up by one. Gone or not yours: the workout saves and nothing is bumped. */
   routineId?: Id;
 }
 

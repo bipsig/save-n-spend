@@ -1264,7 +1264,7 @@
               "mode": "raw",
               "raw": "{\n  \"clientId\": \"{{$guid}}\",\n  \"at\": \"{{$isoTimestamp}}\",\n  \"kind\": \"gym\",\n  \"minutes\": 40,\n  \"effort\": \"moderate\",\n  \"routineId\": \"{{routineId}}\",\n  \"exercises\": [\n    {\n      \"key\": \"push_up\",\n      \"measure\": \"reps\",\n      \"sets\": [\n        {\n          \"reps\": 15\n        }\n      ]\n    }\n  ]\n}"
             },
-            "description": "The routine's uses goes up by one. A routine that isn't yours: 404, nothing saved."
+            "description": "The routine's uses goes up by one. A routine that is gone or isn't yours bumps nothing, and the workout still saves."
           }
         },
         {
