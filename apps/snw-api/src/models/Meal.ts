@@ -31,7 +31,7 @@ const itemFields = {
 /** Usual meals keep this shape; they store no nutrients (worked out when one is logged). */
 export const MealItemSchema = new Schema<IMealItem>(itemFields, { _id: false });
 
-// Sparse: a key that isn't known is not stored. Numbers, not Int32: a day's sodium in µg can pass 2^31.
+// Sparse: a key that isn't known is not stored. Number takes whatever Mongo returns (the driver stores these integers as Int32), and a sum stays safe.
 const perNutrient = () => new Schema(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, { type: Number }])), { _id: false });
 
 const LoggedItemSchema = new Schema<ILoggedItem>({
