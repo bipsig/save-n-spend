@@ -25,7 +25,9 @@ describe("weekly review", () => {
         await meal(u, "2026-12-27T18:20:00Z", 1500);
         await meal(u, "2026-12-27T18:40:00Z", 999);
         await u.send("POST", "/workouts", { clientId: cid(), at: "2026-12-21T12:00:00Z", kind: "run", minutes: 30, effort: "moderate" });
-        await u.send("POST", "/workouts", { clientId: cid(), at: "2026-12-23T12:00:00Z", kind: "other", minutes: 20, effort: "easy" });
+        const circuit = [{ key: "push_up", measure: "reps", sets: [{ reps: 20 }] }, { key: "plank", measure: "time", sets: [{ seconds: 60 }, { seconds: 45 }] }];
+        const other = await u.send("POST", "/workouts", { clientId: cid(), at: "2026-12-23T12:00:00Z", kind: "other", minutes: 20, effort: "easy", exercises: circuit });
+        assert.equal(other.status, 201, other.text);
         await u.send("PUT", "/weights/2026-12-27", { weightG: 71_200 });
         resetUserLimits(u.id);
 
@@ -41,7 +43,7 @@ describe("weekly review", () => {
         assert.equal(w.workouts.minutes, 50);
         assert.equal(w.workouts.estimated, 1, "the run has an estimate from the weight; Other never does");
         assert.ok(w.workouts.burnedKcal > 0);
-        assert.deepEqual(w.workouts.items.map((x: { day: string; kind: string }) => [x.day, x.kind]), [["2026-12-21", "run"], ["2026-12-23", "other"]]);
+        assert.deepEqual(w.workouts.items.map((x: { day: string; kind: string; exercises: number }) => [x.day, x.kind, x.exercises]), [["2026-12-21", "run", 0], ["2026-12-23", "other", 2]], "how many exercises, not their sets");
         assert.deepEqual(w.weight, { weighIns: 1, lastG: 71_200, lastDay: "2026-12-27", previousG: 71_600, previousDay: "2026-12-20", changeG: -400, firstEver: false });
         assert.doesNotMatch(r.text, /"_id"|userId|clientId/);
 
