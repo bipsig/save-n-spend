@@ -72,6 +72,8 @@ const ICONS: Record<HighlightRule, { icon: IconName; tint: ChipTint }> = {
   month_logged: { icon: 'review', tint: 'violet' },
 }
 
+export type UsualAction = { label: string; mealId: string; name: string }
+
 export type ShownHighlight = {
   key: string
   ruleId: HighlightRule
@@ -82,7 +84,7 @@ export type ShownHighlight = {
   /** A figure on it is masked: a tap on its text peeks. */
   hidesFigure: boolean
   link: HighlightLink | null
-  action: { label: string; mealId: string; name: string } | null
+  action: UsualAction | null
   icon: IconName
   tint: ChipTint
 }
@@ -139,3 +141,32 @@ export const todayHighlights = (reply: HighlightsReply | undefined, today: strin
     .slice(0, MAX_HIGHLIGHTS)
 }
 
+/** Today's usual-meal saves (SNW-112): one at a time, and each meal once. The key is cleared on
+ *  success, so a tap after it, while the row is still on screen, would be a new intent to the
+ *  server; this sends nothing then. A failed save can be tried again, with the same key.
+ *  `settle` forgets a saved meal once a reply no longer offers it, so a meal offered again later
+ *  (its usual meal deleted) can be saved again. */
+export const usualSaver = (send: (action: UsualAction) => Promise<unknown>) => {
+  let busy = false
+  const saved = new Set<string>()
+  return {
+    /** True when this call sent the save and it succeeded; false when it sent nothing. */
+    save: async (action: UsualAction): Promise<boolean> => {
+      if (busy || saved.has(action.mealId)) return false
+      busy = true
+      try {
+        await send(action)
+        saved.add(action.mealId)
+        return true
+      }
+      finally {
+        busy = false
+      }
+    },
+    settle: (reply: HighlightsReply | undefined) => {
+      if (!reply || !Array.isArray(reply.highlights)) return
+      const offered = new Set(reply.highlights.map((h) => h.action?.mealId))
+      for (const id of saved) if (!offered.has(id)) saved.delete(id)
+    },
+  }
+}

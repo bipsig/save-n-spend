@@ -120,6 +120,54 @@ test('dismissals are kept per account', async () => {
   assert.deepEqual(JSON.parse(keychain.get(seenKey('acct-other'))!).dismissed, { 'repeat_meal:abc': '2026-12-30', repeat_meal: '2026-12-30' }, 'a × on a repeat writes both at once')
 })
 
+const { sendKeyed } = require('./idempotency') as typeof import('./idempotency')
+/** Today's saver over the real keyed send, with a fake POST that records each key. */
+const saverRig = (fail: () => boolean = () => false) => {
+  const sent: string[] = []
+  let release: () => void = () => {}
+  let hold = false
+  const saver = hl.usualSaver(({ mealId, name }) => sendKeyed(`usual:highlight:${mealId}`, 'POST', '/usual-meals', { fromMealId: mealId, name }, async (key) => {
+    sent.push(key)
+    if (hold) await new Promise<void>((r) => { release = r })
+    if (fail()) throw new Error('offline')
+  }))
+  return { saver, sent, holdNext: () => { hold = true }, release: () => { hold = false; release() } }
+}
+const poha = hl.shownHighlight(repeat, false)!.action!
+
+test('SNW-112: a second tap after a usual meal is saved sends nothing, while the reply still offers it', async () => {
+  const { saver, sent } = saverRig()
+  assert.equal(await saver.save(poha), true)
+  assert.equal(await saver.save(poha), false, 'the tap after success, before /highlights is read again')
+  saver.settle(reply([repeat]))
+  assert.equal(await saver.save(poha), false, 'a reply read before the save still offers it')
+  assert.equal(sent.length, 1)
+  saver.settle(undefined)
+  assert.equal(await saver.save(poha), false, 'no reply is no news')
+  saver.settle(reply([base]))
+  assert.equal(await saver.save(poha), true, 'offered again once a reply had dropped it: a new intent')
+  assert.equal(sent.length, 2)
+  assert.notEqual(sent[0], sent[1])
+})
+
+test('SNW-112: two taps at once send one save; a failed save is tried again with the same key', async () => {
+  const rig = saverRig()
+  rig.holdNext()
+  const first = rig.saver.save(poha)
+  const second = rig.saver.save(poha)
+  const other = rig.saver.save({ ...poha, mealId: 'm2' })
+  rig.release()
+  assert.deepEqual(await Promise.all([first, second, other]), [true, false, false], 'one save at a time, as the button')
+  assert.equal(rig.sent.length, 1)
+  let offline = true
+  const off = saverRig(() => offline)
+  const roti = { ...poha, mealId: 'm3' }
+  await assert.rejects(off.saver.save(roti))
+  offline = false
+  assert.equal(await off.saver.save(roti), true)
+  assert.equal(await off.saver.save(roti), false)
+  assert.deepEqual([off.sent.length, off.sent[0] === off.sent[1]], [2, true])
+})
 
 test('the note stack: weekly, Get started, highlights, at most two; the sync row is never capped', () => {
   assert.deepEqual(noteStack({ failed: false, weekly: true, getStarted: true, highlights: true }), ['weekly', 'getStarted'], 'a Monday for a new account: highlights wait')

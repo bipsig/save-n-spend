@@ -24,7 +24,7 @@ import WeekCard from '@/components/today/WeekCard'
 import Highlights from '@/components/today/Highlights'
 import type { DayReply, HighlightsReply, ListReply, MeReply, MyFood, Page, UsualMealBody, UsualMealReply, WeekReview, Workout } from '@snack-n-sweat/types'
 import { post } from '@/lib/api/client'
-import { dismissKeysOf, REPEAT_MEAL_QUIET, todayHighlights, type ShownHighlight } from '@/lib/highlights'
+import { dismissKeysOf, REPEAT_MEAL_QUIET, todayHighlights, usualSaver, type ShownHighlight } from '@/lib/highlights'
 import { sendKeyed } from '@/lib/idempotency'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
@@ -129,21 +129,28 @@ export default function Today() {
   // copy of another day's highlights may no longer be true.
   const highlights = seenReady ? todayHighlights(highlightReply, accountDay, dismissed, masked) : []
   const [savingUsual, setSavingUsual] = useState<string | null>(null)
-  const saveUsual = async (h: ShownHighlight) => {
-    if (!h.action || savingUsual) return
-    const { mealId, name } = h.action
+  // Each meal saved once (SNW-112): the key is cleared on success, and a reply read before the
+  // save still offers the meal.
+  const [saver] = useState(() => usualSaver(async ({ mealId, name }) => {
     const body: UsualMealBody = { fromMealId: mealId, name }
     setSavingUsual(mealId)
     try {
       await sendKeyed(`usual:highlight:${mealId}`, 'POST', '/usual-meals', body, (idempotencyKey) => post<UsualMealReply>('/usual-meals', body, { idempotencyKey }))
-      useSeen.getState().dismiss(REPEAT_MEAL_QUIET, accountDay)
-      toast.success(`${name} saved as a usual meal`)
-    }
-    catch (err) {
-      toast.fromError(err, "Couldn't save the usual meal")
     }
     finally {
       setSavingUsual(null)
+    }
+  }))
+  useEffect(() => saver.settle(highlightReply), [saver, highlightReply])
+  const saveUsual = async (h: ShownHighlight) => {
+    if (!h.action) return
+    try {
+      if (!(await saver.save(h.action))) return
+      useSeen.getState().dismiss(REPEAT_MEAL_QUIET, accountDay)
+      toast.success(`${h.action.name} saved as a usual meal`)
+    }
+    catch (err) {
+      toast.fromError(err, "Couldn't save the usual meal")
     }
   }
   const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: highlights.length > 0 })
