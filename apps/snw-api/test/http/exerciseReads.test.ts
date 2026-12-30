@@ -84,7 +84,7 @@ describe("GET /exercises/stats", () => {
         assert.deepEqual([gone.key, gone.name, gone.measure, gone.bodyweight, gone.sessions], [key, "Towel row", "reps", true, 2], "deleted: the newest workout's name");
     });
 
-    it("counts only Gym and Yoga workouts; exercises kept on a workout edited to another kind are not counted, nor deleted (SNW-135)", async () => {
+    it("counts only Gym, Yoga and Other workouts; exercises kept on a workout edited to another kind are not counted, nor deleted (SNW-135)", async () => {
         const u = await api.user("stats-kinds");
         const gym = await workout(u, gymOn("2026-10-01", [{ key: "push_up", measure: "reps", sets: [{ reps: 30 }] }]));
         await workout(u, { ...gymOn("2026-10-02", [{ key: "plank", measure: "time", sets: [{ seconds: 60 }] }]), kind: "yoga" });
@@ -100,6 +100,14 @@ describe("GET /exercises/stats", () => {
         assert.equal((await send(u, "PATCH", `/workouts/${gym._id}`, { kind: "gym" })).status, 200);
         assert.deepEqual((await stats(u)).map((s: { key: string; sessions: number }) => [s.key, s.sessions]), [["plank", 1], ["push_up", 1]]);
         assert.deepEqual((await history(u, "push_up", "2026-01-01", "2026-12-31")).json.data.best, { reps: 30 });
+    });
+
+    it("counts Other workouts too, the third kind the phone offers exercises on", async () => {
+        const u = await api.user("stats-other");
+        await workout(u, { ...gymOn("2026-11-03", [{ key: "burpee", measure: "reps", sets: [{ reps: 12 }, { reps: 15 }] }]), kind: "other" });
+        assert.deepEqual((await stats(u)).map((s: { key: string; sessions: number; best: unknown }) => [s.key, s.sessions, s.best]), [["burpee", 1, { reps: 15 }]]);
+        const burpees = (await history(u, "burpee", "2026-01-01", "2026-12-31")).json.data;
+        assert.deepEqual([burpees.sessions.map((x: { day: string }) => x.day), burpees.best], [["2026-11-03"], { reps: 15 }]);
     });
 
     it("never reads another user's workouts", async () => {
