@@ -50,6 +50,11 @@ test("the days an average is of start at the join day, unless older days were re
   assert.equal(a.countedDays(r, "2026-12-30", []), 1);
   assert.deepEqual(a.rangeOf("1w", "2026-12-30"), { from: "2026-12-24", to: "2026-12-30" });
   assert.deepEqual(a.rangeOf("1y", "2026-12-30"), { from: "2025-12-31", to: "2026-12-30" }, "365 days, both ends in");
+  // A year's range names its years; it read "31 Dec to 30 Dec" on the simulator.
+  assert.equal(a.rangeWords("2025-12-31", "2026-12-30"), "31 Dec 2025 to 30 Dec 2026");
+  assert.equal(a.rangeWords("2026-12-01", "2026-12-30"), "1 to 30 Dec");
+  assert.equal(a.axisStart("2025-12-31", "2026-12-30"), "31 Dec 2025");
+  assert.equal(a.axisStart("2026-12-24", "2026-12-30"), "24 Dec");
 });
 
 test("the chart has a slot a day: tracked, partly tracked, not tracked or nothing logged, never a 0 for unknown", () => {

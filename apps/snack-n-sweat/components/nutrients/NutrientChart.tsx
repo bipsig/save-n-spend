@@ -6,7 +6,7 @@ import { AppText } from '@/components/ui/AppText'
 import ChartLegend from '@/components/ui/ChartLegend'
 import ChartTooltip from '@/components/ui/ChartTooltip'
 import { dayMonth } from '@/lib/days'
-import { chartDayText, chartDayTitle, ruleLabel, type ChartDay } from '@/lib/nutrients/average'
+import { axisStart, chartDayText, chartDayTitle, ruleLabel, type ChartDay } from '@/lib/nutrients/average'
 import { nearestIndex } from '@/lib/progress/weightTrend'
 import { useScrubTick } from '@/lib/useScrubTick'
 import { chartGrid, chartScrubLine, chartTargetColor, chartValueColor, colors, spacing } from '@/theme'
@@ -115,7 +115,7 @@ export default function NutrientChart({ days, nutrient, target, average, masked,
         )}
       </View>
       <View style={styles.axis} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <AppText size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{days.length ? dayMonth(days[0].day) : ''}</AppText>
+        <AppText size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{days.length ? axisStart(days[0].day, days[days.length - 1].day) : ''}</AppText>
         {days.length > 2 && <AppText size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{dayMonth(days[Math.floor(days.length / 2)].day)}</AppText>}
         <AppText size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{days.length ? dayMonth(days[days.length - 1].day) : ''}</AppText>
       </View>

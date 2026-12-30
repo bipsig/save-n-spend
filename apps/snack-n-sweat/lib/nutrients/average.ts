@@ -6,7 +6,7 @@
 // `miss`). A day with a rough guess, an edited figure or a meal from before nutrients doesn't
 // count, and the average always says how many days did.
 import type { NutrientDay, NutrientKey, NutrientMiss, Nutrients, NutrientTopReply, WeekReview } from '@snack-n-sweat/types'
-import { addDays, dayCount } from '@/lib/days'
+import { addDays, dayCount, dayMonth } from '@/lib/days'
 import { HIDDEN_LABEL, nutrientAmount, nutrientSpoken, nutrientText } from '@/lib/format/health'
 import { dayHeading } from '@/lib/today'
 import { rangeText } from '@/lib/weekReview'
@@ -44,6 +44,13 @@ export const countedDays = (r: { from: string; to: string }, sinceDay: string | 
   const start = sinceDay && sinceDay > r.from ? (first < sinceDay ? first : sinceDay) : r.from
   return start > r.to ? 1 : dayCount(start, r.to)
 }
+
+/** "1 to 30 Dec"; with the years when they differ, as a 1Y range: "31 Dec 2025 to 30 Dec 2026". */
+export const rangeWords = (from: string, to: string): string =>
+  from.slice(0, 4) === to.slice(0, 4) ? rangeText(from, to) : `${dayMonth(from)} ${from.slice(0, 4)} to ${dayMonth(to)} ${to.slice(0, 4)}`
+
+/** The chart's first axis label: "1 Dec", or "31 Dec 2025" when the range ends in another year. */
+export const axisStart = (from: string, to: string): string => (from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : `${dayMonth(from)} ${from.slice(0, 4)}`)
 
 /** Every meal that day has the nutrient. */
 export const fullyTracked = (d: Pick<DayFigures, 'n' | 'miss'>, key: NutrientKey): boolean => d.n[key] !== undefined && !d.miss[key]
@@ -108,7 +115,7 @@ export const chartDayTitle = (d: Pick<ChartDay, 'day'>): string => dayHeading(d.
 /** What VoiceOver reads in place of the chart. */
 export const chartSummary = (key: NutrientKey, r: { from: string; to: string }, a: Average, target: number | undefined, masked: boolean): string => {
   const info = NUTRIENT[key]
-  const head = `${info.name}, ${rangeText(r.from, r.to)}`
+  const head = `${info.name}, ${rangeWords(r.from, r.to)}`
   if (masked) return `${head}, ${HIDDEN_LABEL}, ${trackedLine(a)}`
   const avg = a.value === null ? 'no tracked days' : `average ${nutrientSpoken(a.value, info, false)} a day over ${trackedLine(a)}`
   return `${head}, ${avg}${target === undefined ? '' : `, target ${nutrientSpoken(target, info, false)}`}`

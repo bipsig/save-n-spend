@@ -15,13 +15,12 @@ import { todayIn } from '@/lib/days'
 import { HIDDEN_LABEL, nutrientSpoken, nutrientText, usePrivacyMask } from '@/lib/format/health'
 import {
   AVERAGE_HELP, chartDays, chartSummary, countedDays, isNutrientRange, NUTRIENT_RANGES, nutrientAverage, nutrientDaysPath,
-  nutrientTopPath, rangeOf, timesText, topAmount, trackedLine, type NutrientRange,
+  nutrientTopPath, rangeOf, rangeWords, timesText, topAmount, trackedLine, type NutrientRange,
 } from '@/lib/nutrients/average'
 import { isNutrientKey, NUTRIENT } from '@/lib/nutrients/list'
 import { targetText } from '@/lib/nutrients/targets'
 import { stacks } from '@/lib/nutrients/view'
 import { useApiQuery } from '@/lib/query/useApiQuery'
-import { rangeText } from '@/lib/weekReview'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -110,7 +109,7 @@ export default function NutrientPage() {
             </View>
             <Card style={styles.card}>
               {days.length === 0
-                ? <AppText size="sm" color="inkDim">No meals logged {rangeText(r.from, r.to)}.</AppText>
+                ? <AppText size="sm" color="inkDim">No meals logged {rangeWords(r.from, r.to)}.</AppText>
                 : (
                     <NutrientChart
                       days={bars}
@@ -128,7 +127,7 @@ export default function NutrientPage() {
 
             {!!top.data && top.data.items.length > 0 && (
               <View style={styles.section}>
-                <SectionHeader label="Most from" detail={rangeText(r.from, r.to)} />
+                <SectionHeader label="Most from" detail={rangeWords(r.from, r.to)} />
                 <Card padded={false}>
                   {top.data.items.map((item, i) => (
                     <View
