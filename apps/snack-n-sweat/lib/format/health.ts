@@ -23,7 +23,9 @@ export type HealthKind =
   /** "135 min". */
   | 'minutes'
 
-/** A gap this small or smaller reads as on the target: half the goals stepper's 50. */
+/** A gap this small or smaller reads as on the target: half the goals stepper's 50. The weekly
+ *  average rule only: a day is judged by snw-api's `dayFacts.withinTarget`, with no tolerance
+ *  (snw-weekly-review-design.md, "Two target rules"). */
 export const ON_TARGET_KCAL = 25
 
 /** Indian grouping, as the app's users read numbers: 1,25,000. */
