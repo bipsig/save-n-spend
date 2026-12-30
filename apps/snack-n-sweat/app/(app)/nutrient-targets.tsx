@@ -115,6 +115,8 @@ export default function NutrientTargets() {
       <AppSheet
         ref={sheet}
         onDismiss={() => setEditing(null)}
+        // At the largest text the sheet outgrows the screen; the box must scroll clear of the footer.
+        scrollable
         footer={
           key && (
             <SheetFooter error={error}>
