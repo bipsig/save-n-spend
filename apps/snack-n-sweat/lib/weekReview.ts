@@ -11,6 +11,10 @@ import { itemDay } from './pendingDay'
  *  week its path names, across midnight on Monday too. */
 export const weekPath = (start: string): string => `/review/week?start=${start}`
 
+/** A week screen's `start` param: a real day key that is a Monday ("2026-02-30" is not). */
+export const isWeekStart = (s: unknown): s is string =>
+  typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`)) && mondayOf(s) === s
+
 /** The Monday of the week before `today`'s. */
 export const lastWeekStart = (today: string): string => addDays(mondayOf(today), -7)
 

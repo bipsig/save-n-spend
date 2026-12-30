@@ -57,6 +57,16 @@ test("last week is the Monday before this week's, in any day of the week and acr
   assert.equal(w.lastWeekStart("2027-01-04"), "2026-12-28", "the Monday after a year end");
 });
 
+test("a week screen opens only for a real Monday", () => {
+  assert.equal(w.isWeekStart("2026-12-21"), true);
+  assert.equal(w.isWeekStart("2026-12-22"), false, "Tuesday");
+  assert.equal(w.isWeekStart("2026-02-30"), false, "rolls over to Monday 2 Mar, but isn't a day");
+  assert.equal(w.isWeekStart("2026-13-01"), false);
+  assert.equal(w.isWeekStart("abc"), false);
+  assert.equal(w.isWeekStart(["2026-12-21"]), false, "two start params");
+  assert.equal(w.isWeekStart(undefined), false);
+});
+
 test("Today asks for last week unless it's hidden or over before the account was made", () => {
   assert.equal(w.weekToAsk({ today: "2026-12-30", hiddenWeek: null, sinceDay: "2026-11-23" }), "2026-12-21");
   assert.equal(w.weekToAsk({ today: "2026-12-30", hiddenWeek: "2026-12-21", sinceDay: "2026-11-23" }), null, "hidden with ×");

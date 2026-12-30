@@ -16,7 +16,7 @@ import { groupDigits, usePrivacyMask } from '@/lib/format/health'
 import type { IconName } from '@/lib/icons'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import {
-  averageLine, barsLabel, dailyTargetLine, daysNotLogged, FOOTNOTE, foodFigure, goalDots, longRange, screenRange, spoken, waitingInWeek,
+  averageLine, barsLabel, dailyTargetLine, daysNotLogged, FOOTNOTE, foodFigure, goalDots, isWeekStart, longRange, screenRange, spoken, waitingInWeek,
   waitingLine, weekBars, weekPath, weekTitle, weighInsLine, weightDetail, weightFigure, workoutDetail, workoutFigure, workoutItemLine,
 } from '@/lib/weekReview'
 import { KIND_LOOK } from '@/lib/workout/kindLook'
@@ -29,8 +29,6 @@ import { colors, radius, spacing } from '@/theme'
 
 /** Text is held at twice its size, as on the card; the bars and dots keep theirs. */
 const MAX_SCALE = 2
-
-const isMonday = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T12:00:00Z`).getUTCDay() === 1
 
 function Head({ icon, tint, label }: { icon: IconName; tint: ChipTint; label: string }) {
   return (
@@ -136,7 +134,7 @@ export default function WeekReviewScreen() {
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
   const offline = useConnectivity((s) => s.offline)
   const today = todayIn(timeZone)
-  const valid = isMonday(start)
+  const valid = isWeekStart(start)
   const { data, loading, error, refetch, fromCache } = useApiQuery<WeekReview>(valid ? weekPath(start) : null)
   const title = valid ? weekTitle(start, today, data?.state) : 'Weekly review'
   const subtitle = data ? screenRange(data) : valid ? longRange(start, addDays(start, 6)) : undefined

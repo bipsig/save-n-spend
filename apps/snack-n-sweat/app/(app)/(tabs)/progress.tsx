@@ -16,7 +16,7 @@ import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { rangeFor, RANGES, toTargetText, trendStats, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading } from '@/lib/today'
-import { dayMonth, mondayOf, todayIn } from '@/lib/days'
+import { dayMonth, todayIn } from '@/lib/days'
 import { pastWeeks } from '@/lib/weekReview'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
@@ -113,7 +113,7 @@ export default function Progress() {
             <SectionHeader label="Weekly reviews" />
             <Card padded={false}>
               {weeks.slice(0, RECENT_WEEKS).map((start, i) => <WeekRow key={start} start={start} today={today} first={i === 0} />)}
-              <AllWeeksRow since={dayMonth(mondayOf(sinceDay))} />
+              <AllWeeksRow since={dayMonth(sinceDay)} />
             </Card>
           </>
         )}
