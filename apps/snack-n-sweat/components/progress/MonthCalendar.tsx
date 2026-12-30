@@ -99,7 +99,8 @@ export default function MonthCalendar({ month, reply, cells, summary, masked, ca
                         accessibilityLabel={cell.label}
                         accessibilityHint={cell.today ? 'Opens Today' : 'Opens the day'}
                       >
-                        <AppText size="sm" weight={cell.today ? 'black' : 'bold'} maxFontSizeMultiplier={MAX_SCALE}>{cell.n}</AppText>
+                        {/* Today's heavier number inside its border is the first to outgrow a narrow column at the largest text. */}
+                        <AppText size="sm" weight={cell.today ? 'black' : 'bold'} maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{cell.n}</AppText>
                         <Mark cell={cell} />
                       </Pressable>
                     ))}
