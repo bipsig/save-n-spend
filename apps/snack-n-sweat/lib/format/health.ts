@@ -1,6 +1,7 @@
 // Every figure the app shows goes through `formatHealth`, so privacy mode masks all of them in
 // one place (design 7). Like Save n Spend's formatMoney, it reads the mask imperatively; a
 // component that shows a figure calls `usePrivacyMask()` so a peek re-renders it.
+import type { NutrientInfo } from '@snack-n-sweat/types'
 import { isMasked, useSettings } from '@/store/settings'
 
 export type HealthKind =
@@ -79,6 +80,46 @@ export const healthText = (value: number, kind: HealthKind, masked: boolean): st
     }
   }
 }
+
+/** A nutrient amount in 1/1000 of its unit, in the unit with the nutrient's decimals: "32.4",
+ *  "78" (no trailing zero), "1,840", "< 0.1" for a trace the decimals can't show. 100 and up
+ *  shows whole units. */
+export const nutrientAmount = (v: number, digits: number): string => {
+  const x = v / 1000
+  if (x === 0) return '0'
+  const d = x >= 100 ? 0 : digits
+  const rounded = Math.round(x * 10 ** d) / 10 ** d
+  if (rounded === 0) return `< ${(1 / 10 ** d).toFixed(d)}`
+  return groupDigits(Number(rounded.toFixed(d)))
+}
+
+type Unit = Pick<NutrientInfo, 'unit' | 'digits'>
+
+/** A no-break space: at the largest text sizes "15.7 g" wraps as one piece, never leaving "g" alone. */
+const NB = '\u00a0'
+
+/** "32.4 g", "at least 28 g"; masked "•• g". `atLeast` when some of what was eaten has no figure. */
+export const nutrientText = (v: number, info: Unit, masked: boolean, atLeast = false): string =>
+  `${atLeast ? 'at least ' : ''}${masked ? '••' : nutrientAmount(v, info.digits)}${NB}${info.unit}`
+
+/** "62 of 120 g"; masked "•• of •• g". */
+export const nutrientOfText = (v: number, target: number, info: Unit, masked: boolean, atLeast = false): string =>
+  `${atLeast ? 'at least ' : ''}${masked ? '•• of ••' : `${nutrientAmount(v, info.digits)} of ${nutrientAmount(target, info.digits)}`}${NB}${info.unit}`
+
+/** target − eaten in words, as kcal does: "58 g left", "12 g over". With a part not known, "at
+ *  most 58 g left" or "at least 12 g over", which stay true whatever the missing part is. */
+export const nutrientLeftText = (left: number, info: Unit, masked: boolean, atLeast = false): string => {
+  if (masked) return `••${NB}${info.unit} left`
+  const amount = `${nutrientAmount(Math.abs(left), info.digits)}${NB}${info.unit}`
+  if (left >= 0) return `${atLeast ? 'at most ' : ''}${amount} left`
+  return `${atLeast ? 'at least ' : ''}${amount} over`
+}
+
+const UNIT_WORD: Record<NutrientInfo['unit'], string> = { g: 'grams', mg: 'milligrams', 'µg': 'micrograms' }
+
+/** What VoiceOver reads for a nutrient figure: "at least 28 grams". */
+export const nutrientSpoken = (v: number, info: Unit, masked: boolean, atLeast = false): string =>
+  masked ? HIDDEN_LABEL : `${atLeast ? 'at least ' : ''}${nutrientAmount(v, info.digits).replace('< ', 'under ')} ${UNIT_WORD[info.unit]}`
 
 /** "2 of 4", or "2" with no goal; masked "• of •". */
 export const countText = (n: number, of: number | null, masked: boolean): string => {

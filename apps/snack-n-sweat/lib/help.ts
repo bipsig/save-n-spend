@@ -24,6 +24,10 @@ export const HELP_ITEMS: HelpItem[] = [
     answer: 'Recipe estimate: we worked it out from a typical home recipe. Your figure: you corrected that dish before and chose to use your number next time.',
   },
   {
+    icon: 'list', tint: 'teal', question: 'What do "at least" and "not tracked" mean for nutrients?',
+    answer: "Nutrients come from the same food table as calories. A rough guess, or an item whose calories you typed by hand, has calories only, so it isn't tracked. A total with an item like that reads at least, because the missing part can only add to it. Meals saved before nutrients were added aren't tracked until you save them again. A recipe's vitamins can read high, because they're worked out from raw ingredients.",
+  },
+  {
     icon: 'burned', tint: 'red', question: 'How is "burned" estimated?',
     answer: `Minutes of the workout times a value for that activity from the ${COMPENDIUM_YEAR} Adult Compendium, times your latest weight on or before that day. Without a weight there is no estimate. It can be off by a quarter to a half, so it's shown beside what you ate and never taken off your daily target.`,
   },

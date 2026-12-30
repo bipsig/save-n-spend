@@ -28,7 +28,7 @@ export const DATA_REQUEST_EMAIL = 'sagnik.rik.das@gmail.com'
 export type NoticeSection = { icon: IconName; title: string; body: string }
 
 export const NOTICE_SECTIONS: NoticeSection[] = [
-  { icon: 'meal', title: 'What is kept', body: `The meals you type and their estimates, workouts, weights, water, goals and your email. Reports you send, and errors the app hits, which are kept ${LOG_RETENTION_DAYS} days.` },
+  { icon: 'meal', title: 'What is kept', body: `The meals you type and their calorie and nutrient estimates, workouts, weights, water, goals and your email. Reports you send, and errors the app hits, which are kept ${LOG_RETENTION_DAYS} days.` },
   { icon: 'privacy', title: 'Where', body: "Save n Spend's server (Render) and Snack n Sweat's own database (MongoDB Atlas). Not linked to any Save n Spend account." },
   { icon: 'phone', title: "What isn't done", body: 'Nothing goes to any other company or AI service. Meals are read on this iPhone. No ads, never shared.' },
   { icon: 'info', title: 'Estimates', body: 'Calories eaten and burned are estimates, not medical advice.' },

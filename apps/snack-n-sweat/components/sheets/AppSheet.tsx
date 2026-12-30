@@ -162,6 +162,9 @@ const AppSheet = forwardRef<BottomSheetModal, Props>(({ children, onDismiss, scr
       ref={modalRef}
       onDismiss={handleDismiss}
       onAnimate={handleAnimate}
+      // gorhom makes the sheet one accessible element by default, which hides every row in it
+      // from VoiceOver.
+      accessible={false}
       stackBehavior="push"
       enableDynamicSizing={!snapPoints}
       snapPoints={snapPoints}

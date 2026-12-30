@@ -1,0 +1,58 @@
+{
+    "about": "Cases for itemNutrients, mealNutrients and dayNutrients, run by snw-api's nutrients.test.ts and by the app's lib/food/nutrients.test.ts against its preview copy. Made-up figures. A food's n names its known per-100 g values; nAll gives every nutrient one value. An expect's nAll or missAll does the same, and its n or miss then overrides keys (a miss of 0 means the key is absent).",
+    "foods": {
+        "fdc:1": { "kcal100": 297, "n": { "prot": 11.3, "na": 512, "b12": 0.4 } },
+        "fdc:2": { "kcal100": 100, "n": { "fe": 0.15, "sug": 0 } },
+        "recipe:x": { "kcal100": 130, "nAll": 1 },
+        "fdc:old": { "kcal100": 100 }
+    },
+    "items": [
+        { "why": "per-100 g figures scale by grams into whole 1/1000 units; unknowns stay out", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 238 }, "expect": { "n": { "prot": 9040, "na": 409600, "b12": 320 } } },
+        { "why": "33 g", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 2, "unit": "piece", "grams": 33, "kcal": 98 }, "expect": { "n": { "prot": 3729, "na": 168960, "b12": 132 } } },
+        { "why": "7 g", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 1, "unit": "piece", "grams": 7, "kcal": 21 }, "expect": { "n": { "prot": 791, "na": 35840, "b12": 28 } } },
+        { "why": "rounding: 0.15 × 5 × 10 is 7.5 in floating point and rounds to 8; a known 0 stays 0", "item": { "name": "x", "foodId": "fdc:2", "source": "usda", "qty": 1, "unit": "spoon", "grams": 5, "kcal": 5 }, "expect": { "n": { "fe": 8, "sug": 0 } } },
+        { "why": "kcal 1 under the table's 237.6 is tracked", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 237 }, "expect": { "n": { "prot": 9040, "na": 409600, "b12": 320 } } },
+        { "why": "kcal 1 over is tracked", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 239 }, "expect": { "n": { "prot": 9040, "na": 409600, "b12": 320 } } },
+        { "why": "kcal 2 under is typed by hand", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 236 }, "expect": { "untracked": "edited" } },
+        { "why": "kcal 2 over is typed by hand", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 240 }, "expect": { "untracked": "edited" } },
+        { "why": "250 kcal is typed by hand", "item": { "name": "roti", "foodId": "fdc:1", "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 250 }, "expect": { "untracked": "edited" } },
+        { "why": "a rough guess is never tracked", "item": { "name": "roti", "foodId": null, "source": "guess", "qty": 2, "unit": "piece", "grams": 80, "kcal": 238 }, "expect": { "untracked": "guess" } },
+        { "why": "a food the table lacks", "item": { "name": "roti", "foodId": "fdc:999", "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 238 }, "expect": { "untracked": "noFigures" } },
+        { "why": "no food id", "item": { "name": "roti", "foodId": null, "source": "usda", "qty": 2, "unit": "piece", "grams": 80, "kcal": 238 }, "expect": { "untracked": "noFigures" } },
+        { "why": "a v1 food with no n", "item": { "name": "roti", "foodId": "fdc:old", "source": "usda", "qty": 1, "unit": "piece", "grams": 80, "kcal": 80 }, "expect": { "untracked": "noFigures" } },
+        { "why": "a recipe tracks every value", "item": { "name": "x", "foodId": "recipe:x", "source": "recipe", "qty": 1, "unit": "katori", "grams": 150, "kcal": 195 }, "expect": { "nAll": 1500 } },
+        { "why": "an own figure with nutrients, scaled by qty", "own": { "poha": { "kcalPerUnit": 270, "nutrientsPerUnit": { "prot": 6000, "na": 300000 } } }, "item": { "name": "poha", "foodId": "mine:poha", "source": "mine", "qty": 1.5, "unit": "plate", "grams": 270, "kcal": 405 }, "expect": { "n": { "prot": 9000, "na": 450000 } } },
+        { "why": "an own figure with no nutrients", "own": { "poha": { "kcalPerUnit": 270 } }, "item": { "name": "poha", "foodId": "mine:poha", "source": "mine", "qty": 1.5, "unit": "plate", "grams": 270, "kcal": 405 }, "expect": { "untracked": "noFigures" } },
+        { "why": "an own figure with empty nutrients", "own": { "poha": { "kcalPerUnit": 270, "nutrientsPerUnit": {} } }, "item": { "name": "poha", "foodId": "mine:poha", "source": "mine", "qty": 1.5, "unit": "plate", "grams": 270, "kcal": 405 }, "expect": { "untracked": "noFigures" } },
+        { "why": "an own figure whose kcal isn't the item's", "own": { "poha": { "kcalPerUnit": 270, "nutrientsPerUnit": { "prot": 6000 } } }, "item": { "name": "poha", "foodId": "mine:poha", "source": "mine", "qty": 1.5, "unit": "plate", "grams": 270, "kcal": 500 }, "expect": { "untracked": "noFigures" } },
+        { "why": "another dish's own figure", "own": { "poha": { "kcalPerUnit": 270, "nutrientsPerUnit": { "prot": 6000 } } }, "item": { "name": "poha", "foodId": "mine:other", "source": "mine", "qty": 1.5, "unit": "plate", "grams": 270, "kcal": 405 }, "expect": { "untracked": "noFigures" } },
+        { "why": "no own figures given", "item": { "name": "poha", "foodId": "mine:poha", "source": "mine", "qty": 1.5, "unit": "plate", "grams": 270, "kcal": 405 }, "expect": { "untracked": "noFigures" } }
+    ],
+    "meals": [
+        { "why": "sums what the items know and counts, per nutrient, the items that lack it", "items": [{ "n": { "prot": 9040, "na": 409600 } }, { "n": { "prot": 1000 } }, { "untracked": "guess" }], "expect": { "n": { "prot": 10040, "na": 409600 }, "missAll": 3, "miss": { "prot": 1, "na": 2 } } },
+        { "why": "a known 0 is kept apart from not known", "items": [{ "n": { "sug": 0 } }], "expect": { "n": { "sug": 0 }, "missAll": 1, "miss": { "sug": 0 } } },
+        { "why": "every item untracked: empty n, full miss", "items": [{ "untracked": "guess" }, { "untracked": "edited" }], "expect": { "n": {}, "missAll": 2 } },
+        { "why": "every item tracked for every nutrient: no miss", "items": [{ "nAll": 1500 }, { "nAll": 1 }], "expect": { "nAll": 1501, "miss": {} } }
+    ],
+    "days": [
+        {
+            "why": "a meal from before nutrients lacks every one; a partly tracked meal lacks its gaps",
+            "meals": [
+                { "nutrients": { "n": { "prot": 9040 }, "miss": {} }, "items": [{ "nutrients": {} }] },
+                { "nutrients": { "n": { "prot": 1000 }, "miss": { "prot": 1 } }, "items": [{ "nutrients": {} }] },
+                { "nutrients": null, "items": [{}] },
+                { "nutrients": { "n": {}, "miss": { "prot": 2 } }, "items": [{ "nutrients": {} }] }
+            ],
+            "expect": { "n": { "prot": 10040 }, "missAll": 4, "miss": { "prot": 3 }, "meals": 4, "trackedMeals": 2 }
+        },
+        { "why": "no meals", "meals": [], "expect": { "n": {}, "miss": {}, "meals": 0, "trackedMeals": 0 } },
+        {
+            "why": "a meal whose items carry no nutrients counts as saved before them, whatever its own figures say",
+            "meals": [
+                { "nutrients": { "n": { "prot": 13435 }, "miss": {} }, "items": [{}] },
+                { "nutrients": { "n": { "prot": 6280 }, "miss": {} }, "items": [{ "nutrients": { "n": { "prot": 6280 } } }] }
+            ],
+            "expect": { "n": { "prot": 6280 }, "missAll": 2, "miss": { "prot": 1 }, "meals": 2, "trackedMeals": 1 }
+        }
+    ]
+}
