@@ -1,5 +1,6 @@
 // This phone's own settings: privacy mode, the short peek that shows figures for a moment,
-// whether the hidden Diagnostics screen is switched on, and App lock with its delay.
+// whether the hidden Diagnostics screen is switched on, App lock with its delay, and which view
+// Progress opens on (SNW-69).
 // Snack n Sweat's own key, so Save n Spend's privacy mode does nothing here (design 2.1).
 import * as SecureStore from 'expo-secure-store'
 import { create } from 'zustand'
@@ -16,9 +17,11 @@ export type AutoLockSeconds = (typeof AUTO_LOCK_DELAYS)[number]
 export const autoLockLabel = (seconds: AutoLockSeconds): string =>
   seconds === 0 ? 'Immediately' : seconds === 60 ? 'After 1 min' : 'After 5 min'
 
-type Saved = { privacyMode: boolean; diagnostics: boolean; appLock: boolean; autoLockSeconds: AutoLockSeconds }
+export type ProgressView = 'days' | 'weight'
 
-const DEFAULTS: Saved = { privacyMode: false, diagnostics: false, appLock: false, autoLockSeconds: 60 }
+type Saved = { privacyMode: boolean; diagnostics: boolean; appLock: boolean; autoLockSeconds: AutoLockSeconds; progressView: ProgressView }
+
+const DEFAULTS: Saved = { privacyMode: false, diagnostics: false, appLock: false, autoLockSeconds: 60, progressView: 'days' }
 
 interface SettingsState extends Saved {
   /** Not saved: a relaunch during a peek must come back masked. */
@@ -30,6 +33,7 @@ interface SettingsState extends Saved {
   setDiagnostics: (on: boolean) => void
   setAppLock: (on: boolean) => void
   setAutoLockSeconds: (seconds: AutoLockSeconds) => void
+  setProgressView: (view: ProgressView) => void
   peek: () => void
   hide: () => void
 }
@@ -39,8 +43,8 @@ let peekTimer: ReturnType<typeof setTimeout> | null = null
 export const useSettings = create<SettingsState>((set, get) => {
   const change = (next: Partial<Saved>): void => {
     set(next)
-    const { privacyMode, diagnostics, appLock, autoLockSeconds } = get()
-    const saved: Saved = { privacyMode, diagnostics, appLock, autoLockSeconds }
+    const { privacyMode, diagnostics, appLock, autoLockSeconds, progressView } = get()
+    const saved: Saved = { privacyMode, diagnostics, appLock, autoLockSeconds, progressView }
     void SecureStore.setItemAsync(KEY, JSON.stringify(saved)).catch(() => {})
   }
   return {
@@ -56,6 +60,7 @@ export const useSettings = create<SettingsState>((set, get) => {
         if (typeof saved.appLock === 'boolean') set({ appLock: saved.appLock })
         const delay = AUTO_LOCK_DELAYS.find((d) => d === saved.autoLockSeconds)
         if (delay !== undefined) set({ autoLockSeconds: delay })
+        if (saved.progressView === 'days' || saved.progressView === 'weight') set({ progressView: saved.progressView })
       }
       catch {
         // An unreadable setting is the default; the next change writes it again.
@@ -70,6 +75,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     setDiagnostics: (on) => change({ diagnostics: on }),
     setAppLock: (on) => change({ appLock: on }),
     setAutoLockSeconds: (seconds) => change({ autoLockSeconds: seconds }),
+    setProgressView: (view) => change({ progressView: view }),
 
     peek: () => {
       if (peekTimer) clearTimeout(peekTimer)

@@ -24,3 +24,10 @@ export const weekdayShort = (day: string): string => label(day, { weekday: 'shor
 
 /** "21 Dec". */
 export const dayMonth = (day: string): string => label(day, { day: 'numeric', month: 'short' })
+
+/** A real `YYYY-MM-DD` day (not 2026-02-30). */
+export const isDayKey = (s: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(`${s}T12:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
