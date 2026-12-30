@@ -25,10 +25,14 @@ const without_id = <T extends { _id?: unknown }>(o: T): Omit<T, "_id"> => { cons
 const write = (out: Writable, chunk: string): Promise<void> =>
     out.write(chunk) ? Promise.resolve() : new Promise((resolve) => out.once("drain", () => resolve()));
 
+const withoutItemNutrients = <M extends { items: { nutrients?: unknown }[] }>(m: M): M => ({ ...m, items: m.items.map(({ nutrients: _drop, ...i }) => i) });
+
 type Section = { key: string; model: Model<any>; sort: Record<string, 1 | -1>; map: (doc: any) => unknown };
 
 const SECTIONS: Section[] = [
-    { key: "meals", model: MealModel, sort: { day: 1, eatenAt: 1, _id: 1 }, map: (d) => without_id(mealDto(d)) },
+    // Each meal keeps its nutrient totals; its items keep food and grams, which give theirs again,
+    // so the file stays near its size before nutrients (a restore works them out anyway).
+    { key: "meals", model: MealModel, sort: { day: 1, eatenAt: 1, _id: 1 }, map: (d) => withoutItemNutrients(without_id(mealDto(d))) },
     { key: "usualMeals", model: UsualMealModel, sort: { createdAt: 1, _id: 1 }, map: (d) => without_id(usualMealDto(d)) },
     { key: "myFoods", model: MyFoodModel, sort: { key: 1 }, map: (d) => myFoodDto(d) },
     { key: "workouts", model: WorkoutModel, sort: { day: 1, at: 1, _id: 1 }, map: (d) => without_id(workoutDto(d)) },
@@ -74,7 +78,7 @@ export const writeJsonExport = async (userId: Types.ObjectId, out: Writable): Pr
     return true;
 };
 
-export const NUTRIENTS_NOTE = "Meals' nutrients are in 1/1000 of each nutrient's unit (12300 is 12.3 g). A nutrient that isn't there wasn't tracked, which isn't 0.";
+export const NUTRIENTS_NOTE = "Each meal's nutrients are its total, in 1/1000 of each nutrient's unit (12300 is 12.3 g). A nutrient that isn't there wasn't tracked, which isn't 0. Items list no nutrients: each one's food and grams are enough to work them out again.";
 
 const UNIT_SLUG = { g: "g", mg: "mg", "µg": "ug" } as const;
 /** protein_g, vitamin_b12_ug: each nutrient's CSV column, in its shown unit. */

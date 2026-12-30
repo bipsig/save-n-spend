@@ -208,6 +208,10 @@ describe("nutrients in the export", () => {
         assert.deepEqual(json.nutrients[0], { key: "prot", name: "Protein", unit: "g", tier: 1 });
         assert.match(json.nutrientsNote, /1\/1000/);
         assert.ok(json.meals[0].nutrients.n.prot > 0);
+        assert.equal(json.meals[0].nutrients.miss.prot, 1, "the meal keeps its totals and what they lack");
+        for (const i of json.meals[0].items) assert.ok(!("nutrients" in i), "items carry none, so the file stays small");
+        assert.deepEqual(json.meals[0].items.map((i: { foodId: string | null; grams: number }) => [i.foodId, i.grams]), [[roti.foodId, roti.grams], [null, guess.grams]]);
+        assert.match(json.nutrientsNote, /food and grams/);
 
         const csv = (await u.send("GET", "/export?format=csv")).text.split("\n");
         const head = csv[1].split(",");
