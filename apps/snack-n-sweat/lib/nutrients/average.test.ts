@@ -8,6 +8,7 @@ const a = require("./average") as typeof import("./average");
 const h = require("../format/health") as typeof import("../format/health");
 const pdf = require("../healthPdf") as typeof import("../healthPdf");
 const { NUTRIENT } = require("./list") as typeof import("./list");
+const { accountToday, isReread, replyOfToday } = require("../today") as typeof import("../today");
 type HealthReport = import("../api/contract").HealthReport;
 
 const NB = "\u00a0";
@@ -181,6 +182,23 @@ test("the PDF counts its N of M days from the first day with history, as the pag
     const html = pdf.healthPdfHtml(report, { chart: false, meals: false, nutrients: true, name: "", timeZone: "Asia/Kolkata", sinceDay: c.since });
     assert.match(html, new RegExp(`${c.meals.length} of ${c.of} day`), c.name);
   }
+});
+
+test("a nutrient's page and Progress end their range on the day Today shows, the server's when the phone's date differs (SNW-101)", () => {
+  // The phone says 31 Dec; the account's zone (changed on another phone) is still on 30 Dec.
+  const theirs = { date: "2026-12-30" };
+  const shown = (fromCache: boolean, readAgain: boolean) => accountToday(replyOfToday(theirs, "2026-12-31", { fromCache, readAgain }), "2026-12-31");
+  assert.equal(shown(false, false), "2026-12-31", "before Today's reread, the phone's day");
+  assert.equal(shown(false, true), "2026-12-30", "the server answered 30 Dec again");
+  assert.equal(shown(true, true), "2026-12-31", "a saved copy of another day never moves it");
+  assert.deepEqual(a.rangeOf("1m", shown(false, true)), { from: "2026-12-01", to: "2026-12-30" });
+  assert.deepEqual(a.rangeOf("1w", shown(false, true)), { from: "2026-12-24", to: "2026-12-30" });
+  // A phone a day behind the account (Los Angeles phone, Kolkata account, at the year end).
+  const ahead = { date: "2027-01-01" };
+  const r = a.rangeOf("1y", accountToday(replyOfToday(ahead, "2026-12-31", { fromCache: false, readAgain: isReread({ today: "2026-12-31", after: 1 }, "2026-12-31", 2) }), "2026-12-31"));
+  assert.deepEqual(r, { from: "2026-01-02", to: "2027-01-01" });
+  assert.equal(a.rangeWords(r.from, r.to), "2 Jan 2026 to 1 Jan 2027");
+  assert.equal(accountToday(undefined, "2026-12-31"), "2026-12-31", "no reply yet, or offline with none saved");
 });
 
 test("Progress's chips: protein first, then the nutrients with a target, then the rest of Main", () => {

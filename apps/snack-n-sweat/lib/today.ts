@@ -79,6 +79,9 @@ export const replyOfToday = <R extends Pick<DayReply, 'date'>>(
   // day began is the account's today, even when this phone's zone or clock says otherwise.
   reply && (reply.date === today || (served.readAgain && !served.fromCache)) ? reply : undefined
 
+/** The account's today: the day of the /day reply Today shows, else this phone's day. */
+export const accountToday = (served: Pick<DayReply, 'date'> | undefined, phoneToday: string): string => served?.date ?? phoneToday
+
 /** When Today asked /day again for a reply of another day: on which of this phone's days, and the
  *  answer's fetchedAt then. */
 export type Reread = { today: string; after: number }

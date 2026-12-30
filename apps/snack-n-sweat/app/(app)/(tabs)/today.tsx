@@ -34,8 +34,9 @@ import { failedItems, failedLine, isPending, ringNote, withQueued } from '@/lib/
 import { dayTrackingLine, shownDay, withPreview } from '@/lib/nutrients/view'
 import { loadTables, useFoodTable } from '@/lib/tables'
 import { refetchIfStale, useApiQuery } from '@/lib/query/useApiQuery'
+import { useTodayReply } from '@/lib/query/useTodayReply'
 import { firstDayOf, todayIn } from '@/lib/days'
-import { glassesWord, isReread, mealsInOrder, meChanges, NEW_DAY_WATER, noteStack, replyOfToday, ringShare, waterBars, withoutPending, type Reread } from '@/lib/today'
+import { glassesWord, mealsInOrder, meChanges, NEW_DAY_WATER, noteStack, ringShare, waterBars, withoutPending } from '@/lib/today'
 import { showsWeekCard, waitingInWeek, weekPath, weekToAsk } from '@/lib/weekReview'
 import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
@@ -57,18 +58,10 @@ export default function Today() {
   const paused = useConnectivity((s) => s.paused)
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
-  const { data: reply, loading, error, refetch, fromCache, fetchedAt } = useApiQuery<DayReply>('/day')
   // A reply of another day reads again once a day: across midnight the one on hand is
   // yesterday's. If the server still answers another day, its zone is the account's and it shows.
-  const today = todayIn(timeZone)
-  const [reread, setReread] = useState<Reread | null>(null)
-  const served = replyOfToday(reply, today, { fromCache, readAgain: isReread(reread, today, fetchedAt) })
+  const { data: reply, loading, error, refetch, fromCache, served, phoneToday: today } = useTodayReply(timeZone)
   const staleReply = !!reply && !served
-  useEffect(() => {
-    if (!staleReply || reread?.today === today) return
-    setReread({ today, after: fetchedAt ?? 0 })
-    void refetch()
-  }, [staleReply, reread, today, fetchedAt, refetch])
   const { data: workoutPage } = useApiQuery<Page<Workout>>(served ? `/workouts?from=${served.date}&to=${served.date}` : null)
   // Entries in their undo window are already gone from every figure here (SNW-27).
   const pending = usePendingDeletes((p) => p.keys)
