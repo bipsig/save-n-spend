@@ -39,15 +39,13 @@ import {
   EXERCISE_CAPS, exerciseBody, exercisesProblem, fieldsOf, fromRoutine, fromSaved, isBestYet, lastTimeLine, prefilled, type DraftExercise, type PickRow, type SetField,
 } from '@/lib/workout/exercises'
 import { KIND_LOOK } from '@/lib/workout/kindLook'
-import { defaultRoutineName, EXERCISE_KINDS, filledLine, repeatLabel, routineBody, showsExercises } from '@/lib/workout/routines'
+import { defaultRoutineName, EXERCISE_KINDS, filledLine, fillPrint, repeatLabel, routineBody, showsExercises, type FillShape } from '@/lib/workout/routines'
 import { useConnectivity } from '@/store/connectivity'
 import { QUEUED_MESSAGE, useOutbox, writeOrQueue } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useSession } from '@/store/session'
 import { toast } from '@/store/toast'
 import { spacing } from '@/theme'
-
-type Shape = { kind: WorkoutKind; sport: Sport | null; minutes: number; custom: boolean; effort: Effort; exercises: DraftExercise[]; routineId?: string }
 
 // Add a workout (design 2.6, mockup 05), and its exercises (SNW-120 7, mockups entry-options A
 // and set-rows A). The burned estimate is shown beside the food figure, never taken off it (D7);
@@ -79,7 +77,7 @@ export default function WorkoutEntry() {
   const [error, setError] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [menuFor, setMenuFor] = useState<number | null>(null)
-  const [filled, setFilled] = useState<{ line: string; before: Shape } | null>(null)
+  const [filled, setFilled] = useState<{ line: string; before: FillShape; after: string } | null>(null)
   // A draft left from earlier, offered until Carry on or Start fresh; nothing is written meanwhile.
   const [carry, setCarry] = useState<WorkoutDraft | null>(null)
   const [draftRead, setDraftRead] = useState(!!editing)
@@ -141,8 +139,8 @@ export default function WorkoutEntry() {
     setCarry(null)
   }
 
-  const current = (): Shape => ({ kind, sport, minutes, custom, effort, exercises, routineId })
-  const apply = (s: Shape) => {
+  const current = (): FillShape => ({ kind, sport, minutes, custom, effort, exercises, routineId })
+  const apply = (s: FillShape) => {
     setKind(s.kind)
     setSport(s.sport)
     setMinutes(s.minutes)
@@ -151,13 +149,17 @@ export default function WorkoutEntry() {
     setExercises(s.exercises)
     setRoutineId(s.routineId)
   }
-  const fill = (next: Shape, from: string) => {
+  const fill = (next: FillShape, from: string) => {
     haptics.press()
     const before = current()
     apply(next)
     if (startedAt === null) setStartedAt(Date.now())
-    setFilled({ line: filledLine(from, next.exercises.length, next.minutes), before })
+    setFilled({ line: filledLine(from, next.exercises.length, next.minutes), before, after: fillPrint(next) })
   }
+  const nowPrint = fillPrint(current())
+  useEffect(() => {
+    if (filled && filled.after !== nowPrint) setFilled(null)
+  }, [nowPrint])
   const repeat = () => {
     if (!latest) return
     fill({ kind: latest.kind, sport: latest.sport, minutes: latest.minutes, custom: !MINUTE_CHIPS.includes(latest.minutes), effort: latest.effort, exercises: fromSaved(latest.exercises, lookup) }, repeatLabel(latest).replace('Repeat ', ''))
