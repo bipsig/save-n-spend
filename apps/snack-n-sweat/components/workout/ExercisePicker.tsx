@@ -36,7 +36,12 @@ type Props = {
   onClose: () => void
 }
 
-const COUNT_OPTIONS: { key: ExerciseMeasure; label: string }[] = [{ key: 'reps', label: 'Reps' }, { key: 'weight', label: 'Reps and weight' }, { key: 'time', label: 'Time' }]
+// "Weight" fits an SE's segment; VoiceOver hears the whole name.
+const COUNT_OPTIONS: { key: ExerciseMeasure; label: string; accessibilityLabel: string }[] = [
+  { key: 'reps', label: 'Reps', accessibilityLabel: 'Reps' },
+  { key: 'weight', label: 'Weight', accessibilityLabel: 'Reps and weight' },
+  { key: 'time', label: 'Time', accessibilityLabel: 'Time' },
+]
 
 // Add exercise (SNW-120 7.3, mockup picker-routines): search by name or alias, Recent, your own,
 // then the list by group. Tick several, then Add. A search that finds nothing offers to make your
@@ -65,7 +70,8 @@ export default function ExercisePicker({ open, library, mine, stats, taken, pend
   const recent = useMemo(() => recentRows(stats, lookup), [stats, library, mine])
   const recentKeys = new Set(recent.map((r) => r.key))
   const matches = useMemo(() => searchExercises(query, library, mine), [query, library, mine])
-  const exact = matches.some((r) => r.name.trim().toLowerCase() === query.trim().toLowerCase())
+  // Create only for a name that could be made: not a list name or alias, nor one of yours.
+  const canCreate = !ownNameProblem(query, library, [...mine, ...pendingOwn])
   const listRows: PickRow[] = (library?.exercises ?? [])
     .filter((e) => (group === 'all' || e.group === group) && !recentKeys.has(e.key))
     .map((e) => ({ key: e.key, name: e.name, measure: e.measure, bodyweight: e.bodyweight, each: e.each, perSide: e.perSide, group: e.group }))
@@ -188,7 +194,8 @@ export default function ExercisePicker({ open, library, mine, stats, taken, pend
         </>
       ) : (
         <>
-          <AppText size="lg" weight="black" accessibilityRole="header">Add exercises</AppText>
+          {/* Capped so "exercises" stays one word on an SE at the largest text. */}
+          <AppText size="lg" weight="black" accessibilityRole="header" maxFontSizeMultiplier={2}>Add exercises</AppText>
           <Input
             value={query}
             onChangeText={setQuery}
@@ -203,7 +210,7 @@ export default function ExercisePicker({ open, library, mine, stats, taken, pend
           {query.trim() ? (
             <>
               {section('Matches', matches)}
-              {!exact && (
+              {canCreate && (
                 <PressableScale onPress={startCreate} scaleTo={0.985} accessibilityRole="button" accessibilityLabel={`Create your own: ${query.trim()}`} style={styles.create}>
                   <Icon name="add" size={18} color="primary" />
                   <AppText size="sm" weight="bold" color="primary" style={styles.flex}>Create “{query.trim()}”</AppText>
