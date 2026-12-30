@@ -8,7 +8,7 @@ import Icon from '@/components/ui/Icon'
 import PressableScale from '@/components/ui/PressableScale'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { savedNutrients } from '@/lib/food/nutrients'
-import { mealLine, previewMeal, sameItems, untrackedLine, untrackedReason } from '@/lib/nutrients/view'
+import { mealLine, noFiguresLine, previewMeal, sameItems, untrackedLine, untrackedReason } from '@/lib/nutrients/view'
 import { spacing } from '@/theme'
 
 type Props = {
@@ -56,7 +56,7 @@ export default function MealNutrients({ items, opened, index, mine, slot, masked
   const reason = lone.length === 1 ? untrackedReason(lone[0]) : null
   return (
     <View style={styles.gap}>
-      <AppText size="sm" weight="semibold" accessibilityLabel={masked && line ? 'Nutrients, hidden' : undefined}>{line ?? 'Nutrients not tracked for these items'}</AppText>
+      <AppText size="sm" weight="semibold" accessibilityLabel={masked && line ? 'Nutrients, hidden' : undefined}>{line ?? noFiguresLine(meal.items.length)}</AppText>
       {!!notTracked && <AppText size="xs" weight="semibold" color="primary">{notTracked}</AppText>}
       {line && (
         <PressableScale onPress={() => setOpen(true)} scaleTo={0.95} style={styles.link} accessibilityRole="button" accessibilityLabel={`All nutrients in this ${slot.toLowerCase()}`}>

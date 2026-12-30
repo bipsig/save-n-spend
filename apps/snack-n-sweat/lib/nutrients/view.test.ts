@@ -189,6 +189,20 @@ test("the full list has every nutrient once, and calories make it 34", () => {
   assert.equal(NUTRIENT_COUNT, 34);
 });
 
+test("a meal with no figures names one item in the singular", () => {
+  assert.equal(v.noFiguresLine(1), "Nutrients not tracked for this item");
+  assert.equal(v.noFiguresLine(2), "Nutrients not tracked for these items");
+});
+
+test("Day nutrients reads today through /day, and a saved /day from another day falls back to the dated read", () => {
+  const today = "2026-12-30";
+  assert.deepEqual(v.dayReads("2026-12-29", today, { error: null }), { today: null, dated: "/day?date=2026-12-29" });
+  assert.deepEqual(v.dayReads(today, today, { error: null }), { today: "/day", dated: null }, "still loading: no second read");
+  assert.deepEqual(v.dayReads(today, today, { data: { date: today }, error: null }), { today: "/day", dated: null });
+  assert.deepEqual(v.dayReads(today, today, { data: { date: "2026-12-29" }, error: null }), { today: "/day", dated: "/day?date=2026-12-30" }, "offline over midnight");
+  assert.deepEqual(v.dayReads(today, today, { error: "Can't reach the server" }), { today: "/day", dated: "/day?date=2026-12-30" }, "no saved /day at all");
+});
+
 test("rows stack at the accessibility text sizes", () => {
   assert.equal(v.stacks(1), false);
   assert.equal(v.stacks(1.235), false, "the largest size before the accessibility sizes");

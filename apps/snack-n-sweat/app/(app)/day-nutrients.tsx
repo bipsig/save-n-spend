@@ -14,7 +14,7 @@ import type { DayReply, ListReply, MyFood } from '@snack-n-sweat/types'
 import { addDays, todayIn } from '@/lib/days'
 import { HIDDEN_LABEL, healthText, usePrivacyMask } from '@/lib/format/health'
 import { SECTIONS } from '@/lib/nutrients/list'
-import { dayMissLine, dayTrackingLine, nutrientRow, shownDay, stacks, withPreview } from '@/lib/nutrients/view'
+import { dayMissLine, dayReads, dayTrackingLine, nutrientRow, shownDay, stacks, withPreview } from '@/lib/nutrients/view'
 import { pendingMeals, ringNote } from '@/lib/pendingDay'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useFoodTable } from '@/lib/tables'
@@ -29,7 +29,8 @@ const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
 
 // Day nutrients (SNW-67 design 9.3, mockup trend.html): the day's 34 by section, each with the
 // day's figure, its target if set and "at least" where part of it isn't known. Chevrons move a
-// day. The figures are GET /day's; a queued meal adds the phone's preview and says so.
+// day. The figures are GET /day's (today's through the same read as Today); a queued meal adds
+// the phone's preview and says so.
 export default function DayNutrients() {
   const masked = usePrivacyMask()
   const stacked = stacks(useWindowDimensions().fontScale)
@@ -37,7 +38,10 @@ export default function DayNutrients() {
   const today = todayIn(timeZone)
   const asked = useLocalSearchParams<{ date?: string }>().date
   const [date, setDate] = useState(asked && DAY_KEY.test(asked) && asked <= today ? asked : today)
-  const { data: served, loading, error, refetch, fromCache } = useApiQuery<DayReply>(`/day?date=${date}`)
+  const todays = useApiQuery<DayReply>(date === today ? '/day' : null)
+  const reads = dayReads(date, today, todays)
+  const dated = useApiQuery<DayReply>(reads.dated)
+  const { data: served, loading, error, refetch, fromCache } = reads.dated ? dated : todays
   const deleting = usePendingDeletes((p) => p.keys)
   const outbox = useOutbox((s) => s.items)
   const foods = useFoodTable((t) => t.value)
