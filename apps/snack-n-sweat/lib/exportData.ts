@@ -4,7 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import * as Print from 'expo-print'
 import * as Sharing from 'expo-sharing'
 import { get, request } from '@/lib/api/client'
-import type { HealthReport } from '@/lib/api/contract'
+import type { HealthReport, ReportSize } from '@/lib/api/contract'
 import type { ExportFormat } from '@snack-n-sweat/types'
 import { healthPdfHtml, pdfFileName, periodRange, type PdfOptions, type PdfPeriod } from './healthPdf'
 import { PDF_MARGINS } from './pdfShell'
@@ -39,6 +39,10 @@ export const exportPdf = async (period: PdfPeriod, opts: Omit<PdfOptions, 'timeZ
   if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing isn't available on this phone.")
   await Sharing.shareAsync(named, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Export my data' })
 }
+
+/** The meal counts behind the sheet's page line, for the period's range. */
+export const reportSize = (range: { from: string; to: string }): Promise<ReportSize> =>
+  get<ReportSize>(`/export/report/size?from=${range.from}&to=${range.to}`, { cache: false })
 
 export const exportData = async (format: ExportFormat, today: string): Promise<void> => {
   const reply = await request<string>('GET', `/export?format=${format}`, undefined, { cache: false, raw: true })

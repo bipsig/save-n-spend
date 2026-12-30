@@ -70,6 +70,33 @@ describe("export report", () => {
         resetUserLimits(u.id);
     });
 
+    it("size gives each day's meals as the characters of their printed item lines, only this account's, outside the export allowance", async () => {
+        const u = await api.user("report-size");
+        const other = await api.user("report-size-other");
+        await u.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-12-28T15:00:00Z", slot: "dinner", parser: "rules", text: null, items: [roti, dal] });
+        await u.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-12-28T05:00:00Z", slot: "breakfast", parser: "rules", text: null, items: [roti] });
+        await u.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-12-29T05:00:00Z", slot: "breakfast", parser: "rules", text: null, items: [dal] });
+        await u.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-12-20T05:00:00Z", slot: "breakfast", parser: "rules", text: null, items: [dal] });
+        await other.send("POST", "/meals", { clientId: cid(), eatenAt: "2026-12-28T15:00:00Z", slot: "dinner", parser: "rules", text: null, items: [roti] });
+        // As printed: "roti (2 piece, 240 kcal)" is 24 and "dal makhani (1 katori, 330 kcal)" 32, each plus ", ".
+        const printed = { roti: "roti (2 piece, 240 kcal), ".length, dal: "dal makhani (1 katori, 330 kcal), ".length };
+        resetUserLimits(u.id);
+        const r = await u.send("GET", "/export/report/size?from=2026-12-28&to=2026-12-29");
+        assert.equal(r.status, 200, r.text);
+        assert.equal(r.headers.get("cache-control"), "no-store");
+        // Newest day first; a day's meals in the order they were eaten (breakfast before dinner).
+        assert.deepEqual(r.json.data, { days: [{ day: "2026-12-29", itemChars: [printed.dal] }, { day: "2026-12-28", itemChars: [printed.roti, printed.roti + printed.dal] }] });
+        assert.doesNotMatch(r.text, /roti|dal|_id|userId/);
+        const none = await u.send("GET", "/export/report/size?from=2026-11-01&to=2026-11-30");
+        assert.deepEqual(none.json.data, { days: [] });
+        for (let i = 0; i < 12; i++) assert.equal((await u.send("GET", "/export/report/size?from=2026-12-01&to=2026-12-02")).status, 200);
+        assert.equal((await u.send("GET", "/export/report?from=2026-12-01&to=2026-12-02")).status, 200, "the size reads leave the export allowance alone");
+        assert.equal((await u.send("GET", "/export/report/size?from=2026-12-29&to=2026-12-01")).status, 400);
+        assert.equal((await u.send("GET", "/export/report/size?from=2026-01-01&to=2027-01-02")).status, 400);
+        assert.equal((await api.send("GET", "/export/report/size?from=2026-12-01&to=2026-12-02")).status, 401);
+        resetUserLimits(u.id);
+    });
+
     it("refuses a range over 366 days, backwards or malformed, and shares the export allowance", async () => {
         const u = await api.user("report-range");
         const year = await u.send("GET", "/export/report?from=2026-01-01&to=2027-01-01");

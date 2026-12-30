@@ -11,7 +11,8 @@ import SegmentedControl from '@/components/ui/SegmentedControl'
 import Toggle from '@/components/ui/Toggle'
 import type { ExportFormat } from '@snack-n-sweat/types'
 import { todayIn } from '@/lib/days'
-import { EXPORT_FORMATS, exportData, exportPdf } from '@/lib/exportData'
+import type { ReportSize } from '@/lib/api/contract'
+import { EXPORT_FORMATS, exportData, exportPdf, reportSize } from '@/lib/exportData'
 import { PDF_PERIODS, daysIn, mealPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
@@ -34,6 +35,8 @@ export default function ExportSheet({ visible, onClose }: Props) {
   const [chart, setChart] = useState(true)
   const [meals, setMeals] = useState(false)
   const [busy, setBusy] = useState(false)
+  // What the meal pages will hold, counted for the period shown, so the page line counts meals.
+  const [counted, setCounted] = useState<{ key: string; size: ReportSize | null } | null>(null)
   const offline = useConnectivity((s) => s.offline)
   const privacyMode = useSettings((s) => s.privacyMode)
   const user = useSession((s) => s.user)
@@ -44,11 +47,22 @@ export default function ExportSheet({ visible, onClose }: Props) {
     setPeriod('30d')
     setChart(true)
     setMeals(false)
+    setCounted(null)
   }, [visible])
   const sheet = usePresented(visible)
   const pdf = format === 'pdf'
   const chosen = EXPORT_FORMATS.find((f) => f.key === format)
-  const days = daysIn(periodRange(period, todayIn(timeZone)))
+  const range = periodRange(period, todayIn(timeZone))
+  const days = daysIn(range)
+  const key = `${range.from}:${range.to}`
+  useEffect(() => {
+    if (!visible || !pdf || offline || counted?.key === key) return
+    let live = true
+    reportSize(range).then((size) => { if (live) setCounted({ key, size }) }, () => { if (live) setCounted({ key, size: null }) })
+    return () => { live = false }
+  }, [visible, pdf, offline, key, counted])
+  const size = counted?.key === key ? counted.size : null
+  const failed = counted?.key === key && counted.size === null
 
   const run = async () => {
     setBusy(true)
@@ -119,12 +133,14 @@ export default function ExportSheet({ visible, onClose }: Props) {
             <View style={[styles.switchRow, styles.divider]}>
               <View style={styles.flex}>
                 <AppText size="sm" weight="bold">Every meal</AppText>
-                <AppText size="xs" color="inkDim">{mealPagesLine(days)}</AppText>
+                <AppText size="xs" color="inkDim">{failed ? 'Every meal in the period' : mealPagesLine(days, chart, size)}</AppText>
               </View>
               <Toggle value={meals} onValueChange={setMeals} label="Every meal" />
             </View>
           </View>
-          <AppText size="xs" color="inkDim">{pagesLine(pageEstimate(days, { chart, meals }), privacyMode)}</AppText>
+          {meals && failed
+            ? privacyMode && <AppText size="xs" color="inkDim">The PDF shows every figure, even with privacy mode on.</AppText>
+            : <AppText size="xs" color="inkDim">{pagesLine(meals ? (size && pageEstimate(days, chart, size)) : pageEstimate(days, chart), privacyMode)}</AppText>}
         </>
       )}
       {offline && <AppText size="sm" weight="bold" color="warning">You're offline. An export needs the server, so connect and try again.</AppText>}

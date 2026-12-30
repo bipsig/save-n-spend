@@ -6,7 +6,8 @@
 export const PDF_COLORS = {
   ink: '#1d1712',
   muted: '#6f625a',
-  faint: '#a0928a',
+  // 4.6:1 on white. Lighter greys read as pale on paper.
+  faint: '#80736b',
   rule: '#eadfd6',
   ruleSoft: '#f4ede8',
   coral: '#F0603C',
@@ -35,6 +36,9 @@ export const table = (head: string[], rows: string[][]): string =>
 
 const CSS = `
   * { box-sizing: border-box; }
+  /* WebKit's print lightens text it finds too close to white unless told to keep the colours:
+     the estimate lines came out near-white on the phone's PDF. */
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { font-family: -apple-system, "Helvetica Neue", Helvetica, sans-serif; color: ${PDF_COLORS.ink}; margin: 0; font-size: 12px; }
   .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid ${PDF_COLORS.ink}; padding-bottom: 10px; }
   .brand { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }

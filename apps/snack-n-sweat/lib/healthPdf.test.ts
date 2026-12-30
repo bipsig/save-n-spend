@@ -91,14 +91,7 @@ test("every string from the account is escaped, and the estimate labels and sour
   assert.doesNotMatch(plain, /<svg|Every meal/);
 });
 
-test("the page estimate and its lines", () => {
-  assert.equal(pdf.pageEstimate(7, { chart: true, meals: false }), 1);
-  assert.equal(pdf.pageEstimate(30, { chart: true, meals: false }), 2);
-  assert.equal(pdf.pageEstimate(30, { chart: true, meals: true }), 6);
-  assert.equal(pdf.pageEstimate(364, { chart: true, meals: false }), 11);
-  assert.equal(pdf.mealPagesLine(30), "Adds about 4 pages");
-  assert.equal(pdf.mealPagesLine(1), "Adds about 1 page");
-  assert.equal(pdf.pagesLine(2, false), "About 2 pages");
-  assert.equal(pdf.pagesLine(1, true), "About 1 page · the PDF shows every figure, even with privacy mode on.");
+test("the file name", () => {
+  // The page estimate is in healthPdf.pages.test.ts.
   assert.equal(pdf.pdfFileName({ from: "2026-11-30", to: "2026-12-29" }), "snack-n-sweat-report-2026-11-30-to-2026-12-29.pdf");
 });

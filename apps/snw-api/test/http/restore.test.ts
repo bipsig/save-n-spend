@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "crypto";
+import { request } from "http";
 import { Types } from "mongoose";
 import { useTestApi, type TestUser } from "../harness";
 import { resetUserLimits } from "../../src/middleware/rateLimiter";
@@ -177,6 +178,44 @@ describe("restore", () => {
         const sixth = await restore(u, { hello: 6 });
         assert.equal(sixth.status, 429);
         assert.ok(sixth.headers.get("retry-after"));
+        resetUserLimits(u.id);
+    });
+
+    it("reads no body before the sign-in: a stranger's 9 MB is refused unread, a signed-in one is read at 10 MB on every spelling of the path", async () => {
+        const url = (path: string) => `${api.base}/snw/api/v1${path}`;
+        // Not JSON at all: if the body were parsed before the sign-in, this would be 400 invalid_json.
+        const junk = "{".repeat(9 * 1024 * 1024);
+        for (const path of ["/restore", "/restore/", "/RESTORE"]) {
+            const r = await fetch(url(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: junk });
+            assert.deepEqual([path, r.status, ((await r.json()) as { code: string }).code], [path, 401, "unauthenticated"]);
+        }
+        const tooBig = await fetch(url("/restore"), { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer nope" }, body: "y".repeat(11 * 1024 * 1024) });
+        assert.equal(tooBig.status, 401);
+
+        // Headers that promise 9 MB and only a few bytes of it: answered without waiting for the rest.
+        const answer = await new Promise<number>((resolve, reject) => {
+            const req = request(url("/restore"), { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": String(9 * 1024 * 1024) } }, (res) => { res.resume(); resolve(res.statusCode ?? 0); req.destroy(); });
+            req.on("error", (e) => (e.message.includes("socket hang up") ? undefined : reject(e)));
+            req.write("{\"app\":");
+            setTimeout(() => reject(new Error("the server waited for the body")), 3000).unref();
+        });
+        assert.equal(answer, 401);
+
+        const u = await api.user("restore-paths");
+        const long = "x".repeat(300);
+        const item = { name: "a dish with a long enough name to make the file heavy", foodId: null, source: "guess", qty: 1, unit: "plate", grams: 200, kcal: 100 };
+        const meals = Array.from({ length: 600 }, (_, i) => ({
+            clientId: cid(), eatenAt: new Date(Date.UTC(2026, 10, 1 + Math.floor(i / 30), 6)).toISOString(), slot: "lunch", parser: "rules", text: long, items: Array.from({ length: 20 }, () => item),
+        }));
+        const file = { app: "snack-n-sweat", version: 1, exportedAt: "2026-12-28T10:00:00Z", meals };
+        assert.ok(Buffer.byteLength(JSON.stringify(file)) > 1_500_000);
+        for (const path of ["/restore/", "/RESTORE"]) {
+            const r = await u.send("POST", path, file);
+            assert.equal(r.status, 200, `${path} ${r.text.slice(0, 200)}`);
+        }
+        assert.equal((await counts(u.id)).meals, 600);
+        const bad = await fetch(url("/restore"), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${u.accessToken}` }, body: "{" });
+        assert.deepEqual([bad.status, ((await bad.json()) as { code: string }).code], [400, "invalid_json"]);
         resetUserLimits(u.id);
     });
 
