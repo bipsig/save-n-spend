@@ -233,19 +233,19 @@ test("× hides one week for one account, and keeps Get started's Hide", async ()
   useSeen.getState().hideGetStarted();
   useSeen.getState().hideWeekCard("2026-12-21");
   await settle();
-  assert.deepEqual(JSON.parse(keychain.get(seenKey("acct-1"))!), { getStartedHidden: true, weekCardHidden: "2026-12-21" });
+  assert.deepEqual(JSON.parse(keychain.get(seenKey("acct-1"))!), { getStartedHidden: true, weekCardHidden: "2026-12-21", dismissed: {} });
 
   await useSeen.getState().hydrate("acct-2");
   assert.deepEqual([useSeen.getState().weekCardHidden, useSeen.getState().getStartedHidden], [null, false], "another account still sees it");
   useSeen.getState().hideWeekCard("2026-12-21");
   await settle();
-  assert.deepEqual(JSON.parse(keychain.get(seenKey("acct-2"))!), { getStartedHidden: false, weekCardHidden: "2026-12-21" });
+  assert.deepEqual(JSON.parse(keychain.get(seenKey("acct-2"))!), { getStartedHidden: false, weekCardHidden: "2026-12-21", dismissed: {} });
 
   await useSeen.getState().hydrate("acct-1");
   assert.deepEqual([useSeen.getState().weekCardHidden, useSeen.getState().getStartedHidden], ["2026-12-21", true], "after a relaunch");
   useSeen.getState().hideWeekCard("2026-12-28");
   await settle();
-  assert.deepEqual(JSON.parse(keychain.get(seenKey("acct-1"))!), { getStartedHidden: true, weekCardHidden: "2026-12-28" }, "a newer week replaces the old value");
+  assert.deepEqual(JSON.parse(keychain.get(seenKey("acct-1"))!), { getStartedHidden: true, weekCardHidden: "2026-12-28", dismissed: {} }, "a newer week replaces the old value");
 });
 
 test("a saved copy is keyed by the week's Monday, so Monday's offline read never shows the week before", async () => {

@@ -26,3 +26,8 @@ export const putGoalsSchemas = {
 };
 
 export const daySchemas = { query: z.object({ date: dayKey.optional() }) };
+
+/** A month from 2020-01; one after this month in the user's zone is refused in the service. */
+export const monthSchemas = {
+    query: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "That month isn't valid").refine((m) => m >= "2020-01", "That month isn't valid") }),
+};
