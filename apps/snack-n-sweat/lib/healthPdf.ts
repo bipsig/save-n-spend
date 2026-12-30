@@ -148,7 +148,7 @@ export const reportOf = (report: HealthReport, sinceDay: string | null): number 
   countedDays(report.range, sinceDay, report.days.filter((d) => d.nutrients || d.eatenKcal > 0))
 
 /** The six summary cards, from the report's days. */
-export const summaryFigures = (report: HealthReport): Figure[] => {
+export const summaryFigures = (report: HealthReport, sinceDay: string | null = null): Figure[] => {
   const { days, goals } = report
   const logged = days.filter((d) => d.eatenKcal > 0)
   const eaten = logged.reduce((s, d) => s + d.eatenKcal, 0)
@@ -163,7 +163,7 @@ export const summaryFigures = (report: HealthReport): Figure[] => {
   const last = weights[weights.length - 1]
   return [
     { label: 'Eaten a day', value: avg === null ? DASH : `${groupDigits(avg)} kcal`, sub: avg === null ? 'no meals logged' : targetLine(avg, goals.kcalTarget) },
-    { label: 'Days logged', value: `${logged.length} of ${days.length}`, sub: `streak ${report.streakDays}` },
+    { label: 'Days logged', value: `${logged.length} of ${Math.max(reportOf(report, sinceDay), logged.length)}`, sub: `streak ${report.streakDays}` },
     { label: 'Workouts', value: String(workouts), sub: `${oneDecimal(workouts / (days.length / 7))} a week` },
     { label: 'Burned in workouts', value: estimates.length ? `${groupDigits(burned)} kcal` : DASH, sub: estimates.length ? 'estimate' : 'no estimate' },
     {
@@ -274,7 +274,7 @@ export const healthPdfHtml = (report: HealthReport, opts: PdfOptions): string =>
   const chart = opts.chart ? weightChart(report.days, report.goals.targetWeightG) : null
   const body = [
     '<h3>Summary</h3>',
-    figureRow([...summaryFigures(report), ...nutrientFigures(report, opts.sinceDay ?? null)].map((f) => figureCard(f.label, f.value, f.sub))),
+    figureRow([...summaryFigures(report, opts.sinceDay ?? null), ...nutrientFigures(report, opts.sinceDay ?? null)].map((f) => figureCard(f.label, f.value, f.sub))),
     opts.chart ? `<h3>Weight</h3>${chart ?? '<div class="note">No weigh-ins in this period.</div>'}` : '',
     '<h3>Day by day</h3>',
     table(['Day', 'Eaten (kcal)', 'Burned (kcal)', 'Workouts', 'Water', 'Weight (kg)', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], dayRows(report.days)),
