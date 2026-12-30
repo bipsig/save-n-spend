@@ -41,6 +41,7 @@ export const iconMap = {
   burned: 'local-fire-department',
   streak: 'whatshot',
   goals: 'flag',
+  review: 'insert-chart',
   settings: 'settings',
   account: 'person-outline',
   privacy: 'shield',
