@@ -8,7 +8,7 @@ import { useTestApi, type TestUser } from "../harness";
 import { resetUserLimits } from "../../src/middleware/rateLimiter";
 import { FOOD_TABLE_FILE } from "../../src/data/foodTable";
 import { NUTRIENT_KEYS } from "../../src/data/nutrients";
-import { NUTRIENT_COLUMNS } from "../../src/services/exportService";
+import { CSV_FOOTER, NUTRIENT_COLUMNS } from "../../src/services/exportService";
 
 const api = useTestApi();
 const oid = (id: string) => new Types.ObjectId(id);
@@ -23,6 +23,20 @@ const pickle = { name: "mango pickle", foodId: "recipe:mango-pickle", source: "r
 const guess = { name: "mystery sweet", foodId: null, source: "guess", qty: 1, unit: "piece", grams: 50, kcal: 180 };
 const edited = { ...roti, kcal: 300 };
 const meal = (items: unknown[], extra: Record<string, unknown> = {}) => ({ clientId: cid(), eatenAt: "2026-12-20T06:00:00Z", slot: "lunch", text: null, parser: "rules", items, ...extra });
+
+/** One CSV line's cells, as a spreadsheet reads them (RFC 4180 quotes). */
+const csvCells = (line: string): string[] => {
+    const cells = [""];
+    let quoted = false;
+    for (let i = 0; i < line.length; i += 1) {
+        const c = line[i];
+        if (quoted && c === '"' && line[i + 1] === '"') { cells[cells.length - 1] += '"'; i += 1; }
+        else if (c === '"') quoted = !quoted;
+        else if (c === "," && !quoted) cells.push("");
+        else cells[cells.length - 1] += c;
+    }
+    return cells;
+};
 
 const stored = async (u: TestUser) => api.db().collection("snw_meals").find({ userId: oid(u.id) }).sort({ eatenAt: 1, _id: 1 }).toArray();
 
@@ -181,6 +195,10 @@ describe("nutrients in the export", () => {
         assert.equal(rotiRow.at(-1), "");
         assert.deepEqual(guessRow.slice(10, -1).filter((c) => c !== ""), [], "a guess's cells are blank, never 0");
         assert.equal(guessRow.at(-1), "rough guess");
+
+        const footer = csv.filter((l) => l !== "").at(-1)!;
+        assert.deepEqual(csvCells(footer), [CSV_FOOTER], "the footer is one cell, its comma inside the quotes");
+        assert.equal(CSV_FOOTER.split("USDA FoodData Central").length, 2, "the sources are named once");
         resetUserLimits(u.id);
     });
 });

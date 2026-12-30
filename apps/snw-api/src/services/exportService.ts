@@ -89,6 +89,9 @@ const nutrientCells = (item: { nutrients?: { n?: Record<string, number | undefin
     return [...NUTRIENTS.map((x) => { const v = n?.[x.key]; return typeof v === "number" ? v / 1000 : null; }), why];
 };
 
+/** The CSV's last line, one cell: written through csvCell, so its comma doesn't split it. */
+export const CSV_FOOTER = "Food figures: USDA FoodData Central and Snack n Sweat recipe estimates; a blank nutrient cell means not tracked, not 0. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.";
+
 /** One CSV cell: quoted when needed, and a leading = + - @ (a spreadsheet formula) defused with '. */
 export const csvCell = (v: unknown): string => {
     if (v === null || v === undefined) return "";
@@ -111,6 +114,6 @@ export const writeCsvExport = async (userId: Types.ObjectId, out: Writable): Pro
     }
     await write(out, "\nWeights\n" + row(["day", "weight_kg"]));
     for await (const w of WeightModel.find({ userId }).sort({ day: 1 }).lean().cursor()) await write(out, row([w.day, w.weightG / 1000]));
-    await write(out, "\nFood figures: USDA FoodData Central and Snack n Sweat recipe estimates. Nutrients: USDA FoodData Central and Snack n Sweat recipe estimates; a blank nutrient cell means not tracked, not 0. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.\n");
+    await write(out, "\n" + row([CSV_FOOTER]));
     return true;
 };
