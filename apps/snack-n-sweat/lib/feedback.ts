@@ -83,7 +83,7 @@ const ROUTES: [RegExp, FeedbackScreen][] = [
   [/^\/dish-picker/, "dishPicker"],
   [/^\/workout-entry/, "workout"],
   [/^\/add-weight/, "weight"],
-  [/^\/goals/, "goals"],
+  [/^\/(goals|nutrient-targets)/, "goals"],
   [/^\/(account|change-password|time-zone|delete-account)/, "account"],
   [/^\/(welcome|sign-in|sign-up)/, "signIn"],
 ];

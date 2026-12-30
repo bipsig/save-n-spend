@@ -60,6 +60,7 @@ const NOUNS: Record<string, [string, string]> = {
   weights: ['weights', 'your weight'],
   water: ['water', 'water'],
   goals: ['your goals', 'your goals'],
+  'nutrient-targets': ['your nutrient targets', 'your nutrient targets'],
   day: ['Today', 'Today'],
   foods: ['the food table', 'the food table'],
   nutrients: ['nutrients', 'nutrients'],
@@ -114,7 +115,7 @@ const action = (method: string, route: string): string | null => {
 const SCREENS: Record<string, string> = {
   '/today': 'Today', '/food': 'Food', '/progress': 'Progress', '/more': 'More',
   '/food-entry': 'Add a meal', '/dish-picker': 'Dish picker', '/workout-entry': 'Workout', '/add-weight': 'Weight',
-  '/goals': 'Goals', '/goals-setup': 'Goals', '/account': 'Account', '/sign-in': 'Signing in', '/sign-up': 'Create account',
+  '/goals': 'Goals', '/goals-setup': 'Goals', '/nutrient-targets': 'Nutrient targets', '/account': 'Account', '/sign-in': 'Signing in', '/sign-up': 'Create account',
   '/welcome': 'Welcome', '/whats-new': "What's new", '/help': 'Help', '/privacy-policy': 'Privacy policy', '/diagnostics': 'Diagnostics',
 }
 

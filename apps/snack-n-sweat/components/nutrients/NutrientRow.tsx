@@ -16,18 +16,22 @@ type Props = {
   stacked: boolean
   first?: boolean
   accessibilityLabel: string
-  /** Opens what's behind the row (a meal's items for this nutrient). */
+  /** Opens what's behind the row (a meal's items for this nutrient, a target's sheet). */
   onPress?: () => void
+  /** What a tap does, for VoiceOver. */
+  hint?: string
+  /** The value in the dim ink: "No target". */
+  dim?: boolean
 }
 
 // One nutrient in a list: name and figure, a neutral bar when there's a target, a line under.
 // The bar keeps one colour under and over the target: no colour means good or bad (design 1).
-export default function NutrientRow({ name, value, sub, bar, stacked, first = false, accessibilityLabel, onPress }: Props) {
+export default function NutrientRow({ name, value, sub, bar, stacked, first = false, accessibilityLabel, onPress, hint = 'Shows the items it came from', dim = false }: Props) {
   const body = (
     <>
       <View style={[styles.line, stacked && styles.stacked]}>
         <AppText size="sm" weight="bold" style={!stacked && styles.name}>{name}</AppText>
-        <AppText size="sm" weight="black" style={!stacked && styles.value}>{value}</AppText>
+        <AppText size="sm" weight={dim ? 'semibold' : 'black'} color={dim ? 'inkDim' : undefined} style={!stacked && styles.value}>{value}</AppText>
         {!!onPress && !stacked && <Icon name="chevronRight" size={16} color="inkDim" />}
       </View>
       {bar !== undefined && bar !== null && (
@@ -40,7 +44,7 @@ export default function NutrientRow({ name, value, sub, bar, stacked, first = fa
   )
   const style = [styles.row, !first && styles.divider]
   return onPress ? (
-    <PressableScale onPress={onPress} scaleTo={0.985} style={style} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint="Shows the items it came from">
+    <PressableScale onPress={onPress} scaleTo={0.985} style={style} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={hint}>
       {body}
     </PressableScale>
   ) : (

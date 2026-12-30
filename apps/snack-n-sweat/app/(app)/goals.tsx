@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { StyleSheet } from 'react-native'
+import { router } from 'expo-router'
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import Card from '@/components/data/Card'
 import SettingsRow from '@/components/rows/SettingsRow'
@@ -17,6 +18,7 @@ import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { EMPTY_GOALS, GOAL_FIELDS, goalText, parseGoal, type GoalField, type GoalKey } from '@/lib/goals'
 import type { IconName } from '@/lib/icons'
 import { useApiQuery } from '@/lib/query/useApiQuery'
+import { targetsOf, targetsSummary } from '@/lib/nutrients/targets'
 import { saveGoals } from '@/lib/saveGoals'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
@@ -40,6 +42,9 @@ export default function GoalsScreen() {
   const saved = useSession((s) => s.user?.goals)
   const { data, fromCache } = useApiQuery<MeReply>('/me')
   const goals: Goals = data?.user.goals ?? saved ?? EMPTY_GOALS
+  const savedTargets = useSession((s) => s.user?.nutrientTargets)
+  // Names only, never the numbers, so the row needs no mask.
+  const nutrients = targetsSummary(targetsOf(data?.user.nutrientTargets ?? savedTargets))
   const [editing, setEditing] = useState<GoalField | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -95,7 +100,21 @@ export default function GoalsScreen() {
           />
         ))}
       </Card>
-      <AppText size="xs" color="inkDim" style={styles.note}>Your own numbers, set by you. Today and Progress show how you're doing against them. Change or clear them any time.</AppText>
+      {/* Nutrient targets (SNW-67 design 9.4): their own screen and route, apart from the four goals. */}
+      <Card padded={false} style={styles.group}>
+        <SettingsRow
+          kind="value"
+          first
+          icon="list"
+          tint="teal"
+          label="Nutrient targets"
+          sub={nutrients.sub}
+          value={nutrients.value}
+          locked={paused}
+          onPress={() => router.push('/nutrient-targets')}
+        />
+      </Card>
+      <AppText size="xs" color="inkDim" style={styles.note}>Your own numbers, set by you. Today and Progress show how you're doing against them. Change or clear them any time. Snack n Sweat doesn't suggest amounts.</AppText>
 
       <AppSheet
         ref={sheet}
