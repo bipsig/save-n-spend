@@ -1,8 +1,9 @@
 // The Progress tab's weight trend (design 2.7, mockup 07): entries as dots, a 7-entry moving
 // average, the target as a rule, three tiles and the VoiceOver sentence. Every figure here is
 // a number for the chart or words for a tile, never advice. Pure, so it's tested under node.
-import type { WeightRange } from '@snack-n-sweat/types'
+import type { WeightMilestones, WeightRange } from '@snack-n-sweat/types'
 import { healthText } from '@/lib/format/health'
+import { milestoneSpoken } from './milestones'
 
 export const RANGES: { key: WeightRange; label: string; accessibilityLabel: string; words: string; since: string }[] = [
   { key: '1m', label: '1M', accessibilityLabel: '1 month', words: 'last month', since: 'In a month' },
@@ -10,6 +11,14 @@ export const RANGES: { key: WeightRange; label: string; accessibilityLabel: stri
   { key: '1y', label: '1Y', accessibilityLabel: '1 year', words: 'last year', since: 'In a year' },
   { key: 'all', label: 'All', accessibilityLabel: 'All time', words: 'all time', since: 'Since the first' },
 ]
+
+export const weightsPath = (range: WeightRange): string => `/weights?range=${range}`
+
+/** The range Progress opens on. */
+export const FIRST_RANGE: WeightRange = '3m'
+
+/** Progress's first read; Today reads the same path for the milestone note. */
+export const WEIGHTS_PATH = weightsPath(FIRST_RANGE)
 
 export const rangeFor = (key: WeightRange) => RANGES.find((r) => r.key === key) ?? RANGES[1]
 
@@ -45,16 +54,19 @@ export const toTargetText = (toTargetG: number, masked: boolean): string =>
   Math.abs(toTargetG) < 50 ? 'On target' : healthText(Math.abs(toTargetG), 'weight', masked)
 
 /** "Weight, last 3 months, chart. 71.4 kg now, down 2.1 kg." */
-export const weightSummary = (items: Entry[], range: WeightRange, masked: boolean): string => {
+export const weightSummary = (items: Entry[], range: WeightRange, masked: boolean, milestones?: WeightMilestones): string => {
   const title = `Weight, ${rangeFor(range).words}, chart.`
   if (!items.length) return `${title} No weights yet.`
-  if (masked) return `${title} Amounts hidden.`
+  // SNW-72: said in both modes; it carries no figure.
+  const reached = milestoneSpoken(milestones)
+  const tail = reached ? ` ${reached}` : ''
+  if (masked) return `${title} Amounts hidden.${tail}`
   const { latestG, changeG } = trendStats(items, null)
   const now = `${healthText(latestG as number, 'weight', false)} now`
-  if (changeG === null) return `${title} ${now}.`
+  if (changeG === null) return `${title} ${now}.${tail}`
   const change = healthText(changeG, 'weightChange', false)
   const words = change === 'No change' ? 'no change' : `${changeG < 0 ? 'down' : 'up'} ${change.slice(1)}`
-  return `${title} ${now}, ${words}.`
+  return `${title} ${now}, ${words}.${tail}`
 }
 
 const dayNumber = (day: string): number => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000

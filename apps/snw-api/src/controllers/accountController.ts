@@ -7,6 +7,7 @@ import { AUTH_MESSAGES } from "../middleware/authMiddleware";
 import ConsentLog from "../models/ConsentLog";
 import User from "../models/User";
 import { changePasswordSchemas, consentSchemas, deleteMeSchemas, mePatchSchemas } from "../schemas/accountSchema";
+import { historySince } from "../services/monthService";
 import { cutoffAfterWipe, startSession } from "../services/sessionService";
 import { AppError } from "../utils/AppError";
 import { userDto } from "../utils/dto";
@@ -31,7 +32,8 @@ export const patchMe = async (req: Request, res: Response): Promise<void> => {
     if (body.useModel !== undefined) set.useModel = body.useModel;
     const user = await User.findByIdAndUpdate(req.snwUser!.userId, { $set: set }, { new: true });
     if (!user) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
-    const data: MeReply = { user: userDto(user) };
+    // A new zone can move the first day, so the reply carries it as GET /me does.
+    const data: MeReply = { user: { ...userDto(user), firstDay: await historySince(user._id, user.createdAt, user.timeZone) } };
     reply.ok(res, data, "Saved");
 };
 

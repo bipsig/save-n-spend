@@ -3,7 +3,7 @@ import Card from '@/components/data/Card'
 import WeekRow from '@/components/review/WeekRow'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import { AppText } from '@/components/ui/AppText'
-import { dayMonth, todayIn } from '@/lib/days'
+import { dayMonth, firstDayOf, todayIn } from '@/lib/days'
 import { pastWeeks } from '@/lib/weekReview'
 import { useSession } from '@/store/session'
 import { spacing } from '@/theme'
@@ -14,7 +14,7 @@ export default function WeekReviews() {
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
   const today = todayIn(timeZone)
-  const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : today
+  const sinceDay = user ? firstDayOf(user, timeZone) : today
   const weeks = pastWeeks(today, sinceDay)
   return (
     <ScreenScaffold title="All weeks" subtitle={`Since ${dayMonth(sinceDay)}`} back peek={false}>

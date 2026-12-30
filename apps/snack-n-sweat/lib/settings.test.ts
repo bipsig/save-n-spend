@@ -18,7 +18,7 @@ test("Diagnostics is off on a new phone, and saved beside privacy mode", async (
   settings.getState().setDiagnostics(true);
   settings.getState().setPrivacyMode(true);
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(JSON.parse(keychain.get("snw.settings") ?? "{}"), { privacyMode: true, diagnostics: true, appLock: false, autoLockSeconds: 60 });
+  assert.deepEqual(JSON.parse(keychain.get("snw.settings") ?? "{}"), { privacyMode: true, diagnostics: true, appLock: false, autoLockSeconds: 60, progressView: "days" });
 
   relaunch();
   const again = load();
@@ -58,4 +58,22 @@ test("App lock and its delay are saved; a delay the app doesn't offer reads as t
   const odd = load();
   await odd.getState().hydrate();
   assert.equal(odd.getState().autoLockSeconds, 60);
+});
+
+test("Progress's view is remembered per phone, Days first, and an unknown one reads as Days (SNW-69)", async () => {
+  keychain.clear();
+  relaunch();
+  const settings = load();
+  await settings.getState().hydrate();
+  assert.equal(settings.getState().progressView, "days");
+  settings.getState().setProgressView("weight");
+  relaunch();
+  const again = load();
+  await again.getState().hydrate();
+  assert.equal(again.getState().progressView, "weight");
+  keychain.set("snw.settings", JSON.stringify({ progressView: "nutrients" }));
+  relaunch();
+  const odd = load();
+  await odd.getState().hydrate();
+  assert.equal(odd.getState().progressView, "days");
 });
