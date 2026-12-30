@@ -20,7 +20,7 @@ import type { ExerciseStat, ListReply, MonthReply, NutrientDaysReply, WeightRang
 import { monthBounds, monthCells, monthPath, monthSummary, noSavedMonth, thisMonth, waitingMealDays } from '@/lib/calendar'
 import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { nutrientDaysPath, PROGRESS_RANGE, rangeOf } from '@/lib/nutrients/average'
-import { hasExercisesView, progressViews, shownView } from '@/lib/progress/exercises'
+import { hasExercisesView, progressViews, shownView, viewsAsChips } from '@/lib/progress/exercises'
 import { milestoneLine } from '@/lib/progress/milestones'
 import { FIRST_RANGE, rangeFor, RANGES, toTargetText, trendStats, weightsPath, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
@@ -62,9 +62,7 @@ export default function Progress() {
   const hasExercises = hasExercisesView(exerciseStats, saved)
   const views = progressViews(hasExercises)
   const view = shownView(saved, hasExercises)
-  // "Nutrients", the longest label, is about 85 pt wide in bold at the default size (measured on
-  // an SE); a segment is its share of the screen less the margins and the track's padding.
-  const viewChips = Math.min(fontScale, 2) * VIEW_LABEL_W > (width - 48) / views.length - 8
+  const viewChips = viewsAsChips(fontScale, width, views.length)
   // Days: the month calendar. A link can open a month (last month's highlight), within the bounds.
   const [month, setMonth] = useState(() => thisMonth(timeZone))
   useEffect(() => {
@@ -285,7 +283,6 @@ export default function Progress() {
 }
 
 const RECENT_WEEKS = 3
-const VIEW_LABEL_W = 85
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },

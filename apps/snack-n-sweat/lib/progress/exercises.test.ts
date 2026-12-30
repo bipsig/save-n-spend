@@ -25,6 +25,16 @@ test("Exercises is a segment only once an exercise is logged, and a remembered E
   assert.equal(x.shownView("weight", false), "weight");
 });
 
+test("four views are segments on an SE at the default size, and chips from the next size up", () => {
+  assert.equal(x.viewsAsChips(1, 375, 4), false, "Days · Weight · Nutrients · Exercises fit 375 pt");
+  assert.equal(x.viewsAsChips(1, 393, 4), false);
+  assert.equal(x.viewsAsChips(1.12, 375, 4), true);
+  assert.equal(x.viewsAsChips(3.12, 430, 4), true, "AX5");
+  assert.equal(x.viewsAsChips(1, 375, 3), false);
+  assert.equal(x.viewsAsChips(1.35, 375, 3), false, "three still fit at xxxLarge");
+  assert.equal(x.viewsAsChips(2, 375, 3), true);
+});
+
 test("the list is newest first, says yours for your own, and masks bests but not names or counts", () => {
   const stats = [
     stat({ key: "plank", name: "Plank", measure: "time", bodyweight: true, lastDay: "2026-12-24", sessions: 18, best: { seconds: 130 } }),

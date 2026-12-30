@@ -29,6 +29,16 @@ export const hasExercisesView = (stats: ExerciseStat[] | undefined, view: Progre
 /** The view to draw: a remembered Exercises with no exercise any more (another account, an erase) reads as Days. */
 export const shownView = (view: ProgressView, hasExercises: boolean): ProgressView => (view === 'exercises' && !hasExercises ? 'days' : view)
 
+// "Nutrients" and "Exercises", the longest labels, are about 66 pt wide in bold at the default
+// size (measured on an SE, SNW-120); 70 leaves room. 85 was set for three segments and made four
+// read as chips on an SE at the default size.
+const VIEW_LABEL_W = 70
+
+/** True when the views can't hold their labels as segments: a chip row wraps instead. A segment
+ *  is its share of the screen less the margins and the track's padding. */
+export const viewsAsChips = (fontScale: number, width: number, views: number): boolean =>
+  Math.min(fontScale, 2) * VIEW_LABEL_W > (width - 48) / views - 8
+
 // The list.
 
 /** Over this many, the list gets a search field. */
