@@ -243,3 +243,92 @@ describe("GET /workouts/latest", () => {
         assert.equal((await api.send("GET", "/workouts/latest?kind=gym")).status, 401);
     });
 });
+
+describe("routines in export, restore and erase", () => {
+    const filled = async (tag: string) => {
+        const u = await api.user(tag);
+        const key = ownKey();
+        const w = await workout(u, gym([pushUps(20), { key, name: "Towel rows", measure: "reps", bodyweight: true, sets: [{ reps: 10 }, { reps: 8 }] }]));
+        const push = (await send(u, "POST", "/routines", { name: "Push day", fromWorkoutId: w._id })).json.data.routine;
+        await send(u, "POST", "/routines", { name: "Stretch", kind: "yoga", minutes: 20, exercises: [plank] });
+        await workout(u, gym([pushUps()], { routineId: push._id }));
+        return { u, key };
+    };
+    const exportOf = async (u: TestUser) => {
+        const r = await send(u, "GET", "/export?format=json");
+        assert.equal(r.status, 200);
+        return r.json;
+    };
+    const byName = <T extends { name: string }>(list: T[]): T[] => [...list].sort((x, y) => x.name.localeCompare(y.name));
+    const without = ({ _id: _drop, ...rest }: Record<string, unknown>) => rest;
+
+    it("export, restore, export round-trips routines; a second restore skips them by name", async () => {
+        const { u, key } = await filled("rt-export");
+        const file = await exportOf(u);
+        assert.deepEqual(file.routines, byName(await routinesOf(u)).map(without), "every routine, without _id (oldest first, which is by name here)");
+        assert.deepEqual(file.routines.map((r: { name: string; uses: number }) => [r.name, r.uses]), [["Push day", 1], ["Stretch", 0]]);
+        assert.ok(file.routines[0].lastUsedAt);
+        assert.ok(file.routines[0].exercises.some((e: { key: string }) => e.key === key));
+
+        const to = await api.user("rt-export-to");
+        const r = await send(to, "POST", "/restore", file);
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual([r.json.data.added.routines, r.json.data.skipped.routines, r.json.data.added.myExercises], [2, 0, 1]);
+        assert.deepEqual(byName(await routinesOf(to)).map(without), byName(file.routines));
+        const again = await exportOf(to);
+        assert.deepEqual(again.routines, file.routines, "the second export's routines are the first's");
+
+        const twice = await send(to, "POST", "/restore", file);
+        assert.deepEqual([twice.json.data.added.routines, twice.json.data.skipped.routines], [0, 2]);
+        assert.equal((await routinesOf(to)).length, 2);
+        // By name, ignoring case and spaces at the ends: the account's own routine stays as it is.
+        const named = await api.user("rt-export-named");
+        await send(named, "POST", "/routines", { name: "PUSH DAY", kind: "gym", exercises: [plank] });
+        const kept = await send(named, "POST", "/restore", file);
+        assert.deepEqual([kept.json.data.added.routines, kept.json.data.skipped.routines], [1, 1]);
+        assert.deepEqual(byName<{ name: string; exercises: { key: string }[] }>(await routinesOf(named)).map((x) => [x.name, x.exercises.map((e) => e.key)]), [["PUSH DAY", ["plank"]], ["Stretch", ["plank"]]]);
+        // A file from before routines restores as it did.
+        const { routines: _r, ...old } = file;
+        const before = await api.user("rt-export-old");
+        const ro = await send(before, "POST", "/restore", old);
+        assert.deepEqual([ro.status, ro.json.data.added.routines, ro.json.data.added.workouts], [200, 0, 2]);
+    });
+
+    it("an own exercise only a routine names is made from its snapshot; bad routines and the cap refuse the file", async () => {
+        const { u, key } = await filled("rt-restore");
+        const file = await exportOf(u);
+        const snap = await api.user("rt-restore-snap");
+        const r = await send(snap, "POST", "/restore", { ...file, myExercises: [], workouts: [] });
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual([r.json.data.added.routines, r.json.data.added.myExercises, r.json.data.added.workouts], [2, 1, 0]);
+        assert.deepEqual((await send(snap, "GET", "/my-exercises")).json.data.items.map((e: Record<string, unknown>) => [e.key, e.name, e.measure, e.bodyweight]), [[key, "Towel rows", "reps", true]]);
+
+        const bad = await api.user("rt-restore-bad");
+        const entry = file.routines[1];
+        const parsed = await send(bad, "POST", "/restore", { ...file, routines: [{ ...entry, kind: "sport" }, { ...entry, name: "Empty", exercises: [] }, { ...entry, name: "x".repeat(41) }] });
+        assert.deepEqual([parsed.status, parsed.json.message], [400, "3 entries in this file aren't valid, so nothing was added"]);
+        assert.deepEqual(parsed.json.issues.map((i: { path: string; message: string }) => [i.path, i.message]), [["routines.0", "Pick the sport"], ["routines.1", "Add an exercise to save a routine"], ["routines.2", "A name can be at most 40 characters"]]);
+        const recounted = await send(bad, "POST", "/restore", { ...file, routines: [{ ...entry, exercises: [{ ...entry.exercises[0], measure: "reps", sets: [{ reps: 5 }] }] }] });
+        assert.deepEqual([recounted.status, recounted.json.issues[0].path, recounted.json.issues[0].message], [400, "routines.0.exercises.0.measure", '"Plank" is counted in time']);
+        assert.equal(await api.db().collection("snw_routines").countDocuments({ userId: oid(bad.id) }), 0);
+        assert.equal(await api.db().collection("snw_workouts").countDocuments({ userId: oid(bad.id) }), 0, "nothing else went in either");
+
+        const full = await api.user("rt-restore-full");
+        await api.db().collection("snw_routines").insertMany(Array.from({ length: 19 }, (_, i) => ({ userId: oid(full.id), name: `Seed ${i}`, kind: "gym", sport: null, minutes: null, effort: null, exercises: [], uses: 0, lastUsedAt: null, createdAt: new Date(), updatedAt: new Date() })));
+        const capped = await send(full, "POST", "/restore", file);
+        assert.deepEqual([capped.status, capped.json.code, capped.json.message], [409, "limit_reached", "You can keep up to 20 routines, so nothing was added"]);
+        assert.equal(await api.db().collection("snw_workouts").countDocuments({ userId: oid(full.id) }), 0);
+        const oneFits = await send(full, "POST", "/restore", { ...file, routines: file.routines.slice(0, 1) });
+        assert.deepEqual([oneFits.status, oneFits.json.data.added.routines], [200, 1]);
+    });
+
+    it("erase removes them, and no one else's", async () => {
+        const { u } = await filled("rt-erase");
+        const other = await filled("rt-erase-other");
+        const { eraseUser } = await import("../../src/services/eraseService");
+        const r = await eraseUser(oid(u.id));
+        assert.equal(r.erased.routines, 2);
+        assert.equal(await api.db().collection("snw_routines").countDocuments({ userId: oid(u.id) }), 0);
+        assert.equal((await routinesOf(other.u)).length, 2);
+    });
+});

@@ -33,7 +33,7 @@ describe("export", () => {
         const f = r.json;
         // Batch 4 put `app` and `version` in front; every 0.1.x field is still there, in its order,
         // so a reader of the old file reads this one.
-        assert.deepEqual(Object.keys(f), ["app", "version", "exportedAt", "user", "targetStart", "meals", "usualMeals", "myFoods", "workouts", "myExercises", "weights", "water", "reports", "consentLog", "nutrients", "nutrientsNote"]);
+        assert.deepEqual(Object.keys(f), ["app", "version", "exportedAt", "user", "targetStart", "meals", "usualMeals", "myFoods", "workouts", "myExercises", "routines", "weights", "water", "reports", "consentLog", "nutrients", "nutrientsNote"]);
         assert.deepEqual([f.app, f.version], ["snack-n-sweat", 1]);
         assert.equal(f.user.email, u.email);
         assert.deepEqual([f.meals.length, f.usualMeals.length, f.myFoods.length, f.workouts.length, f.weights.length, f.water.length], [1, 1, 1, 1, 1, 1]);

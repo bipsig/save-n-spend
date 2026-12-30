@@ -1,7 +1,7 @@
 import { z } from "./z";
 import { putGoalsSchemas, putWaterSchemas, putWeightSchemas } from "./daySchema";
 import { createMealSchemas, dayKey, mealItems, myFoodKey, putMyFoodSchemas } from "./mealSchema";
-import { createWorkoutSchemas, exerciseName, measure } from "./workoutSchema";
+import { createWorkoutSchemas, exerciseName, measure, routineFileEntry } from "./workoutSchema";
 import { OWN_KEY } from "../data/exercises";
 import { nutrientTargetsBody } from "./nutrientFields";
 
@@ -14,7 +14,7 @@ import { nutrientTargetsBody } from "./nutrientFields";
 export const restoreSchemas = { body: z.record(z.string(), z.unknown()) };
 
 /** The sections a restore reads. Reports, the consent log and the account fields never are. */
-export const RESTORED = ["meals", "workouts", "weights", "water", "usualMeals", "myFoods", "myExercises"] as const;
+export const RESTORED = ["meals", "workouts", "weights", "water", "usualMeals", "myFoods", "myExercises", "routines"] as const;
 
 /** Bounded work per file (design 6.2): about 8 heavy years. */
 export const MAX_RESTORE_ENTRIES = 20_000;
@@ -32,6 +32,7 @@ export const ENTRY_SCHEMAS = {
     }).strict(),
     myFoods: putMyFoodSchemas.body.extend({ key: myFoodKey }).strict(),
     myExercises: z.object({ key: z.string().regex(OWN_KEY), name: exerciseName, measure, bodyweight: z.boolean() }).strict(),
+    routines: routineFileEntry,
     goals: putGoalsSchemas.body.strict(),
     nutrientTargets: nutrientTargetsBody,
 } as const;
@@ -45,6 +46,7 @@ export const ENTRY_FIELDS: Record<keyof typeof ENTRY_SCHEMAS, string[]> = {
     usualMeals: ["name", "items", "uses", "lastUsedAt"],
     myFoods: ["key", "label", "unit", "grams", "kcalPerUnit", "nutrientsPerUnit"],
     myExercises: ["key", "name", "measure", "bodyweight"],
+    routines: ["name", "kind", "sport", "minutes", "effort", "exercises", "uses", "lastUsedAt"],
     goals: ["kcalTarget", "workoutsPerWeek", "targetWeightG", "waterGlasses"],
     nutrientTargets: [],
 };

@@ -7,6 +7,7 @@ import FeedbackModel from "../models/Feedback";
 import MealModel from "../models/Meal";
 import MyExerciseModel from "../models/MyExercise";
 import MyFoodModel from "../models/MyFood";
+import RoutineModel from "../models/Routine";
 import UserModel from "../models/User";
 import UsualMealModel from "../models/UsualMeal";
 import WeightModel from "../models/Weight";
@@ -15,6 +16,7 @@ import { NUTRIENTS } from "../data/nutrients";
 import { userDto } from "../utils/dto";
 import { myExerciseDto } from "./exercises";
 import { mealDto, myFoodDto, usualMealDto } from "./mealService";
+import { routineDto } from "./routineService";
 import { workoutDto } from "./workoutService";
 
 // GET /export (design 4.2): every document of the user, minus internal ids and the password
@@ -39,6 +41,7 @@ const SECTIONS: Section[] = [
     { key: "myFoods", model: MyFoodModel, sort: { key: 1 }, map: (d) => myFoodDto(d) },
     { key: "workouts", model: WorkoutModel, sort: { day: 1, at: 1, _id: 1 }, map: (d) => without_id(workoutDto(d)) },
     { key: "myExercises", model: MyExerciseModel, sort: { key: 1 }, map: (d) => myExerciseDto(d) },
+    { key: "routines", model: RoutineModel, sort: { createdAt: 1, _id: 1 }, map: (d) => without_id(routineDto(d)) },
     { key: "weights", model: WeightModel, sort: { day: 1 }, map: (d) => ({ day: d.day, weightG: d.weightG, at: d.at.toISOString() }) },
     { key: "water", model: DayModel, sort: { day: 1 }, map: (d) => ({ day: d.day, glasses: d.waterGlasses }) },
     // The reports the user sent, in their own words, and what came of them (ruling Q8). For the

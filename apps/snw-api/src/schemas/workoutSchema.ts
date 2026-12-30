@@ -112,6 +112,17 @@ export const createRoutineSchemas = {
         if (!b.exercises?.length) ctx.addIssue({ code: "custom", path: ["exercises"], message: MESSAGES.routineNeedsExercise });
     }),
 };
+/** A routine in an export file (POST /restore): as given in full, with its uses. */
+export const routineFileEntry = z.object({
+    name: routineName,
+    kind,
+    sport: sport.nullable().optional(),
+    minutes: minutes.nullable().optional(),
+    effort: effort.nullable().optional(),
+    exercises: exercisesBody.refine((l) => l.length > 0, MESSAGES.routineNeedsExercise),
+    uses: z.number().int().min(0).max(1_000_000).optional(),
+    lastUsedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+}).strict();
 export const patchRoutineSchemas = { params: idParams, body: z.object({ name: routineName.optional(), fromWorkoutId: objectId.optional() }) };
 export const routineIdSchemas = { params: idParams };
 

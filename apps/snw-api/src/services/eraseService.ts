@@ -9,7 +9,7 @@ import { inTransaction } from "../utils/inTransaction";
 // This is for the dev seed and for an erase asked for through the data-requests address.
 
 export type ErasedCounts = {
-    meals: number; usualMeals: number; myFoods: number; workouts: number; myExercises: number;
+    meals: number; usualMeals: number; myFoods: number; workouts: number; myExercises: number; routines: number;
     weights: number; days: number; sessions: number; idempotencyRecords: number; reports: number;
 };
 
@@ -20,6 +20,7 @@ export const ERASED_COLLECTIONS: Record<keyof ErasedCounts, string> = {
     myFoods: "snw_myfoods",
     workouts: "snw_workouts",
     myExercises: "snw_myexercises",
+    routines: "snw_routines",
     weights: "snw_weights",
     days: "snw_days",
     sessions: "snw_sessions",

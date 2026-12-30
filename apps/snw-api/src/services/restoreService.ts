@@ -4,6 +4,7 @@ import { CAPS } from "../constants";
 import DayModel from "../models/Day";
 import MealModel, { type IMealItem } from "../models/Meal";
 import MyFoodModel from "../models/MyFood";
+import RoutineModel from "../models/Routine";
 import UserModel from "../models/User";
 import UsualMealModel from "../models/UsualMeal";
 import WeightModel from "../models/Weight";
@@ -25,7 +26,7 @@ import type { OwnFigure } from "./nutrients";
 import { nutrientMap } from "../utils/dto";
 
 // Restore from a file (SNW-56, ruling Q11): adds what the account lacks and never changes what it
-// has. Meals and workouts by clientId, weights and water by day, usual meals by name, your figures
+// has. Meals and workouts by clientId, weights and water by day, usual meals and routines by name, your figures
 // and your own exercises by key, goals only when none was ever set, nutrient targets only when the account has none. The account's email, name, zone, consent log and
 // reports are never read from the file. Every entry is checked first and one bad one refuses the
 // file; then everything goes in one transaction, or nothing does. Nothing from the file is logged.
@@ -33,7 +34,7 @@ import { nutrientMap } from "../utils/dto";
 type Counts = Record<(typeof RESTORED)[number], number>;
 export type RestoreResult = { added: Counts & { goals: boolean; nutrientTargets: boolean }; skipped: Counts };
 
-const zero = (): Counts => ({ meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0, myExercises: 0 });
+const zero = (): Counts => ({ meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0, myExercises: 0, routines: 0 });
 
 const refuse = (message: string, code: "invalid_input" | "limit_reached" = "invalid_input") =>
     new AppError(code === "limit_reached" ? 409 : 400, message, { code });
@@ -71,6 +72,7 @@ type Parsed = {
     usualMeals: z.output<typeof ENTRY_SCHEMAS.usualMeals>[];
     myFoods: z.output<typeof ENTRY_SCHEMAS.myFoods>[];
     myExercises: z.output<typeof ENTRY_SCHEMAS.myExercises>[];
+    routines: z.output<typeof ENTRY_SCHEMAS.routines>[];
     goals: z.output<typeof ENTRY_SCHEMAS.goals> | null;
     nutrientTargets: Nutrients | null;
 };
@@ -88,8 +90,8 @@ export const parseEntries = (file: Record<string, unknown>, today: string): Pars
         (list as unknown[]).forEach((entry, i) => {
             const r = ENTRY_SCHEMAS[section].safeParse(pick(section, entry), parseOptions);
             let problem = r.success ? null : r.error.issues[0]?.message ?? "That entry isn't valid";
-            if (r.success && section === "workouts") {
-                const w = r.data as Parsed["workouts"][number];
+            if (r.success && (section === "workouts" || section === "routines")) {
+                const w = r.data as { kind: string; sport?: string | null };
                 if (w.kind === "sport" && !w.sport) problem = SPORT_NEEDED;
                 if (w.kind !== "sport" && w.sport) problem = SPORT_ONLY_FOR_SPORT;
             }
@@ -163,8 +165,9 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
     const usuals = firstBy(parsed.usualMeals, (u) => u.name.trim().toLowerCase());
     const myFoods = firstBy(parsed.myFoods, (f) => f.key);
     const myExercises = firstBy(parsed.myExercises, (e) => e.key);
+    const routines = firstBy(parsed.routines, (r) => r.name.trim().toLowerCase());
 
-    const [mealIds, workoutIds, weightDays, waterDays, usualNames, foodKeys, user, accountWeights, accountOwn] = await Promise.all([
+    const [mealIds, workoutIds, weightDays, waterDays, usualNames, foodKeys, user, accountWeights, accountOwn, routineNames] = await Promise.all([
         MealModel.find({ userId, clientId: { $in: meals.kept.map((m) => m.clientId) } }, { clientId: 1 }).lean(),
         WorkoutModel.find({ userId, clientId: { $in: workouts.kept.map((w) => w.clientId) } }, { clientId: 1 }).lean(),
         WeightModel.find({ userId, day: { $in: weights.kept.map((w) => w.day) } }, { day: 1 }).lean(),
@@ -174,6 +177,7 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
         UserModel.findById(userId).select("goals nutrientTargets").lean(),
         WeightModel.find({ userId }, { day: 1, weightG: 1 }).sort({ day: 1 }).lean(),
         MyExerciseModel.find({ userId }, { key: 1, name: 1, nameKey: 1, measure: 1, bodyweight: 1 }).lean(),
+        RoutineModel.find({ userId }, { name: 1 }).lean(),
     ]);
 
     const missing = <T>(list: { kept: T[]; repeats: number }, have: Set<string>, key: (t: T) => string, section: keyof Counts): T[] => {
@@ -188,6 +192,7 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
     const addUsuals = missing(usuals, new Set(usualNames.map((u) => u.name.trim().toLowerCase())), (u) => u.name.trim().toLowerCase(), "usualMeals");
     const addFoods = missing(myFoods, new Set(foodKeys.map((f) => f.key)), (f) => f.key, "myFoods");
     const addOwn = missing(myExercises, new Set(accountOwn.map((e) => e.key)), (e) => e.key, "myExercises");
+    const addRoutines = missing(routines, new Set(routineNames.map((r) => r.name.trim().toLowerCase())), (r) => r.name.trim().toLowerCase(), "routines");
 
     // Exercises as a normal save resolves them, the account's own exercises and then the file's;
     // an own key neither has is made from the workout's snapshot. Own exercises go in first.
@@ -208,6 +213,15 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
         for (const k of newOwn.keys()) if (!before.has(k)) ownPath.set(k, `${at}.${(w.exercises ?? []).findIndex((e) => e.key === k)}.name`);
         return exercises;
     });
+    // A routine's exercises resolve the same way, so an own key only a routine names is made too.
+    const routineExercises = addRoutines.map((r) => {
+        const at = `routines.${parsed.routines.indexOf(r)}.exercises`;
+        const before = new Set(newOwn.keys());
+        const { exercises, problems } = resolveList(r.exercises, ownExercises, [], newOwn);
+        for (const p of problems) exerciseIssues.push({ path: `${at}.${p.path}`, message: p.message });
+        for (const k of newOwn.keys()) if (!before.has(k)) ownPath.set(k, `${at}.${r.exercises.findIndex((e) => e.key === k)}.name`);
+        return exercises;
+    });
     const taken = new Map(accountOwn.map((e) => [e.nameKey, e.key]));
     for (const p of newNameProblems(newOwn, taken)) exerciseIssues.push({ path: ownPath.get(p.key)!, message: p.message });
     if (exerciseIssues.length) throw new AppError(400, invalidEntries(exerciseIssues.length), { code: "invalid_input", issues: exerciseIssues.slice(0, 20) });
@@ -221,6 +235,7 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
     checkPerDay(workoutsByDay, workoutDays, CAPS.workoutsPerDay, MESSAGES.workoutsPerDayCap);
     if (usualNames.length + addUsuals.length > CAPS.usualMeals) throw refuse(RESTORE_MESSAGES.capped(MESSAGES.usualMealsCap), "limit_reached");
     if (foodKeys.length + addFoods.length > CAPS.myFoods) throw refuse(RESTORE_MESSAGES.capped(MESSAGES.myFoodsCap), "limit_reached");
+    if (routineNames.length + addRoutines.length > CAPS.routines) throw refuse(RESTORE_MESSAGES.capped(`You can keep up to ${CAPS.routines} routines`), "limit_reached");
 
     // Burned estimates as a normal save works them out, with the weights this restore adds too.
     const weightsAfter = [...accountWeights.map((w) => ({ day: w.day, weightG: w.weightG })), ...addWeights].sort((a, b) => a.day.localeCompare(b.day));
@@ -275,12 +290,18 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
                 return { userId, key: f.key, label: f.label, unit: f.unit, grams: f.grams ?? null, kcalPerUnit: f.kcalPerUnit, ...(nutrients ? { nutrientsPerUnit: nutrients } : {}) };
             }), opts);
         }
+        if (addRoutines.length) {
+            await RoutineModel.insertMany(addRoutines.map((r, i) => ({
+                userId, name: r.name, kind: r.kind, sport: r.sport ?? null, minutes: r.minutes ?? null, effort: r.effort ?? null,
+                exercises: routineExercises[i], uses: r.uses ?? 0, lastUsedAt: r.lastUsedAt ? new Date(r.lastUsedAt) : null,
+            })), opts);
+        }
         if (goals) await UserModel.updateOne({ _id: userId }, { $set: { goals } }, { session });
         if (targets) await UserModel.updateOne({ _id: userId }, { $set: { nutrientTargets: targets } }, { session });
     });
 
     return {
-        added: { meals: addMeals.length, workouts: addWorkouts.length, weights: addWeights.length, water: addWater.length, usualMeals: addUsuals.length, myFoods: addFoods.length, myExercises: newOwn.size, goals: !!goals, nutrientTargets: !!targets },
+        added: { meals: addMeals.length, workouts: addWorkouts.length, weights: addWeights.length, water: addWater.length, usualMeals: addUsuals.length, myFoods: addFoods.length, myExercises: newOwn.size, routines: addRoutines.length, goals: !!goals, nutrientTargets: !!targets },
         skipped,
     };
 };
