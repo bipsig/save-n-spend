@@ -61,7 +61,7 @@ export default function Today() {
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
   // A reply of another day reads again once a day: across midnight the one on hand is
   // yesterday's. If the server still answers another day, its zone is the account's and it shows.
-  const { data: reply, loading, error, refetch, fromCache, served, phoneToday: today } = useTodayReply(timeZone)
+  const { data: reply, loading, error, refetch, fromCache, served, phoneToday: today, today: accountDay } = useTodayReply(timeZone)
   const staleReply = !!reply && !served
   const { data: workoutPage } = useApiQuery<Page<Workout>>(served ? `/workouts?from=${served.date}&to=${served.date}` : null)
   // Entries in their undo window are already gone from every figure here (SNW-27).
@@ -125,10 +125,9 @@ export default function Today() {
   const { data: highlightReply } = useApiQuery<HighlightsReply>('/highlights')
   useFocusEffect(useCallback(() => refetchIfStale('/highlights'), []))
   const dismissed = useSeen((s) => s.dismissed)
-  // The day Today shows, which is the server's when its zone and this phone's differ: a saved
+  // Matched with the day Today shows, the server's when its zone and this phone's differ: a saved
   // copy of another day's highlights may no longer be true.
-  const highlightDay = served?.date ?? today
-  const highlights = seenReady ? todayHighlights(highlightReply, highlightDay, dismissed, masked) : []
+  const highlights = seenReady ? todayHighlights(highlightReply, accountDay, dismissed, masked) : []
   const [savingUsual, setSavingUsual] = useState<string | null>(null)
   const saveUsual = async (h: ShownHighlight) => {
     if (!h.action || savingUsual) return
@@ -292,7 +291,7 @@ export default function Today() {
                     onOpen={paused ? undefined : (h) => h.link && router.navigate({ pathname: '/progress', params: h.link })}
                     onPeek={peek}
                     onAction={paused ? undefined : (h) => void saveUsual(h)}
-                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(h.key, highlightDay)}
+                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(h.key, accountDay)}
                   />
                 )
               default:
