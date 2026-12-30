@@ -132,6 +132,14 @@ export const noSessionsText = (range: ExerciseRange): string =>
 export const sessionsSub = (range: ExerciseRange, from: string, today: string, oldestShown: string | null = null): string =>
   oldestShown ? `since ${withYear(oldestShown, today)}` : range === '3m' ? 'in 3 months' : range === '1y' ? 'in a year' : `since ${withYear(from, today)}`
 
+/** The Best set tile's line: the day of the best, or why there's none. `sessions` counts all time. */
+export const bestSub = (bestDay: string | null, sessions: number, today: string): string =>
+  bestDay ? dayWithYear(bestDay, today) : sessions === 0 ? 'No sessions yet' : 'none without added weight'
+
+/** The Best set tile for VoiceOver: "Best set, 50 kilograms for 8 reps, Mon 21 Dec", or "Best set, no sessions yet". */
+export const bestTileSpoken = (measure: ExerciseMeasure, best: ExerciseSet | null, bestDay: string | null, sessions: number, masked: boolean, today: string): string =>
+  !best && sessions === 0 ? 'Best set, no sessions yet' : `Best set, ${bestSetSpoken(measure, best, masked)}${bestDay ? `, ${dayWithYear(bestDay, today)}` : ''}`
+
 // The chart.
 
 export type Point = { day: string; workoutId: string; value: number; set: ExerciseSet | null }

@@ -80,6 +80,19 @@ test("a history cut at the newest 2,000 counts its sessions from the oldest one 
   assert.equal(x.sessionsSub("3m", "2026-10-01", "2026-12-30", null), "in 3 months");
 });
 
+test("the Best set tile says No sessions yet when nothing was ever logged (SNW-160)", () => {
+  const today = "2026-12-30";
+  assert.equal(x.bestSub(null, 0, today), "No sessions yet");
+  assert.equal(x.bestTileSpoken("weight", null, null, 0, false, today), "Best set, no sessions yet");
+  assert.equal(x.bestTileSpoken("reps", null, null, 0, true, today), "Best set, no sessions yet", "nothing to hide");
+  assert.equal(x.bestSub(null, 4, today), "none without added weight", "sessions, every set with added weight");
+  assert.equal(x.bestTileSpoken("reps", null, null, 4, false, today), "Best set, no best set without added weight");
+  assert.equal(x.bestSub("2026-12-21", 14, today), "Mon 21 Dec");
+  assert.equal(x.bestSub("2025-11-02", 14, today), "Sun 2 Nov 2025");
+  assert.equal(x.bestTileSpoken("weight", { reps: 8, weightG: 50000 }, "2026-12-21", 14, false, today), "Best set, 50 kilograms for 8 reps, Mon 21 Dec");
+  assert.equal(x.bestTileSpoken("weight", { reps: 8, weightG: 50000 }, "2026-12-21", 14, true, today), "Best set, Hidden, Mon 21 Dec");
+});
+
 const benchSessions = [
   session("2026-12-28", [{ reps: 12, weightG: 40000 }, { reps: 10, weightG: 45000 }, { reps: 8, weightG: 50000 }], { reps: 8, weightG: 50000 }, 1_330_000),
   session("2026-12-24", [{ reps: 12, weightG: 40000 }, { reps: 10, weightG: 47500 }], { reps: 10, weightG: 47500 }, 955_000),

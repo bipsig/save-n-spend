@@ -16,7 +16,7 @@ import { messageOf } from '@/lib/api/error'
 import { groupDigits, usePrivacyMask } from '@/lib/format/health'
 import { stacks } from '@/lib/nutrients/view'
 import {
-  bestSetSpoken, bestSetText, chartPoints, dayWithYear, EXERCISE_RANGES, exerciseSummary, historyPath, historyRange, METRICS, noSessionsText, openSession,
+  bestSetText, bestSub, bestTileSpoken, chartPoints, dayWithYear, EXERCISE_RANGES, exerciseSummary, historyPath, historyRange, METRICS, noSessionsText, openSession,
   sessionParts, sessionSpoken, sessionsSub, sessionVolumeText, type ExerciseMetric, type ExerciseRange,
 } from '@/lib/progress/exercises'
 import { useApiQuery } from '@/lib/query/useApiQuery'
@@ -70,6 +70,8 @@ export default function ExercisePage() {
   const points = measure ? chartPoints(sessions, measure, metric) : []
   const best = data?.best ?? null
   const bestDay = data?.bestDay ?? null
+  // All time, for the Best set tile's reason: the range's sessions can be none while older ones exist.
+  const everSessions = stat?.sessions ?? sessions.length
 
   const open = async (s: ExerciseHistory['sessions'][number]) => {
     if (opening) return
@@ -119,9 +121,9 @@ export default function ExercisePage() {
               <StatTile
                 label="Best set"
                 value={bestSetText(measure, best, masked)}
-                sub={bestDay ? dayWithYear(bestDay, today) : 'none without added weight'}
+                sub={bestSub(bestDay, everSessions, today)}
                 onPress={masked ? peek : undefined}
-                accessibilityLabel={`Best set, ${bestSetSpoken(measure, best, masked)}${bestDay ? `, ${dayWithYear(bestDay, today)}` : ''}`}
+                accessibilityLabel={bestTileSpoken(measure, best, bestDay, everSessions, masked, today)}
               />
               <StatTile
                 label="Sessions"
