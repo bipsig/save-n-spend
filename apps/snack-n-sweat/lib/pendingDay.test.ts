@@ -144,3 +144,15 @@ test("own exercises waiting in queued workouts are offered under Your exercises 
   assert.deepEqual(searchExercises("archer", null, list).map((r) => [r.key, r.own]), [["m:w1pecn9is6", true]]);
   assert.deepEqual(p.withQueuedOwn(mine, []), mine);
 });
+
+test("the entry's week line counts as Today's tile: a workout in its undo window out, queued ones this week in (SNW-140)", () => {
+  const served = (id: string) => ({ _id: id, day: "2026-12-29", at: "2026-12-29T03:00:00.000Z", kind: "walk", sport: null, minutes: 30, effort: "easy", note: null, activityCode: "17200", met10: 35, weightGUsed: 70000, weightDayUsed: "2026-12-20", kcalBurned: 120, clientId: `c-${id}`, exercises: [], createdAt: "2026-12-29T03:00:00.000Z", updatedAt: "2026-12-29T03:00:00.000Z" }) as import("@snack-n-sweat/types").Workout;
+  const items = queue(
+    { kind: "workout", body: { clientId: "w-q1-abcdef", at: "2026-12-29T13:00:00.000Z", kind: "run", minutes: 30, effort: "easy" } },
+    { kind: "workout", body: { clientId: "w-q2-abcdef", at: "2026-12-28T13:00:00.000Z", kind: "walk", minutes: 30, effort: "easy" } },
+    { kind: "workout", body: { clientId: "w-q3-abcdef", at: "2026-12-27T13:00:00.000Z", kind: "walk", minutes: 30, effort: "easy" } },
+  );
+  const d = day({ workouts: { today: 2, week: 5, goal: 4 } });
+  assert.equal(p.weekShown(d, [served("a"), served("b")], new Set(["workout:b"]), items, Z), 6);
+  assert.equal(p.weekShown(d, [served("a"), served("b")], new Set(), [], Z), 5);
+});

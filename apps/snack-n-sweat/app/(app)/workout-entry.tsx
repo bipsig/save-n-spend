@@ -22,7 +22,7 @@ import ExercisePicker from '@/components/workout/ExercisePicker'
 import { post, request } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
 import type {
-  DayReply, Effort, ExerciseStat, LatestWorkoutReply, ListReply, MyExercise, Routine, RoutineReply, Sport, WorkoutBody, WorkoutKind, WorkoutPatchBody, WorkoutReply,
+  DayReply, Effort, ExerciseStat, LatestWorkoutReply, ListReply, MyExercise, Page, Routine, RoutineReply, Sport, Workout, WorkoutBody, WorkoutKind, WorkoutPatchBody, WorkoutReply,
 } from '@snack-n-sweat/types'
 import { deleteWorkout, routineKey } from '@/lib/deletes'
 import { takeEditingWorkout } from '@/lib/workout/editing'
@@ -30,7 +30,7 @@ import { todayIn } from '@/lib/days'
 import { usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
 import { makeIdempotencyKey, sendKeyed } from '@/lib/idempotency'
-import { withQueuedOwn } from '@/lib/pendingDay'
+import { weekShown, withQueuedOwn } from '@/lib/pendingDay'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useActivityTable, useExerciseTable } from '@/lib/tables'
 import { burnedPreview, effortDoesNotChange, KINDS, MINUTE_CHIPS, SPORTS, variantFor } from '@/lib/workout/burned'
@@ -86,6 +86,7 @@ export default function WorkoutEntry() {
   const { data: mineReply } = useApiQuery<ListReply<MyExercise>>('/my-exercises')
   const { data: routinesReply } = useApiQuery<ListReply<Routine>>(editing ? null : '/routines')
   const { data: latestReply } = useApiQuery<LatestWorkoutReply>(!editing && EXERCISE_KINDS.includes(kind) ? `/workouts/latest?kind=${kind}` : null)
+  const { data: workoutPage } = useApiQuery<Page<Workout>>(day && !editing ? `/workouts?from=${day.date}&to=${day.date}` : null)
   const hidden = usePendingDeletes((p) => p.keys)
   const outbox = useOutbox((s) => s.items)
   const stats = statsReply?.items ?? []
@@ -314,7 +315,7 @@ export default function WorkoutEntry() {
               />
             )}
             {day?.workouts.goal && !editing ? (
-              <AppText size="xs" color="inkDim" style={styles.center}>{masked ? 'Workouts this week hidden' : `${day.workouts.week} of ${day.workouts.goal} this week before this one`}</AppText>
+              <AppText size="xs" color="inkDim" style={styles.center}>{masked ? 'Workouts this week hidden' : `${weekShown(day, workoutPage?.items ?? [], hidden, outbox, timeZone)} of ${day.workouts.goal} this week before this one`}</AppText>
             ) : null}
           </>
         }
