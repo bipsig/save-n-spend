@@ -41,6 +41,13 @@ const SLIDES: Slide[] = [
   },
 ]
 const LAST = SLIDES.length - 1
+// A word can't break across lines, so past twice the size the slides' longest words ("Workouts,",
+// "company.") are wider than a small phone's slide and get cut. Length is the slide's scroll's job.
+// The last slide's lines under the buttons are held too, or on a small phone they leave the slide
+// no room.
+const SLIDE_MAX_SCALE = 2
+// Keeps Skip inside the fixed 44 pt top bar.
+const SKIP_MAX_SCALE = 1.6
 
 // Signed out (SNW-59, mockup tour.html), after Save n Spend's welcome tour: swipe slides, Skip,
 // then the account buttons on the last slide. Only the first launch on a phone starts on slide 1.
@@ -88,7 +95,7 @@ function Tour({ width, farewell }: { width: number; farewell: string | null }) {
         {!isLast && (
           <PressableScale onPress={() => goTo(LAST)} scaleTo={0.95} hitSlop={8} accessibilityRole="button" accessibilityLabel="Skip the tour">
             <View style={styles.skip}>
-              <AppText size="sm" weight="semibold" color="inkDim">Skip</AppText>
+              <AppText size="sm" weight="semibold" color="inkDim" maxFontSizeMultiplier={SKIP_MAX_SCALE}>Skip</AppText>
             </View>
           </PressableScale>
         )}
@@ -104,12 +111,14 @@ function Tour({ width, farewell }: { width: number; farewell: string | null }) {
         scrollEventThrottle={16}
         style={styles.fill}
       >
+        {/* Each slide scrolls on its own, so the largest text sizes read in full; at the usual
+            sizes it fits, stays centred and doesn't bounce. */}
         {SLIDES.map((slide) => (
-          <View key={slide.key} style={[styles.slide, { width }]}>
+          <ScrollView key={slide.key} style={{ width }} contentContainerStyle={styles.slide} alwaysBounceVertical={false}>
             <Icon name={slide.icon} size={36} containerSize={78} containerRadius={24} container="square" gradient={slide.tint} glow />
-            <AppText size="xl" weight="black" style={styles.center} accessibilityRole="header">{slide.title}</AppText>
-            <AppText color="inkDim" style={styles.body}>{slide.body}</AppText>
-          </View>
+            <AppText size="xl" weight="black" style={styles.center} accessibilityRole="header" maxFontSizeMultiplier={SLIDE_MAX_SCALE}>{slide.title}</AppText>
+            <AppText color="inkDim" style={styles.body} maxFontSizeMultiplier={SLIDE_MAX_SCALE}>{slide.body}</AppText>
+          </ScrollView>
         ))}
       </ScrollView>
 
@@ -119,10 +128,10 @@ function Tour({ width, farewell }: { width: number; farewell: string | null }) {
         </View>
         {isLast ? (
           <>
-            {farewell && <AppText size="sm" weight="bold" color="success" style={styles.center} accessibilityLiveRegion="polite">{farewell}</AppText>}
+            {farewell && <AppText size="sm" weight="bold" color="success" style={styles.center} accessibilityLiveRegion="polite" maxFontSizeMultiplier={SLIDE_MAX_SCALE}>{farewell}</AppText>}
             <Button label="Create account" onPress={() => router.push('/sign-up')} />
             <Button label="I have an account" variant="secondary" onPress={() => router.push('/sign-in')} />
-            <AppText size="xs" color="inkDim" style={styles.center}>
+            <AppText size="xs" color="inkDim" style={styles.center} maxFontSizeMultiplier={SLIDE_MAX_SCALE}>
               A separate account from Save n Spend ·{' '}
               <AppText size="xs" weight="bold" color="primary" onPress={() => router.push('/privacy-policy')} accessibilityRole="link">Privacy policy</AppText>
             </AppText>
@@ -141,7 +150,7 @@ const styles = StyleSheet.create({
   topBar: { height: 44, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 20 },
   skip: { paddingVertical: 6, paddingHorizontal: spacing.sm },
   // Padding on the slide, not the pager: the pager must be exactly one screen wide to page.
-  slide: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
+  slide: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
   center: { textAlign: 'center' },
   body: { textAlign: 'center', lineHeight: 22, maxWidth: 330 },
   footer: { gap: spacing.md, paddingHorizontal: 20 },
