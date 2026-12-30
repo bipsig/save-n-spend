@@ -11,7 +11,7 @@ import Button from '@/components/ui/Button'
 import SectionHeader from '@/components/ui/SectionHeader'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import StatTile from '@/components/ui/StatTile'
-import { todayIn } from '@/lib/days'
+import { firstDayOf, todayIn } from '@/lib/days'
 import { HIDDEN_LABEL, nutrientSpoken, nutrientText, usePrivacyMask } from '@/lib/format/health'
 import {
   AVERAGE_HELP, chartDays, chartSummary, countedDays, isNutrientRange, NUTRIENT_RANGES, nutrientAverage, nutrientDaysPath,
@@ -39,7 +39,7 @@ export default function NutrientPage() {
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
   const today = todayIn(timeZone)
-  const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : null
+  const sinceDay = user ? firstDayOf(user, timeZone) : null
   const [range, setRange] = useState<NutrientRange>(isNutrientRange(params.range) ? params.range : '1m')
   const [active, setActive] = useState<number | null>(null)
   const r = rangeOf(range, today)
