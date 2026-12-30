@@ -26,6 +26,12 @@ export type HealthKind =
   /** target − eaten on a finished day: "180 kcal under your target", "120 kcal over your target"
    *  (SNW-69's day screen; a day that's over has nothing "left"). No tolerance: the day rule. */
   | 'kcalUnder'
+  /** grams lifted in a set: "50 kg", "12.5 kg" (SNW-120). */
+  | 'lift'
+  /** reps in a set: "12". */
+  | 'reps'
+  /** a set's time: "1:05", "1:02:30". */
+  | 'seconds'
 
 /** A gap this small or smaller reads as on the target: half the goals stepper's 50. The weekly
  *  average rule only: a day is judged by snw-api's `dayFacts.withinTarget`, with no tolerance
@@ -41,6 +47,17 @@ export const groupDigits = (n: number): string => {
 }
 
 const kg = (grams: number): string => (Math.round(grams / 100) / 10).toFixed(1)
+
+/** A lifted weight as it is typed: "50", "12.5", "47.25" (grams kept to 10 g). */
+export const liftKg = (grams: number): string => String(Math.round(grams / 10) / 100)
+
+/** "1:05", "12:00", "1:02:30". */
+export const clockText = (seconds: number): string => {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = String(seconds % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
 
 /** The text for a figure; `masked` hides the number and keeps the words. */
 export const healthText = (value: number, kind: HealthKind, masked: boolean): string => {
@@ -78,6 +95,12 @@ export const healthText = (value: number, kind: HealthKind, masked: boolean): st
       if (gap === 0) return 'On your target'
       return `${groupDigits(Math.abs(gap))} kcal ${gap > 0 ? 'under' : 'over'} your target`
     }
+    case 'lift':
+      return `${masked ? '••' : liftKg(value)} kg`
+    case 'reps':
+      return masked ? '••' : groupDigits(value)
+    case 'seconds':
+      return masked ? '••' : clockText(value)
   }
 }
 

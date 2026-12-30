@@ -55,3 +55,22 @@ test("a weight older than 90 days is still used, and the line says so; privacy m
   assert.equal(masked.kind === "estimate" && masked.line, "About ••• kcal burned");
   assert.equal(masked.kind === "estimate" && masked.under.includes("71.4"), false);
 });
+
+test("a Gym workout of only bodyweight exercises previews the calisthenics row, as the server saves it", () => {
+  const gym: ActivityTable = {
+    version: 2,
+    activities: [
+      a("02061", 50, "Health club exercise classes, general, gym/weight training combined in one visit", "gym", null, "moderate"),
+      { ...a("02022", 38, "Calisthenics (e.g., pushups, sit ups, pull-ups, lunges), moderate effort", "gym", null, "moderate"), variant: "bodyweight" },
+    ],
+  };
+  const g = { ...base, table: gym, kind: "gym" as const, sport: null, effort: "moderate" as const, minutes: 40, weightG: 70000 };
+  const line = (exercises?: { bodyweight: boolean }[]) => { const p = burnedPreview({ ...g, exercises }); return p.kind === "estimate" ? p.under : p.line; };
+  assert.match(line([{ bodyweight: true }, { bodyweight: true }]), /calisthenics.*\(3\.8 MET\)/);
+  assert.match(line([{ bodyweight: true }, { bodyweight: false }]), /health club.*\(5\.0 MET\)/);
+  assert.match(line([]), /health club/, "no exercises: today's Gym row");
+  assert.match(line(undefined), /health club/);
+  assert.equal(activityFor(gym, "gym", null, "moderate")?.code, "02061", "the plain row without asking for the variant");
+  // Only Gym: a Yoga workout with bodyweight exercises keeps its own row.
+  assert.equal(burnedPreview({ ...g, kind: "yoga", exercises: [{ bodyweight: true }] }).kind, "none");
+});

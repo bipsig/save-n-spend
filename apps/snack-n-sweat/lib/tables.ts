@@ -1,5 +1,5 @@
-// The two tables the phone keeps (design 5.6, 11.2, plan-review 1.4): the food table from
-// GET /foods and the activity table from GET /activities. Each is fetched with its ETag, kept
+// The tables the phone keeps (design 5.6, 11.2, plan-review 1.4): the food table from GET
+// /foods, the activity table from GET /activities and the exercise list from GET /exercises. Each is fetched with its ETag, kept
 // in the documents folder, and checked at most once a day. Both routes are behind sign-in, so
 // they go through the API client like any protected route. No bundled copy in M1: the first
 // use needs one fetch, and after that they work offline.
@@ -7,7 +7,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { request } from '@/lib/api/client'
 import { indexFoods, type FoodIndex } from '@/lib/api/data/findFood'
-import type { ActivityTable, FoodTable } from '@snack-n-sweat/types'
+import type { ActivityTable, ExerciseTable, FoodTable } from '@snack-n-sweat/types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -29,6 +29,8 @@ export const needsCheck = (copy: { checkedAt: number; table: unknown } | null, n
 
 /** The first food table with nutrients. */
 export const FOODS_MIN_VERSION = 2
+/** The first activity table with the bodyweight Gym rows (SNW-120 6.2). */
+export const ACTIVITIES_MIN_VERSION = 2
 
 const createTable = <T, V>(path: string, fileName: string, prepare: (table: T) => V, minVersion = 0): UseBoundStore<StoreApi<TableState<V>>> => {
   const file = `${FileSystem.documentDirectory}${fileName}`
@@ -75,10 +77,12 @@ const createTable = <T, V>(path: string, fileName: string, prepare: (table: T) =
 }
 
 export const useFoodTable = createTable<FoodTable, FoodIndex>('/foods', 'snw-foods.json', indexFoods, FOODS_MIN_VERSION)
-export const useActivityTable = createTable<ActivityTable, ActivityTable>('/activities', 'snw-activities.json', (t) => t)
+export const useActivityTable = createTable<ActivityTable, ActivityTable>('/activities', 'snw-activities.json', (t) => t, ACTIVITIES_MIN_VERSION)
+export const useExerciseTable = createTable<ExerciseTable, ExerciseTable>('/exercises', 'snw-exercises.json', (t) => t)
 
-/** Both tables, when Today opens (online, at most once a day each). */
+/** The tables, when Today opens (online, at most once a day each). */
 export const loadTables = (): void => {
   void useFoodTable.getState().load()
   void useActivityTable.getState().load()
+  void useExerciseTable.getState().load()
 }
