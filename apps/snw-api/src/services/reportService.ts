@@ -7,6 +7,7 @@ import WeightModel from "../models/Weight";
 import WorkoutModel from "../models/Workout";
 import { addDays, daysBetween } from "../utils/timezone";
 import { streakFrom } from "./dayService";
+import { exerciseReport, type ReportExercise } from "./exerciseReads";
 import { nutrientDays } from "./nutrientDayService";
 
 // GET /export/report (SNW-60, ruling Q18): the figures the PDF prints, in one bounded read per
@@ -26,6 +27,8 @@ export type HealthReport = {
     days: ReportDayOut[];
     nutrientTargets: Nutrients;
     meals?: ReportMeal[];
+    /** Only with `exercises=1` (SNW-120 16.3): GET /exercises/stats's rows over the range. */
+    exercises?: ReportExercise[];
 };
 
 /** Longest range one report covers. */
@@ -72,14 +75,15 @@ export const reportDays = async (userId: Types.ObjectId, from: string, to: strin
     return days;
 };
 
-export const buildReport = async (userId: Types.ObjectId, from: string, to: string, withMeals: boolean): Promise<HealthReport> => {
+export const buildReport = async (userId: Types.ObjectId, from: string, to: string, withMeals: boolean, withExercises = false): Promise<HealthReport> => {
     const range = { userId, day: { $gte: from, $lte: to } };
-    const [user, full, nutrients, meals, streakDays] = await Promise.all([
+    const [user, full, nutrients, meals, streakDays, exercises] = await Promise.all([
         UserModel.findById(userId).select("goals").lean(),
         reportDays(userId, from, to),
         nutrientDays(userId, from, to),
         withMeals ? MealModel.find(range).sort({ day: 1, eatenAt: 1, _id: 1 }).lean() : Promise.resolve(null),
         MealModel.distinct("day", { userId, day: { $lte: to, $gte: addDays(to, -STREAK_WINDOW_DAYS) } }),
+        withExercises ? exerciseReport(userId, from, to) : Promise.resolve(null),
     ]);
     // The PDF's reply keeps exactly its own fields.
     const byDay = new Map(nutrients.days.map((d) => [d.day, { n: d.n, miss: d.miss }]));
@@ -97,26 +101,31 @@ export const buildReport = async (userId: Types.ObjectId, from: string, to: stri
                 items: m.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, kcal: i.kcal })),
             })),
         } : {}),
+        ...(exercises ? { exercises } : {}),
     };
 };
 
 /** What the "Every meal" pages will hold, without the meals themselves: each day that has a
- *  meal, newest first as the PDF prints them, with the characters of each meal's item line. */
-export type ReportSize = { days: { day: string; itemChars: number[] }[] };
+ *  meal, newest first as the PDF prints them, with the characters of each meal's item line; and
+ *  the Exercises table's rows (SNW-120), 0 when the range has none and the switch is hidden. */
+export type ReportSize = { days: { day: string; itemChars: number[] }[]; exercises: number };
 
 // The PDF prints each item as "name (qty unit, kcal kcal)", joined by ", ": 13 characters
 // besides the name, the quantity, the unit and the kcal.
 const ITEM_FRAME_CHARS = 13;
 
-/** GET /export/report/size: one aggregation on the `{userId, day}` index; only numbers leave the database. */
+/** GET /export/report/size: for the meals, one aggregation on the `{userId, day}` index, and only
+ *  numbers leave the database. The exercise rows are counted by building them, so the count is
+ *  the table's. shortcut: that reads the range's workouts with exercises (about 190 KB for a
+ *  heavy year); a counting aggregation if Diagnostics shows it slow. */
 export const reportSize = async (userId: Types.ObjectId, from: string, to: string): Promise<ReportSize> => {
     const len = (v: string) => ({ $strLenCP: { $toString: v } });
-    const days = await MealModel.aggregate<{ _id: string; itemChars: number[] }>([
+    const [days, exercises] = await Promise.all([MealModel.aggregate<{ _id: string; itemChars: number[] }>([
         { $match: { userId, day: { $gte: from, $lte: to } } },
         { $sort: { day: 1, eatenAt: 1, _id: 1 } },
         { $project: { day: 1, chars: { $sum: { $map: { input: "$items", in: { $add: [len("$$this.name"), len("$$this.qty"), len("$$this.unit"), len("$$this.kcal"), ITEM_FRAME_CHARS] } } } } } },
         { $group: { _id: "$day", itemChars: { $push: "$chars" } } },
         { $sort: { _id: -1 } },
-    ]);
-    return { days: days.map((d) => ({ day: d._id, itemChars: d.itemChars })) };
+    ]), exerciseReport(userId, from, to)]);
+    return { days: days.map((d) => ({ day: d._id, itemChars: d.itemChars })), exercises: exercises.length };
 };

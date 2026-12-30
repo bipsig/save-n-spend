@@ -49,9 +49,10 @@ const byKey = (held: Held[]): Map<string, Found> => {
     return out;
 };
 
-const sessionsOf = (key: string, found: Found | undefined, own: Map<string, OwnExercise>): { current: OwnExercise; done: Done[] } | null => {
+/** `snapshot` names a key that is neither the list's nor yours when `found` may not hold its newest workout. */
+const sessionsOf = (key: string, found: Found | undefined, own: Map<string, OwnExercise>, snapshot?: IWorkoutExercise): { current: OwnExercise; done: Done[] } | null => {
     if (!found?.length) return null;
-    const current = currentOf(key, own, found[0].e);
+    const current = currentOf(key, own, snapshot ?? found[0].e);
     const done = found.filter(({ e }) => e.measure === current.measure).map(({ w, e }) => ({ workoutId: String(w._id), day: w.day, at: w.at, sets: exerciseDto(e).sets }));
     return { current, done };
 };
@@ -69,6 +70,28 @@ export const buildStats = (held: Held[], own: Map<string, OwnExercise>): Exercis
         }];
     });
 };
+
+/** One row of the PDF's Exercises table (SNW-120 16.3). `sets` counts every set; `volume` is volumeOf's, in the measure's unit. */
+export type ReportExercise = { key: string; name: string; measure: ExerciseMeasure; sessions: number; sets: number; best: ExerciseSet | null; volume: number };
+
+/**
+ * GET /exercises/stats's rows over the workouts of a range: the same name, measure, sessions and
+ * best, plus the sets and volume there; most sessions first, last done first on a tie. Pure;
+ * `held` is the range's workouts newest first, `newest` the newest snapshot of each key that is
+ * neither the list's nor yours, which can be after the range.
+ */
+export const buildReportExercises = (held: Held[], own: Map<string, OwnExercise>, newest: Map<string, IWorkoutExercise>): ReportExercise[] =>
+    [...byKey(held)].flatMap(([key, found]) => {
+        const s = sessionsOf(key, found, own, newest.get(key));
+        if (!s?.done.length) return [];
+        const { current, done } = s;
+        return [{
+            key, name: current.name, measure: current.measure, sessions: done.length,
+            sets: done.reduce((n, d) => n + d.sets.length, 0),
+            best: bestOver(current.measure, done).best,
+            volume: done.reduce((n, d) => n + volumeOf(current.measure, d.sets), 0),
+        }];
+    }).sort((a, b) => b.sessions - a.sessions);
 
 /**
  * One exercise's sessions in [from, to], newest first, at most 2,000; `best` over all time. Pure;
@@ -117,4 +140,21 @@ export const exerciseHistory = async (userId: Types.ObjectId, key: string, from:
     ]);
     const own = new Map(mine ? [[mine.key, { name: mine.name, measure: mine.measure, bodyweight: mine.bodyweight }]] : []);
     return buildHistory(key, held, own, from, to);
+};
+
+/** GET /export/report's Exercises rows for [from, to], and the count GET /export/report/size gives. */
+export const exerciseReport = async (userId: Types.ObjectId, from: string, to: string): Promise<ReportExercise[]> => {
+    const [held, mine] = await Promise.all([
+        WorkoutModel.find({ userId, day: { $gte: from, $lte: to }, ...HOLDS }, { day: 1, at: 1, exercises: 1 }).sort(NEWEST).lean<Held[]>(),
+        MyExerciseModel.find({ userId }, { key: 1, name: 1, measure: 1, bodyweight: 1 }).lean(),
+    ]);
+    const own = new Map(mine.map((e) => [e.key, { name: e.name, measure: e.measure, bodyweight: e.bodyweight }]));
+    // An own exercise deleted since is named by its newest workout, as the stats name it; one read each.
+    const gone = [...new Set(held.flatMap((w) => (w.exercises ?? []).map((e) => e.key)))].filter((k) => !libraryExercise(k) && !own.has(k));
+    const newest = new Map<string, IWorkoutExercise>();
+    await Promise.all(gone.map(async (key) => {
+        const w = await WorkoutModel.findOne({ userId, "exercises.key": key, ...HOLDS }, { exercises: { $elemMatch: { key } } }).sort(NEWEST).lean<Held>();
+        if (w?.exercises?.[0]) newest.set(key, w.exercises[0]);
+    }));
+    return buildReportExercises(held, own, newest);
 };

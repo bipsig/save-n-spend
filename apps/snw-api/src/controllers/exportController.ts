@@ -24,14 +24,14 @@ export const getExport = async (req: Request, res: Response): Promise<void> => {
     res.end();
 };
 
-/** GET /export/report?from&to&meals=0|1: the PDF's figures (SNW-60), in the envelope. Never cached. */
+/** GET /export/report?from&to&meals=0|1&exercises=0|1: the PDF's figures (SNW-60), in the envelope. Never cached. */
 export const getReport = async (req: Request, res: Response): Promise<void> => {
     const { query } = req.valid as Valid<typeof reportSchemas>;
     res.setHeader("Cache-Control", "no-store");
-    reply.ok(res, await buildReport(new Types.ObjectId(req.snwUser!.userId), query.from, query.to, query.meals === "1"));
+    reply.ok(res, await buildReport(new Types.ObjectId(req.snwUser!.userId), query.from, query.to, query.meals === "1", query.exercises === "1"));
 };
 
-/** GET /export/report/size?from&to: how much the PDF's meal pages will hold, for the sheet's page line. */
+/** GET /export/report/size?from&to: how much the PDF's meal pages and Exercises table will hold, for the sheet's lines. */
 export const getReportSize = async (req: Request, res: Response): Promise<void> => {
     const { query } = req.valid as Valid<typeof reportSizeSchemas>;
     res.setHeader("Cache-Control", "no-store");

@@ -85,10 +85,10 @@ describe("export report", () => {
         assert.equal(r.status, 200, r.text);
         assert.equal(r.headers.get("cache-control"), "no-store");
         // Newest day first; a day's meals in the order they were eaten (breakfast before dinner).
-        assert.deepEqual(r.json.data, { days: [{ day: "2026-12-29", itemChars: [printed.dal] }, { day: "2026-12-28", itemChars: [printed.roti, printed.roti + printed.dal] }] });
+        assert.deepEqual(r.json.data, { days: [{ day: "2026-12-29", itemChars: [printed.dal] }, { day: "2026-12-28", itemChars: [printed.roti, printed.roti + printed.dal] }], exercises: 0 });
         assert.doesNotMatch(r.text, /roti|dal|_id|userId/);
         const none = await u.send("GET", "/export/report/size?from=2026-11-01&to=2026-11-30");
-        assert.deepEqual(none.json.data, { days: [] });
+        assert.deepEqual(none.json.data, { days: [], exercises: 0 });
         for (let i = 0; i < 12; i++) assert.equal((await u.send("GET", "/export/report/size?from=2026-12-01&to=2026-12-02")).status, 200);
         assert.equal((await u.send("GET", "/export/report?from=2026-12-01&to=2026-12-02")).status, 200, "the size reads leave the export allowance alone");
         assert.equal((await u.send("GET", "/export/report/size?from=2026-12-29&to=2026-12-01")).status, 400);

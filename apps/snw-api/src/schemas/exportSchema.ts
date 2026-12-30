@@ -8,5 +8,5 @@ const reportRange = <T extends { from: string; to: string }>(q: z.ZodType<T>) =>
     .refine((r) => r.from <= r.to, { message: "The start date is after the end date", path: ["from"] })
     .refine((r) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 < 366, { message: "Pick at most 366 days", path: ["to"] });
 
-export const reportSchemas = { query: reportRange(z.object({ from: dayKey, to: dayKey, meals: z.enum(["0", "1"]).default("0") })) };
+export const reportSchemas = { query: reportRange(z.object({ from: dayKey, to: dayKey, meals: z.enum(["0", "1"]).default("0"), exercises: z.enum(["0", "1"]).default("0") })) };
 export const reportSizeSchemas = { query: reportRange(z.object({ from: dayKey, to: dayKey })) };
