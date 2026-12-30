@@ -14,7 +14,7 @@ import Stepper from '@/components/ui/Stepper'
 import Toggle from '@/components/ui/Toggle'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { APP_UNITS, sourceLine, SOURCE_TAG, withGrams, withQty, type DraftItem } from '@/lib/food/items'
+import { APP_UNITS, qtyUnit, sourceLine, SOURCE_TAG, withGrams, withQty, type DraftItem } from '@/lib/food/items'
 import { ownFigureKey, ownFigureLine } from '@/lib/food/usual'
 import { NUTRIENT } from '@/lib/nutrients/list'
 import { OWN_KEYS, ownFieldsProblem, ownNutrientsPerUnit, type OwnFields } from '@/lib/nutrients/targets'
@@ -160,7 +160,7 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
               {typing && (
                 <View style={styles.nutrients}>
                   <AppText size="xs" color="inkDim">
-                    For {draft.qty} {draft.unit}, the same amount as the calories. Leave a box blank if the label doesn't say.
+                    For {qtyUnit(draft)}, the same amount as the calories. Leave a box blank if the label doesn't say.
                   </AppText>
                   <View style={[styles.grid, stacked && styles.gridStacked]}>
                     {OWN_KEYS.map((k) => (

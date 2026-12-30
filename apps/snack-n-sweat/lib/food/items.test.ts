@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fake } from "../../test/node";
 import { indexFoods } from "../api/data/findFood";
 import type { Food, FoodTable } from "@snack-n-sweat/types";
-import { itemsFromParsed, portionLine, sourceLine, toMealItem, totalKcal, withGrams, withQty } from "./items";
+import { itemsFromParsed, portionLine, qtyUnit, sourceLine, toMealItem, totalKcal, withGrams, withQty } from "./items";
 import { parseMeal } from "./ruleParser";
 import { slotFor } from "./slot";
 
@@ -84,6 +84,10 @@ test("editing quantity, unit or grams works the kcal out again from the food", (
   assert.equal(heavy.kcal, 446);
   assert.equal(portionLine(three), "3 pieces · 120 g");
   assert.equal(portionLine({ qty: 0.5, unit: "plate", grams: 90 }), "½ plate · 90 g");
+  assert.equal(qtyUnit({ qty: 2, unit: "piece" }), "2 pieces", "the own-figure fields' hint: For 2 pieces");
+  assert.equal(qtyUnit({ qty: 1.5, unit: "plate" }), "1.5 plates");
+  assert.equal(qtyUnit({ qty: 1, unit: "bowl" }), "1 bowl");
+  assert.equal(qtyUnit({ qty: 2, unit: "glass" }), "2 glasses");
 });
 
 test("the body sent is the contract's: no draft-only fields, text trimmed, kcal as shown", () => {
