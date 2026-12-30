@@ -10,7 +10,7 @@ import { addDays, dayCount, dayMonth } from '@/lib/days'
 import { HIDDEN_LABEL, nutrientAmount, nutrientSpoken, nutrientText } from '@/lib/format/health'
 import { dayHeading } from '@/lib/today'
 import { rangeText } from '@/lib/weekReview'
-import { ALWAYS_SHOWN, NUTRIENT, NUTRIENT_KEYS } from './list'
+import { ALWAYS_SHOWN, midName, NUTRIENT, NUTRIENT_KEYS } from './list'
 
 /** A day's figures as GET /nutrients/days, the weekly review and the PDF report all carry them. */
 export type DayFigures = Pick<NutrientDay, 'day' | 'n' | 'miss'>
@@ -130,8 +130,8 @@ export const progressKeys = (targets: Nutrients): NutrientKey[] => {
   return [...new Set<NutrientKey>(['prot', ...NUTRIENT_KEYS.filter((k) => targets[k] !== undefined), ...main])]
 }
 
-/** Progress's link to the page: "See protein", "See vitamin B12". */
-export const seeLine = (key: NutrientKey): string => `See ${NUTRIENT[key].name.charAt(0).toLowerCase()}${NUTRIENT[key].name.slice(1)}`
+/** Progress's link to the page: "See protein", "See Vitamin B12". */
+export const seeLine = (key: NutrientKey): string => `See ${midName(NUTRIENT[key])}`
 
 /** One "Most from" row's figure; masked "•• g". */
 export const topAmount = (item: NutrientTopReply['items'][number], key: NutrientKey, masked: boolean): string => nutrientText(item.amount, NUTRIENT[key], masked)

@@ -17,7 +17,7 @@ import {
   AVERAGE_HELP, chartDays, chartSummary, countedDays, isNutrientRange, NUTRIENT_RANGES, nutrientAverage, nutrientDaysPath,
   nutrientTopPath, rangeOf, rangeWords, timesText, topAmount, trackedLine, type NutrientRange,
 } from '@/lib/nutrients/average'
-import { isNutrientKey, NUTRIENT } from '@/lib/nutrients/list'
+import { isNutrientKey, midName, NUTRIENT } from '@/lib/nutrients/list'
 import { targetText } from '@/lib/nutrients/targets'
 import { stacks } from '@/lib/nutrients/view'
 import { useApiQuery } from '@/lib/query/useApiQuery'
@@ -88,7 +88,7 @@ export default function NutrientPage() {
             <Button label="Try again" variant="secondary" size="sm" onPress={() => void refetch()} />
           </>
         )}
-        {loading && !data && <AppText size="sm" color="inkDim">Loading {info.name.toLowerCase()}...</AppText>}
+        {loading && !data && <AppText size="sm" color="inkDim">Loading {midName(info)}...</AppText>}
         {data && (
           <>
             <View style={[styles.tiles, stacked && styles.tilesStacked]}>

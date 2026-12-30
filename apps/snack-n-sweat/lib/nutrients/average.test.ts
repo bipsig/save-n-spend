@@ -150,7 +150,8 @@ test("Progress's chips: protein first, then the nutrients with a target, then th
   assert.deepEqual(a.progressKeys({}), ["prot", "carb", "fat", "fib", "sug", "sat", "na", "chol"]);
   assert.deepEqual(a.progressKeys({ fib: 30_000, na: 2_000_000, vc: 90_000 }).slice(0, 5), ["prot", "fib", "na", "vc", "carb"]);
   assert.equal(a.seeLine("prot"), "See protein");
-  assert.equal(a.seeLine("b12"), "See vitamin B12");
+  assert.equal(a.seeLine("b12"), "See Vitamin B12", "midName, as batch 3 writes names in a sentence");
+  assert.equal(a.seeLine("b1"), "See thiamin (B1)");
   assert.equal(a.timesText(1), "once");
   assert.equal(a.timesText(14), "14 times");
   assert.equal(a.nutrientTopPath("prot", week), "/nutrients/top?key=prot&from=2026-12-21&to=2026-12-27");
