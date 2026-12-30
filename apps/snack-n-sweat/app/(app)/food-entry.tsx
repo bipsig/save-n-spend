@@ -36,7 +36,7 @@ import { useFoodTable } from '@/lib/tables'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
 import { pendingMeals } from '@/lib/pendingDay'
-import { itemsLine, SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
+import { dayHeading, itemsLine, SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
 import { QUEUED_MESSAGE, useOutbox } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
@@ -182,6 +182,8 @@ export default function FoodEntry() {
   }
 
   const total = totalKcal(draft.items)
+  // A meal from an earlier day, opened to edit, says its day (SNW-74).
+  const mealDay = todayIn(timeZone, new Date(draft.eatenAt))
   const problem = draftProblem(draft)
   const title = read ? SLOT_LABEL[draft.slot] : draft.mealId ? 'Edit meal' : 'Add a meal'
 
@@ -236,7 +238,7 @@ export default function FoodEntry() {
             {SLOTS.map((s) => <Chip key={s} label={SLOT_LABEL[s]} size="sm" selected={draft.slot === s} onPress={() => setDraft({ ...draft, slot: s })} />)}
           </View>
           <AppText size="xs" color="inkDim">
-            Today, {timeIn(draft.eatenAt, timeZone)}
+            {mealDay === today ? 'Today' : dayHeading(mealDay)}, {timeIn(draft.eatenAt, timeZone)}
             {read && draft.text && draft.parser !== 'usual' ? ` · “${draft.text}”` : ''}
           </AppText>
         </View>
