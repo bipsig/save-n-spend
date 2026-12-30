@@ -60,6 +60,13 @@ variable, keeps the bind on every interface, which Render needs to route traffic
 cannot boot a device, boot one from the iOS 26.5 runtime instead
 (`xcrun simctl list devices available`, then `xcrun simctl boot <udid>`) and press `i` again.
 
+**Simulator Debug builds with `xcodebuild`.** Sign ad hoc for the simulator destination
+(`-destination 'platform=iOS Simulator,id=<udid>' CODE_SIGN_IDENTITY=-`), never
+`CODE_SIGNING_ALLOWED=NO`: unsigned, the app has no keychain entitlement, so SecureStore fails
+and sign-in shows "Something went wrong on our side". If the branch adds a native module that
+`ios/` doesn't have yet, run a clean prebuild (`npx expo prebuild --platform ios --clean`) first;
+a copied `ios/` builds without it.
+
 Seed data (`npm run seed` in `apps/api`) gives you:
 
 - `sagnik@email.com` / `sagnik123` — ~1 year of activity
