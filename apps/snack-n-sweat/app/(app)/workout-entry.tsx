@@ -269,6 +269,12 @@ export default function WorkoutEntry() {
     }
   }
 
+  // On an edit, "Last time" would be this very workout when it is your newest session of it.
+  const savedSets = new Map((editing?.exercises ?? []).map((e) => [e.key, JSON.stringify(e.sets)]))
+  const isOwnSession = (e: DraftExercise) => {
+    const stat = stats.find((s) => s.key === e.key && s.measure === e.measure)
+    return !!editing && !!stat && stat.lastDay === editing.day && savedSets.get(e.key) === JSON.stringify(stat.lastSets)
+  }
   const menuExercise = menuFor === null ? null : exercises[menuFor] ?? null
   const menu$ = usePresented(menuExercise !== null)
   const bodyweightGym = variantFor(kind, exercises) === 'bodyweight'
@@ -374,7 +380,7 @@ export default function WorkoutEntry() {
               <ExerciseCard
                 key={`${e.key}-${x}`}
                 exercise={e}
-                lastLine={lastTimeLine(e, stats, masked, routines)}
+                lastLine={isOwnSession(e) ? null : lastTimeLine(e, stats, masked, routines)}
                 bestYet={!masked && isBestYet(e, stats)}
                 stacked={stacked}
                 onSets={(sets) => setSets(x, sets)}
