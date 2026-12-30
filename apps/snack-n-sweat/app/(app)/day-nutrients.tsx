@@ -65,7 +65,7 @@ export default function DayNutrients() {
       {served && !day && <AppText size="sm" color="inkDim">Nutrients aren't available from the server yet.</AppText>}
       {served && day && meals.length === 0 && <AppText size="sm" color="inkDim">Nothing logged on this day.</AppText>}
       {served && day && meals.length > 0 && (
-        <PressableScale onPress={peek} disabled={!masked} scaleTo={0.99} haptic={masked} style={styles.gap} accessibilityHint={masked ? 'Shows the figures for a moment' : undefined}>
+        <PressableScale onPress={peek} disabled={!masked} scaleTo={0.99} haptic={masked} style={styles.gap} accessible={false} accessibilityHint={masked ? 'Shows the figures for a moment' : undefined}>
           {(!!tracking || queued.length > 0) && (
             <View>
               {!!tracking && <AppText size="xs" weight="semibold" color="inkDim">{tracking}</AppText>}

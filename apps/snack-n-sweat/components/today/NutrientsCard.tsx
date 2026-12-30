@@ -33,7 +33,7 @@ export default function NutrientsCard({ day, targets, tracking, waiting, masked,
     <>
       <SectionHeader label="Nutrients today" detail="Estimates" />
       <Card padded={false}>
-        <PressableScale onPress={onPeek} disabled={!masked} scaleTo={0.98} haptic={masked} accessibilityHint={masked ? 'Shows the figures for a moment' : undefined}>
+        <PressableScale onPress={onPeek} disabled={!masked} scaleTo={0.98} haptic={masked} accessible={masked} accessibilityLabel={masked ? 'Nutrients today, hidden' : undefined} accessibilityHint={masked ? 'Shows the figures for a moment' : undefined}>
           {todayKeys(targets).map((key, i) => {
             const row = nutrientRow(key, day.n, day.miss, targets[key], masked)
             return <NutrientRow key={key} first={i === 0} name={row.name} value={row.value} sub={row.left} bar={row.bar} stacked={stacked} accessibilityLabel={row.label} />
