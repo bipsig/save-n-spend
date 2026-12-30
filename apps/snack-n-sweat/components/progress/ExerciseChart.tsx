@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg'
 import type { ExerciseMeasure } from '@snack-n-sweat/types'
 import { AppText } from '@/components/ui/AppText'
@@ -12,7 +12,9 @@ import { shortDay } from '@/lib/workout/exercises'
 import { useScrubTick } from '@/lib/useScrubTick'
 import { chartGrid, chartScrubLine, chartValueColor, colors, spacing } from '@/theme'
 
-const AXIS_W = 52
+// An axis label's width per character at the xs size, held at 1.4× like the labels.
+const CHAR_W = 7.4
+const TICK_SCALE = 1.4
 const PAD_X = 8
 const PAD_T = 12
 const PAD_B = 6
@@ -38,6 +40,9 @@ export default function ExerciseChart({ points, measure, metric, masked, activeI
   const [w, setW] = useState(0)
   const tick = useScrubTick(activeIndex, onScrub)
   const { scale, ticks, values } = chartModel(points, measure, metric, masked)
+  // As wide as the longest label ("1,500 kg"), so none is cut.
+  const fontScale = Math.min(useWindowDimensions().fontScale, TICK_SCALE)
+  const AXIS_W = Math.max(40, Math.ceil(Math.max(0, ...ticks.map((t) => t.label.length)) * CHAR_W * fontScale) + 8)
   const plotW = Math.max(0, w - AXIS_W - PAD_X * 2)
   const xs = xPositions(points, PAD_X, plotW)
   const base = height - PAD_B
@@ -72,8 +77,8 @@ export default function ExerciseChart({ points, measure, metric, masked, activeI
               {open && <Line x1={xs[sel]} x2={xs[sel]} y1={0} y2={base} stroke={chartScrubLine} strokeDasharray="2 3" />}
             </Svg>
             {ticks.map((t) => (
-              <View key={t.value} pointerEvents="none" style={[styles.tick, { top: y(t.value) - 8, left: w - AXIS_W + 4 }]}>
-                <AppText size="xs" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={1.4}>{t.label}</AppText>
+              <View key={t.value} pointerEvents="none" style={[styles.tick, { top: y(t.value) - 8, left: w - AXIS_W + 4, width: AXIS_W - 4 }]}>
+                <AppText size="xs" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={TICK_SCALE}>{t.label}</AppText>
               </View>
             ))}
             {open && (
@@ -109,6 +114,6 @@ export default function ExerciseChart({ points, measure, metric, masked, activeI
 
 const styles = StyleSheet.create({
   block: { gap: spacing.sm },
-  tick: { position: 'absolute', width: AXIS_W - 4 },
+  tick: { position: 'absolute' },
   axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -spacing.xs },
 })
