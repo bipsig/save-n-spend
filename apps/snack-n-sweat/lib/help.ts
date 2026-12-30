@@ -32,6 +32,10 @@ export const HELP_ITEMS: HelpItem[] = [
     answer: "Days in a row with at least one meal logged, in your account's time zone. Today counts as soon as you log something; until then the streak runs to yesterday.",
   },
   {
+    icon: 'review', tint: 'violet', question: 'How is the weekly review worked out?',
+    answer: "From Monday, Today shows the week just ended, Monday to Sunday in your account's time zone, until you close it. The daily average counts only the days with a meal logged, and says how many: a day with nothing logged is left out, not counted as zero. Weight compares the week's last weigh-in with the last one before the week, looking back up to four weeks. Your goals are compared as they are now, and editing an entry from that week changes its review.",
+  },
+  {
     icon: 'globe', tint: 'blue', question: 'When does my day start?',
     answer: "At midnight in your account's time zone. Change the zone under More > Account > Time zone.",
   },
