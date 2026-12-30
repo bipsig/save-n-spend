@@ -131,6 +131,7 @@ export default function More() {
           accessibilityLabel={kcalTarget === null ? 'Goals' : `Goals, ${masked ? HIDDEN_LABEL : goalText(KCAL, kcalTarget, false)}`}
           onPress={() => router.push('/goals')}
         />
+        <SettingsRow kind="nav" icon="layers" tint="violet" label="Your routines" sub="Saved lists of exercises to start a workout from" onPress={() => router.push('/routines')} />
       </Card>
 
       <Caps header style={styles.groupLabel}>This phone</Caps>
