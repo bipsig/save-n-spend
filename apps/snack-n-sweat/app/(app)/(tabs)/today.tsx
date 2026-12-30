@@ -19,7 +19,8 @@ import SectionHeader from '@/components/ui/SectionHeader'
 import StatTile from '@/components/ui/StatTile'
 import GetStarted from '@/components/today/GetStarted'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
-import type { DayReply, MeReply, Page, Workout } from '@snack-n-sweat/types'
+import WeekCard from '@/components/today/WeekCard'
+import type { DayReply, MeReply, Page, WeekReview, Workout } from '@snack-n-sweat/types'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
@@ -28,7 +29,9 @@ import { buildSteps, progressOf, showsGetStarted } from '@/lib/onboarding'
 import { failedItems, failedLine, isPending, ringNote, withQueued } from '@/lib/pendingDay'
 import { loadTables } from '@/lib/tables'
 import { refetchIfStale, useApiQuery } from '@/lib/query/useApiQuery'
-import { glassesWord, mealsInOrder, ringShare, waterBars, withoutPending } from '@/lib/today'
+import { todayIn } from '@/lib/days'
+import { glassesWord, mealsInOrder, noteStack, ringShare, waterBars, withoutPending } from '@/lib/today'
+import { showsWeekCard, waitingInWeek, weekPath, weekToAsk } from '@/lib/weekReview'
 import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
 import { usePendingDeletes } from '@/store/pendingDeletes'
@@ -89,6 +92,15 @@ export default function Today() {
   const hidden = useSeen((s) => s.getStartedHidden)
   const progress = me?.firstSteps ? progressOf(buildSteps({ goals: me.user.goals, firstSteps: me.firstSteps, queued: outbox })) : null
   const showGetStarted = !!progress && showsGetStarted({ hidden, seenReady, allDone: progress.allDone })
+  // The weekly review (SNW-66): last week, from Monday until × or the next Monday. Asked by its
+  // Monday, so a saved copy is always of the week it names; with none, offline shows no card.
+  const today = todayIn(timeZone)
+  const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : null
+  const weekHidden = useSeen((s) => s.weekCardHidden)
+  const weekStart = seenReady ? weekToAsk({ today, hiddenWeek: weekHidden, sinceDay }) : null
+  const { data: week } = useApiQuery<WeekReview>(weekStart ? weekPath(weekStart) : null)
+  const showWeek = !!weekStart && showsWeekCard({ reply: week, hiddenWeek: weekHidden, sinceDay })
+  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: false })
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
 
@@ -185,23 +197,43 @@ export default function Today() {
             </StatTile>
           </View>
 
-          {failed.length > 0 && (
-            <PressableScale onPress={() => setFailedOpen(true)} scaleTo={0.98} accessibilityRole="button" accessibilityHint="Shows each one with what went wrong">
-              <Card style={styles.failed}>
-                <Icon name="warning" size={16} containerSize={30} containerRadius={9} container="square" gradient="amber" />
-                <AppText size="sm" weight="bold" style={styles.flex}>{failedLine(failed.length)}</AppText>
-                <Icon name="chevronRight" size={18} color="inkDim" />
-              </Card>
-            </PressableScale>
-          )}
-
-          {showGetStarted && progress && (
-            <GetStarted
-              progress={progress}
-              onStepPress={paused ? undefined : (step) => router.push(step.route)}
-              onHide={() => useSeen.getState().hideGetStarted()}
-            />
-          )}
+          {stack.map((note) => {
+            switch (note) {
+              case 'failed':
+                return (
+                  <PressableScale key={note} onPress={() => setFailedOpen(true)} scaleTo={0.98} accessibilityRole="button" accessibilityHint="Shows each one with what went wrong">
+                    <Card style={styles.failed}>
+                      <Icon name="warning" size={16} containerSize={30} containerRadius={9} container="square" gradient="amber" />
+                      <AppText size="sm" weight="bold" style={styles.flex}>{failedLine(failed.length)}</AppText>
+                      <Icon name="chevronRight" size={18} color="inkDim" />
+                    </Card>
+                  </PressableScale>
+                )
+              case 'weekly':
+                return week ? (
+                  <WeekCard
+                    key={note}
+                    review={week}
+                    today={today}
+                    masked={masked}
+                    waiting={waitingInWeek(outbox, week, timeZone)}
+                    onOpen={() => router.push({ pathname: '/week-review', params: { start: week.week.start } })}
+                    onHide={() => useSeen.getState().hideWeekCard(week.week.start)}
+                  />
+                ) : null
+              case 'getStarted':
+                return progress ? (
+                  <GetStarted
+                    key={note}
+                    progress={progress}
+                    onStepPress={paused ? undefined : (step) => router.push(step.route)}
+                    onHide={() => useSeen.getState().hideGetStarted()}
+                  />
+                ) : null
+              default:
+                return null
+            }
+          })}
 
           <SectionHeader label="Meals today" detail={meals.length > 0 ? 'Estimates' : undefined} />
           {meals.length === 0 ? (
