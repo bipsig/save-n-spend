@@ -73,7 +73,7 @@ test("Hide is kept per account on this phone", async () => {
   assert.deepEqual([useSeen.getState().userId, useSeen.getState().getStartedHidden], ["a1", false]);
   useSeen.getState().hideGetStarted();
   await settle();
-  assert.equal(keychain.get(seenKey("a1")), JSON.stringify({ getStartedHidden: true }));
+  assert.deepEqual(JSON.parse(keychain.get(seenKey("a1"))!), { getStartedHidden: true, weekCardHidden: null });
 
   await useSeen.getState().hydrate("b2");
   assert.deepEqual([useSeen.getState().userId, useSeen.getState().getStartedHidden], ["b2", false], "another account still sees it");
