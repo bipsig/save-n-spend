@@ -1,15 +1,19 @@
 import { before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
+import http from "http";
+import zlib from "zlib";
 import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import { client, type TestUser, useTestApi } from "../harness";
+import { foodTable } from "../../src/data/foodTable";
 import { TABLE_VERSION } from "../../src/scripts/buildFoods";
 import { CONSENT_MESSAGE } from "../../src/middleware/requireConsent";
 import { MESSAGES } from "../../src/utils/messages";
 
 const api = useTestApi();
-const ETAG = `"foods-v${TABLE_VERSION}"`;
+let ETAG = "";
+before(async () => { ETAG = (await foodTable()).etag; });
 const secret = () => process.env.SNW_JWT_SECRET!;
 
 describe("GET /foods", () => {
@@ -23,7 +27,8 @@ describe("GET /foods", () => {
         assert.equal(r.headers.get("cache-control"), "private, max-age=86400");
         assert.match(r.headers.get("content-type") ?? "", /^application\/json/);
         assert.deepEqual([r.json.success, r.json.statusCode], [true, 200]);
-        assert.deepEqual(Object.keys(r.json.data).sort(), ["aliases", "foods", "portions", "version"]);
+        assert.deepEqual(Object.keys(r.json.data).sort(), ["aliases", "foods", "nutrients", "portions", "version"]);
+        assert.equal(r.json.data.nutrients.length, r.json.data.foods[0].n.length);
         assert.equal(r.json.data.version, TABLE_VERSION);
         assert.ok(r.json.data.foods.length > 5000);
         assert.deepEqual(r.json.data.aliases.chai, ["recipe:masala-chai"]);
@@ -54,6 +59,42 @@ describe("GET /foods", () => {
         assert.equal(fresh.status, 304);
         const other = await api.user("foods-other");
         assert.equal((await other.send("GET", "/foods")).status, 200);
+    });
+});
+
+/** A raw GET, so the reply's bytes are read as sent (fetch would unzip them). */
+const raw = (url: string, headers: Record<string, string>): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> =>
+    new Promise((resolve, reject) => {
+        http.get(url, { headers }, (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c: Buffer) => chunks.push(c));
+            res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+        }).on("error", reject);
+    });
+
+describe("GET /foods gzip", () => {
+    it("sends gzip that decodes to the same table when the phone accepts it, plain JSON when not, and 304 only on this content's ETag", async () => {
+        const u = await api.user("foods-gzip");
+        const url = `${api.base}/snw/api/v1/foods`;
+        const auth = { Authorization: `Bearer ${u.accessToken}` };
+        const zipped = await raw(url, { ...auth, "Accept-Encoding": "gzip, deflate, br" });
+        assert.equal(zipped.status, 200);
+        assert.equal(zipped.headers["content-encoding"], "gzip");
+        assert.match(String(zipped.headers.vary), /Accept-Encoding/);
+        const plain = await raw(url, { ...auth, "Accept-Encoding": "identity" });
+        assert.equal(plain.status, 200);
+        assert.equal(plain.headers["content-encoding"], undefined);
+        assert.ok(zipped.body.length * 4 < plain.body.length, `${zipped.body.length} B gzipped of ${plain.body.length} B`);
+        assert.equal(zlib.gunzipSync(zipped.body).toString("utf8"), plain.body.toString("utf8"));
+        assert.equal(JSON.parse(plain.body.toString("utf8")).data.version, 2);
+        const etag = `"foods-v2-${createHash("sha256").update(plain.body).digest("hex").slice(0, 16)}"`;
+        assert.deepEqual([zipped.headers.etag, plain.headers.etag], [etag, etag], "the ETag is a hash of the table as served");
+        const fresh = await raw(url, { ...auth, "Accept-Encoding": "gzip", "If-None-Match": etag });
+        assert.deepEqual([fresh.status, fresh.body.length, fresh.headers.etag], [304, 0, etag]);
+        for (const held of ['"foods-v1"', '"foods-v2"', '"foods-v2-0000000000000000"']) {
+            const r = await raw(url, { ...auth, "Accept-Encoding": "gzip", "If-None-Match": held });
+            assert.equal(r.status, 200, `a phone holding ${held} gets this table`);
+        }
     });
 });
 

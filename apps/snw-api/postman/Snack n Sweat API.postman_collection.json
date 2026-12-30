@@ -749,6 +749,29 @@
               ]
             }
           }
+        },
+        {
+          "name": "Nutrients by day",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/nutrients/days?from=2026-12-01&to=2026-12-31",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "nutrients",
+                "days"
+              ],
+              "query": [
+                { "key": "from", "value": "2026-12-01" },
+                { "key": "to", "value": "2026-12-31" }
+              ]
+            }
+          }
         }
       ]
     },

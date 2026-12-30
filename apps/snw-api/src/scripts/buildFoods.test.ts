@@ -1,18 +1,21 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
-import { TABLE_FILE, buildTable, checkTable, diffTables, readHandMade, serializeTable, type BuildInput, type FoodsFile } from "./buildFoods";
+import { NUTRIENTS } from "../data/nutrients";
+import { TABLE_FILE, TABLE_VERSION, buildTable, checkTable, diffTables, kcalChanges, readHandMade, recipeGaps, serializeTable, type BuildInput, type FoodsFile } from "./buildFoods";
 
 // A few rows in the bulk files' own shape, enough to drive every rule of the build.
-const usda = (fdcId: number, description: string, kcal: number | null, portions: { portionDescription: string; gramWeight: number }[] = []) => ({
+const SUG = NUTRIENTS.findIndex((x) => x.key === "sug");
+const H2O = NUTRIENTS.findIndex((x) => x.key === "h2o");
+
+// Every tracked nutrient at 1 per 100 g unless `without` names it, protein at 10.04, water at 10.
+const usda = (fdcId: number, description: string, kcal: number | null, portions: { portionDescription: string; gramWeight: number }[] = [], without: string[] = []) => ({
     fdcId,
     description,
     publicationDate: "10/31/2024",
     foodNutrients: [
         ...(kcal === null ? [] : [{ nutrient: { number: "208" }, amount: kcal }]),
-        { nutrient: { number: "203" }, amount: 10.04 },
-        { nutrient: { number: "205" }, amount: 50 },
-        { nutrient: { number: "204" }, amount: 5 },
+        ...NUTRIENTS.filter((x) => !without.includes(x.key)).map((x) => ({ nutrient: { number: x.fdc }, amount: x.key === "prot" ? 10.04 : x.key === "h2o" ? 10 : 1 })),
     ],
     foodPortions: portions,
 });
@@ -39,6 +42,7 @@ const input = (over: Partial<BuildInput> = {}): BuildInput => ({
     aliases: { roti: ["fdc:1"], chai: ["fdc:2"] },
     portions: { units: { katori: 150 }, foods: { "fdc:1": { piece: 40 }, "fdc:2": { cup: 150 } } },
     recipes: [{ id: "recipe:roti-home", name: "home roti", ingredients: [{ food: "fdc:10", g: 60 }], cookedYieldG: 80 }],
+    fills: {},
     ...over,
 });
 
@@ -61,7 +65,7 @@ describe("buildTable", () => {
             { unit: "piece", grams: 40 },
         ]);
         assert.deepEqual(tea.portions, [{ unit: "cup", grams: 150 }]);
-        assert.deepEqual([roti.kcal100, roti.p100, roti.source], [299, 10, "usda"]);
+        assert.deepEqual([roti.kcal100, roti.n[0], roti.source], [299, 10, "usda"]);
     });
 
     it("computes a recipe's figure from its ingredients and yield, and makes its name an alias", () => {
@@ -94,6 +98,87 @@ describe("buildTable", () => {
     });
 });
 
+describe("nutrients in the v2 table", () => {
+    it("writes version 2, a header naming every place in n, and one value per nutrient for every food", () => {
+        const { table, problems } = buildTable(input());
+        assert.deepEqual(problems, []);
+        assert.equal(table.version, 2);
+        assert.deepEqual(table.nutrients?.map((x) => x.key), NUTRIENTS.map((x) => x.key));
+        for (const f of table.foods) assert.equal(f.n.length, NUTRIENTS.length, f.id);
+        assert.equal(table.foods[0].n[0], 10, "3 significant figures");
+        assert.ok(!("p100" in table.foods[0]));
+    });
+
+    it("works a recipe's nutrients out like its kcal, and its water from the cooked yield", () => {
+        const recipe = buildTable(input()).table.foods.find((f) => f.id === "recipe:roti-home")!;
+        // 60 g at 1 per 100 g cooks to 80 g: 0.6 ÷ 80 × 100.
+        assert.equal(recipe.n[SUG], 0.75);
+        // 6 g of water in 60 g of flour, 20 g taken up in cooking: 26 ÷ 80 × 100.
+        assert.equal(recipe.n[H2O], 32.5);
+    });
+
+    it("leaves a recipe's nutrient null when an ingredient lacks it, and a value fill or a from fill closes it", () => {
+        const lacking = input({ sr: { file: "sr.json", foods: [usda(10, "Wheat flour, whole-grain", 340, [], ["sug"]), usda(20, "Other flour", 350)] } });
+        const gap = buildTable(lacking).table;
+        assert.equal(gap.foods.find((f) => f.id === "fdc:10")!.n[SUG], null);
+        assert.equal(gap.foods.find((f) => f.id === "recipe:roti-home")!.n[SUG], null);
+        assert.deepEqual(recipeGaps(gap), ["recipe:roti-home lacks sug"]);
+
+        const byValue = buildTable({ ...lacking, fills: { "fdc:10": { sug: { v: 0, why: "test" } } } });
+        assert.deepEqual(byValue.problems, []);
+        assert.equal(byValue.table.foods.find((f) => f.id === "recipe:roti-home")!.n[SUG], 0);
+
+        // fdc:20 isn't used by any hand-made file, so it's not in the table, and a fill may still read it.
+        const byFood = buildTable({ ...lacking, fills: { "fdc:10": { sug: { from: "fdc:20", why: "test" } } } });
+        assert.deepEqual(byFood.problems, []);
+        assert.ok(!byFood.table.foods.some((f) => f.id === "fdc:20"));
+        assert.equal(byFood.table.foods.find((f) => f.id === "fdc:10")!.n[SUG], 1);
+        assert.deepEqual(recipeGaps(byFood.table), []);
+    });
+
+    it("fails the build for a fill naming a missing food, a nutrient USDA has, no reason, or both v and from", () => {
+        const lacking = input({ sr: { file: "sr.json", foods: [usda(10, "Wheat flour, whole-grain", 340, [], ["sug", "caf"]), usda(21, "No sugars either", 300, [], ["sug"])] } });
+        const { problems } = buildTable({
+            ...lacking,
+            fills: {
+                "fdc:999": { sug: { v: 0, why: "x" } },
+                "fdc:10": { sug: { from: "fdc:12345", why: "x" }, caf: { v: 0, from: "fdc:21", why: "x" }, fat: { v: 1, why: "x" }, zzz: { v: 0, why: "x" } },
+                "fdc:1": { sug: { v: 0, why: " " } },
+            },
+        });
+        assert.deepEqual(problems.sort(), [
+            'nutrientFills.json: fdc:1 sug needs a "why"',
+            "nutrientFills.json: fdc:10 caf needs either \"v\" or \"from\"",
+            "nutrientFills.json: fdc:10 fat is already 1 in USDA's figures, so the fill should go",
+            "nutrientFills.json: fdc:10 sug takes from fdc:12345, which is not a USDA food",
+            "nutrientFills.json: fdc:10 zzz is not a tracked nutrient",
+            "nutrientFills.json: fdc:999 is not a USDA food in the table",
+        ]);
+        const fromLacking = buildTable({ ...lacking, fills: { "fdc:10": { sug: { from: "fdc:21", why: "x" } } } });
+        assert.deepEqual(fromLacking.problems, ["nutrientFills.json: fdc:10 sug takes from fdc:21, which lacks it too"]);
+    });
+
+    it("refuses a value past its nutrient's ceiling, a wrong n length and a recipe whose nutrients don't match", () => {
+        const { table } = buildTable(input());
+        const bad: FoodsFile = JSON.parse(JSON.stringify(table));
+        bad.foods[0].n[NUTRIENTS.findIndex((x) => x.key === "na")] = 40_001;
+        bad.foods[1].n = bad.foods[1].n.slice(1);
+        bad.foods[3].n[SUG] = 9;
+        assert.deepEqual(checkTable(bad), [
+            "fdc:1 has na 40001 mg per 100 g, outside 0 to 40000",
+            `fdc:2 has ${NUTRIENTS.length - 1} nutrients, expected ${NUTRIENTS.length}`,
+            "recipe:roti-home nutrients don't match its ingredients",
+        ]);
+    });
+
+    it("fails on a kcal per 100 g that differs from the table before", () => {
+        const { table } = buildTable(input());
+        assert.deepEqual(kcalChanges({ foods: table.foods.map((f) => ({ id: f.id, kcal100: f.kcal100 })) }, table), []);
+        const before = { foods: [{ id: "fdc:1", kcal100: 298 }, { id: "fdc:gone", kcal100: 1 }] };
+        assert.deepEqual(kcalChanges(before, table), ["fdc:1 kcal per 100 g changed 298→299; phones on the older table would disagree (--allow-kcal-change)"]);
+    });
+});
+
 describe("checkTable", () => {
     it("flags kcal out of range, a duplicate name and a recipe whose figure doesn't match its ingredients", () => {
         const { table } = buildTable(input());
@@ -110,9 +195,29 @@ describe("checkTable", () => {
 
     it("passes the checked-in table and its hand-made files", () => {
         const table = JSON.parse(fs.readFileSync(TABLE_FILE, "utf8")) as FoodsFile;
+        assert.equal(table.version, TABLE_VERSION);
         assert.deepEqual(checkTable(table, readHandMade().recipes), []);
+        // The reviewed fills close every recipe gap but the pickle's fat types (fenugreek has no figure).
+        assert.deepEqual(recipeGaps(table), ["recipe:mango-pickle lacks mufa, pufa"]);
         assert.ok(table.foods.length > 5000);
         for (const [key, ids] of Object.entries(readHandMade().aliases)) assert.deepEqual(table.aliases[key], ids, key);
+        assert.deepEqual(table.aliases.salt, ["fdc:173468"]);
+    });
+
+    it("salts the savoury recipes, so their sodium is near USDA's own cooked dishes, and leaves the sweet ones unsalted", () => {
+        const table = JSON.parse(fs.readFileSync(TABLE_FILE, "utf8")) as FoodsFile;
+        const na = NUTRIENTS.findIndex((x) => x.key === "na");
+        const sodium = (id: string) => table.foods.find((f) => f.id === id)!.n[na] as number;
+        const salted = (id: string) => readHandMade().recipes.find((r) => r.id === id)!.ingredients.some((i) => i.food === "fdc:173468");
+        // Chickpeas and kidney beans from dried, fat added: 222 and 218 mg (FNDDS).
+        for (const id of ["recipe:chole", "recipe:rajma", "recipe:dal-makhani", "recipe:poha", "recipe:bhindi-masala"]) {
+            assert.ok(salted(id), id);
+            assert.ok(sodium(id) >= 150 && sodium(id) <= 600, `${id} ${sodium(id)} mg`);
+        }
+        assert.ok(sodium("recipe:mango-pickle") >= 900, "an achar is at least as salty as a brined pickle (957 mg)");
+        for (const id of ["recipe:kheer", "recipe:gulab-jamun", "recipe:suji-halwa", "recipe:sweet-lassi", "recipe:masala-chai", "recipe:filter-coffee"]) {
+            assert.ok(!salted(id), id);
+        }
     });
 });
 

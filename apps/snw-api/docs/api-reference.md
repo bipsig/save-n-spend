@@ -68,10 +68,11 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 |---|---|---|---|
 | GET `/status` | (no auth) | `{ available, currentNotice }` | Outside the gate: `available: false` while the database is closed. |
 | PUT `/goals` (I) | `{ kcalTarget, workoutsPerWeek, targetWeightG, waterGlasses }`, each a number or null | `{ goals }` | All four are sent. kcal 1,000–5,000 in steps of 50; workouts 0–14; target 20,000–400,000 g; water 0–20. |
-| GET `/day` | `?date` (default today) | `DayReply` | Eaten vs target; burned beside it (never taken off); that day's meals; workouts today and Monday–Sunday vs the goal; latest weight and its 30-day change; water; streak. |
+| GET `/day` | `?date` (default today) | `DayReply` | Eaten vs target; burned beside it (never taken off); that day's meals; workouts today and Monday–Sunday vs the goal; latest weight and its 30-day change; water; streak; `nutrients: { n, miss, meals, trackedMeals, targets }` (see Nutrients). |
+| GET `/nutrients/days` | `?from&to` (day keys, inclusive, at most 366 days) | `{ days: [{ day, n, miss, meals, untrackedMeals }], targets }` | Only days with a meal, oldest first, each worked out as GET `/day` works out its `nutrients`, in one aggregation. `targets` is `{}` until nutrient targets ship (batch 3). |
 | GET `/meals` | `?from&to&page&limit` | `Page<Meal>` | Newest first. |
-| POST `/meals` (I) | `{ clientId, eatenAt, slot, text?, parser, items, usualMealId? }` | 201 `{ meal }` | Server works out `day` and `kcal`. 1–20 items; ≤ 5,000 kcal an item, ≤ 10,000 a meal; text ≤ 300; `eatenAt` ≤ a day ahead; 50 a day. `usualMealId` counts a use. |
-| PATCH `/meals/:id` (I) | any POST field except `clientId`, `usualMealId` | `{ meal }` | Day and total worked out again. |
+| POST `/meals` (I) | `{ clientId, eatenAt, slot, text?, parser, items, usualMealId? }` | 201 `{ meal }` | Server works out `day` and `kcal`. 1–20 items; ≤ 5,000 kcal an item, ≤ 10,000 a meal; text ≤ 300; `eatenAt` ≤ a day ahead; 50 a day. `usualMealId` counts a use. Nutrients are worked out and stored on the items and the meal; an item or meal that sends `nutrients` is 400. |
+| PATCH `/meals/:id` (I) | any POST field except `clientId`, `usualMealId` | `{ meal }` | Day and total worked out again; nutrients too when `items` is sent, kept as they were when not. |
 | DELETE `/meals/:id` | | 204 | |
 | GET `/usual-meals` | | `{ items }` | Most recently used first. |
 | POST `/usual-meals` (I) | `{ name, items }` or `{ name?, fromMealId }` | 201 `{ usualMeal }` | 30 at most. |
@@ -88,8 +89,8 @@ Access token: a JWT (HS256, `SNW_JWT_SECRET`, `aud: "snack-n-sweat"`, `sub` = us
 | PUT `/weights/:day` (I) | `{ weightG }` (20,000–400,000) | `{ weight }` | One a day; at most a day ahead. |
 | DELETE `/weights/:day` | | 204 | |
 | PUT `/water/:day` (I) | `{ glasses }` (0–40) | `{ day, glasses }` | |
-| GET `/foods` | `If-None-Match` | `FoodTable` | The food table. `ETag: "foods-v1"`, `Cache-Control: private, max-age=86400`; 304 when unchanged. Signed in and behind the current notice, like every data route. |
-| GET `/export` | `?format=json\|csv` | a file | JSON: `{ app: "snack-n-sweat", version: 1 }` first (since batch 4, so a restore can tell the file apart; additive, an older reader ignores both), then `ExportFile`, plus `reports` (each report's kind, title, description, status, fixed in, reply, sent and replied times; never restored). CSV: meals (one row per item), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
+| GET `/foods` | `If-None-Match`, `Accept-Encoding` | `FoodTable` | The food table, v2: a `nutrients` header and each food's `n` (per 100 g, in header order, null = not known). `ETag: "foods-v2-<hash>"` (the first 16 hex of the served body's SHA-256, so a fix inside v2 reaches phones that hold v2), `Cache-Control: private, max-age=86400`, `Vary: Accept-Encoding`; gzipped (about 390 KB of 1.9 MB) when `Accept-Encoding` names gzip; 304 when unchanged. Signed in and behind the current notice, like every data route. |
+| GET `/export` | `?format=json\|csv` | a file | JSON: `{ app: "snack-n-sweat", version: 1 }` first (since batch 4, so a restore can tell the file apart; additive, an older reader ignores both), then `ExportFile`, plus `reports` (each report's kind, title, description, status, fixed in, reply, sent and replied times; never restored). JSON ends with `nutrients` (key, name, unit, tier of each) and `nutrientsNote`; each meal carries its `nutrients` total; items carry none (their food and grams give them again), which keeps a heavy year (1,460 meals of 3 items) at about 1.4 MB instead of 3 MB. CSV: meals (one row per item, with a column per nutrient in its shown unit, blank when not tracked, and `nutrients_not_tracked` with the reason), workouts, weights. No ids, hashes or sessions. Never from the app's offline cache. |
 | GET `/export/report` | `?from&to` (day keys, inclusive, at most 366 days) `&meals=0\|1` | `{ range, goals, streakDays, days: [{ day, eatenKcal, burnedKcal, workouts, waterGlasses, weightG }], meals? }` | The PDF's figures (SNW-60), in the envelope, `Cache-Control: no-store`. Every day of the range, oldest first, worked out as GET `/day` works out that day: `eatenKcal` = the day's meals, `burnedKcal` = the sum of the estimates (null when no workout that day has one), `workouts` = all that day, `waterGlasses` and `weightG` = that day's own entry or null. `goals` are today's (goals aren't kept per day). `meals=1` adds each meal `{ day, eatenAt, slot, text, kcal, items: [{ name, qty, unit, kcal }] }`. Same chain and hourly allowance as GET `/export`; open while a newer notice waits. |
 
 ## Restore from a file
@@ -125,6 +126,15 @@ Every `/triage` route is `protect → requireTriage`: an account not in `SNW_TRI
 
 `Report`: `{ _id, ref, kind, title, body, screen, context, followsUp, crashRef, status: received|looking|fixed|wontDo, fixedIn, reply, repliedAt, statusChangedAt, createdAt }`, never `userId` or `ticket`. `TriageReport` adds `reporter` and `ticket`.
 
+## Nutrients
+
+SNW-67. 33 nutrients besides kcal (`src/data/nutrients.ts`), stored as integers in 1/1000 of each unit (12.3 g protein is 12300). A key that's absent is not known, never 0. The phone sends none: on every save, edit with items and restore, the server works each item out from `foods.v2.json` (loaded on the first meal write or GET `/foods`):
+
+- `usda` or `recipe` with a `foodId` in the table and `kcal` within 1 of the table's for its grams: each known value × grams ÷ 100.
+- kcal further off: `untracked: "edited"`. A rough guess: `"guess"`. A food not in the table, or an own figure (until own figures carry nutrients): `"noFigures"`.
+
+The meal stores the sum of what its items know, `miss` (per nutrient, how many items lack it) and the table version. Figures are pinned when saved. A meal saved before nutrients has `nutrients: null`; saving it again with its items tracks it. A meal whose items carry no nutrients reads the same way, whatever its own figures say: a server from before nutrients that edits the items leaves the meal's total behind. A day's `miss` counts meals lacking a nutrient fully or partly, so a figure with a `miss` reads "at least". A restored file's nutrients are never read.
+
 ## Calories burned
 
 kcal = MET × kg × hours, rounded to the nearest 10. MET comes from one 2024 Adult Compendium activity per kind, sport and effort (`src/data/activities.v1.json`). The weight is the latest entry on or before the workout's day; with none there is no estimate. The estimate is stored with the workout, so a later weight doesn't change it; editing the workout works it out again.
@@ -137,4 +147,5 @@ kcal = MET × kg × hours, rounded to the nearest 10. MET comes from one 2024 Ad
 | `npm test` | All tests, on an in-memory replica set, `snack-n-sweat-test-*` databases |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | `dist/` for the host (`noEmitOnError`) |
+| `npm run foods -- --fndds <surveyDownload.json> --sr <sr_legacy.json>` | Builds `src/data/foods.v2.json` from the USDA downloads (never checked in) and the hand-made files, `nutrientFills.json` included. Fails on any check, including a kcal per 100 g that differs from the table before. `-- --check` checks the checked-in table only. |
 | `npm run seed` | Dry run; `-- --write` writes `demo@snack-n-sweat.test`. Refuses production. |

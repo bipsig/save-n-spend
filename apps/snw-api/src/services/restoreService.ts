@@ -16,6 +16,7 @@ import { MESSAGES } from "../utils/messages";
 import { addDays, dayKeyInZone } from "../utils/timezone";
 import { activityFor, burnedKcal } from "./activities";
 import { EXPORT_APP, EXPORT_VERSION } from "./exportService";
+import { withNutrients } from "./mealService";
 
 // Restore from a file (SNW-56, ruling Q11): adds what the account lacks and never changes what it
 // has. Meals and workouts by clientId, weights and water by day, usual meals by name, your figures
@@ -185,11 +186,15 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
     const neverSetGoals = !g || [g.kcalTarget, g.workoutsPerWeek, g.targetWeightG, g.waterGlasses].every((v) => v === null || v === undefined);
     const goals = neverSetGoals && parsed.goals && Object.values(parsed.goals).some((v) => v !== null) ? parsed.goals : null;
 
+    // Nutrients as a normal save works them out; any the file carries were never read (`pick`).
+    const mealNutrients = await Promise.all(addMeals.map((m) => withNutrients(m.items)));
+
     await inTransaction(async (session) => {
         const opts = { session, ordered: true } as const;
         if (addMeals.length) {
             await MealModel.insertMany(addMeals.map((m, i) => ({
-                userId, day: mealDays[i], eatenAt: m.eatenAt, slot: m.slot, text: m.text ?? null, parser: m.parser, items: m.items, kcal: total(m.items), clientId: m.clientId,
+                userId, day: mealDays[i], eatenAt: m.eatenAt, slot: m.slot, text: m.text ?? null, parser: m.parser,
+                items: mealNutrients[i].items, kcal: total(m.items), nutrients: mealNutrients[i].nutrients, clientId: m.clientId,
             })), opts);
         }
         if (addWorkouts.length) {

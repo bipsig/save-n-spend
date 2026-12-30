@@ -91,6 +91,29 @@ export type WorkoutKind = 'walk' | 'run' | 'cycle' | 'gym' | 'yoga' | 'swim' | '
 export type Sport = 'badminton' | 'cricket' | 'football' | 'tennis' | 'table_tennis' | 'basketball' | 'volleyball';
 export type Effort = 'easy' | 'moderate' | 'hard';
 
+/** The 33 tracked nutrients besides kcal (SNW-67), in the food table's `n` order. */
+export type NutrientKey =
+  | 'prot' | 'carb' | 'fat' | 'fib' | 'sug' | 'sat' | 'na' | 'chol'
+  | 'mufa' | 'pufa' | 'ca' | 'fe' | 'mg' | 'p' | 'k' | 'zn' | 'cu' | 'se'
+  | 'va' | 'vc' | 'vd' | 've' | 'vk' | 'b1' | 'b2' | 'b3' | 'b6' | 'fol' | 'b12' | 'chln'
+  | 'caf' | 'alc' | 'h2o';
+export type NutrientUnit = 'g' | 'mg' | 'µg';
+/** Values in 1/1000 of the nutrient's unit (12.3 g protein is 12300). A key that's absent is not known, never 0. */
+export type Nutrients = Partial<Record<NutrientKey, number>>;
+/** Per nutrient, how many items (on a meal) or meals (on a day) lack it fully or partly. Absent = none. */
+export type NutrientMiss = Partial<Record<NutrientKey, number>>;
+/** Why an item has no nutrients: kcal typed by hand, the model's rough guess, or no figures for its food. */
+export type NutrientUntracked = 'edited' | 'guess' | 'noFigures';
+export interface NutrientInfo {
+  key: NutrientKey;
+  name: string;
+  unit: NutrientUnit;
+  /** 1 Main, 2 Vitamins, minerals and more. */
+  tier: 1 | 2;
+  /** Decimals to show in the unit. */
+  digits: number;
+}
+
 export interface Consent {
   givenAt: IsoDateTime;
   noticeVersion: number;
@@ -228,6 +251,17 @@ export interface MealItem {
   unit: string;
   grams: number;
   kcal: number;
+  /** Worked out by the server when the meal is saved; never sent. Null on a meal saved before nutrients. */
+  nutrients?: { n?: Nutrients; untracked?: NutrientUntracked } | null;
+}
+
+/** An item as the phone sends it: the server refuses `nutrients` (400). */
+export type MealItemBody = Omit<MealItem, 'nutrients'>;
+
+/** A meal's nutrients: the sum of its items' known values, and per nutrient how many items lack it. */
+export interface MealNutrients {
+  n: Nutrients;
+  miss: NutrientMiss;
 }
 
 export interface Meal {
@@ -243,6 +277,8 @@ export interface Meal {
   items: MealItem[];
   /** The sum of the items, worked out by the server. */
   kcal: number;
+  /** Worked out by the server. Null (or absent, from a server before nutrients) means not tracked. */
+  nutrients?: MealNutrients | null;
   clientId: string;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
@@ -256,7 +292,7 @@ export interface MealBody {
   slot: Slot;
   text?: string | null;
   parser: MealParser;
-  items: MealItem[];
+  items: MealItemBody[];
   /** When logged from a usual meal: counts a use of it. */
   usualMealId?: Id;
 }
@@ -291,7 +327,7 @@ export interface ListReply<T> {
 }
 
 /** POST /usual-meals (I) → 201 UsualMealReply. Either items, or a logged meal to copy. */
-export type UsualMealBody = { name: string; items: MealItem[] } | { name?: string; fromMealId: Id };
+export type UsualMealBody = { name: string; items: MealItemBody[] } | { name?: string; fromMealId: Id };
 export interface UsualMealReply {
   usualMeal: UsualMeal;
 }
@@ -423,6 +459,33 @@ export interface DayReply {
   water: { glasses: number; goal: number | null };
   /** Days in a row, ending `date` (or the day before when `date` has nothing yet), with any meal. */
   streakDays: number;
+  /** Absent from a server before nutrients. */
+  nutrients?: DayNutrients;
+}
+
+/**
+ * A day's nutrients. `n` sums the meals' known values; `miss` counts, per nutrient, the meals
+ * that lack it fully or partly (a meal from before nutrients lacks every one), so a figure with
+ * a `miss` reads "at least". `trackedMeals` counts the meals with at least one known nutrient.
+ */
+export interface DayNutrients {
+  n: Nutrients;
+  miss: NutrientMiss;
+  meals: number;
+  trackedMeals: number;
+  /** The user's daily targets, in 1/1000 units; an absent key has none. */
+  targets: Nutrients;
+}
+
+/** GET /nutrients/days?from&to (DayKeys, inclusive, at most 366 days) → 200 NutrientDaysReply. */
+export interface NutrientDaysQuery {
+  from: DayKey;
+  to: DayKey;
+}
+export interface NutrientDaysReply {
+  /** Only days with a meal, oldest first. `untrackedMeals` counts meals with no known nutrient. */
+  days: { day: DayKey; n: Nutrients; miss: NutrientMiss; meals: number; untrackedMeals: number }[];
+  targets: Nutrients;
 }
 
 // Tables (ETag; send `If-None-Match`, a 304 has no body)
@@ -437,18 +500,25 @@ export interface Food {
   id: string;
   name: string;
   kcal100: number;
-  p100: number | null;
-  c100: number | null;
-  f100: number | null;
+  /** Per 100 g in each nutrient's unit, in `FoodTable.nutrients` order; null = not known. Absent in a v1 table. */
+  n?: (number | null)[];
+  /** v1 tables only. @deprecated read `n`. */
+  p100?: number | null;
+  /** v1 tables only. @deprecated read `n`. */
+  c100?: number | null;
+  /** v1 tables only. @deprecated read `n`. */
+  f100?: number | null;
   portions: FoodPortion[];
   source: 'usda' | 'recipe';
   /** Recipes only: what the figure is based on. */
   recipe?: { ingredients: { food: string; g: number }[]; cookedYieldG: number; note: string | null };
 }
 
-/** GET /foods → 200 ApiOk<FoodTable>, `ETag: "foods-v<version>"`. */
+/** GET /foods → 200 ApiOk<FoodTable>, `ETag: "foods-v<version>"`, gzipped when `Accept-Encoding` names gzip. */
 export interface FoodTable {
   version: number;
+  /** What each place in a food's `n` holds (from v2). */
+  nutrients?: NutrientInfo[];
   foods: Food[];
   /** Alias → food ids (more than one for a combined dish). */
   aliases: Record<string, string[]>;
@@ -489,4 +559,7 @@ export interface ExportFile {
   weights: WeightEntry[];
   water: { day: DayKey; glasses: number }[];
   consentLog: { action: 'given' | 'updated'; noticeVersion: number; at: IsoDateTime }[];
+  /** What the meals' `nutrients` keys mean; values are in 1/1000 of each unit. */
+  nutrients?: Omit<NutrientInfo, 'digits'>[];
+  nutrientsNote?: string;
 }
