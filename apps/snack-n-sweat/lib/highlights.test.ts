@@ -50,7 +50,9 @@ test("a shown highlight's words, VoiceOver sentence, link and look", () => {
   assert.equal(h.label, 'Highlight. 5 days in a row within your daily target. Counted against your current daily target. Opens Progress.')
   assert.deepEqual([h.link, h.icon, h.hidesFigure], [{ view: 'days' }, 'burned', false])
   const masked = hl.shownHighlight(workouts, true)!
-  assert.deepEqual([masked.title, masked.label, masked.hidesFigure], ['Your most workouts in a month: •', 'Highlight. Your most workouts in a month: Hidden. Opens Progress.', true])
+  assert.deepEqual([masked.title, masked.label, masked.hidesFigure], ['Your most workouts in a month: •', 'Highlight. Your most workouts in a month: Hidden.', true], 'a masked row peeks, so it says nothing of Progress')
+  assert.equal(hl.shownHighlight(workouts, false)!.label, 'Highlight. Your most workouts in a month: 14. Opens Progress.')
+  assert.equal(hl.shownHighlight(base, true)!.label, 'Highlight. 5 days in a row within your daily target. Counted against your current daily target. Opens Progress.', 'nothing hidden: it opens Progress')
   assert.equal(hl.shownHighlight(base, true)!.hidesFigure, false, 'a day count hides nothing')
   const unknown = hl.shownHighlight({ ...base, ruleId: 'sleep_run' as never }, false)!
   assert.equal(unknown.icon, 'sparkles', "a newer server's rule still shows")

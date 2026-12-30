@@ -102,12 +102,14 @@ export const shownHighlight = (h: Highlight, masked: boolean): ShownHighlight | 
     ? { label: h.action.label, mealId: h.action.mealId, name: h.action.name }
     : null
   const look: { icon: IconName; tint: ChipTint } = ICONS[h.ruleId] ?? { icon: 'sparkles', tint: 'indigo' }
+  const hidesFigure = masked && Object.values(h.figures).some((f) => MASKS.has(f.kind))
   return {
     key: h.key,
     title,
     body,
-    label: `Highlight. ${spokenTitle}.${spokenBody ? ` ${spokenBody}` : ''}${link ? ' Opens Progress.' : ''}`,
-    hidesFigure: masked && Object.values(h.figures).some((f) => MASKS.has(f.kind)),
+    // A masked row's tap peeks instead (SNW-114), so it says so only when it opens Progress.
+    label: `Highlight. ${spokenTitle}.${spokenBody ? ` ${spokenBody}` : ''}${link && !hidesFigure ? ' Opens Progress.' : ''}`,
+    hidesFigure,
     link,
     action,
     icon: look.icon,
