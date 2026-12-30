@@ -1,20 +1,25 @@
-// Builds src/data/foods.v1.json (design 5.1-5.3) from the USDA FoodData Central bulk JSON files,
-// which are downloaded by hand and never checked in, and the hand-made aliases.json,
-// portions.json and recipes.json beside it.
+// Builds src/data/foods.v2.json (design 5.1-5.3, SNW-67 design 3) from the USDA FoodData Central
+// bulk JSON files, which are downloaded by hand and never checked in, and the hand-made
+// aliases.json, portions.json, recipes.json and nutrientFills.json beside it.
 //
 //   npm run foods -- --fndds <surveyDownload.json> --sr <FoodData_Central_sr_legacy_food_json_2018-04.json>
 //   npm run foods -- --check     checks the checked-in table only and writes nothing
 //
-// A build that fails a check writes nothing.
+// A build that fails a check writes nothing. A food's kcal per 100 g may not change from the
+// table before (`--allow-kcal-change` accepts it): the server tells a hand-edited item by its
+// kcal against the table's, and phones still on the older table must agree with the server.
 
 import fs from "fs";
 import path from "path";
 import type { Food, FoodPortion, FoodTable } from "@snack-n-sweat/types";
 import { normalizeName } from "../data/findFood";
+import { FOOD_TABLE_VERSION } from "../data/foodTable";
+import { NUTRIENTS, nutrientHeader } from "../data/nutrients";
 
-export const TABLE_VERSION = 1;
+export const TABLE_VERSION = FOOD_TABLE_VERSION;
 const DATA = path.join(__dirname, "..", "data");
 export const TABLE_FILE = path.join(DATA, `foods.v${TABLE_VERSION}.json`);
+const PREVIOUS_FILE = path.join(DATA, `foods.v${TABLE_VERSION - 1}.json`);
 
 interface FdcFood {
     fdcId: number;
@@ -49,6 +54,9 @@ export interface PortionsFile {
 
 export type AliasesFile = Record<string, string[]>;
 
+/** Food id → nutrient key → a reviewed value, or another USDA food whose figure stands in. */
+export type FillsFile = Record<string, Record<string, { v?: number; from?: string; why: string }>>;
+
 export interface Source {
     name: "FNDDS" | "SR Legacy";
     file: string;
@@ -57,10 +65,14 @@ export interface Source {
     kept: number;
 }
 
+/** A row as the build writes it: `n` always there, in NUTRIENTS order. */
+export type TableFood = Omit<Food, "n" | "p100" | "c100" | "f100"> & { n: (number | null)[] };
+
 /** The checked-in file: the served FoodTable plus where its rows came from. */
-export interface FoodsFile extends FoodTable {
+export interface FoodsFile extends Omit<FoodTable, "foods"> {
     attribution: string;
     sources: Source[];
+    foods: TableFood[];
 }
 
 export interface BuildInput {
@@ -69,9 +81,12 @@ export interface BuildInput {
     aliases: AliasesFile;
     portions: PortionsFile;
     recipes: Recipe[];
+    fills: FillsFile;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+/** 3 significant figures, as the size check used. */
+const sig3 = (v: number): number => (v === 0 ? 0 : Number(v.toPrecision(3)));
 
 const nutrient = (f: FdcFood, number: string): number | null => {
     const n = f.foodNutrients?.find((x) => x.nutrient?.number === number);
@@ -111,42 +126,79 @@ const portionsOf = (f: FdcFood): FoodPortion[] => {
     return [...out].map(([unit, grams]) => ({ unit, grams }));
 };
 
-const usdaFood = (f: FdcFood): Food | null => {
+const usdaFood = (f: FdcFood): TableFood | null => {
     const kcal = nutrient(f, "208");
     if (kcal === null) return null;
-    const opt = (n: string) => {
-        const v = nutrient(f, n);
-        return v === null ? null : round1(v);
-    };
     return {
         id: `fdc:${f.fdcId}`,
         name: f.description.trim(),
         kcal100: Math.round(kcal),
-        p100: opt("203"),
-        c100: opt("205"),
-        f100: opt("204"),
+        n: NUTRIENTS.map((x) => {
+            const v = nutrient(f, x.fdc);
+            return v === null ? null : sig3(v);
+        }),
         portions: portionsOf(f),
         source: "usda",
     };
 };
 
-/** kcal per 100 g = Σ(ingredient grams × its kcal per gram) ÷ cooked yield × 100. Same for p, c, f. */
-export const recipeFigures = (recipe: Recipe, byId: Map<string, Food>) => {
-    const sum = (pick: (f: Food) => number | null) => {
+/** kcal per 100 g = Σ(ingredient grams × its kcal per gram) ÷ cooked yield × 100. Each nutrient
+ *  the same way, null when any ingredient lacks it. */
+export const recipeFigures = (recipe: Recipe, byId: Map<string, TableFood>) => {
+    const sum = (pick: (f: TableFood) => number | null) => {
         let total = 0;
         for (const { food, g } of recipe.ingredients) {
-            const v = pick(byId.get(food) as Food);
+            const v = pick(byId.get(food) as TableFood);
             if (v === null) return null;
             total += (g * v) / 100;
         }
         return (total / recipe.cookedYieldG) * 100;
     };
     const kcal = sum((f) => f.kcal100) ?? 0;
-    const opt = (pick: (f: Food) => number | null) => {
-        const v = sum(pick);
-        return v === null ? null : round1(v);
+    // Cooking's change in weight is water gained or boiled off (USDA's yield method), so water
+    // alone is not a plain sum. A yield that boils off more water than there was reads below 0,
+    // which the range check refuses.
+    const rawG = recipe.ingredients.reduce((s, i) => s + i.g, 0);
+    const water = (v: number) => v + ((recipe.cookedYieldG - rawG) / recipe.cookedYieldG) * 100;
+    return {
+        kcal100: Math.round(kcal),
+        n: NUTRIENTS.map((x, i) => {
+            const v = sum((f) => f.n[i]);
+            return v === null ? null : sig3(x.key === "h2o" ? water(v) : v);
+        }),
     };
-    return { kcal100: Math.round(kcal), p100: opt((f) => f.p100 ?? null), c100: opt((f) => f.c100 ?? null), f100: opt((f) => f.f100 ?? null) };
+};
+
+/** Fills USDA foods' gaps from nutrientFills.json, in place. Each fill names a USDA food in the
+ *  table, a tracked nutrient that food lacks, a reason, and either a value or a USDA food
+ *  (in the table or not) that has the figure. */
+export const applyFills = (fills: FillsFile, table: Map<string, TableFood>, anyUsda: Map<string, TableFood>): string[] => {
+    const problems: string[] = [];
+    const index = new Map(NUTRIENTS.map((x, i) => [x.key as string, i]));
+    for (const [id, byKey] of Object.entries(fills)) {
+        const food = table.get(id);
+        if (!food || food.source !== "usda") {
+            problems.push(`nutrientFills.json: ${id} is not a USDA food in the table`);
+            continue;
+        }
+        for (const [key, fill] of Object.entries(byKey)) {
+            const i = index.get(key);
+            const where = `nutrientFills.json: ${id} ${key}`;
+            if (i === undefined) problems.push(`${where} is not a tracked nutrient`);
+            else if (!fill.why?.trim()) problems.push(`${where} needs a "why"`);
+            else if ((fill.v === undefined) === (fill.from === undefined)) problems.push(`${where} needs either "v" or "from"`);
+            else if (food.n[i] !== null) problems.push(`${where} is already ${food.n[i]} in USDA's figures, so the fill should go`);
+            else if (fill.from !== undefined) {
+                const v = anyUsda.get(fill.from)?.n[i];
+                if (v === undefined) problems.push(`${where} takes from ${fill.from}, which is not a USDA food`);
+                else if (v === null) problems.push(`${where} takes from ${fill.from}, which lacks it too`);
+                else food.n[i] = v;
+            }
+            else if (typeof fill.v === "number" && fill.v >= 0) food.n[i] = sig3(fill.v);
+            else problems.push(`${where} has the value ${fill.v}`);
+        }
+    }
+    return problems;
 };
 
 const latest = (foods: FdcFood[]) =>
@@ -157,7 +209,7 @@ export const buildTable = (input: BuildInput): { table: FoodsFile; problems: str
     const problems: string[] = [];
     const leftOut: string[] = [];
     // USDA rows with no energy figure, or one past 900 kcal per 100 g (lard reads 902), are left out.
-    const usable = (f: Food | null): f is Food => {
+    const usable = (f: TableFood | null): f is TableFood => {
         if (f && f.kcal100 <= 900) return true;
         if (f) leftOut.push(`${f.id} ${f.name} (${f.kcal100} kcal per 100 g)`);
         return false;
@@ -173,10 +225,14 @@ export const buildTable = (input: BuildInput): { table: FoodsFile; problems: str
     ]);
     const sr = [...referenced]
         .filter((id) => !fnddsIds.has(id) && srAll.has(id))
-        .map((id) => srAll.get(id) as Food)
+        .map((id) => srAll.get(id) as TableFood)
         .sort((a, b) => Number(a.id.slice(4)) - Number(b.id.slice(4)));
     const usda = [...fndds.sort((a, b) => Number(a.id.slice(4)) - Number(b.id.slice(4))), ...sr];
     const byId = new Map(usda.map((f) => [f.id, f]));
+    // A `from` reads the other food as USDA gives it, so fills never chain.
+    const asGiven = new Map<string, TableFood>();
+    for (const f of [...srAll.values(), ...fndds]) asGiven.set(f.id, { ...f, n: [...f.n] });
+    problems.push(...applyFills(input.fills, byId, asGiven));
 
     for (const [id, units] of Object.entries(input.portions.foods)) {
         const food = byId.get(id);
@@ -193,7 +249,7 @@ export const buildTable = (input: BuildInput): { table: FoodsFile; problems: str
         }
     }
 
-    const recipes: Food[] = [];
+    const recipes: TableFood[] = [];
     for (const r of input.recipes) {
         const missing = r.ingredients.filter((i) => !i.food.startsWith("fdc:") || !byId.has(i.food));
         if (missing.length) {
@@ -229,6 +285,7 @@ export const buildTable = (input: BuildInput): { table: FoodsFile; problems: str
             { name: "FNDDS", file: path.basename(input.fndds.file), published: latest(input.fndds.foods), kept: fndds.length },
             { name: "SR Legacy", file: path.basename(input.sr.file), published: latest(input.sr.foods), kept: sr.length },
         ],
+        nutrients: nutrientHeader(),
         portions: Object.fromEntries(Object.entries(input.portions.units).sort(([a], [b]) => a.localeCompare(b))),
         aliases: Object.fromEntries(Object.entries(aliases).sort(([a], [b]) => a.localeCompare(b))),
         foods: [...usda, ...recipes],
@@ -236,12 +293,13 @@ export const buildTable = (input: BuildInput): { table: FoodsFile; problems: str
     return { table, problems: [...problems, ...checkTable(table, input.recipes)], leftOut };
 };
 
-/** The table checks of design 5.1. Run at build, by `--check` and by the tests on the checked-in file. */
+/** The table checks of design 5.1 and SNW-67 3.1. Run at build, by `--check` and by the tests on the checked-in file. */
 export const checkTable = (table: FoodsFile, recipes?: Recipe[]): string[] => {
     const problems: string[] = [];
     if (table.version !== TABLE_VERSION) problems.push(`version is ${table.version}, expected ${TABLE_VERSION}`);
+    if (JSON.stringify(table.nutrients) !== JSON.stringify(nutrientHeader())) problems.push("the nutrients header doesn't match NUTRIENTS");
 
-    const byId = new Map<string, Food>();
+    const byId = new Map<string, TableFood>();
     const names = new Map<string, string>();
     for (const f of table.foods) {
         if (byId.has(f.id)) problems.push(`${f.id} appears twice`);
@@ -251,9 +309,12 @@ export const checkTable = (table: FoodsFile, recipes?: Recipe[]): string[] => {
         if (other) problems.push(`${f.id} and ${other} share the name "${f.name}"`);
         names.set(name, f.id);
         if (!(f.kcal100 >= 0 && f.kcal100 <= 900)) problems.push(`${f.id} has ${f.kcal100} kcal per 100 g, outside 0 to 900`);
-        for (const k of ["p100", "c100", "f100"] as const) {
-            const v = f[k];
-            if (v != null && !(v >= 0 && v <= 100)) problems.push(`${f.id} has ${k} ${v}, outside 0 to 100`);
+        if (!Array.isArray(f.n) || f.n.length !== NUTRIENTS.length) problems.push(`${f.id} has ${f.n?.length} nutrients, expected ${NUTRIENTS.length}`);
+        else {
+            f.n.forEach((v, i) => {
+                const x = NUTRIENTS[i];
+                if (v !== null && !(v >= 0 && v <= x.max100)) problems.push(`${f.id} has ${x.key} ${v} ${x.unit} per 100 g, outside 0 to ${x.max100}`);
+            });
         }
         const units = new Set<string>();
         for (const p of f.portions) {
@@ -277,6 +338,7 @@ export const checkTable = (table: FoodsFile, recipes?: Recipe[]): string[] => {
         }
         const want = recipeFigures({ ...r, id: f.id, name: f.name } as Recipe, byId);
         if (want.kcal100 !== f.kcal100) problems.push(`${f.id} says ${f.kcal100} kcal per 100 g, its ingredients give ${want.kcal100}`);
+        else if (JSON.stringify(want.n) !== JSON.stringify(f.n)) problems.push(`${f.id} nutrients don't match its ingredients`);
     }
     if (recipes) {
         const ids = new Set<string>();
@@ -300,8 +362,23 @@ export const checkTable = (table: FoodsFile, recipes?: Recipe[]): string[] => {
     return problems;
 };
 
+/** Foods whose kcal per 100 g differs from the table before: a problem unless the reviewer allows it. */
+export const kcalChanges = (before: { foods: { id: string; kcal100: number }[] } | null, after: FoodsFile): string[] => {
+    if (!before) return [];
+    const old = new Map(before.foods.map((f) => [f.id, f.kcal100]));
+    return after.foods
+        .filter((f) => old.has(f.id) && old.get(f.id) !== f.kcal100)
+        .map((f) => `${f.id} kcal per 100 g changed ${old.get(f.id)}→${f.kcal100}; phones on the older table would disagree (--allow-kcal-change)`);
+};
+
+/** Per recipe, the nutrients it still lacks after fills: those stay "not tracked" for it. */
+export const recipeGaps = (table: FoodsFile): string[] =>
+    table.foods
+        .filter((f) => f.source === "recipe" && f.n.some((v) => v === null))
+        .map((f) => `${f.id} lacks ${f.n.flatMap((v, i) => (v === null ? [NUTRIENTS[i].key] : [])).join(", ")}`);
+
 /** What a rebuild changes, for the reviewer: foods added, removed, re-figured; aliases changed. */
-export const diffTables = (before: FoodsFile | null, after: FoodsFile): string[] => {
+export const diffTables = (before: { foods: { id: string; kcal100: number }[]; aliases: Record<string, string[]> } | null, after: FoodsFile): string[] => {
     if (!before) return [`new table: ${after.foods.length} foods, ${Object.keys(after.aliases).length} aliases`];
     const old = new Map(before.foods.map((f) => [f.id, f]));
     const now = new Map(after.foods.map((f) => [f.id, f]));
@@ -329,6 +406,7 @@ export const serializeTable = (t: FoodsFile): string => {
         `{\n "version": ${t.version},`,
         ` "attribution": ${j(t.attribution)},`,
         ` "sources": ${lines(t.sources.map((s) => j(s)))},`,
+        ` "nutrients": ${lines((t.nutrients ?? []).map((x) => j(x)))},`,
         ` "portions": ${j(t.portions)},`,
         ` "aliases": {\n${aliases.join(",\n")}\n },`,
         ` "foods": ${lines(t.foods.map((f) => j(f)))}\n}\n`,
@@ -341,6 +419,7 @@ export const readHandMade = () => ({
     aliases: readJson<AliasesFile>(path.join(DATA, "aliases.json")),
     portions: readJson<PortionsFile>(path.join(DATA, "portions.json")),
     recipes: readJson<Recipe[]>(path.join(DATA, "recipes.json")),
+    fills: readJson<FillsFile>(path.join(DATA, "nutrientFills.json")),
 });
 
 const arg = (name: string) => {
@@ -349,12 +428,12 @@ const arg = (name: string) => {
 };
 
 const main = () => {
-    const before = fs.existsSync(TABLE_FILE) ? readJson<FoodsFile>(TABLE_FILE) : null;
     if (process.argv.includes("--check")) {
-        if (!before) throw new Error(`${TABLE_FILE} is missing`);
-        const problems = checkTable(before, readHandMade().recipes);
+        if (!fs.existsSync(TABLE_FILE)) throw new Error(`${TABLE_FILE} is missing`);
+        const table = readJson<FoodsFile>(TABLE_FILE);
+        const problems = checkTable(table, readHandMade().recipes);
         problems.forEach((p) => console.error(`✗ ${p}`));
-        console.log(`${before.foods.length} foods, ${Object.keys(before.aliases).length} aliases, ${problems.length} problems`);
+        console.log(`${table.foods.length} foods, ${Object.keys(table.aliases).length} aliases, ${problems.length} problems`);
         process.exitCode = problems.length ? 1 : 0;
         return;
     }
@@ -365,11 +444,15 @@ const main = () => {
         process.exitCode = 2;
         return;
     }
-    const { table, problems, leftOut } = buildTable({
+    // The table this one replaces: this version's file, or the version before on a first build.
+    const beforeFile = [TABLE_FILE, PREVIOUS_FILE].find((f) => fs.existsSync(f));
+    const before = beforeFile ? readJson<FoodsFile>(beforeFile) : null;
+    const { table, problems: found, leftOut } = buildTable({
         fndds: { file: fnddsFile, foods: readJson<{ SurveyFoods: FdcFood[] }>(fnddsFile).SurveyFoods },
         sr: { file: srFile, foods: readJson<{ SRLegacyFoods: FdcFood[] }>(srFile).SRLegacyFoods },
         ...readHandMade(),
     });
+    const problems = [...found, ...(process.argv.includes("--allow-kcal-change") ? [] : kcalChanges(before, table))];
     if (problems.length) {
         problems.forEach((p) => console.error(`✗ ${p}`));
         console.error(`${problems.length} problems; ${path.basename(TABLE_FILE)} not written`);
@@ -377,7 +460,9 @@ const main = () => {
         return;
     }
     leftOut.forEach((line) => console.log(`left out: ${line}`));
+    if (beforeFile) console.log(`compared with ${path.basename(beforeFile)}`);
     diffTables(before, table).forEach((line) => console.log(line));
+    recipeGaps(table).forEach((line) => console.log(`not tracked: ${line}`));
     const recipes = table.foods.filter((f) => f.source === "recipe").length;
     const out = serializeTable(table);
     fs.writeFileSync(TABLE_FILE, out);
