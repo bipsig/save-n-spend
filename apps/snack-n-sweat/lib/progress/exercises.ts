@@ -127,9 +127,10 @@ export const historyPath = (key: string, r: { from: string; to: string }): strin
 export const noSessionsText = (range: ExerciseRange): string =>
   range === '3m' ? 'No sessions in the last 3 months.' : range === '1y' ? 'No sessions in the last year.' : 'No sessions yet.'
 
-/** The Sessions tile's line: "in 3 months", "in a year", "since 5 Oct". */
-export const sessionsSub = (range: ExerciseRange, from: string, today: string): string =>
-  range === '3m' ? 'in 3 months' : range === '1y' ? 'in a year' : `since ${withYear(from, today)}`
+/** The Sessions tile's line: "in 3 months", "in a year", "since 5 Oct". When the server cut the
+ *  history at its newest 2,000, the count runs from the oldest session shown, not the range's start. */
+export const sessionsSub = (range: ExerciseRange, from: string, today: string, oldestShown: string | null = null): string =>
+  oldestShown ? `since ${withYear(oldestShown, today)}` : range === '3m' ? 'in 3 months' : range === '1y' ? 'in a year' : `since ${withYear(from, today)}`
 
 // The chart.
 

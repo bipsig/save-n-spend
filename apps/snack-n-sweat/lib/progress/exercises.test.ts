@@ -73,6 +73,13 @@ test("ranges: 3M and 1Y back from today, All from the first session but at most 
   assert.equal(x.sessionsSub("all", "2025-03-02", "2026-12-31"), "since 2 Mar 2025");
 });
 
+test("a history cut at the newest 2,000 counts its sessions from the oldest one shown (SNW-159)", () => {
+  assert.equal(x.sessionsSub("all", "2024-03-31", "2026-12-30", "2024-04-05"), "since 5 Apr 2024", "not the range's 31 Mar");
+  assert.equal(x.sessionsSub("1y", "2026-01-01", "2026-12-30", "2026-06-10"), "since 10 Jun", "a cut 1Y too");
+  assert.equal(x.sessionsSub("all", "2024-03-31", "2026-12-30", null), "since 31 Mar 2024", "not cut: the range's start");
+  assert.equal(x.sessionsSub("3m", "2026-10-01", "2026-12-30", null), "in 3 months");
+});
+
 const benchSessions = [
   session("2026-12-28", [{ reps: 12, weightG: 40000 }, { reps: 10, weightG: 45000 }, { reps: 8, weightG: 50000 }], { reps: 8, weightG: 50000 }, 1_330_000),
   session("2026-12-24", [{ reps: 12, weightG: 40000 }, { reps: 10, weightG: 47500 }], { reps: 10, weightG: 47500 }, 955_000),

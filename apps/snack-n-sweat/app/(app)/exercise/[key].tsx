@@ -126,7 +126,7 @@ export default function ExercisePage() {
               <StatTile
                 label="Sessions"
                 value={groupDigits(sessions.length)}
-                sub={sessionsSub(range, r.from, today)}
+                sub={sessionsSub(range, r.from, today, data.truncated ? sessions[sessions.length - 1]?.day ?? null : null)}
               />
             </View>
             <Card style={styles.card}>
