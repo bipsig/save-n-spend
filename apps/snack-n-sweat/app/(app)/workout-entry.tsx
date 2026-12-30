@@ -10,6 +10,7 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Caps from '@/components/ui/Caps'
 import Chip from '@/components/ui/Chip'
+import FormError from '@/components/ui/FormError'
 import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
 import OptionTile from '@/components/ui/OptionTile'
@@ -21,7 +22,7 @@ import ExercisePicker from '@/components/workout/ExercisePicker'
 import { post, request } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
 import type {
-  DayReply, Effort, ExerciseStat, LatestWorkoutReply, ListReply, MyExercise, Routine, RoutineReply, Sport, WorkoutBody, WorkoutKind, WorkoutPatchBody, WorkoutReply,
+  DayReply, Effort, ExerciseStat, LatestWorkoutReply, ListReply, MyExercise, Page, Routine, RoutineReply, Sport, Workout, WorkoutBody, WorkoutKind, WorkoutPatchBody, WorkoutReply,
 } from '@snack-n-sweat/types'
 import { deleteWorkout, routineKey } from '@/lib/deletes'
 import { takeEditingWorkout } from '@/lib/workout/editing'
@@ -29,6 +30,7 @@ import { todayIn } from '@/lib/days'
 import { usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
 import { makeIdempotencyKey, sendKeyed } from '@/lib/idempotency'
+import { weekShown, withQueuedOwn } from '@/lib/pendingDay'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useActivityTable, useExerciseTable } from '@/lib/tables'
 import { burnedPreview, effortDoesNotChange, KINDS, MINUTE_CHIPS, SPORTS, variantFor } from '@/lib/workout/burned'
@@ -37,15 +39,13 @@ import {
   EXERCISE_CAPS, exerciseBody, exercisesProblem, fieldsOf, fromRoutine, fromSaved, isBestYet, lastTimeLine, prefilled, type DraftExercise, type PickRow, type SetField,
 } from '@/lib/workout/exercises'
 import { KIND_LOOK } from '@/lib/workout/kindLook'
-import { defaultRoutineName, EXERCISE_KINDS, filledLine, repeatLabel, routineBody, showsExercises } from '@/lib/workout/routines'
+import { defaultRoutineName, EXERCISE_KINDS, filledLine, fillPrint, repeatLabel, routineBody, showsExercises, type FillShape } from '@/lib/workout/routines'
 import { useConnectivity } from '@/store/connectivity'
-import { QUEUED_MESSAGE, writeOrQueue } from '@/store/outbox'
+import { QUEUED_MESSAGE, useOutbox, writeOrQueue } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { useSession } from '@/store/session'
 import { toast } from '@/store/toast'
 import { spacing } from '@/theme'
-
-type Shape = { kind: WorkoutKind; sport: Sport | null; minutes: number; custom: boolean; effort: Effort; exercises: DraftExercise[]; routineId?: string }
 
 // Add a workout (design 2.6, mockup 05), and its exercises (SNW-120 7, mockups entry-options A
 // and set-rows A). The burned estimate is shown beside the food figure, never taken off it (D7);
@@ -77,7 +77,7 @@ export default function WorkoutEntry() {
   const [error, setError] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [menuFor, setMenuFor] = useState<number | null>(null)
-  const [filled, setFilled] = useState<{ line: string; before: Shape } | null>(null)
+  const [filled, setFilled] = useState<{ line: string; before: FillShape; after: string } | null>(null)
   // A draft left from earlier, offered until Carry on or Start fresh; nothing is written meanwhile.
   const [carry, setCarry] = useState<WorkoutDraft | null>(null)
   const [draftRead, setDraftRead] = useState(!!editing)
@@ -86,9 +86,11 @@ export default function WorkoutEntry() {
   const { data: mineReply } = useApiQuery<ListReply<MyExercise>>('/my-exercises')
   const { data: routinesReply } = useApiQuery<ListReply<Routine>>(editing ? null : '/routines')
   const { data: latestReply } = useApiQuery<LatestWorkoutReply>(!editing && EXERCISE_KINDS.includes(kind) ? `/workouts/latest?kind=${kind}` : null)
+  const { data: workoutPage } = useApiQuery<Page<Workout>>(day && !editing ? `/workouts?from=${day.date}&to=${day.date}` : null)
   const hidden = usePendingDeletes((p) => p.keys)
+  const outbox = useOutbox((s) => s.items)
   const stats = statsReply?.items ?? []
-  const mine = mineReply?.items ?? []
+  const mine = withQueuedOwn(mineReply?.items ?? [], outbox)
   const routines = (routinesReply?.items ?? []).filter((r) => !hidden.has(routineKey(r._id)))
   const latest = latestReply?.workout ?? null
   const lookup = { library, mine, stats }
@@ -138,8 +140,8 @@ export default function WorkoutEntry() {
     setCarry(null)
   }
 
-  const current = (): Shape => ({ kind, sport, minutes, custom, effort, exercises, routineId })
-  const apply = (s: Shape) => {
+  const current = (): FillShape => ({ kind, sport, minutes, custom, effort, exercises, routineId })
+  const apply = (s: FillShape) => {
     setKind(s.kind)
     setSport(s.sport)
     setMinutes(s.minutes)
@@ -148,13 +150,17 @@ export default function WorkoutEntry() {
     setExercises(s.exercises)
     setRoutineId(s.routineId)
   }
-  const fill = (next: Shape, from: string) => {
+  const fill = (next: FillShape, from: string) => {
     haptics.press()
     const before = current()
     apply(next)
     if (startedAt === null) setStartedAt(Date.now())
-    setFilled({ line: filledLine(from, next.exercises.length, next.minutes), before })
+    setFilled({ line: filledLine(from, next.exercises.length, next.minutes), before, after: fillPrint(next) })
   }
+  const nowPrint = fillPrint(current())
+  useEffect(() => {
+    if (filled && filled.after !== nowPrint) setFilled(null)
+  }, [nowPrint])
   const repeat = () => {
     if (!latest) return
     fill({ kind: latest.kind, sport: latest.sport, minutes: latest.minutes, custom: !MINUTE_CHIPS.includes(latest.minutes), effort: latest.effort, exercises: fromSaved(latest.exercises, lookup) }, repeatLabel(latest).replace('Repeat ', ''))
@@ -287,6 +293,7 @@ export default function WorkoutEntry() {
         back="close"
         footer={
           <>
+            <FormError message={error} />
             {(problem || routineProblem) && <AppText size="xs" color="inkDim" style={styles.center}>{problem ?? routineProblem}</AppText>}
             {/* A new workout saves offline into the queue; an edit or a delete needs the server. */}
             <Button
@@ -308,7 +315,7 @@ export default function WorkoutEntry() {
               />
             )}
             {day?.workouts.goal && !editing ? (
-              <AppText size="xs" color="inkDim" style={styles.center}>{masked ? 'Workouts this week hidden' : `${day.workouts.week} of ${day.workouts.goal} this week before this one`}</AppText>
+              <AppText size="xs" color="inkDim" style={styles.center}>{masked ? 'Workouts this week hidden' : `${weekShown(day, workoutPage?.items ?? [], hidden, outbox, timeZone)} of ${day.workouts.goal} this week before this one`}</AppText>
             ) : null}
           </>
         }
@@ -469,7 +476,6 @@ export default function WorkoutEntry() {
             )}
           </Card>
         )}
-        {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
       </ScreenScaffold>
 
       <ExercisePicker

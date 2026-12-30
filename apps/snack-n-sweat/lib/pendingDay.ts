@@ -1,11 +1,12 @@
 // What Today and Food show while entries wait to sync (SNW-55, rulings Q14 and Q15): the queued
 // meals and workouts as rows of their own, the ring with the waiting meals added, and the queued
 // weight and water in place of the server's. Pure, so it's tested under node.
-import type { DayReply, Meal, MealItem, Workout } from '@snack-n-sweat/types'
+import type { DayReply, Meal, MealItem, MyExercise, Workout } from '@snack-n-sweat/types'
+import { normalizeName } from './api/data/findFood'
 import { addDays, mondayOf, todayIn } from './days'
 import { healthText } from './format/health'
 import type { OutboxItem } from './outbox'
-import { SLOT_LABEL, itemsLine, timeIn } from './today'
+import { SLOT_LABEL, itemsLine, timeIn, withoutPending } from './today'
 import { KINDS, SPORTS } from './workout/burned'
 import { exercisesOfBody, exercisesWord } from './workout/exercises'
 
@@ -88,6 +89,32 @@ export const withQueued = <D extends Shown>(day: D, workouts: Workout[], items: 
         }
       : day.weight,
   }
+}
+
+/** The week's workouts as Today's tile counts them: those in their undo window out, queued ones
+ *  in. `workouts` are the day's served workouts. */
+export const weekShown = (day: Shown & Pick<DayReply, 'burned'>, workouts: Workout[], pending: Set<string>, items: OutboxItem[], timeZone: string): number => {
+  const shown = withoutPending(day, workouts, pending)
+  return withQueued({ ...day, workouts: { ...day.workouts, week: shown.week } }, shown.workouts, items, timeZone).week
+}
+
+/** Your own exercises with the new ones in queued workouts (failed ones too) after them, by the
+ *  key the queue holds, so a second workout made offline reuses it: a second key of the same name
+ *  would be refused at sync. One whose name the server already has is left out. */
+export const withQueuedOwn = (mine: MyExercise[], items: OutboxItem[]): MyExercise[] => {
+  const keys = new Set(mine.map((m) => m.key))
+  const names = new Set(mine.map((m) => normalizeName(m.name)))
+  const queued: MyExercise[] = []
+  for (const i of items) {
+    if (i.kind !== 'workout') continue
+    for (const e of i.body.exercises ?? []) {
+      if (!e.key.startsWith('m:') || !e.name || keys.has(e.key) || names.has(normalizeName(e.name))) continue
+      keys.add(e.key)
+      names.add(normalizeName(e.name))
+      queued.push({ key: e.key, name: e.name, measure: e.measure, bodyweight: e.bodyweight ?? false, updatedAt: new Date(i.createdAt).toISOString() })
+    }
+  }
+  return [...mine, ...queued.sort((a, b) => a.name.localeCompare(b.name))]
 }
 
 export const failedItems = (items: OutboxItem[]): OutboxItem[] => items.filter((i) => i.status === 'failed')
