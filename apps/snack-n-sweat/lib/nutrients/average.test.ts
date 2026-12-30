@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fake } from "../../test/node";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fake, ROOT_DIR } from "../../test/node";
 import type { NutrientDaysReply, WeekReview } from "@snack-n-sweat/types";
 
 fake("expo-secure-store", { getItemAsync: async () => null, setItemAsync: async () => {} });
@@ -199,6 +201,21 @@ test("a nutrient's page and Progress end their range on the day Today shows, the
   assert.deepEqual(r, { from: "2026-01-02", to: "2027-01-01" });
   assert.equal(a.rangeWords(r.from, r.to), "2 Jan 2026 to 1 Jan 2027");
   assert.equal(accountToday(undefined, "2026-12-31"), "2026-12-31", "no reply yet, or offline with none saved");
+});
+
+test("the export sheet ends a PDF's period on the day Today shows, the server's when the phone's date differs (SNW-108)", () => {
+  // The phone says 31 Dec; the account's zone (changed on another phone) is still on 30 Dec.
+  const today = accountToday(replyOfToday({ date: "2026-12-30" }, "2026-12-31", { fromCache: false, readAgain: true }), "2026-12-31");
+  const range = pdf.periodRange("30d", today);
+  assert.deepEqual(range, { from: "2026-12-01", to: "2026-12-30" });
+  assert.equal(pdf.pdfFileName(range), "snack-n-sweat-report-2026-12-01-to-2026-12-30.pdf");
+  assert.deepEqual(pdf.periodRange("year", accountToday(replyOfToday({ date: "2027-01-01" }, "2026-12-31", { fromCache: false, readAgain: true }), "2026-12-31")), { from: "2027-01-01", to: "2027-01-01" });
+  // The sheet takes that day from useTodayReply, as Progress and the nutrient page do, never the phone's own.
+  const sheet = readFileSync(join(ROOT_DIR, "components/sheets/ExportSheet.tsx"), "utf8");
+  assert.match(sheet, /const \{ today \} = useTodayReply\(timeZone\)/);
+  assert.doesNotMatch(sheet, /todayIn\(/);
+  assert.match(sheet, /periodRange\(period, today\)/);
+  assert.match(sheet, /exportPdf\([^\n]*\}, today, timeZone\)/);
 });
 
 test("Progress's chips: protein first, then the nutrients with a target, then the rest of Main", () => {
