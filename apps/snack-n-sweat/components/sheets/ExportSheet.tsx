@@ -14,7 +14,7 @@ import { firstDayOf } from '@/lib/days'
 import type { ReportSize } from '@/lib/api/contract'
 import { EXPORT_FORMATS, exportData, exportPdf, reportSize } from '@/lib/exportData'
 import { useTodayReply } from '@/lib/query/useTodayReply'
-import { NUTRIENT_ROWS, PDF_PERIODS, daysIn, mealPagesLine, nutrientCardKeys, nutrientPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
+import { NUTRIENT_ROWS, PDF_PERIODS, daysIn, exercisePagesLine, exercisesShown, mealPagesLine, nutrientCardKeys, nutrientPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -29,7 +29,7 @@ const PDF_BLURB = 'A report of what you ate, your workouts, weight and water, wi
 // Export my data (design 2.8), shaped like Save n Spend's export sheet: pick a format, one CTA
 // that says what it builds, refused offline because an export is never served from the cache.
 // PDF (SNW-60, mockup export-pdf.html) adds a period and three switches; its sections are fixed
-// (ruling Q19). Nutrients (SNW-67 design 10.3) is off by default. It stays open while a newer
+// (ruling Q19). Nutrients (SNW-67 design 10.3) and Exercises (SNW-120 16.3) are off by default. It stays open while a newer
 // notice waits (SNW-31).
 export default function ExportSheet({ visible, onClose }: Props) {
   const [format, setFormat] = useState<Format>('json')
@@ -37,6 +37,7 @@ export default function ExportSheet({ visible, onClose }: Props) {
   const [chart, setChart] = useState(true)
   const [meals, setMeals] = useState(false)
   const [nutrients, setNutrients] = useState(false)
+  const [exercises, setExercises] = useState(false)
   const [busy, setBusy] = useState(false)
   // What the meal pages will hold, counted for the period shown, so the page line counts meals.
   const [counted, setCounted] = useState<{ key: string; size: ReportSize | null } | null>(null)
@@ -53,6 +54,7 @@ export default function ExportSheet({ visible, onClose }: Props) {
     setChart(true)
     setMeals(false)
     setNutrients(false)
+    setExercises(false)
     setCounted(null)
   }, [visible])
   const sheet = usePresented(visible)
@@ -62,7 +64,6 @@ export default function ExportSheet({ visible, onClose }: Props) {
   const days = daysIn(range)
   // The nutrient cards: protein, carbs and fat, and one per other nutrient with a target.
   const cards = nutrientCardKeys(user?.nutrientTargets).length
-  const layout = { cards, nutrients: nutrients ? NUTRIENT_ROWS : 0 }
   const key = `${range.from}:${range.to}`
   useEffect(() => {
     if (!visible || !pdf || offline || counted?.key === key) return
@@ -72,12 +73,17 @@ export default function ExportSheet({ visible, onClose }: Props) {
   }, [visible, pdf, offline, key, counted])
   const size = counted?.key === key ? counted.size : null
   const failed = counted?.key === key && counted.size === null
+  // Exercises (SNW-120 16.3): shown once the period is counted and has one; hidden, it is off.
+  const showExercises = exercisesShown(size)
+  const withExercises = exercises && showExercises
+  const exerciseRows = size?.exercises ?? 0
+  const layout = { cards, nutrients: nutrients ? NUTRIENT_ROWS : 0, exercises: withExercises ? exerciseRows : 0 }
 
   const run = async () => {
     setBusy(true)
     try {
       if (pdf) {
-        await exportPdf(period, { chart, meals, nutrients, name: user?.name ?? '', sinceDay: user ? firstDayOf(user, timeZone) : null }, today, timeZone)
+        await exportPdf(period, { chart, meals, nutrients, exercises: withExercises, name: user?.name ?? '', sinceDay: user ? firstDayOf(user, timeZone) : null }, today, timeZone)
         toast.success('Your report exported as PDF')
       }
       else {
@@ -146,6 +152,15 @@ export default function ExportSheet({ visible, onClose }: Props) {
               </View>
               <Toggle value={nutrients} onValueChange={setNutrients} label="Nutrients" />
             </View>
+            {showExercises && (
+              <View style={[styles.switchRow, styles.divider]}>
+                <View style={styles.flex}>
+                  <AppText size="sm" weight="bold">Exercises</AppText>
+                  <AppText size="xs" color="inkDim">Each exercise's sessions, sets, best set and volume. {exercisePagesLine(days, chart, exerciseRows, { cards, nutrients: nutrients ? NUTRIENT_ROWS : 0 })}</AppText>
+                </View>
+                <Toggle value={exercises} onValueChange={setExercises} label="Exercises" />
+              </View>
+            )}
             <View style={[styles.switchRow, styles.divider]}>
               <View style={styles.flex}>
                 <AppText size="sm" weight="bold">Every meal</AppText>

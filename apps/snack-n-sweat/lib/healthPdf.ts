@@ -1,13 +1,13 @@
 // The PDF report (SNW-60, rulings Q18 and Q19): one read of GET /export/report, laid out as fixed
 // sections: summary figures, the weight chart (a switch), the day table, nutrients (a switch,
-// SNW-67 design 10.3) and every meal (a switch). Figures are never masked here: the file is the
+// SNW-67 design 10.3), exercises (a switch, SNW-120 16.3) and every meal (a switch). Figures are never masked here: the file is the
 // user's own, as the JSON and CSV are. Every kcal figure says it is an estimate. The nutrient
 // averages use the app's one rule (lib/nutrients/average.ts) over GET /nutrients/days's days.
 // Pure, so it's tested under node.
 import type { NutrientKey } from '@snack-n-sweat/types'
-import type { HealthReport, ReportDay, ReportMeal, ReportSize } from '@/lib/api/contract'
+import type { HealthReport, ReportDay, ReportExercise, ReportMeal, ReportSize } from '@/lib/api/contract'
 import { addDays, dayCount } from './days'
-import { groupDigits, healthText } from './format/health'
+import { clockText, groupDigits, healthText, liftKg } from './format/health'
 import { ALWAYS_SHOWN, NUTRIENT, NUTRIENT_KEYS } from './nutrients/list'
 import { countedDays, nutrientAverage, pdfAmount, pdfDayCell, trackedLine, type DayFigures } from './nutrients/average'
 import { figureCard, figureRow, htmlEscape, pdfDocument, PDF_COLORS, table } from './pdfShell'
@@ -36,6 +36,8 @@ export const periodRange = (period: PdfPeriod, today: string): { from: string; t
 export const daysIn = (r: { from: string; to: string }): number => dayCount(r.from, r.to)
 
 export const PDF_SOURCES = 'Food figures: USDA FoodData Central and Snack n Sweat recipe estimates. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.'
+/** The sources line with the Exercises section in, as the CSV's footer names the list. */
+export const PDF_SOURCES_WITH_EXERCISES = 'Food figures: USDA FoodData Central and Snack n Sweat recipe estimates. Calories burned: 2024 Adult Compendium of Physical Activities. Exercise list: Snack n Sweat\'s own. All figures are estimates.'
 export const PDF_TARGET_NOTE = 'Target: your current daily goal.'
 export const PDF_NUTRIENT_NOTE = 'Nutrients: a day counts in an average only when every meal that day has that nutrient. ≥ means at least: part of that day isn\'t tracked. — means not tracked or nothing logged.'
 
@@ -65,8 +67,8 @@ const LINE_CHARS = 85
 
 /** What else the first page and the Nutrients section hold. `cards` is the nutrient cards (3,
  *  plus one per other nutrient with a target); `nutrients` the Nutrients section's rows, or 0
- *  with the switch off. */
-export type PdfLayout = { cards: number; nutrients: number }
+ *  with the switch off; `exercises` the Exercises table's rows, 0 or left out with it off. */
+export type PdfLayout = { cards: number; nutrients: number; exercises?: number }
 
 /** The nutrient cards with no targets, and the Nutrients section off. */
 export const NO_EXTRAS: PdfLayout = { cards: ALWAYS_SHOWN.length, nutrients: 0 }
@@ -80,9 +82,11 @@ export const pageEstimate = (days: number, chart: boolean, size: ReportSize | nu
   const rest = Math.max(0, days - first)
   let pages = 1 + Math.ceil(rest / ROWS_PER_PAGE)
   let y = rest ? (rest % ROWS_PER_PAGE || ROWS_PER_PAGE) * ROW : PAGE - (first - days) * ROW
-  if (layout.nutrients > 0) {
+  // The Nutrients and Exercises sections: a heading and a table head, then one row a line.
+  for (const rows of [layout.nutrients, layout.exercises ?? 0]) {
+    if (rows <= 0) continue
     y += NUTRIENTS_HEAD
-    for (let i = 0; i < layout.nutrients; i++) {
+    for (let i = 0; i < rows; i++) {
       if (y + ROW > BOTTOM) { pages++; y = ROW }
       y += ROW
     }
@@ -116,6 +120,13 @@ export const NUTRIENT_ROWS = NUTRIENT_KEYS.length
 /** Under the Nutrients switch: "Adds about 1 page". */
 export const nutrientPagesLine = (days: number, chart: boolean, cards: number): string =>
   addsLine(pageEstimate(days, chart, null, { cards, nutrients: NUTRIENT_ROWS }) - pageEstimate(days, chart, null, { cards, nutrients: 0 }))
+
+/** The Exercises switch shows only once the period is counted and has an exercise. */
+export const exercisesShown = (size: ReportSize | null): boolean => (size?.exercises ?? 0) > 0
+
+/** Under the Exercises switch: "Adds about 1 page", for the table's `rows` after what `layout` holds. */
+export const exercisePagesLine = (days: number, chart: boolean, rows: number, layout: PdfLayout): string =>
+  addsLine(pageEstimate(days, chart, null, { ...layout, exercises: rows }) - pageEstimate(days, chart, null, { ...layout, exercises: 0 }))
 
 /** "About 2 pages" (null while the meals are counted), and the privacy-mode warning when it's on. */
 export const pagesLine = (pages: number | null, privacyMode: boolean): string =>
@@ -252,6 +263,24 @@ const nutrientSection = (report: HealthReport, sinceDay: string | null): string 
   return rows.length ? table(['Nutrient', 'Average a day', 'Days tracked', 'Target'], rows) : '<div class="note">No tracked days in this period.</div>'
 }
 
+// ── Exercises (SNW-120 16.3) ──
+// shortcut: these two say what batch 4's bestSetText and volumeText say unmasked (lib/progress/exercises.ts on snw-120-b4); call those once both are on main.
+
+/** "50 kg × 8", "25 reps", "1:15"; — when every set carried added weight. */
+const bestCell = (measure: ReportExercise['measure'], best: ReportExercise['best']): string => {
+  if (!best) return DASH
+  if (measure === 'weight') return `${liftKg(best.weightG ?? 0)} kg × ${groupDigits(best.reps ?? 0)}`
+  return measure === 'reps' ? `${groupDigits(best.reps ?? 0)} reps` : clockText(best.seconds ?? 0)
+}
+
+/** "2,335 kg" (rep·grams), "45 reps", "1:02:05". */
+const volumeCell = (measure: ReportExercise['measure'], volume: number): string =>
+  measure === 'weight' ? `${groupDigits(Math.round(volume / 1000))} kg` : measure === 'reps' ? `${groupDigits(volume)} reps` : clockText(volume)
+
+/** The Exercises table's rows, in the reply's order (most sessions first). */
+export const exerciseRows = (list: ReportExercise[]): string[][] =>
+  list.map((e) => [e.name, groupDigits(e.sessions), groupDigits(e.sets), bestCell(e.measure, e.best), volumeCell(e.measure, e.volume)])
+
 /** Every meal, one heading per day, newest day first. */
 const mealList = (meals: ReportMeal[], timeZone: string): string => {
   const byDay = new Map<string, ReportMeal[]>()
@@ -265,6 +294,8 @@ const mealList = (meals: ReportMeal[], timeZone: string): string => {
 
 export type PdfOptions = {
   chart: boolean; meals: boolean; name: string; timeZone: string; /** The Nutrients section; off when left out. */ nutrients?: boolean
+  /** The Exercises section (SNW-120); off when left out. */
+  exercises?: boolean
   /** The user's first day (`firstDayOf`), where "N of M days" starts when it is inside the period. */
   sinceDay?: string | null
 }
@@ -272,6 +303,7 @@ export type PdfOptions = {
 /** The whole document. Every string from the account is escaped. */
 export const healthPdfHtml = (report: HealthReport, opts: PdfOptions): string => {
   const chart = opts.chart ? weightChart(report.days, report.goals.targetWeightG) : null
+  const exercises = opts.exercises ? report.exercises ?? null : null
   const body = [
     '<h3>Summary</h3>',
     figureRow([...summaryFigures(report, opts.sinceDay ?? null), ...nutrientFigures(report, opts.sinceDay ?? null)].map((f) => figureCard(f.label, f.value, f.sub))),
@@ -279,9 +311,10 @@ export const healthPdfHtml = (report: HealthReport, opts: PdfOptions): string =>
     '<h3>Day by day</h3>',
     table(['Day', 'Eaten (kcal)', 'Burned (kcal)', 'Workouts', 'Water', 'Weight (kg)', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], dayRows(report.days)),
     opts.nutrients ? `<h3>Nutrients</h3>${nutrientSection(report, opts.sinceDay ?? null)}` : '',
+    exercises ? `<h3>Exercises</h3>${exercises.length ? table(['Exercise', 'Sessions', 'Sets', 'Best set', 'Volume'], exerciseRows(exercises)) : '<div class="note">No exercises in this period.</div>'}` : '',
     opts.meals && report.meals ? `<h3>Every meal</h3>${report.meals.length ? mealList(report.meals, opts.timeZone) : '<div class="note">No meals in this period.</div>'}` : '',
   ].join('')
-  return pdfDocument({ rangeLabel: rangeLabel(report.range), meta: opts.name || undefined, body, footer: [PDF_SOURCES, PDF_TARGET_NOTE, PDF_NUTRIENT_NOTE] })
+  return pdfDocument({ rangeLabel: rangeLabel(report.range), meta: opts.name || undefined, body, footer: [exercises ? PDF_SOURCES_WITH_EXERCISES : PDF_SOURCES, PDF_TARGET_NOTE, PDF_NUTRIENT_NOTE] })
 }
 
 /** `snack-n-sweat-report-2026-11-30-to-2026-12-29.pdf`. */

@@ -1,4 +1,4 @@
-import type { NutrientMiss, Nutrients } from '@snack-n-sweat/types'
+import type { ExerciseMeasure, ExerciseSet, NutrientMiss, Nutrients } from '@snack-n-sweat/types'
 
 // Wire shapes for the diagnostics routes (M3 batch 1). The rest of the contract is
 // @snack-n-sweat/types; snw-api declares the same shapes in schemas/diagnosticsSchema.ts.
@@ -168,8 +168,15 @@ export type HealthReport = {
   nutrientTargets?: Nutrients
   /** Only with `meals=1`. */
   meals?: ReportMeal[]
+  /** Only with `exercises=1` (SNW-120): GET /exercises/stats's rows over the range, most sessions first. */
+  exercises?: ReportExercise[]
 }
 
+/** A row of the PDF's Exercises table. `sets` counts every set; `volume` is in the measure's
+ *  unit (rep·grams, reps, seconds), with added-weight sets left out as in the best. */
+export type ReportExercise = { key: string; name: string; measure: ExerciseMeasure; sessions: number; sets: number; best: ExerciseSet | null; volume: number }
+
 /** GET /export/report/size?from&to → 200 ReportSize: each day with a meal, newest first, and the
- *  characters of each meal's item line as the PDF prints it. Counts only; the read allowance. */
-export type ReportSize = { days: { day: string; itemChars: number[] }[] }
+ *  characters of each meal's item line as the PDF prints it; and the Exercises table's rows
+ *  (absent from a server before SNW-120 batch 6). Counts only; the read allowance. */
+export type ReportSize = { days: { day: string; itemChars: number[] }[]; exercises?: number }

@@ -10,8 +10,8 @@ import { healthPdfHtml, pdfFileName, periodRange, type PdfOptions, type PdfPerio
 import { PDF_MARGINS } from './pdfShell'
 
 export const EXPORT_FORMATS: { key: ExportFormat; label: string; blurb: string }[] = [
-  { key: 'json', label: 'JSON', blurb: 'Everything: account, goals, meals, usual meals, your figures, workouts, weights, water and the consent log.' },
-  { key: 'csv', label: 'CSV', blurb: 'Meals, workouts and weights as three tables, for a spreadsheet.' },
+  { key: 'json', label: 'JSON', blurb: 'Everything: account, goals, meals, usual meals, your figures, workouts and their exercises, your exercises, routines, weights, water and the consent log.' },
+  { key: 'csv', label: 'CSV', blurb: 'Meals, workouts, exercise sets and weights as four tables, for a spreadsheet.' },
 ]
 
 const TYPES: Record<ExportFormat, { mimeType: string; uti: string }> = {
@@ -25,12 +25,15 @@ export const exportFileName = (disposition: string | null, format: ExportFormat,
   return named ?? `snack-n-sweat-${today}.${format}`
 }
 
+/** The report's read. `exercises=1` only with the switch on, so a PDF without it asks for exactly what it did before. */
+export const reportPath = (range: { from: string; to: string }, opts: Pick<PdfOptions, 'meals' | 'exercises'>): string =>
+  `/export/report?from=${range.from}&to=${range.to}&meals=${opts.meals ? 1 : 0}${opts.exercises ? '&exercises=1' : ''}`
+
 /** The PDF report (SNW-60): one read of GET /export/report, never from the cache, laid out on the
  *  phone and printed with expo-print (A4), then handed to the share sheet under a plain name. */
 export const exportPdf = async (period: PdfPeriod, opts: Omit<PdfOptions, 'timeZone'>, today: string, timeZone: string): Promise<void> => {
   const range = periodRange(period, today)
-  const path = `/export/report?from=${range.from}&to=${range.to}&meals=${opts.meals ? 1 : 0}`
-  const report = await get<HealthReport>(path, { cache: false })
+  const report = await get<HealthReport>(reportPath(range, opts), { cache: false })
   // iOS ignores CSS @page margins when printing HTML, so the page margins go here.
   const { uri } = await Print.printToFileAsync({ html: healthPdfHtml(report, { ...opts, timeZone }), width: 595, height: 842, margins: PDF_MARGINS })
   const named = `${FileSystem.cacheDirectory}${pdfFileName(range)}`
@@ -40,7 +43,7 @@ export const exportPdf = async (period: PdfPeriod, opts: Omit<PdfOptions, 'timeZ
   await Sharing.shareAsync(named, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Export my data' })
 }
 
-/** The meal counts behind the sheet's page line, for the period's range. */
+/** The meal and exercise counts behind the sheet's lines, for the period's range. */
 export const reportSize = (range: { from: string; to: string }): Promise<ReportSize> =>
   get<ReportSize>(`/export/report/size?from=${range.from}&to=${range.to}`, { cache: false })
 
