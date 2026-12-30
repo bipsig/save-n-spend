@@ -157,6 +157,7 @@ test("a meal's line and lists name what's missing, never a 0", () => {
   assert.equal(v.mealMissLine(list, "sug"), "Dal makhani has no sugars figure");
   assert.equal(v.mealMissLine([...list, item({ name: "rice", nutrients: { n: {} } })], "sug"), "2 items have no sugars figure");
   assert.equal(v.mealMissLine(list, "prot"), null);
+  assert.equal(v.mealMissLine([item({ name: "rice", nutrients: { n: {} } })], "vc"), "Rice has no Vitamin C figure");
   const { gave, without } = v.itemsFor(list, "prot");
   assert.deepEqual(gave.map((g) => [g.item.name, g.value]), [["dal makhani", 14_600], ["roti", 13_100]]);
   assert.deepEqual(without, []);

@@ -46,6 +46,10 @@ export const NUTRIENT_KEYS: readonly NutrientKey[] = NUTRIENTS.map((x) => x.key)
 
 export const NUTRIENT: Record<NutrientKey, NutrientInfo> = Object.fromEntries(NUTRIENTS.map((x) => [x.key, x])) as Record<NutrientKey, NutrientInfo>
 
+/** A name inside a sentence: "fibre", "thiamin (B1)", but "Vitamin C" as written. */
+export const midName = ({ name }: Pick<NutrientInfo, 'name'>): string =>
+  name.startsWith('Vitamin') ? name : name[0].toLowerCase() + name.slice(1)
+
 /** Calories count as one of the nutrients a day lists: "All 34 nutrients". */
 export const NUTRIENT_COUNT = NUTRIENTS.length + 1
 

@@ -46,6 +46,9 @@ test("Goals names the targets set, in the list's order, with no numbers", () => 
   assert.deepEqual(t.targetsSummary({}), { value: "None set", sub: "Any nutrient you want to follow" });
   assert.deepEqual(t.targetsSummary({ fib: 30_000, prot: 120_000 }), { value: "2 set", sub: "Protein and fibre" });
   assert.deepEqual(t.targetsSummary({ prot: 1, fib: 1, na: 1, vc: 1 }), { value: "4 set", sub: "Protein, fibre and 2 more" });
+  assert.deepEqual(t.targetsSummary({ prot: 1, vc: 1 }), { value: "2 set", sub: "Protein and Vitamin C" }, "a vitamin keeps its capital");
+  assert.deepEqual(t.targetsSummary({ fib: 1, b1: 1 }).sub, "Fibre and thiamin (B1)");
+  assert.deepEqual(t.targetsSummary({ b12: 1, fol: 1 }).sub, "Folate and Vitamin B12");
 });
 
 test("one target changes or goes; the rest of the set is sent as it was", () => {
