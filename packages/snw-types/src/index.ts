@@ -535,10 +535,31 @@ export interface NutrientDaysQuery {
   from: DayKey;
   to: DayKey;
 }
+/** One day with a meal. `untrackedMeals` counts meals with no known nutrient. A nutrient counts
+ *  in an average only on a day it is fully known: in `n` and not in `miss`. */
+export interface NutrientDay {
+  day: DayKey;
+  n: Nutrients;
+  miss: NutrientMiss;
+  meals: number;
+  untrackedMeals: number;
+}
 export interface NutrientDaysReply {
-  /** Only days with a meal, oldest first. `untrackedMeals` counts meals with no known nutrient. */
-  days: { day: DayKey; n: Nutrients; miss: NutrientMiss; meals: number; untrackedMeals: number }[];
+  /** Only days with a meal, oldest first. */
+  days: NutrientDay[];
   targets: Nutrients;
+}
+
+/** GET /nutrients/top?key&from&to (at most 366 days) → 200 NutrientTopReply: the items that gave
+ *  the most of one nutrient over the range, most first, at most 3. Facts only, for "Most from". */
+export interface NutrientTopQuery {
+  key: NutrientKey;
+  from: DayKey;
+  to: DayKey;
+}
+export interface NutrientTopReply {
+  /** Items named alike (case aside) are one row; `times` counts the items, `amount` sums their figure. */
+  items: { name: string; amount: number; times: number }[];
 }
 
 // Weekly review (SNW-66)
@@ -602,6 +623,9 @@ export interface WeekReview {
     /** The week's weigh-in is the account's first one ever. */
     firstEver: boolean;
   };
+  /** SNW-67: the days from `from` to `week.end` as GET /nutrients/days gives them, and today's
+   *  targets. Absent from a server before it. */
+  nutrients?: NutrientDaysReply;
 }
 
 // Tables (ETag; send `If-None-Match`, a 304 has no body)
