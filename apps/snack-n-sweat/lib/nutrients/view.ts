@@ -2,7 +2,7 @@
 // Pure, so it's tested under node. The figures themselves are the server's; the phone's own math
 // (lib/food/nutrients.ts) only previews a meal not saved yet. Not known is never 0: a sum over a
 // part that isn't known reads "at least", and nothing known reads "Not tracked".
-import type { DayNutrients, Meal, MealItem, MealItemBody, MealNutrients, NutrientKey, NutrientMiss, Nutrients, NutrientUntracked } from '@snack-n-sweat/types'
+import type { DayNutrients, Meal, MealItem, MealItemBody, MealNutrients, MyFood, NutrientKey, NutrientMiss, Nutrients, NutrientUntracked } from '@snack-n-sweat/types'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { dayNutrients, itemNutrients, mealNutrients, savedNutrients } from '@/lib/food/nutrients'
 import { HIDDEN_LABEL, nutrientLeftText, nutrientOfText, nutrientSpoken, nutrientText } from '@/lib/format/health'
@@ -78,18 +78,19 @@ export const dayMissLine = (miss: NutrientMiss, key: NutrientKey): string | null
 export const previewable = (index: FoodIndex | null): index is FoodIndex =>
   !!index && index.table.version >= 2 && JSON.stringify(index.table.nutrients?.map((x) => x.key)) === JSON.stringify(NUTRIENT_KEYS)
 
-/** A meal's items as the server will work them out, from the phone's table. Null without a v2
- *  table, so nothing is shown in place of a figure the phone can't work out. Own figures have no
- *  nutrients yet, as on the server (shortcut until SNW-67 batch 3). */
-export const previewMeal = (list: MealItemBody[], index: FoodIndex | null): { items: MealItem[]; nutrients: MealNutrients } | null => {
+/** A meal's items as the server will work them out, from the phone's table and the user's own
+ *  figures. Null without a v2 table, so nothing is shown in place of a figure the phone can't
+ *  work out. */
+export const previewMeal = (list: MealItemBody[], index: FoodIndex | null, mine: readonly MyFood[] = []): { items: MealItem[]; nutrients: MealNutrients } | null => {
   if (!previewable(index)) return null
-  const per = list.map((i) => itemNutrients(i, (id) => index.byId.get(id)))
+  const own = new Map(mine.map((f) => [f.key, f]))
+  const per = list.map((i) => itemNutrients(i, (id) => index.byId.get(id), (key) => own.get(key)))
   return { items: list.map((i, k) => ({ ...i, nutrients: per[k] })), nutrients: mealNutrients(per) }
 }
 
 /** A queued meal with the phone's preview in it; unchanged (not tracked) without a v2 table. */
-export const withPreview = (meal: Meal, index: FoodIndex | null): Meal => {
-  const p = previewMeal(meal.items, index)
+export const withPreview = (meal: Meal, index: FoodIndex | null, mine: readonly MyFood[] = []): Meal => {
+  const p = previewMeal(meal.items, index, mine)
   return p ? { ...meal, items: p.items, nutrients: p.nutrients } : meal
 }
 

@@ -76,5 +76,6 @@ export const resultRows = (reply: RestoreReply): { label: string; added: string;
     added: `${reply.added[k].toLocaleString('en-IN')} added`,
     here: reply.skipped[k] > 0 ? `${reply.skipped[k].toLocaleString('en-IN')} ${k === 'water' ? (reply.skipped[k] === 1 ? 'day ' : 'days ') : ''}already here` : null,
   }))
-  return reply.added.goals ? [...rows, { label: 'Goals', added: 'Added', here: null }] : rows
+  const extra = [reply.added.goals && 'Goals', reply.added.nutrientTargets && 'Nutrient targets'].filter((l): l is string => !!l)
+  return [...rows, ...extra.map((label) => ({ label, added: 'Added', here: null }))]
 }

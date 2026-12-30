@@ -44,7 +44,8 @@ test("own figure: the key snw-api takes, per-unit figures, and the row tagged Yo
   assert.equal(usual.ownFigureKey("Gulab Jamun"), "gulab jamun");
   assert.equal(usual.ownFigureKey("!!!"), null);
   const row = { key: "k", name: "gulab jamun", foodId: null, source: "guess" as const, qty: 2, unit: "piece", grams: 80, kcal: 280 };
-  assert.deepEqual(usual.ownFigureBody(row), { label: "gulab jamun", unit: "piece", grams: 40, kcalPerUnit: 140 });
+  assert.deepEqual(usual.ownFigureBody(row), { label: "gulab jamun", unit: "piece", grams: 40, kcalPerUnit: 140, nutrientsPerUnit: null }, "sent whole: no nutrients clears saved ones");
+  assert.deepEqual(usual.ownFigureBody(row, { prot: 3_000 }).nutrientsPerUnit, { prot: 3_000 });
   assert.match(usual.ownFigureLine(row, false), /^140 kcal a piece, only for you/);
   assert.match(usual.ownFigureLine(row, true), /^••• kcal a piece/);
   const mine = usual.asOwnFigure(row, "gulab jamun");

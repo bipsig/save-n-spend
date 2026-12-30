@@ -10,7 +10,7 @@ import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import PressableScale from '@/components/ui/PressableScale'
 import SectionHeader from '@/components/ui/SectionHeader'
-import type { DayReply } from '@snack-n-sweat/types'
+import type { DayReply, ListReply, MyFood } from '@snack-n-sweat/types'
 import { addDays, todayIn } from '@/lib/days'
 import { HIDDEN_LABEL, healthText, usePrivacyMask } from '@/lib/format/health'
 import { SECTIONS } from '@/lib/nutrients/list'
@@ -43,7 +43,9 @@ export default function DayNutrients() {
   const foods = useFoodTable((t) => t.value)
 
   const kept = served ? served.meals.filter((m) => !deleting.has(`meal:${m._id}`)) : []
-  const queued = served ? pendingMeals(outbox, timeZone, served.meals).filter((m) => m.day === date).map((m) => withPreview(m, foods)) : []
+  const waiting = served ? pendingMeals(outbox, timeZone, served.meals).filter((m) => m.day === date) : []
+  const { data: mine } = useApiQuery<ListReply<MyFood>>(waiting.length ? '/my-foods' : null)
+  const queued = waiting.map((m) => withPreview(m, foods, mine?.items))
   const meals = [...kept, ...queued]
   const day = served ? shownDay(served.nutrients, served.meals, meals) : null
   const targets = served?.nutrients?.targets ?? {}

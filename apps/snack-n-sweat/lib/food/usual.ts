@@ -1,7 +1,7 @@
 // Usual meals and own figures (design 2.4, mockup 03): a saved meal as a one-tap chip, and a
 // hand-corrected kcal kept as the person's own figure for that dish. Pure, so it's tested.
 import { normalizeName } from '@/lib/api/data/findFood'
-import type { MealItem, MyFoodBody, UsualMeal } from '@snack-n-sweat/types'
+import type { MealItem, MyFoodBody, OwnNutrients, UsualMeal } from '@snack-n-sweat/types'
 import { groupDigits } from '@/lib/format/health'
 import type { DraftItem } from './items'
 import type { MealDraft } from './draft'
@@ -36,14 +36,16 @@ export const ownFigureKey = (name: string): string | null => {
   return /^[a-z0-9][a-z0-9 -]{0,79}$/.test(key) ? key : null
 }
 
-/** What "Use this next time" saves: the row's kcal and grams for one of its unit. */
-export const ownFigureBody = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'grams' | 'kcal'>): MyFoodBody => {
+/** What "Use this next time" saves: the row's kcal and grams for one of its unit, and the
+ *  nutrients typed for it, if any (already per unit). Sent whole: none typed clears saved ones. */
+export const ownFigureBody = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'grams' | 'kcal'>, nutrientsPerUnit: OwnNutrients | null = null): MyFoodBody => {
   const qty = item.qty > 0 ? item.qty : 1
   return {
     label: item.name,
     unit: item.unit,
     grams: item.grams > 0 ? Math.round(item.grams / qty) : null,
     kcalPerUnit: Math.round(item.kcal / qty),
+    nutrientsPerUnit,
   }
 }
 

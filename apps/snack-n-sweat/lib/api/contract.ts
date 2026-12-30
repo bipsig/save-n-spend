@@ -125,8 +125,9 @@ export type RestoreCounts = {
 
 /** POST /restore (I) with a JSON export as the body → 200 RestoreReply. Adds what the account
  *  lacks and never changes what it has: meals and workouts by clientId, weights and water by day,
- *  usual meals by name, your figures by key, goals only when none was ever set. */
-export type RestoreReply = { added: RestoreCounts & { goals: boolean }; skipped: RestoreCounts }
+ *  usual meals by name, your figures by key, goals only when none was ever set, nutrient targets
+ *  only when the account has none (`nutrientTargets` is absent from a server before them). */
+export type RestoreReply = { added: RestoreCounts & { goals: boolean; nutrientTargets?: boolean }; skipped: RestoreCounts }
 
 /** One day of GET /export/report. Null where the day has nothing to show. */
 export type ReportDay = {

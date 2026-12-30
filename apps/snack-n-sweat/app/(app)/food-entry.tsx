@@ -19,7 +19,7 @@ import Input from '@/components/ui/Input'
 import PressableScale from '@/components/ui/PressableScale'
 import { post, put } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
-import type { ListReply, Meal, MyFood, MyFoodReply, Page, UsualMeal, UsualMealBody, UsualMealReply } from '@snack-n-sweat/types'
+import type { ListReply, Meal, MyFood, MyFoodReply, OwnNutrients, Page, UsualMeal, UsualMealBody, UsualMealReply } from '@snack-n-sweat/types'
 import { draftFromMeal, draftProblem, newDraft, type MealDraft } from '@/lib/food/draft'
 import { takeEditing } from '@/lib/food/editing'
 import { todayIn } from '@/lib/days'
@@ -131,12 +131,12 @@ export default function FoodEntry() {
 
   // "Use this for poha next time": the row takes the typed kcal now; it is tagged "Your figure"
   // only once the figure is saved, on its own, so a failure here never stops the meal being saved.
-  const doneItem = (item: DraftItem, remember: boolean) => {
+  const doneItem = (item: DraftItem, remember: boolean, nutrients: OwnNutrients | null) => {
     setEditing(null)
     replaceItem(item)
     const key = remember ? ownFigureKey(item.name) : null
     if (!key) return
-    const body = ownFigureBody(item)
+    const body = ownFigureBody(item, nutrients)
     const path = `/my-foods/${encodeURIComponent(key)}`
     sendKeyed(`myfood:${key}`, 'PUT', path, body, (idempotencyKey) => put<MyFoodReply>(path, body, { idempotencyKey }))
       .then(() => {
@@ -270,7 +270,7 @@ export default function FoodEntry() {
               </View>
             </View>
             {!draft.items.some((i) => i.unmatched) && (
-              <MealNutrients items={draft.items.map(toMealItem)} opened={opened} index={index} slot={SLOT_LABEL[draft.slot]} masked={masked} />
+              <MealNutrients items={draft.items.map(toMealItem)} opened={opened} index={index} mine={mineReply?.items ?? []} slot={SLOT_LABEL[draft.slot]} masked={masked} />
             )}
           </>
         )}

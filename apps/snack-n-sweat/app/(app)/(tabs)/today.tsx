@@ -21,7 +21,7 @@ import GetStarted from '@/components/today/GetStarted'
 import NutrientsCard from '@/components/today/NutrientsCard'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
 import WeekCard from '@/components/today/WeekCard'
-import type { DayReply, MeReply, Page, WeekReview, Workout } from '@snack-n-sweat/types'
+import type { DayReply, ListReply, MeReply, MyFood, Page, WeekReview, Workout } from '@snack-n-sweat/types'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
@@ -79,7 +79,9 @@ export default function Today() {
     : withoutDeleted
   // A waiting meal's nutrients are the phone's preview until the server works them out (Q10).
   const foods = useFoodTable((t) => t.value)
-  const pendingMeals = (queued?.pendingMeals ?? []).map((m) => withPreview(m, foods))
+  // Own figures only matter for a waiting meal, so they're read only while one waits.
+  const { data: mine } = useApiQuery<ListReply<MyFood>>(queued?.pendingMeals.length ? '/my-foods' : null)
+  const pendingMeals = (queued?.pendingMeals ?? []).map((m) => withPreview(m, foods, mine?.items))
   const meals = day ? [...day.meals, ...pendingMeals] : []
   const nutrients = served && shown ? shownDay(served.nutrients, served.meals, [...shown.meals, ...pendingMeals]) : null
   const workouts = [...(shown?.workouts ?? []), ...(queued?.pendingWorkouts ?? [])]

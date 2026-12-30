@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet'
 import Card from '@/components/data/Card'
 import AppSheet from '@/components/sheets/AppSheet'
@@ -16,6 +16,10 @@ import type { FoodIndex } from '@/lib/api/data/findFood'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { APP_UNITS, sourceLine, SOURCE_TAG, withGrams, withQty, type DraftItem } from '@/lib/food/items'
 import { ownFigureKey, ownFigureLine } from '@/lib/food/usual'
+import { NUTRIENT } from '@/lib/nutrients/list'
+import { OWN_KEYS, ownFieldsProblem, ownNutrientsPerUnit, type OwnFields } from '@/lib/nutrients/targets'
+import { stacks } from '@/lib/nutrients/view'
+import type { OwnNutrients } from '@snack-n-sweat/types'
 import { spacing } from '@/theme'
 
 const QTY_STEP = 0.5
@@ -23,8 +27,9 @@ const QTY_STEP = 0.5
 type Props = {
   item: DraftItem | null
   index: FoodIndex | null
-  /** `remember`: the person turned on "Use this for … next time". */
-  onDone: (item: DraftItem, remember: boolean) => void
+  /** `remember`: the person turned on "Use this for … next time"; `nutrients`: what they typed
+   *  under "Add nutrients (optional)", per unit, or null. */
+  onDone: (item: DraftItem, remember: boolean, nutrients: OwnNutrients | null) => void
   onRemove: (key: string) => void
   onClose: () => void
   /** Opens the dish picker for this row. */
@@ -45,12 +50,18 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
   // kcal typed by hand, which a change of quantity, unit or grams replaces with the food's figure.
   const [handKcal, setHandKcal] = useState(false)
   const [remember, setRemember] = useState(false)
+  // "Add nutrients (optional)": the eight label fields, each blank until typed (design 7.1).
+  const [nutrientsOpen, setNutrientsOpen] = useState(false)
+  const [fields, setFields] = useState<OwnFields>({})
+  const stacked = stacks(useWindowDimensions().fontScale)
   // The last item stays drawn while the sheet slides away.
   useEffect(() => {
     if (!item) return
     setDraft(item)
     setHandKcal(false)
     setRemember(false)
+    setNutrientsOpen(false)
+    setFields({})
   }, [item])
   const sheet = usePresented(!!item)
 
@@ -60,6 +71,10 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
     setDraft(next)
   }
   const canRemember = !!draft && offerOwnFigure && handKcal && !draft.unmatched && draft.kcal > 0 && draft.kcal !== item?.kcal && ownFigureKey(draft.name) !== null
+  const keep = canRemember && remember
+  const typing = keep && nutrientsOpen
+  const fieldProblem = typing ? ownFieldsProblem(fields) : null
+  const nutrients = typing && draft ? ownNutrientsPerUnit(fields, draft.qty) : null
   const tag = draft ? SOURCE_TAG[draft.source] : null
   // A saved meal's items carry no food name; the table has it.
   const usda = draft?.source === 'usda' ? sourceLine({ source: 'usda', foodName: draft.foodName ?? (draft.foodId ? index?.byId.get(draft.foodId)?.name : undefined) }) : null
@@ -71,7 +86,7 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
       footer={
         draft && (
           <SheetFooter>
-            {!draft.unmatched && <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} onPress={() => onDone(draft, canRemember && remember)} />}
+            {!draft.unmatched && <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} disabled={!!fieldProblem} onPress={() => onDone(draft, keep, nutrients)} />}
             {adding ? (
               <Button label="Cancel" variant="secondary" size="sm" onPress={onClose} />
             ) : (
@@ -139,6 +154,32 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
                   <Toggle value={remember} onValueChange={setRemember} label={`Use this for ${draft.name} next time`} />
                 </Card>
               )}
+              {keep && !nutrientsOpen && (
+                <Button label="Add nutrients (optional)" variant="secondary" size="sm" icon="add" onPress={() => setNutrientsOpen(true)} />
+              )}
+              {typing && (
+                <View style={styles.nutrients}>
+                  <AppText size="xs" color="inkDim">
+                    For {draft.qty} {draft.unit}, the same amount as the calories. Leave a box blank if the label doesn't say.
+                  </AppText>
+                  <View style={[styles.grid, stacked && styles.gridStacked]}>
+                    {OWN_KEYS.map((k) => (
+                      <View key={k} style={stacked ? styles.cellStacked : styles.cell}>
+                        <Input
+                          label={`${NUTRIENT[k].name} (${NUTRIENT[k].unit})`}
+                          value={fields[k] ?? ''}
+                          onChangeText={(v) => setFields((f) => ({ ...f, [k]: v }))}
+                          keyboardType="decimal-pad"
+                          placeholder="Blank"
+                          error={fieldProblem?.key === k ? fieldProblem.problem : undefined}
+                          accessibilityLabel={`${NUTRIENT[k].name} in ${NUTRIENT[k].unit === 'g' ? 'grams' : 'milligrams'}, optional`}
+                          InputComponent={BottomSheetTextInput}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
             </>
           )}
           {onPickDish && (
@@ -158,4 +199,9 @@ const styles = StyleSheet.create({
   units: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   fields: { flexDirection: 'row', gap: spacing.md },
   remember: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
+  nutrients: { gap: spacing.sm },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  gridStacked: { flexDirection: 'column' },
+  cell: { width: '48%' },
+  cellStacked: { width: '100%' },
 })

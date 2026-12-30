@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import type { Meal, MealItemBody } from '@snack-n-sweat/types'
+import type { Meal, MealItemBody, MyFood } from '@snack-n-sweat/types'
 import Card from '@/components/data/Card'
 import NutrientsSheet from '@/components/nutrients/NutrientsSheet'
 import { AppText } from '@/components/ui/AppText'
@@ -17,6 +17,8 @@ type Props = {
   /** The saved meal being edited, as it was opened. */
   opened: Meal | null
   index: FoodIndex | null
+  /** The user's own figures, for a `mine` item's preview. */
+  mine: readonly MyFood[]
   /** "Lunch". */
   slot: string
   masked: boolean
@@ -25,11 +27,11 @@ type Props = {
 // The line under a meal's total (design 9.2): the server's figures while the saved meal's items
 // are unchanged, else the phone's preview of what the server will work out. No preview without
 // a v2 food table: nothing shows rather than a figure the phone can't back.
-export default function MealNutrients({ items, opened, index, slot, masked }: Props) {
+export default function MealNutrients({ items, opened, index, mine, slot, masked }: Props) {
   const [open, setOpen] = useState(false)
   const unchanged = !!opened && sameItems(opened.items, items)
   const saved = unchanged && opened ? savedNutrients(opened) : null
-  const meal = saved && opened ? { items: opened.items, nutrients: saved } : unchanged ? null : previewMeal(items, index)
+  const meal = saved && opened ? { items: opened.items, nutrients: saved } : unchanged ? null : previewMeal(items, index, mine)
 
   if (unchanged && !saved) {
     // Saved before nutrients: its items still have food ids and grams, so saving it again works them out.
