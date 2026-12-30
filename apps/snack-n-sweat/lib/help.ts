@@ -32,6 +32,14 @@ export const HELP_ITEMS: HelpItem[] = [
     answer: `Minutes of the workout times a value for that activity from the ${COMPENDIUM_YEAR} Adult Compendium, times your latest weight on or before that day. Without a weight there is no estimate. It can be off by a quarter to a half, so it's shown beside what you ate and never taken off your daily target.`,
   },
   {
+    icon: 'workout', tint: 'violet', question: 'How are sets counted?',
+    answer: "Each exercise is counted one way: reps (push-ups), reps and weight (bench press), or time (plank). Weight is in kg; for dumbbells and kettlebells it's the weight of one, shown as kg each, and volume uses it as typed. Best set is the heaviest weight (a tie goes to more reps), the most reps, or the longest time. Weight added to a bodyweight set, like a vest, is shown but left out of the best. Your own exercise keeps the way it's counted; you can rename it.",
+  },
+  {
+    icon: 'burned', tint: 'orange', question: 'Do sets change calories?',
+    answer: "No. The estimate comes from the workout's minutes, its effort and your weight, as for any workout. A Gym workout where every exercise is bodyweight, like push-ups and planks, uses the Compendium's value for calisthenics; with any weights or machines in it, the value for gym weight training. Sets and reps never change it.",
+  },
+  {
     icon: 'streak', tint: 'amber', question: 'How does the streak count?',
     answer: "Days in a row with at least one meal logged, in your account's time zone. Today counts as soon as you log something; until then the streak runs to yesterday.",
   },
