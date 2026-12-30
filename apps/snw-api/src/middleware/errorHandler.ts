@@ -21,7 +21,7 @@ export type ApiFailure = {
 
 /** The collection segment before an id in the URL → what a person calls it. */
 const THING_IN_PATH: Record<string, string> = {
-    meals: "meal", "usual-meals": "usual meal", "my-foods": "dish of yours", workouts: "workout", weights: "weight entry", water: "day", feedback: "report",
+    meals: "meal", "usual-meals": "usual meal", "my-foods": "dish of yours", "my-exercises": "exercise of yours", workouts: "workout", weights: "weight entry", water: "day", feedback: "report",
 };
 
 export const thingInPath = (url: string): string => {
