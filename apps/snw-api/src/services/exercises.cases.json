@@ -1,0 +1,16 @@
+{
+  "note": "Best set and volume per measure. Shared with the app's copy of exerciseMath.",
+  "cases": [
+    { "name": "weight: heaviest wins", "measure": "weight", "sets": [{ "reps": 12, "weightG": 40000 }, { "reps": 10, "weightG": 45000 }, { "reps": 8, "weightG": 50000 }], "best": { "reps": 8, "weightG": 50000 }, "volume": 1330000 },
+    { "name": "weight: a tie on weight goes to more reps", "measure": "weight", "sets": [{ "reps": 6, "weightG": 50000 }, { "reps": 8, "weightG": 50000 }, { "reps": 7, "weightG": 50000 }], "best": { "reps": 8, "weightG": 50000 }, "volume": 1050000 },
+    { "name": "weight: a full tie keeps the first", "measure": "weight", "sets": [{ "reps": 8, "weightG": 20000 }, { "reps": 8, "weightG": 20000 }], "best": { "reps": 8, "weightG": 20000 }, "volume": 320000 },
+    { "name": "weight: the empty bar counts as 0 kg", "measure": "weight", "sets": [{ "reps": 15, "weightG": 0 }], "best": { "reps": 15, "weightG": 0 }, "volume": 0 },
+    { "name": "reps: most reps", "measure": "reps", "sets": [{ "reps": 15 }, { "reps": 20 }, { "reps": 12 }], "best": { "reps": 20 }, "volume": 47 },
+    { "name": "reps: added weight is left out of best and volume", "measure": "reps", "sets": [{ "reps": 8 }, { "reps": 12, "weightG": 10000 }], "best": { "reps": 8 }, "volume": 8 },
+    { "name": "reps: every set weighted gives no best", "measure": "reps", "sets": [{ "reps": 12, "weightG": 10000 }], "best": null, "volume": 0 },
+    { "name": "reps: a tie keeps the first", "measure": "reps", "sets": [{ "reps": 10 }, { "reps": 10 }], "best": { "reps": 10 }, "volume": 20 },
+    { "name": "time: longest hold", "measure": "time", "sets": [{ "seconds": 60 }, { "seconds": 65 }, { "seconds": 45 }], "best": { "seconds": 65 }, "volume": 170 },
+    { "name": "time: added weight is left out", "measure": "time", "sets": [{ "seconds": 90, "weightG": 20000 }, { "seconds": 30 }], "best": { "seconds": 30 }, "volume": 30 },
+    { "name": "no sets", "measure": "time", "sets": [], "best": null, "volume": 0 }
+  ]
+}

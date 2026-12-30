@@ -5,14 +5,18 @@ import ConsentLogModel from "../models/ConsentLog";
 import DayModel from "../models/Day";
 import FeedbackModel from "../models/Feedback";
 import MealModel from "../models/Meal";
+import MyExerciseModel from "../models/MyExercise";
 import MyFoodModel from "../models/MyFood";
+import RoutineModel from "../models/Routine";
 import UserModel from "../models/User";
 import UsualMealModel from "../models/UsualMeal";
 import WeightModel from "../models/Weight";
 import WorkoutModel from "../models/Workout";
 import { NUTRIENTS } from "../data/nutrients";
 import { userDto } from "../utils/dto";
+import { myExerciseDto } from "./exercises";
 import { mealDto, myFoodDto, usualMealDto } from "./mealService";
+import { routineDto } from "./routineService";
 import { workoutDto } from "./workoutService";
 
 // GET /export (design 4.2): every document of the user, minus internal ids and the password
@@ -36,6 +40,8 @@ const SECTIONS: Section[] = [
     { key: "usualMeals", model: UsualMealModel, sort: { createdAt: 1, _id: 1 }, map: (d) => without_id(usualMealDto(d)) },
     { key: "myFoods", model: MyFoodModel, sort: { key: 1 }, map: (d) => myFoodDto(d) },
     { key: "workouts", model: WorkoutModel, sort: { day: 1, at: 1, _id: 1 }, map: (d) => without_id(workoutDto(d)) },
+    { key: "myExercises", model: MyExerciseModel, sort: { key: 1 }, map: (d) => myExerciseDto(d) },
+    { key: "routines", model: RoutineModel, sort: { createdAt: 1, _id: 1 }, map: (d) => without_id(routineDto(d)) },
     { key: "weights", model: WeightModel, sort: { day: 1 }, map: (d) => ({ day: d.day, weightG: d.weightG, at: d.at.toISOString() }) },
     { key: "water", model: DayModel, sort: { day: 1 }, map: (d) => ({ day: d.day, glasses: d.waterGlasses }) },
     // The reports the user sent, in their own words, and what came of them (ruling Q8). For the
@@ -94,7 +100,7 @@ const nutrientCells = (item: { nutrients?: { n?: Record<string, number | undefin
 };
 
 /** The CSV's last line, one cell: written through csvCell, so its comma doesn't split it. */
-export const CSV_FOOTER = "Food figures: USDA FoodData Central and Snack n Sweat recipe estimates; a blank nutrient cell means not tracked, not 0. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.";
+export const CSV_FOOTER = "Food figures: USDA FoodData Central and Snack n Sweat recipe estimates; a blank nutrient cell means not tracked, not 0. Calories burned: 2024 Adult Compendium of Physical Activities. Exercise list: Snack n Sweat's own. All figures are estimates.";
 
 /** One CSV cell: quoted when needed, and a leading = + - @ (a spreadsheet formula) defused with '. */
 export const csvCell = (v: unknown): string => {
@@ -105,16 +111,23 @@ export const csvCell = (v: unknown): string => {
 };
 const row = (cells: unknown[]): string => `${cells.map(csvCell).join(",")}\n`;
 
-/** Meals (one row per item), workouts and weights, as three sections with a title line each. */
+/** Meals (one row per item), workouts, exercise sets and weights, as four sections with a title line each. */
 export const writeCsvExport = async (userId: Types.ObjectId, out: Writable): Promise<boolean> => {
     if (!(await UserModel.exists({ _id: userId }))) return false;
     await write(out, "Meals\n" + row(["day", "eaten_at", "slot", "text", "item", "qty", "unit", "grams", "kcal", "source", ...NUTRIENT_COLUMNS, "nutrients_not_tracked"]));
     for await (const m of MealModel.find({ userId }).sort({ day: 1, eatenAt: 1, _id: 1 }).lean().cursor()) {
         for (const i of m.items) await write(out, row([m.day, m.eatenAt.toISOString(), m.slot, m.text, i.name, i.qty, i.unit, i.grams, i.kcal, i.source, ...nutrientCells(i)]));
     }
-    await write(out, "\nWorkouts\n" + row(["day", "at", "kind", "sport", "minutes", "effort", "note", "compendium_code", "met", "weight_kg_used", "kcal_burned_estimate"]));
+    await write(out, "\nWorkouts\n" + row(["day", "at", "kind", "sport", "minutes", "effort", "note", "compendium_code", "met", "weight_kg_used", "kcal_burned_estimate", "exercises"]));
     for await (const w of WorkoutModel.find({ userId }).sort({ day: 1, at: 1, _id: 1 }).lean().cursor()) {
-        await write(out, row([w.day, w.at.toISOString(), w.kind, w.sport, w.minutes, w.effort, w.note, w.activityCode, w.met10 === null ? null : w.met10 / 10, w.weightGUsed === null ? null : w.weightGUsed / 1000, w.kcalBurned]));
+        await write(out, row([w.day, w.at.toISOString(), w.kind, w.sport, w.minutes, w.effort, w.note, w.activityCode, w.met10 === null ? null : w.met10 / 10, w.weightGUsed === null ? null : w.weightGUsed / 1000, w.kcalBurned, w.exercises?.length ?? 0]));
+    }
+    // One row per set; a blank cell isn't part of that exercise's measure.
+    await write(out, "\nExercises\n" + row(["day", "at", "workout_kind", "exercise", "exercise_key", "measure", "set", "reps", "weight_kg", "seconds"]));
+    for await (const w of WorkoutModel.find({ userId, "exercises.0": { $exists: true } }).sort({ day: 1, at: 1, _id: 1 }).lean().cursor()) {
+        for (const e of w.exercises ?? []) {
+            for (const [i, set] of e.sets.entries()) await write(out, row([w.day, w.at.toISOString(), w.kind, e.name, e.key, e.measure, i + 1, set.reps, set.weightG === undefined ? null : set.weightG / 1000, set.seconds]));
+        }
     }
     await write(out, "\nWeights\n" + row(["day", "weight_kg"]));
     for await (const w of WeightModel.find({ userId }).sort({ day: 1 }).lean().cursor()) await write(out, row([w.day, w.weightG / 1000]));

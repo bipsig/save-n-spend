@@ -1,6 +1,14 @@
 import { Schema, type Types } from "mongoose";
 import { snwConnection } from "../config/db";
-import type { Effort, Sport, WorkoutKind } from "@snack-n-sweat/types";
+import type { Effort, ExerciseMeasure, ExerciseSet, Sport, WorkoutKind } from "@snack-n-sweat/types";
+
+export interface IWorkoutExercise {
+    key: string;
+    name: string;
+    measure: ExerciseMeasure;
+    bodyweight: boolean;
+    sets: ExerciseSet[];
+}
 
 export interface IWorkout {
     userId: Types.ObjectId;
@@ -18,9 +26,25 @@ export interface IWorkout {
     weightDayUsed: string | null;
     kcalBurned: number | null;
     clientId: string;
+    /** Absent when the workout has none, as every workout saved before exercises. */
+    exercises?: IWorkoutExercise[];
     createdAt: Date;
     updatedAt: Date;
 }
+
+const ExerciseSetSchema = new Schema<ExerciseSet>({
+    reps: { type: Number },
+    weightG: { type: Number },
+    seconds: { type: Number },
+}, { _id: false });
+
+export const WorkoutExerciseSchema = new Schema<IWorkoutExercise>({
+    key: { type: String, required: true },
+    name: { type: String, required: true },
+    measure: { type: String, enum: ["reps", "weight", "time"], required: true },
+    bodyweight: { type: Boolean, required: true },
+    sets: { type: [ExerciseSetSchema], required: true },
+}, { _id: false });
 
 const WorkoutSchema = new Schema<IWorkout>({
     userId: { type: Schema.Types.ObjectId, required: true },
@@ -37,9 +61,12 @@ const WorkoutSchema = new Schema<IWorkout>({
     weightDayUsed: { type: String, default: null },
     kcalBurned: { type: Number, default: null },
     clientId: { type: String, required: true },
+    exercises: { type: [WorkoutExerciseSchema], default: undefined },
 }, { timestamps: true, versionKey: false });
 
 WorkoutSchema.index({ userId: 1, day: -1 });
 WorkoutSchema.index({ userId: 1, clientId: 1 }, { unique: true });
+// An exercise's history; only workouts that have exercises are in it.
+WorkoutSchema.index({ userId: 1, "exercises.key": 1, day: -1 }, { partialFilterExpression: { "exercises.0": { $exists: true } } });
 
 export default snwConnection.model<IWorkout>("Workout", WorkoutSchema, "snw_workouts");

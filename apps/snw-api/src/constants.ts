@@ -23,6 +23,25 @@ export const CAPS = {
     myFoods: 500,
     workoutsPerDay: 20,
     workoutNote: 140,
+    exercisesPerWorkout: 20,
+    setsPerExercise: 20,
+    setsPerWorkout: 100,
+    repsPerSet: 1_000,
+    /** Grams, for an exercise counted in reps and weight. */
+    weightGPerSet: 500_000,
+    /** Grams, added to a bodyweight or timed set (a vest, a plate on a belt). */
+    addedWeightG: 300_000,
+    secondsPerSet: 7_200,
+    myExercises: 200,
+    myExerciseName: 40,
+    routines: 20,
+    routineName: 40,
+    /** How far back Repeat looks for your last workout of a kind. */
+    latestDays: 60,
+    /** Longest range an exercise's history reads at once: 5 years. */
+    historyDays: 1_830,
+    /** Sessions an exercise's history sends at most, newest first. */
+    historySessions: 2_000,
     /** Longest range a list reads at once. */
     listDays: 92,
 } as const;

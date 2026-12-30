@@ -52,7 +52,7 @@ export const pendingWorkouts = (items: OutboxItem[], timeZone: string, served: {
     const at = new Date(i.createdAt).toISOString()
     return [{
       _id: `${PENDING_PREFIX}${b.clientId}`, day: dayOf(b.at, timeZone), at: b.at, kind: b.kind, sport: b.sport ?? null, minutes: b.minutes, effort: b.effort,
-      note: b.note ?? null, activityCode: null, met10: null, weightGUsed: null, weightDayUsed: null, kcalBurned: null, clientId: b.clientId, createdAt: at, updatedAt: at,
+      note: b.note ?? null, activityCode: null, met10: null, weightGUsed: null, weightDayUsed: null, kcalBurned: null, clientId: b.clientId, exercises: [], createdAt: at, updatedAt: at,
     }]
   })
 }

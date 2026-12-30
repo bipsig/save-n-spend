@@ -155,6 +155,8 @@ describe("DELETE /me and eraseUser", () => {
         await db.collection("snw_meals").insertMany([{ userId, day: "2026-12-28", kcal: 420, clientId: "seed-meal-1" }, { userId, day: "2026-12-27", kcal: 610, clientId: "seed-meal-2" }]);
         await db.collection("snw_usualmeals").insertOne({ userId, name: "Usual breakfast" });
         await db.collection("snw_myfoods").insertOne({ userId, key: "poha" });
+        await db.collection("snw_myexercises").insertOne({ userId, key: "m:seedseed01", name: "Seed move", nameKey: "seed move", measure: "reps", bodyweight: true });
+        await db.collection("snw_routines").insertOne({ userId, name: "Push day", kind: "gym", exercises: [], uses: 0, lastUsedAt: null });
         await db.collection("snw_workouts").insertOne({ userId, day: "2026-12-28", minutes: 45, clientId: "seed-workout-1" });
         await db.collection("snw_weights").insertOne({ userId, day: "2026-12-28", weightG: 70000 });
         await db.collection("snw_days").insertOne({ userId, day: "2026-12-28", waterGlasses: 5 });
@@ -281,7 +283,7 @@ describe("DELETE /me and eraseUser", () => {
         const before = await dataCounts(b.id);
 
         const r = await eraseUser(oid(a.id));
-        assert.deepEqual(r, { erased: { meals: 2, usualMeals: 1, myFoods: 1, workouts: 1, weights: 1, days: 1, sessions: 1, idempotencyRecords: 1, reports: 1 } });
+        assert.deepEqual(r, { erased: { meals: 2, usualMeals: 1, myFoods: 1, workouts: 1, myExercises: 1, routines: 1, weights: 1, days: 1, sessions: 1, idempotencyRecords: 1, reports: 1 } });
         const after = await counts(a.id);
         for (const c of Object.values(ERASED_COLLECTIONS)) assert.equal(after[c], 0, c);
         assert.equal(after.users, 0);

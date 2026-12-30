@@ -53,4 +53,7 @@ test("the log's route pattern drops ids, dish keys, day keys and the query", () 
     assert.equal(routePattern("/snw/api/v1/my-foods/masala%20dosa"), "/snw/api/v1/my-foods/:key");
     assert.equal(routePattern("/snw/api/v1/weights/2026-12-28/"), "/snw/api/v1/weights/:day");
     assert.equal(routePattern("/snw/api/v1/water/2026-12-28"), "/snw/api/v1/water/:day");
+    assert.equal(routePattern("/snw/api/v1/exercises/m:k3j9x0a1b2/history?from=2026-01-01&to=2026-12-31"), "/snw/api/v1/exercises/:key/history");
+    assert.equal(routePattern("/snw/api/v1/exercises/stats"), "/snw/api/v1/exercises/stats");
+    assert.equal(routePattern("/snw/api/v1/routines/6a76aa11bb22cc33dd44c688"), "/snw/api/v1/routines/:id");
 });

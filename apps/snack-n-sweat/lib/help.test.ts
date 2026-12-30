@@ -28,7 +28,7 @@ test("the streak answer is the server's rule: today counts once logged, else it 
 });
 
 test("the burned answer names the Compendium edition the server reads", () => {
-  assert.match(api("data", "activities.v1.json"), new RegExp(String(h.COMPENDIUM_YEAR)));
+  assert.match(api("data", "activities.v2.json"), new RegExp(String(h.COMPENDIUM_YEAR)));
   assert.match(h.HELP_ITEMS.find((i) => i.question.includes("burned"))!.answer, /never taken off your daily target/);
 });
 

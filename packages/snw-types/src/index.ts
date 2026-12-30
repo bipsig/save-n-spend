@@ -403,8 +403,47 @@ export interface Workout {
   /** About this many kcal, rounded to 10; null when there's no estimate. */
   kcalBurned: number | null;
   clientId: string;
+  /** [] for a workout without exercises. */
+  exercises: WorkoutExercise[];
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
+}
+
+/** How an exercise's sets are counted: reps, reps with weight, or time. */
+export type ExerciseMeasure = 'reps' | 'weight' | 'time';
+
+/** One set. Which fields are there depends on the exercise's measure. */
+export interface ExerciseSet {
+  /** `reps` and `weight`: 1 to 1,000. */
+  reps?: number;
+  /** `weight`: 0 to 500,000 (0 is the bar or machine at its lightest). `reps` and `time`: added weight, 1 to 300,000. */
+  weightG?: number;
+  /** `time`: 1 to 7,200. */
+  seconds?: number;
+}
+
+export interface WorkoutExercise {
+  /** A library key (`push_up`) or your own (`m:` and 10 of a-z0-9). */
+  key: string;
+  /** As it was named when saved, so a rename never rewrites history. */
+  name: string;
+  measure: ExerciseMeasure;
+  /** True when the body is the load (push-ups, plank). Picks the calorie activity. */
+  bodyweight: boolean;
+  sets: ExerciseSet[];
+}
+
+/**
+ * What the phone sends for one exercise. For a library key, or one of your own the server has,
+ * the server ignores `name` and `bodyweight` and uses its own; `measure` must match. An own key
+ * the account doesn't have needs `name` and `bodyweight`, and is created with the workout.
+ */
+export interface WorkoutExerciseBody {
+  key: string;
+  name?: string;
+  measure: ExerciseMeasure;
+  bodyweight?: boolean;
+  sets: ExerciseSet[];
 }
 
 /** POST /workouts (I) → 201 WorkoutReply. `sport` is required for kind `sport` and refused otherwise. */
@@ -417,10 +456,17 @@ export interface WorkoutBody {
   effort: Effort;
   /** At most 140 characters. */
   note?: string | null;
+  /** Up to 20 exercises, 20 sets each, 100 sets in all; one entry per key. */
+  exercises?: WorkoutExerciseBody[];
+  /** The routine this workout was started from: its `uses` goes up by one. Not yours: 404, nothing saved. */
+  routineId?: Id;
 }
 
-/** PATCH /workouts/:id (I) → 200 WorkoutReply; the estimate is worked out again. */
-export type WorkoutPatchBody = Partial<Omit<WorkoutBody, 'clientId'>>;
+/**
+ * PATCH /workouts/:id (I) → 200 WorkoutReply; the estimate is worked out again. `exercises`
+ * present replaces the list (`[]` clears it); absent leaves it as it is.
+ */
+export type WorkoutPatchBody = Partial<Omit<WorkoutBody, 'clientId' | 'routineId'>>;
 
 export interface WorkoutReply {
   workout: Workout;
@@ -430,6 +476,142 @@ export interface WorkoutReply {
 export type WorkoutsQuery = MealsQuery;
 
 // DELETE /workouts/:id → 204.
+
+/**
+ * GET /workouts/latest?kind= → 200 LatestWorkoutReply: your newest workout of that kind that has
+ * at least one exercise, on or after the day 60 days ago, or null. Feeds Repeat.
+ */
+export interface LatestWorkoutReply {
+  workout: Workout | null;
+}
+
+/** A built-in exercise. Keys are never removed or renamed, and keep their measure. */
+export interface LibraryExercise {
+  key: string;
+  name: string;
+  aliases: string[];
+  group: 'chest' | 'back' | 'shoulders' | 'arms' | 'legs' | 'core' | 'full_body' | 'cardio';
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+  /** Weight is per dumbbell or kettlebell ("kg each"). */
+  each?: boolean;
+  /** Done one side at a time; a set's figure is per side. */
+  perSide?: boolean;
+}
+
+/** GET /exercises → 200 ApiOk<ExerciseTable>, `ETag: "exercises-v<version>"`. */
+export interface ExerciseTable {
+  version: number;
+  exercises: LibraryExercise[];
+}
+
+/** One of your own exercises. Its measure and bodyweight never change. */
+export interface MyExercise {
+  key: string;
+  name: string;
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+  updatedAt: IsoDateTime;
+}
+
+/** GET /my-exercises → 200 ListReply<MyExercise>, by name. */
+/** PUT /my-exercises/:key (I) → 200 MyExerciseReply: creates it, or renames it (measure and bodyweight must match). */
+export interface MyExerciseBody {
+  /** 1 to 40 characters, unique among yours, and not a built-in name or alias. */
+  name: string;
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+}
+export interface MyExerciseReply {
+  myExercise: MyExercise;
+}
+
+// DELETE /my-exercises/:key → 204. Past workouts keep its name.
+
+/** A saved list of exercises to start a workout from, the workout twin of a usual meal. */
+export interface Routine {
+  _id: Id;
+  /** 1 to 40 characters. */
+  name: string;
+  kind: WorkoutKind;
+  sport: Sport | null;
+  minutes: number | null;
+  effort: Effort | null;
+  /** As saved, 1 to 20. */
+  exercises: WorkoutExercise[];
+  uses: number;
+  lastUsedAt: IsoDateTime | null;
+}
+
+/** GET /routines → 200 ListReply<Routine>, most recently used first, then newest. */
+/**
+ * POST /routines (I) → 201 RoutineReply: from one of your workouts (kind, sport, minutes, effort
+ * and exercises copied; it needs an exercise), or given in full. Up to 20 routines
+ * (409 `limit_reached`). Exercises are resolved as on POST /workouts.
+ */
+export type RoutineBody =
+  | { name: string; fromWorkoutId: Id }
+  | { name: string; kind: WorkoutKind; sport?: Sport | null; minutes?: number | null; effort?: Effort | null; exercises: WorkoutExerciseBody[] };
+/** PATCH /routines/:id (I) → 200 RoutineReply: rename, or replace from one of your workouts. `uses` stays. */
+export interface RoutinePatchBody {
+  name?: string;
+  fromWorkoutId?: Id;
+}
+export interface RoutineReply {
+  routine: Routine;
+}
+
+// DELETE /routines/:id → 204.
+
+/** One exercise you have logged, over all your workouts. GET /exercises/stats → 200 ListReply<ExerciseStat>, last done first. */
+export interface ExerciseStat {
+  key: string;
+  /** The current name: the list's, your own exercise's, else the newest workout's. */
+  name: string;
+  measure: ExerciseMeasure;
+  bodyweight: boolean;
+  /** Workouts that hold it. */
+  sessions: number;
+  firstDay: DayKey;
+  lastDay: DayKey;
+  /** The newest session's sets. */
+  lastSets: ExerciseSet[];
+  /** Over all time; null when every set carried added weight. On a full tie, the earliest. */
+  best: ExerciseSet | null;
+  bestDay: DayKey | null;
+}
+
+/** GET /exercises/:key/history?from&to: DayKeys, inclusive, at most 1,830 days. */
+export interface ExerciseHistoryQuery {
+  from: DayKey;
+  to: DayKey;
+}
+
+/** One workout's sets of one exercise. */
+export interface ExerciseSession {
+  workoutId: Id;
+  day: DayKey;
+  at: IsoDateTime;
+  sets: ExerciseSet[];
+  /** Null when every set carried added weight. */
+  best: ExerciseSet | null;
+  /** In the measure's unit: rep·grams for `weight`, reps, seconds. */
+  volume: number;
+}
+
+/** → 200 ExerciseHistory. A key that is not in the list, not yours and in none of your workouts: 404. */
+export interface ExerciseHistory {
+  key: string;
+  name: string;
+  measure: ExerciseMeasure;
+  /** In the range, newest first, at most 2,000. */
+  sessions: ExerciseSession[];
+  /** Over all time, not just the range. */
+  best: ExerciseSet | null;
+  bestDay: DayKey | null;
+  /** More than 2,000 sessions in the range; the newest are sent. */
+  truncated: boolean;
+}
 
 // Weight and water
 
@@ -725,9 +907,14 @@ export interface Activity {
   kind: WorkoutKind;
   sport: Sport | null;
   effort: Effort;
+  /**
+   * `bodyweight`: a Gym workout whose exercises are all bodyweight. Rows with a variant come after
+   * every row without one, so a first match on kind, sport and effort finds the plain row.
+   */
+  variant?: 'bodyweight';
 }
 
-/** GET /activities → 200 ApiOk<ActivityTable>, `ETag: "activities-v<version>"`. One row per kind, sport and effort. */
+/** GET /activities → 200 ApiOk<ActivityTable>, `ETag: "activities-v<version>"`. One plain row per kind, sport and effort, then the variant rows. */
 export interface ActivityTable {
   version: number;
   activities: Activity[];
@@ -746,6 +933,10 @@ export interface ExportFile {
   usualMeals: Omit<UsualMeal, '_id'>[];
   myFoods: MyFood[];
   workouts: Omit<Workout, '_id'>[];
+  /** Absent in files from before exercises. */
+  myExercises?: MyExercise[];
+  /** Absent in files from before routines. */
+  routines?: Omit<Routine, '_id'>[];
   weights: WeightEntry[];
   water: { day: DayKey; glasses: number }[];
   consentLog: { action: 'given' | 'updated'; noticeVersion: number; at: IsoDateTime }[];

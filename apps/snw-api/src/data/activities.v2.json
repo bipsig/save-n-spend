@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "source": "2024 Adult Compendium of Physical Activities, pacompendium.com",
   "activities": [
     { "code": "17170", "met10": 30, "description": "Walking, 2.5 mph, firm, level surface", "kind": "walk", "sport": null, "effort": "easy" },
@@ -40,6 +40,9 @@
     { "code": "15040", "met10": 80, "description": "Basketball, game", "kind": "sport", "sport": "basketball", "effort": "hard" },
     { "code": "15720", "met10": 30, "description": "Volleyball, non-competitive, 6 – 9 member team, general", "kind": "sport", "sport": "volleyball", "effort": "easy" },
     { "code": "15710", "met10": 40, "description": "Volleyball", "kind": "sport", "sport": "volleyball", "effort": "moderate" },
-    { "code": "15711", "met10": 60, "description": "Volleyball, competitive, in gymnasium", "kind": "sport", "sport": "volleyball", "effort": "hard" }
+    { "code": "15711", "met10": 60, "description": "Volleyball, competitive, in gymnasium", "kind": "sport", "sport": "volleyball", "effort": "hard" },
+    { "code": "02024", "met10": 28, "description": "Calisthenics (e.g., curl ups, abdominal crunches, plank), light effort", "kind": "gym", "sport": null, "effort": "easy", "variant": "bodyweight" },
+    { "code": "02022", "met10": 38, "description": "Calisthenics (e.g., pushups, sit ups, pull-ups, lunges), moderate effort", "kind": "gym", "sport": null, "effort": "moderate", "variant": "bodyweight" },
+    { "code": "02020", "met10": 75, "description": "Calisthenics (e.g., pushups, sit ups, pull-ups, jumping jacks, burpees, battling ropes), vigorous effort", "kind": "gym", "sport": null, "effort": "hard", "variant": "bodyweight" }
   ]
 }
