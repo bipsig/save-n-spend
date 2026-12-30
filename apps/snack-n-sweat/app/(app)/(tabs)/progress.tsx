@@ -100,6 +100,7 @@ export default function Progress() {
             useSettings.getState().setProgressView(v)
           }}
           accessibilityLabel="Progress view"
+          maxFontSizeMultiplier={2}
         />
 
         {view === 'days' && (

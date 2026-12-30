@@ -20,6 +20,8 @@ type Props<T extends string> = {
   size?: 'md' | 'sm'
   /** Names the whole control for VoiceOver, e.g. "Effort". */
   accessibilityLabel?: string
+  /** Holds the labels at this many times their size, so a long one isn't cut at the largest text. */
+  maxFontSizeMultiplier?: number
 }
 
 // Heights before the slop: md 36, sm 28. The slop makes each 44.
@@ -30,7 +32,7 @@ const SIZE = {
 
 // One glass track; the selected segment carries the brand gradient and glow. Pick one of up to
 // four; longer or scrolling sets are Chips.
-const SegmentedControl = <T extends string>({ segments, value, onChange, size = 'md', accessibilityLabel }: Props<T>) => {
+const SegmentedControl = <T extends string>({ segments, value, onChange, size = 'md', accessibilityLabel, maxFontSizeMultiplier }: Props<T>) => {
   const s = SIZE[size]
   return (
     <View style={styles.track} accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}>
@@ -61,6 +63,7 @@ const SegmentedControl = <T extends string>({ segments, value, onChange, size = 
               weight={selected || size === 'sm' ? 'bold' : 'semibold'}
               color={selected ? 'surface' : 'inkDim'}
               numberOfLines={1}
+              maxFontSizeMultiplier={maxFontSizeMultiplier}
             >
               {segment.label}
             </AppText>
