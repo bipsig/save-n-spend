@@ -52,12 +52,11 @@ export const fillHighlight = (text: string, figures: Highlight['figures'], maske
 }
 
 /** Where a tap goes: only these, whatever the server sends. */
-export type HighlightLink = { view: 'days' | 'weight' | 'nutrients'; month?: string }
+export type HighlightLink = { view: 'days' | 'weight'; month?: string }
 
 export const linkOf = (route: string | null): HighlightLink | null => {
   if (route === '/progress?view=days') return { view: 'days' }
   if (route === '/progress?view=weight') return { view: 'weight' }
-  if (route === '/progress?view=nutrients') return { view: 'nutrients' }
   const m = route ? /^\/progress\?view=days&month=(\d{4}-(0[1-9]|1[0-2]))$/.exec(route) : null
   return m ? { view: 'days', month: m[1] } : null
 }
@@ -69,8 +68,6 @@ const ICONS: Record<HighlightRule, { icon: IconName; tint: ChipTint }> = {
   target_run: { icon: 'burned', tint: 'amber' },
   water_run: { icon: 'water', tint: 'blue' },
   workout_weeks: { icon: 'workout', tint: 'green' },
-  protein_run: { icon: 'meal', tint: 'green' },
-  fibre_run: { icon: 'meal', tint: 'lime' },
   repeat_meal: { icon: 'meal', tint: 'orange' },
   month_logged: { icon: 'review', tint: 'violet' },
 }

@@ -640,15 +640,13 @@ export type HighlightRule =
   | 'target_run'
   | 'water_run'
   | 'workout_weeks'
-  | 'protein_run'
-  | 'fibre_run'
   | 'repeat_meal'
   | 'month_logged';
 
 /** How the phone fills a token: `days`, `weeks` and `times` never mask; the rest do. */
 export type FigureKind = 'days' | 'weeks' | 'times' | 'count' | 'kcal' | 'weight' | 'glasses';
 
-export type HighlightRoute = '/progress?view=days' | `/progress?view=days&month=${string}` | '/progress?view=weight' | '/progress?view=nutrients';
+export type HighlightRoute = '/progress?view=days' | `/progress?view=days&month=${string}` | '/progress?view=weight';
 
 /**
  * A fact about the person's own entries. `title` and `body` carry `{token}`s, each filled on the

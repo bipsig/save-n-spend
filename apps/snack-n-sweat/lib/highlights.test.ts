@@ -58,7 +58,7 @@ test("a shown highlight's words, VoiceOver sentence, link and look", () => {
 
 test('only known routes are followed', () => {
   assert.deepEqual(hl.linkOf('/progress?view=weight'), { view: 'weight' })
-  assert.deepEqual(hl.linkOf('/progress?view=nutrients'), { view: 'nutrients' })
+  assert.equal(hl.linkOf('/progress?view=nutrients'), null, 'no nutrient rule in v1')
   assert.deepEqual(hl.linkOf('/progress?view=days&month=2026-11'), { view: 'days', month: '2026-11' })
   assert.equal(hl.linkOf('/progress?view=days&month=2026-13'), null)
   assert.equal(hl.linkOf('/account/delete'), null)

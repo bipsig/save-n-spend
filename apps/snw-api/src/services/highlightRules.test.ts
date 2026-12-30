@@ -31,7 +31,6 @@ const full = (): HighlightSnapshot => ({
     milestones: { start: { day: "2026-10-01", weightG: 80_000 }, reached: [{ quarter: 1, day: "2026-11-10" }, { quarter: 2, day: "2026-12-01" }] },
     recentMeals: poha(4),
     usual: { count: 2, signatures: ["dal|1|bowl"] },
-    nutrients: [{ key: "prot", target: 60_000, days: span("2026-11-28", "2026-12-02").map((day) => ({ day, meals: 2, amount: 50_000 })) }],
 });
 
 const fired = (s: HighlightSnapshot) => highlightsFrom(s).highlights;
@@ -48,7 +47,6 @@ describe("highlight rules", () => {
             "logging_best:30",
             "workouts_month_best:2026-12",
             "target_run:2026-11-01:30",
-            "protein_run:2026-11-28:5",
             "water_run:2026-11-29:3",
             "workout_weeks:2026-11-16:2",
             r.highlights.find((h) => h.ruleId === "repeat_meal")!.key,
@@ -116,7 +114,7 @@ describe("highlight rules", () => {
     it("says nothing about a day over the target", () => {
         const s = { ...full(), mealDays: meals("2026-10-01", TODAY, 2600) };
         assert.equal(rule(s, "target_run"), null);
-        assert.ok(fired(s).every((h) => !/target\b/.test(h.title) || h.ruleId === "weight_milestone" || h.ruleId === "protein_run"));
+        assert.ok(fired(s).every((h) => !/target\b/.test(h.title) || h.ruleId === "weight_milestone"));
     });
 
     it("the milestone shows for 7 days from the day it was reached", () => {
@@ -128,7 +126,7 @@ describe("highlight rules", () => {
     it("is total: no goals, no weights, no workouts, no meals", () => {
         const bare: HighlightSnapshot = {
             today: TODAY, since: "2026-01-01", goals: { kcalTarget: null, workoutsPerWeek: null, waterGlasses: null },
-            mealDays: meals("2026-11-25", "2026-11-29"), workoutDays: [], waterDays: [], milestones: null, recentMeals: [], usual: { count: 0, signatures: [] }, nutrients: [],
+            mealDays: meals("2026-11-25", "2026-11-29"), workoutDays: [], waterDays: [], milestones: null, recentMeals: [], usual: { count: 0, signatures: [] },
         };
         assert.deepEqual(highlightsFrom(bare), { date: TODAY, highlights: [], warmingUp: false });
         assert.deepEqual(rule({ ...full(), milestones: { start: null, reached: [] } }, "weight_milestone"), null);

@@ -13,7 +13,6 @@ import { fillTargetStart } from "./dayService";
 import { highlightsFrom, type HighlightSnapshot } from "./highlightRules";
 import { windowsAt } from "./highlightSnapshotMath";
 import { historySince } from "./monthService";
-import { nutrientDays } from "./nutrientDayService";
 import { milestonesFrom } from "./weightMilestones";
 
 // GET /highlights (SNW-68): one snapshot per request from indexed reads on `{userId, day}`, then
@@ -25,8 +24,6 @@ const itemsLine = (items: { name: string }[]): string => {
     return line ? line[0].toUpperCase() + line.slice(1) : "";
 };
 
-const NUTRIENT_KEYS = ["prot", "fib"] as const;
-
 const milestonesOf = async (userId: Types.ObjectId, targetG: number | null, stored: { day: string; weightG: number } | null): Promise<WeightMilestones | null> => {
     if (targetG === null) return null;
     const start = stored ?? await fillTargetStart(userId);
@@ -37,13 +34,9 @@ const milestonesOf = async (userId: Types.ObjectId, targetG: number | null, stor
 
 export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: Date = new Date()): Promise<HighlightSnapshot> => {
     const w = windowsAt(now, zone);
-    const user = await UserModel.findById(userId).select("goals targetStart nutrientTargets createdAt").lean();
+    const user = await UserModel.findById(userId).select("goals targetStart createdAt").lean();
     if (!user) throw AppError.notFound(notFound("account"));
-    const targets = NUTRIENT_KEYS.flatMap((key) => {
-        const t = user.nutrientTargets?.[key];
-        return typeof t === "number" ? [{ key, target: t }] : [];
-    });
-    const [since, mealDays, recent, workoutDays, waterDays, milestones, usual, nutrients] = await Promise.all([
+    const [since, mealDays, recent, workoutDays, waterDays, milestones, usual] = await Promise.all([
         historySince(userId, user.createdAt, zone),
         MealModel.aggregate<{ _id: string; meals: number; kcal: number }>([
             { $match: { userId, day: { $gte: w.mealsFrom, $lte: w.today } } },
@@ -58,7 +51,6 @@ export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: D
         DayModel.find({ userId, day: { $gte: w.waterFrom, $lte: w.today } }, { day: 1, waterGlasses: 1 }).lean(),
         milestonesOf(userId, user.goals?.targetWeightG ?? null, user.targetStart ?? null),
         UsualMealModel.find({ userId }, { "items.name": 1, "items.qty": 1, "items.unit": 1 }).lean(),
-        targets.length ? nutrientDays(userId, w.nutrientsFrom, w.today) : null,
     ]);
     return {
         today: w.today,
@@ -70,12 +62,6 @@ export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: D
         milestones,
         recentMeals: recent.map((m) => ({ id: String(m._id), signature: mealSignature(m.items), line: itemsLine(m.items), eatenAt: m.eatenAt.getTime() })),
         usual: { count: usual.length, signatures: usual.map((u) => mealSignature(u.items)) },
-        // A nutrient counts on a day only when every meal that day has a figure for it.
-        nutrients: targets.map(({ key, target }) => ({
-            key,
-            target,
-            days: (nutrients?.days ?? []).map((d) => ({ day: d.day, meals: d.meals, amount: key in d.n && !(key in d.miss) ? d.n[key]! : null })),
-        })),
     };
 };
 

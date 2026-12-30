@@ -7,8 +7,8 @@ import { createHash } from "crypto";
 import type { FigureKind, Highlight, HighlightRule, HighlightsReply, MilestoneQuarter, WeightMilestones } from "@snack-n-sweat/types";
 import { addDays, daysBetween } from "../utils/timezone";
 import {
-    bucketOf, daysLoggedIn, goalWeeks, loggingRuns, monthCounts, nutrientRun, previousMonth, repeatedMeals, targetRun, waterRun,
-    type CountDay, type MealDay, type NutrientDayAmount, type RecentMeal, type WaterDay,
+    bucketOf, daysLoggedIn, goalWeeks, loggingRuns, monthCounts, previousMonth, repeatedMeals, targetRun, waterRun,
+    type CountDay, type MealDay, type RecentMeal, type WaterDay,
 } from "./highlightSnapshotMath";
 
 export interface HighlightSnapshot {
@@ -25,8 +25,6 @@ export interface HighlightSnapshot {
     /** The last 14 days' meals. */
     recentMeals: RecentMeal[];
     usual: { count: number; signatures: string[] };
-    /** Only nutrients with a target set. */
-    nutrients: { key: "prot" | "fib"; target: number; days: NutrientDayAmount[] }[];
 }
 
 /** Every sentence a highlight can carry. `{name}` and `{month}` are words, put in by the server. */
@@ -42,10 +40,6 @@ export const COPY = {
     targetNote: "Counted against your current daily target.",
     waterRun: "Water goal reached {days} days in a row",
     workoutWeeks: "Workout goal met {weeks} weeks in a row",
-    proteinRun: "Within your protein target {days} days in a row",
-    proteinNote: "Counted against your current protein target.",
-    fibreRun: "Within your fibre target {days} days in a row",
-    fibreNote: "Counted against your current fibre target.",
     repeatMeal: "{name}, {times} times in two weeks",
     repeatNote: "Save it as a usual meal to add it in one tap.",
     repeatAction: "Save as a usual meal",
@@ -59,8 +53,6 @@ export const RANK: Record<HighlightRule, number> = {
     target_run: 60,
     water_run: 60,
     workout_weeks: 60,
-    protein_run: 60,
-    fibre_run: 60,
     repeat_meal: 40,
     month_logged: 20,
 };
@@ -138,20 +130,6 @@ const workoutWeeks = (s: HighlightSnapshot): Fired | null => {
     return make("workout_weeks", `workout_weeks:${run.start}:${bucket}`, bucket, COPY.workoutWeeks, { weeks: figure("weeks", run.weeks) }, { route: "/progress?view=days" });
 };
 
-const NUTRIENT_RULE = {
-    prot: { ruleId: "protein_run", title: COPY.proteinRun, body: COPY.proteinNote },
-    fib: { ruleId: "fibre_run", title: COPY.fibreRun, body: COPY.fibreNote },
-} as const;
-
-const nutrientRuns = (s: HighlightSnapshot): Fired[] =>
-    s.nutrients.flatMap(({ key, target, days }) => {
-        const run = nutrientRun(days, s.today, target);
-        const bucket = run ? bucketOf(run.length, RUN_BUCKETS) : null;
-        if (!run || bucket === null) return [];
-        const r = NUTRIENT_RULE[key];
-        return [make(r.ruleId, `${r.ruleId}:${run.start}:${bucket}`, bucket, r.title, { days: figure("days", run.length) }, { body: r.body, route: "/progress?view=nutrients" })];
-    });
-
 const repeatMeal = (s: HighlightSnapshot): Fired | null => {
     if (s.usual.count >= FLOOR.usualMealsCap) return null;
     const top = repeatedMeals(s.recentMeals.filter((m) => m.signature), new Set(s.usual.signatures))[0];
@@ -173,8 +151,10 @@ const monthLogged = (s: HighlightSnapshot): Fired | null => {
     return make("month_logged", `month_logged:${last}`, days, COPY.monthLogged.replace("{month}", name), { days: figure("days", days) }, { route: `/progress?view=days&month=${last}` });
 };
 
-const RULES: ((s: HighlightSnapshot) => Fired | Fired[] | null)[] = [
-    weightMilestone, workoutsMonthBest, loggingBest, dayTargetRun, waterGoalRun, workoutWeeks, nutrientRuns, repeatMeal, monthLogged,
+// No protein or fibre run in v1 (SNW-113): "within" is at or under the target, which praises
+// the opposite for an amount to reach. They come back once a target says at least or at most.
+const RULES: ((s: HighlightSnapshot) => Fired | null)[] = [
+    weightMilestone, workoutsMonthBest, loggingBest, dayTargetRun, waterGoalRun, workoutWeeks, repeatMeal, monthLogged,
 ];
 
 /** The account's first 7 days, or fewer than 5 days with a meal (design 3.6). */
