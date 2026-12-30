@@ -45,8 +45,8 @@ test("the list is newest first, says yours for your own, and masks bests but not
   assert.deepEqual(x.exerciseList(stats).map((s) => s.key), ["push_up", "bench_press", "plank", "m:archerpu01"], "a tie on the day keeps the server's order");
   assert.deepEqual(x.exerciseList(stats, "push").map((s) => s.name), ["Push-ups", "Archer push-up"]);
   assert.deepEqual(x.exerciseList(stats, "pushup").map((s) => s.name), ["Push-ups", "Archer push-up"], "spaces and hyphens don't matter");
-  assert.equal(x.listSub(stats[0]), "Thu 24 Dec · 18 sessions");
-  assert.equal(x.listSub(stats[2]), "Sat 19 Dec · 1 session · yours");
+  assert.equal(x.listSub(stats[0], "2026-12-31"), "Thu 24 Dec · 18 sessions");
+  assert.equal(x.listSub(stats[2], "2026-12-31"), "Sat 19 Dec · 1 session · yours");
   assert.equal(x.bestSetText("weight", { reps: 8, weightG: 50000 }, false), "50 kg × 8");
   assert.equal(x.bestSetText("weight", { reps: 10, weightG: 47500 }, false), "47.5 kg × 10");
   assert.equal(x.bestSetText("reps", { reps: 32 }, false), "32 reps");
@@ -55,9 +55,9 @@ test("the list is newest first, says yours for your own, and masks bests but not
   assert.equal(x.bestSetText("reps", { reps: 32 }, true), "•• reps");
   assert.equal(x.bestSetText("time", { seconds: 130 }, true), "••");
   assert.equal(x.bestSetText("reps", null, false), "—", "every set carried added weight");
-  assert.equal(x.listRowSpoken(stats[3], false), "Bench press, Mon 28 Dec · 14 sessions, best 50 kilograms for 8 reps");
-  assert.equal(x.listRowSpoken(stats[3], true), "Bench press, Mon 28 Dec · 14 sessions, best Hidden");
-  assert.equal(x.listRowSpoken(stats[0], false), "Plank, Thu 24 Dec · 18 sessions, best 2 minutes 10 seconds");
+  assert.equal(x.listRowSpoken(stats[3], false, "2026-12-31"), "Bench press, Mon 28 Dec · 14 sessions, best 50 kilograms for 8 reps");
+  assert.equal(x.listRowSpoken(stats[3], true, "2026-12-31"), "Bench press, Mon 28 Dec · 14 sessions, best Hidden");
+  assert.equal(x.listRowSpoken(stats[0], false, "2026-12-31"), "Plank, Thu 24 Dec · 18 sessions, best 2 minutes 10 seconds");
 });
 
 test("ranges: 3M and 1Y back from today, All from the first session but at most the server's 5 years", () => {
@@ -140,8 +140,25 @@ test("a session's line marks its best set, and masks figures but keeps the set c
   assert.equal(x.sessionVolumeText("reps", 48, false), "48 reps in all");
   assert.equal(x.sessionVolumeText("time", 400, false), "6:40 in all");
   assert.equal(x.sessionVolumeText("weight", 2_340_000, true), "•• kg volume");
-  assert.equal(x.sessionSpoken("weight", benchSessions[0], false), "Mon 28 Dec, 3 sets, best 50 kilograms for 8 reps, 1,330 kilograms volume");
-  assert.equal(x.sessionSpoken("weight", benchSessions[0], true), "Mon 28 Dec, 3 sets, amounts hidden");
+  assert.equal(x.sessionSpoken("weight", benchSessions[0], false, "2026-12-31"), "Mon 28 Dec, 3 sets, best 50 kilograms for 8 reps, 1,330 kilograms volume");
+  assert.equal(x.sessionSpoken("weight", benchSessions[0], true, "2026-12-31"), "Mon 28 Dec, 3 sets, amounts hidden");
+});
+
+test("a day outside today's year carries its year on the axis, the tooltip, the rows and the list (SNW-157)", () => {
+  const today = "2026-12-30";
+  const points = [{ day: "2024-04-05" }, { day: "2025-01-01" }, { day: "2026-12-30" }];
+  assert.deepEqual(x.axisDays(points, today), ["5 Apr 2024", "18 Aug 2025", "30 Dec"], "the middle day of an All range is in 2025, not the first label's 2024");
+  assert.deepEqual(x.axisDays([{ day: "2026-10-05" }, { day: "2026-11-01" }, { day: "2026-12-28" }], today), ["5 Oct", "16 Nov", "28 Dec"], "this year's days stay short");
+  assert.deepEqual(x.axisDays([{ day: "2025-11-03" }, { day: "2025-12-20" }], today), ["3 Nov 2025", "20 Dec 2025"], "two points: first and last");
+  assert.deepEqual(x.axisDays([{ day: "2026-12-28" }], today), ["28 Dec"]);
+  assert.deepEqual(x.axisDays([], today), []);
+  assert.equal(x.dayWithYear("2024-04-05", today), "Fri 5 Apr 2024", "the tooltip title and a session row");
+  assert.equal(x.dayWithYear("2025-04-05", today), "Sat 5 Apr 2025", "so 2024's and 2025's 5 Apr can't look the same");
+  assert.equal(x.dayWithYear("2026-12-28", today), "Mon 28 Dec");
+  const old = session("2025-04-05", [{ reps: 8, weightG: 50000 }], { reps: 8, weightG: 50000 }, 400_000);
+  assert.equal(x.sessionSpoken("weight", old, false, today), "Sat 5 Apr 2025, 1 set, best 50 kilograms for 8 reps, 400 kilograms volume");
+  assert.equal(x.sessionSpoken("weight", old, true, today), "Sat 5 Apr 2025, 1 set, amounts hidden");
+  assert.equal(x.listSub(stat({ lastDay: "2025-11-02", sessions: 3 }), today), "Sun 2 Nov 2025 · 3 sessions");
 });
 
 test("a session tap reads that day's workouts and opens the one with the session's id", async () => {

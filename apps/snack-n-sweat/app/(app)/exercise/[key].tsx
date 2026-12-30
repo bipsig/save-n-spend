@@ -16,14 +16,14 @@ import { messageOf } from '@/lib/api/error'
 import { groupDigits, usePrivacyMask } from '@/lib/format/health'
 import { stacks } from '@/lib/nutrients/view'
 import {
-  bestSetSpoken, bestSetText, chartPoints, EXERCISE_RANGES, exerciseSummary, historyPath, historyRange, METRICS, noSessionsText, openSession,
+  bestSetSpoken, bestSetText, chartPoints, dayWithYear, EXERCISE_RANGES, exerciseSummary, historyPath, historyRange, METRICS, noSessionsText, openSession,
   sessionParts, sessionSpoken, sessionsSub, sessionVolumeText, type ExerciseMetric, type ExerciseRange,
 } from '@/lib/progress/exercises'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useTodayReply } from '@/lib/query/useTodayReply'
 import { useExerciseTable } from '@/lib/tables'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
-import { lookOf, measureLine, shortDay } from '@/lib/workout/exercises'
+import { lookOf, measureLine } from '@/lib/workout/exercises'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -119,9 +119,9 @@ export default function ExercisePage() {
               <StatTile
                 label="Best set"
                 value={bestSetText(measure, best, masked)}
-                sub={bestDay ? shortDay(bestDay) : 'none without added weight'}
+                sub={bestDay ? dayWithYear(bestDay, today) : 'none without added weight'}
                 onPress={masked ? peek : undefined}
-                accessibilityLabel={`Best set, ${bestSetSpoken(measure, best, masked)}${bestDay ? `, ${shortDay(bestDay)}` : ''}`}
+                accessibilityLabel={`Best set, ${bestSetSpoken(measure, best, masked)}${bestDay ? `, ${dayWithYear(bestDay, today)}` : ''}`}
               />
               <StatTile
                 label="Sessions"
@@ -154,6 +154,7 @@ export default function ExercisePage() {
                         activeIndex={active}
                         onScrub={setActive}
                         summary={exerciseSummary(data, range, metric, today, masked)}
+                        today={today}
                       />
                     )}
             </Card>
@@ -170,12 +171,12 @@ export default function ExercisePage() {
                       disabled={paused || opening !== null}
                       style={({ pressed }) => [styles.row, i > 0 && styles.divider, pressed && styles.pressed]}
                       accessibilityRole={paused ? undefined : 'button'}
-                      accessibilityLabel={sessionSpoken(measure, s, masked)}
+                      accessibilityLabel={sessionSpoken(measure, s, masked, today)}
                       accessibilityHint={paused ? undefined : 'Opens this workout'}
                       accessibilityState={{ busy: opening === s.workoutId }}
                     >
                       <View style={[styles.rowHead, stacked && styles.rowStacked]}>
-                        <AppText size="sm" weight="bold" style={!stacked && styles.flex}>{shortDay(s.day)}</AppText>
+                        <AppText size="sm" weight="bold" style={!stacked && styles.flex}>{dayWithYear(s.day, today)}</AppText>
                         <AppText size="xs" color="inkDim">{sessionVolumeText(measure, s.volume, masked)}</AppText>
                       </View>
                       <AppText size="xs" color="inkDim">

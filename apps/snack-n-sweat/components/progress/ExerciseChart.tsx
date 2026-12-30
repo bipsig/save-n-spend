@@ -4,11 +4,8 @@ import Svg, { Circle, Line, Path, Rect } from 'react-native-svg'
 import type { ExerciseMeasure } from '@snack-n-sweat/types'
 import { AppText } from '@/components/ui/AppText'
 import ChartTooltip from '@/components/ui/ChartTooltip'
-import { addDays, dayCount, dayMonth } from '@/lib/days'
-import { axisStart } from '@/lib/nutrients/average'
-import { chartModel, pointText, type ExerciseMetric, type Point } from '@/lib/progress/exercises'
+import { axisDays, chartModel, dayWithYear, pointText, type ExerciseMetric, type Point } from '@/lib/progress/exercises'
 import { nearestIndex, xPositions } from '@/lib/progress/weightTrend'
-import { shortDay } from '@/lib/workout/exercises'
 import { useScrubTick } from '@/lib/useScrubTick'
 import { chartGrid, chartScrubLine, chartValueColor, colors, spacing } from '@/theme'
 
@@ -30,13 +27,15 @@ type Props = {
   onScrub: (i: number | null) => void
   /** Read by VoiceOver in place of the drawing. */
   summary: string
+  /** The account's today: a day outside its year carries the year. */
+  today: string
   height?: number
 }
 
 // An exercise over time (SNW-120 10.2, mockup history-options.html B): Best set is a line through
 // each session's best, Volume a bar a session, placed by day. Scrub with ticks and one tooltip. In
 // privacy mode the shape stays, the axis is dots and no tooltip opens (as the nutrient chart).
-export default function ExerciseChart({ points, measure, metric, masked, activeIndex, onScrub, summary, height = 180 }: Props) {
+export default function ExerciseChart({ points, measure, metric, masked, activeIndex, onScrub, summary, today, height = 180 }: Props) {
   const [w, setW] = useState(0)
   const tick = useScrubTick(activeIndex, onScrub)
   const { scale, ticks, values } = chartModel(points, measure, metric, masked)
@@ -87,7 +86,7 @@ export default function ExerciseChart({ points, measure, metric, masked, activeI
                 chartWidth={w}
                 rightInset={AXIS_W}
                 top={y(values[sel]) >= TIP_H + 6 ? y(values[sel]) - TIP_H - 6 : Math.min(base - TIP_H, y(values[sel]) + 12)}
-                title={shortDay(points[sel].day)}
+                title={dayWithYear(points[sel].day, today)}
                 lines={[{ value: pointText(measure, metric, points[sel], masked) }]}
               />
             )}
@@ -104,9 +103,7 @@ export default function ExerciseChart({ points, measure, metric, masked, activeI
         )}
       </View>
       <View style={[styles.axis, { marginRight: AXIS_W }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <AppText size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{points.length ? axisStart(points[0].day, points[points.length - 1].day) : ''}</AppText>
-        {points.length > 2 && <AppText size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{dayMonth(addDays(points[0].day, Math.round((dayCount(points[0].day, points[points.length - 1].day) - 1) / 2)))}</AppText>}
-        {points.length > 1 && <AppText size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{dayMonth(points[points.length - 1].day)}</AppText>}
+        {axisDays(points, today).map((d, i) => <AppText key={i} size="xs" color="inkDim" maxFontSizeMultiplier={1.4}>{d}</AppText>)}
       </View>
     </View>
   )

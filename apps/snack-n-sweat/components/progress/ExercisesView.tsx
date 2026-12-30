@@ -16,13 +16,15 @@ type Props = {
   error: string | null
   onRetry: () => void
   masked: boolean
+  /** The account's today, for the year on a day outside it. */
+  today: string
   onOpen: (key: string) => void
 }
 
 // Progress → Exercises (SNW-120 10.1, mockup history-options.html): every exercise you've logged,
 // newest first, with its best set; a search over 12. Names, days and session counts stay in
 // privacy mode; the best set masks. At the largest sizes the best set moves under the name.
-export default function ExercisesView({ stats, loading, error, onRetry, masked, onOpen }: Props) {
+export default function ExercisesView({ stats, loading, error, onRetry, masked, today, onOpen }: Props) {
   const [query, setQuery] = useState('')
   const stacked = stacks(useWindowDimensions().fontScale)
   if (!stats) {
@@ -60,12 +62,12 @@ export default function ExercisesView({ stats, loading, error, onRetry, masked, 
                   onPress={() => onOpen(s.key)}
                   style={({ pressed }) => [styles.row, i > 0 && styles.divider, pressed && styles.pressed]}
                   accessibilityRole="button"
-                  accessibilityLabel={listRowSpoken(s, masked)}
+                  accessibilityLabel={listRowSpoken(s, masked, today)}
                 >
                   <View style={[styles.line, stacked && styles.stacked]}>
                     <View style={!stacked && styles.grow}>
                       <AppText size="sm" weight="bold">{s.name}</AppText>
-                      <AppText size="xs" color="inkDim">{listSub(s)}</AppText>
+                      <AppText size="xs" color="inkDim">{listSub(s, today)}</AppText>
                     </View>
                     <View style={!stacked && styles.best}>
                       <AppText size="xs" color="inkDim" maxFontSizeMultiplier={2}>Best</AppText>

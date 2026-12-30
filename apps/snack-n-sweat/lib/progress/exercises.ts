@@ -4,7 +4,7 @@
 // estimated max, no trend arrow, no "up 10%". Pure, so it's tested under node.
 import type { ExerciseHistory, ExerciseMeasure, ExerciseSession, ExerciseSet, ExerciseStat, Page, Workout } from '@snack-n-sweat/types'
 import { normalizeName } from '@/lib/api/data/findFood'
-import { addDays, dayMonth } from '@/lib/days'
+import { addDays, dayCount, dayMonth } from '@/lib/days'
 import { groupDigits, healthText, HIDDEN_LABEL } from '@/lib/format/health'
 import { setText, shortDay } from '@/lib/workout/exercises'
 import type { ProgressView } from '@/store/settings'
@@ -53,9 +53,15 @@ export const exerciseList = (stats: ExerciseStat[], query = ''): ExerciseStat[] 
 
 const sessionsWord = (n: number): string => `${groupDigits(n)} ${n === 1 ? 'session' : 'sessions'}`
 
+/** "5 Oct", and "5 Apr 2024" for a day outside today's year. */
+export const withYear = (day: string, today: string): string => (day.slice(0, 4) === today.slice(0, 4) ? dayMonth(day) : `${dayMonth(day)} ${day.slice(0, 4)}`)
+
+/** "Mon 28 Dec", and "Fri 5 Apr 2024" for a day outside today's year, so 1Y and All can't show two "Fri 5 Apr". */
+export const dayWithYear = (day: string, today: string): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDay(day) : `${shortDay(day)} ${day.slice(0, 4)}`)
+
 /** "Mon 28 Dec · 14 sessions", and "· yours" for your own. */
-export const listSub = (s: Pick<ExerciseStat, 'key' | 'lastDay' | 'sessions'>): string =>
-  `${shortDay(s.lastDay)} · ${sessionsWord(s.sessions)}${s.key.startsWith('m:') ? ' · yours' : ''}`
+export const listSub = (s: Pick<ExerciseStat, 'key' | 'lastDay' | 'sessions'>, today: string): string =>
+  `${dayWithYear(s.lastDay, today)} · ${sessionsWord(s.sessions)}${s.key.startsWith('m:') ? ' · yours' : ''}`
 
 /** A best set: "50 kg × 8", "32 reps", "2:10". Masked, the figures are dots and the units stay. */
 export const bestSetText = (measure: ExerciseMeasure, best: ExerciseSet | null, masked: boolean): string => {
@@ -85,7 +91,7 @@ export const bestSetSpoken = (measure: ExerciseMeasure, best: ExerciseSet | null
 }
 
 /** A list row for VoiceOver: "Bench press, Mon 28 Dec · 14 sessions, best 50 kilograms for 8 reps". */
-export const listRowSpoken = (s: ExerciseStat, masked: boolean): string => `${s.name}, ${listSub(s)}, best ${bestSetSpoken(s.measure, s.best, masked)}`
+export const listRowSpoken = (s: ExerciseStat, masked: boolean, today: string): string => `${s.name}, ${listSub(s, today)}, best ${bestSetSpoken(s.measure, s.best, masked)}`
 
 // An exercise's page: range and reads.
 
@@ -116,8 +122,6 @@ export const historyRange = (range: ExerciseRange, today: string, firstDay: stri
 
 export const historyPath = (key: string, r: { from: string; to: string }): string =>
   `/exercises/${encodeURIComponent(key)}/history?from=${r.from}&to=${r.to}`
-
-const withYear = (day: string, today: string): string => (day.slice(0, 4) === today.slice(0, 4) ? dayMonth(day) : `${dayMonth(day)} ${day.slice(0, 4)}`)
 
 /** The chart's place when the range holds no session. */
 export const noSessionsText = (range: ExerciseRange): string =>
@@ -195,6 +199,16 @@ export const chartModel = (points: Point[], measure: ExerciseMeasure, metric: Ex
   return { scale, values, ticks: scale.ticks.map((t) => ({ value: t, label: tickText(measure, metric, t, masked) })) }
 }
 
+/** The days under the chart: the first, the middle by date and the last, each with its year when
+ *  it isn't today's, so "18 Aug" in the middle of an All range can't read as the first label's year. */
+export const axisDays = (points: Pick<Point, 'day'>[], today: string): string[] => {
+  if (!points.length) return []
+  const first = points[0].day
+  const last = points[points.length - 1].day
+  const middle = addDays(first, Math.round((dayCount(first, last) - 1) / 2))
+  return [first, ...(points.length > 2 ? [middle] : []), ...(points.length > 1 ? [last] : [])].map((d) => withYear(d, today))
+}
+
 const longDay = (day: string, today: string): string => {
   const d = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
   return day.slice(0, 4) === today.slice(0, 4) ? d : `${d} ${day.slice(0, 4)}`
@@ -244,11 +258,11 @@ export const sessionVolumeText = (measure: ExerciseMeasure, volume: number, mask
   `${volumeText(measure, volume, masked)} ${measure === 'weight' ? 'volume' : 'in all'}`
 
 /** A session row for VoiceOver: "Mon 28 Dec, 3 sets, best 50 kilograms for 8 reps, 2,340 kilograms volume". */
-export const sessionSpoken = (measure: ExerciseMeasure, s: ExerciseSession, masked: boolean): string => {
+export const sessionSpoken = (measure: ExerciseMeasure, s: ExerciseSession, masked: boolean, today: string): string => {
   const sets = `${s.sets.length} ${s.sets.length === 1 ? 'set' : 'sets'}`
-  if (masked) return `${shortDay(s.day)}, ${sets}, amounts hidden`
+  if (masked) return `${dayWithYear(s.day, today)}, ${sets}, amounts hidden`
   const volume = measure === 'weight' ? `${volumeSpoken(measure, s.volume)} volume` : `${volumeSpoken(measure, s.volume)} in all`
-  return `${shortDay(s.day)}, ${sets}, best ${bestSetSpoken(measure, s.best, false)}, ${volume}`
+  return `${dayWithYear(s.day, today)}, ${sets}, best ${bestSetSpoken(measure, s.best, false)}, ${volume}`
 }
 
 // Opening a session's workout.
