@@ -7,6 +7,7 @@ import { healthText } from './format/health'
 import type { OutboxItem } from './outbox'
 import { SLOT_LABEL, itemsLine, timeIn } from './today'
 import { KINDS, SPORTS } from './workout/burned'
+import { exercisesOfBody, exercisesWord } from './workout/exercises'
 
 /** A queued meal or workout drawn as a row: its `_id` starts with this. */
 export const PENDING_PREFIX = 'pending:'
@@ -43,7 +44,7 @@ export const pendingMeals = (items: OutboxItem[], timeZone: string, served: { cl
   })
 }
 
-/** Queued workouts as rows. No estimate yet: the server works it out from the weight it holds. */
+/** Queued workouts as rows, with the exercises in their body. No estimate yet: the server works it out from the weight it holds. */
 export const pendingWorkouts = (items: OutboxItem[], timeZone: string, served: { clientId: string }[] = []): Workout[] => {
   const known = new Set(served.map((w) => w.clientId))
   return waiting(items).flatMap((i) => {
@@ -52,7 +53,7 @@ export const pendingWorkouts = (items: OutboxItem[], timeZone: string, served: {
     const at = new Date(i.createdAt).toISOString()
     return [{
       _id: `${PENDING_PREFIX}${b.clientId}`, day: dayOf(b.at, timeZone), at: b.at, kind: b.kind, sport: b.sport ?? null, minutes: b.minutes, effort: b.effort,
-      note: b.note ?? null, activityCode: null, met10: null, weightGUsed: null, weightDayUsed: null, kcalBurned: null, clientId: b.clientId, exercises: [], createdAt: at, updatedAt: at,
+      note: b.note ?? null, activityCode: null, met10: null, weightGUsed: null, weightDayUsed: null, kcalBurned: null, clientId: b.clientId, exercises: exercisesOfBody(b.exercises), createdAt: at, updatedAt: at,
     }]
   })
 }
@@ -119,7 +120,7 @@ export const entryLines = (item: OutboxItem, timeZone: string, masked: boolean):
     case 'meal':
       return { title: `${SLOT_LABEL[item.body.slot]} · ${timeIn(item.body.eatenAt, timeZone)}, ${shortDay(dayOf(item.body.eatenAt, timeZone))}`, line: itemsLine(item.body) }
     case 'workout':
-      return { title: `${workoutLabel(item.body.kind, item.body.sport)} · ${timeIn(item.body.at, timeZone)}, ${shortDay(dayOf(item.body.at, timeZone))}`, line: `${item.body.minutes} min · ${item.body.effort}` }
+      return { title: `${workoutLabel(item.body.kind, item.body.sport)} · ${timeIn(item.body.at, timeZone)}, ${shortDay(dayOf(item.body.at, timeZone))}`, line: `${item.body.minutes} min · ${item.body.effort}${item.body.exercises?.length ? ` · ${exercisesWord(item.body.exercises.length)}` : ''}` }
     case 'weight':
       return { title: `Weight · ${shortDay(item.day)}`, line: healthText(item.body.weightG, 'weight', masked) }
     case 'water':

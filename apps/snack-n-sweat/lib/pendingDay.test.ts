@@ -109,3 +109,19 @@ test("a meal left as a draft by 0.1.x becomes one queued meal with its clientId;
   assert.equal(entryFromDraft({ ...draft, items: [{ ...item(300), key: "k1", unmatched: true }] }), null);
   assert.equal(entryFromDraft(null), null);
 });
+
+test("a queued workout's row reads its exercises from the queued body, a new own exercise included", () => {
+  const exercises = [
+    { key: "push_up", name: "Push-ups", measure: "reps" as const, bodyweight: true, sets: [{ reps: 20 }, { reps: 15 }] },
+    { key: "m:archer0001", name: "Archer push-up", measure: "reps" as const, bodyweight: true, sets: [{ reps: 6 }] },
+  ];
+  const items = queue(
+    { kind: "workout", body: { clientId: "w-gym-abcde", at: "2026-12-29T13:00:00.000Z", kind: "gym", minutes: 20, effort: "moderate", exercises } },
+    { kind: "workout", body: { clientId: "w-walk-abcd", at: "2026-12-29T03:00:00.000Z", kind: "walk", minutes: 30, effort: "easy" } },
+  );
+  const [gym, walk] = p.pendingWorkouts(items, Z);
+  assert.deepEqual(gym.exercises, exercises);
+  assert.deepEqual(walk.exercises, [], "a workout with none queues as before");
+  assert.equal(p.entryLines(items[0], Z, false).line, "20 min · moderate · 2 exercises");
+  assert.equal(p.entryLines(items[1], Z, false).line, "30 min · easy");
+});
