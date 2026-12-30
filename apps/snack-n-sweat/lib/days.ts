@@ -12,6 +12,10 @@ export const addDays = (day: string, n: number): string => {
   return d.toISOString().slice(0, 10)
 }
 
+/** Days from `from` to `to`, both counted: 1 for a single day. */
+export const dayCount = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
+
 // Labels for a day key, built at noon UTC so no zone can move them a day.
 const label = (day: string, options: Intl.DateTimeFormatOptions): string =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' })

@@ -46,6 +46,8 @@ export const NUTRIENT_KEYS: readonly NutrientKey[] = NUTRIENTS.map((x) => x.key)
 
 export const NUTRIENT: Record<NutrientKey, NutrientInfo> = Object.fromEntries(NUTRIENTS.map((x) => [x.key, x])) as Record<NutrientKey, NutrientInfo>
 
+export const isNutrientKey = (s: unknown): s is NutrientKey => typeof s === 'string' && (NUTRIENT_KEYS as readonly string[]).includes(s)
+
 /** Calories count as one of the nutrients a day lists: "All 34 nutrients". */
 export const NUTRIENT_COUNT = NUTRIENTS.length + 1
 
