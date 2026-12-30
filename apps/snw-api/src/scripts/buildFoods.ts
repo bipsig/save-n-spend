@@ -146,7 +146,7 @@ export const recipeFigures = (recipe: Recipe, byId: Map<string, Food>) => {
         const v = sum(pick);
         return v === null ? null : round1(v);
     };
-    return { kcal100: Math.round(kcal), p100: opt((f) => f.p100), c100: opt((f) => f.c100), f100: opt((f) => f.f100) };
+    return { kcal100: Math.round(kcal), p100: opt((f) => f.p100 ?? null), c100: opt((f) => f.c100 ?? null), f100: opt((f) => f.f100 ?? null) };
 };
 
 const latest = (foods: FdcFood[]) =>
@@ -253,7 +253,7 @@ export const checkTable = (table: FoodsFile, recipes?: Recipe[]): string[] => {
         if (!(f.kcal100 >= 0 && f.kcal100 <= 900)) problems.push(`${f.id} has ${f.kcal100} kcal per 100 g, outside 0 to 900`);
         for (const k of ["p100", "c100", "f100"] as const) {
             const v = f[k];
-            if (v !== null && !(v >= 0 && v <= 100)) problems.push(`${f.id} has ${k} ${v}, outside 0 to 100`);
+            if (v != null && !(v >= 0 && v <= 100)) problems.push(`${f.id} has ${k} ${v}, outside 0 to 100`);
         }
         const units = new Set<string>();
         for (const p of f.portions) {
