@@ -124,6 +124,22 @@ test("reaching the water goal drops the rest of today's water, and only today's"
   assert.deepEqual(at(2, 8, new Date("2026-12-29T10:00:00Z")).filter((id) => id.includes("2026-12-29")), ["snw:reminder:water:2026-12-29:17"]);
 });
 
+test("a /day reply from another day, such as yesterday's saved copy offline, counts as nothing logged", () => {
+  const reply = (date: string) => ({
+    date, kcal: { eaten: 900, target: 2000 }, burned: { kcal: 0, workouts: 0 }, streakDays: 3,
+    meals: [{ slot: "breakfast" }, { slot: "lunch" }] as unknown as import("@snack-n-sweat/types").DayReply["meals"],
+    workouts: { today: 0, week: 1, goal: null }, weight: { latestG: 70000, day: "2026-12-28", change30dG: null }, water: { glasses: 8, goal: 8 },
+  });
+  assert.deepEqual(r.dayFacts(reply("2026-12-29"), "2026-12-29"), { loggedToday: ["breakfast", "lunch"], lastWeightDay: "2026-12-28", waterToday: 8, waterGoal: 8 });
+  const empty = { loggedToday: [], lastWeightDay: null, waterToday: 0, waterGoal: null };
+  assert.deepEqual(r.dayFacts(reply("2026-12-28"), "2026-12-29"), empty);
+  assert.deepEqual(r.dayFacts(null, "2026-12-29"), empty);
+  // Yesterday's 8 of 8 and logged breakfast keep today's water and breakfast reminders.
+  const kept = plan({ prefs: ALL_ON, ...r.dayFacts(reply("2026-12-28"), "2026-12-29") }).filter((p) => p.day === "2026-12-29").map((p) => p.key);
+  assert.deepEqual(kept.filter((k) => k === "water").length, 3);
+  assert.ok(kept.includes("breakfast"));
+});
+
 test("water hours are cut in the account's zone across a DST change", () => {
   const ny = plan({ zone: "America/New_York", prefs: { ...r.NO_REMINDERS, water: true }, now: new Date("2026-03-07T12:00:00Z") });
   const at = (day: string) => ny.filter((p) => p.day === day).map((p) => p.at.toISOString());
@@ -159,7 +175,7 @@ fake("@/components/shell/AppLockGate", { withoutCover: (run: () => Promise<unkno
 // The planner reads the real clock here, so the weights are relative to today.
 const { addDays, todayIn } = require("@/lib/days") as typeof import("@/lib/days");
 const TODAY = todayIn(IST);
-let day: { meals: { slot: string }[]; weight: { day: string }; water?: { glasses: number; goal: number | null } } = { meals: [{ slot: "lunch" }], weight: { day: TODAY }, water: { glasses: 0, goal: null } };
+let day: { date: string; meals: { slot: string }[]; weight: { day: string }; water?: { glasses: number; goal: number | null } } = { date: TODAY, meals: [{ slot: "lunch" }], weight: { day: TODAY }, water: { glasses: 0, goal: null } };
 fake("@/lib/api/client", { get: async () => day });
 const keychain = new Map<string, string>();
 fake("expo-secure-store", {
@@ -187,7 +203,7 @@ test("the queue follows the switches, skips what's logged, and sign-out clears i
   assert.equal(await schedule.scheduledCount(), ids.length);
   assert.deepEqual(JSON.parse(keychain.get("snw.reminders") ?? "{}"), { breakfast: false, lunch: true, dinner: false, weighIn: true, water: false });
 
-  day = { meals: [], weight: { day: addDays(TODAY, -14) }, water: { glasses: 0, goal: null } };
+  day = { date: TODAY, meals: [], weight: { day: addDays(TODAY, -14) }, water: { glasses: 0, goal: null } };
   await schedule.replanReminders();
   assert.ok([...queued.keys()].some((id) => id.startsWith("snw:reminder:weighIn:")));
 
@@ -219,7 +235,7 @@ test("the glass that reaches the water goal takes the rest of today's water remi
   useReminders.getState().set("dinner", false);
   useReminders.getState().set("water", true);
   const water = { glasses: 7, goal: 8 as number | null };
-  day = { meals: [], weight: { day: TODAY }, water };
+  day = { date: TODAY, meals: [], weight: { day: TODAY }, water };
   await schedule.replanReminders();
   const expected = (glasses: number) =>
     r.planReminders({ now: new Date(), zone: IST, prefs: { ...r.NO_REMINDERS, water: true }, loggedToday: [], lastWeightDay: TODAY, waterToday: glasses, waterGoal: 8 }).map((p) => p.id).sort();
@@ -236,4 +252,16 @@ test("the glass that reaches the water goal takes the rest of today's water remi
   assert.ok(![...queued.keys()].some((id) => id.startsWith(`snw:reminder:water:${TODAY}:`)), "none left today");
   assert.ok([...queued.keys()].some((id) => id.startsWith(`snw:reminder:water:${addDays(TODAY, 1)}:`)), "tomorrow's stay");
   for (const { body } of queued.values()) assert.doesNotMatch(body, /\d/);
+});
+
+test("offline on a new morning, yesterday's saved /day doesn't take today's reminders off the queue", async () => {
+  const { useReminders } = require("@/store/reminders") as typeof import("@/store/reminders");
+  const schedule = require("@/lib/reminderSchedule") as typeof import("@/lib/reminderSchedule");
+  useReminders.getState().set("lunch", true);
+  useReminders.getState().set("water", true);
+  day = { date: addDays(TODAY, -1), meals: [{ slot: "lunch" }], weight: { day: addDays(TODAY, -1) }, water: { glasses: 8, goal: 8 } };
+  await schedule.replanReminders();
+  const fresh = r.planReminders({ now: new Date(), zone: IST, prefs: { ...r.NO_REMINDERS, lunch: true, water: true }, loggedToday: [], lastWeightDay: null, waterToday: 0, waterGoal: null }).map((p) => p.id).sort();
+  assert.deepEqual([...queued.keys()].sort(), fresh, "planned as if nothing were logged today");
+  useReminders.getState().set("lunch", false);
 });

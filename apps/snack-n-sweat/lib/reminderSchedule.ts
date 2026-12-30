@@ -8,7 +8,8 @@ import { router } from 'expo-router'
 import type { DayReply } from '@snack-n-sweat/types'
 import { withoutCover } from '@/components/shell/AppLockGate'
 import { get } from '@/lib/api/client'
-import { REMINDER_KEYS, REMINDER_ROUTE, planReminders, reminderKeyOf, type ReminderKey } from '@/lib/reminders'
+import { todayIn } from '@/lib/days'
+import { REMINDER_KEYS, REMINDER_ROUTE, dayFacts, planReminders, reminderKeyOf, type ReminderKey } from '@/lib/reminders'
 import { onWaterSettled } from '@/lib/water'
 import { tapMayRoute, useAppLock } from '@/store/appLock'
 import { useReminders } from '@/store/reminders'
@@ -57,22 +58,16 @@ const planOnce = async (): Promise<void> => {
   }
   if ((await readPermission()) !== 'granted') return
   // Today's meals, latest weight and water decide what is skipped. Offline, the client answers
-  // from its saved copy; with none, nothing counts as logged or reached yet.
-  let loggedToday: DayReply['meals'][number]['slot'][] = []
-  let lastWeightDay: string | null = null
-  let waterToday = 0
-  let waterGoal: number | null = null
+  // from its saved copy, which may be from an earlier day; dayFacts then counts nothing.
+  let day: DayReply | null = null
   try {
-    const day = await get<DayReply>('/day')
-    loggedToday = day.meals.map((m) => m.slot)
-    lastWeightDay = day.weight.day
-    waterToday = day.water.glasses
-    waterGoal = day.water.goal
+    day = await get<DayReply>('/day')
   }
   catch {
     // Planned without them: a reminder too many beats none.
   }
-  const plan = planReminders({ now: new Date(), zone: user.timeZone, prefs, loggedToday, lastWeightDay, waterToday, waterGoal })
+  const now = new Date()
+  const plan = planReminders({ now, zone: user.timeZone, prefs, ...dayFacts(day, todayIn(user.timeZone, now)) })
   if (started !== epoch) return
   const keep = new Set(plan.map((p) => p.id))
   try {

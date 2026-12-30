@@ -2,7 +2,7 @@
 // tested here rather than on a simulator whose clock can't be moved. Push can't reach a SideStore
 // build (Save n Spend's lib/localNotifications.ts says why), so every reminder is planned on the
 // phone a week ahead and trimmed when a slot is logged.
-import type { DayKey, Slot } from '@snack-n-sweat/types'
+import type { DayKey, DayReply, Slot } from '@snack-n-sweat/types'
 import { addDays, todayIn } from './days'
 
 export type ReminderKey = 'breakfast' | 'lunch' | 'dinner' | 'weighIn' | 'water'
@@ -95,6 +95,13 @@ export type PlanInputs = {
   waterToday: number
   waterGoal: number | null
 }
+
+/** What a `/day` reply tells the planner. None, or a saved copy from another day (offline on a
+ *  new morning), counts as nothing logged: an earlier day's meals or glasses never skip today's. */
+export const dayFacts = (day: DayReply | null, today: DayKey): Pick<PlanInputs, 'loggedToday' | 'lastWeightDay' | 'waterToday' | 'waterGoal'> =>
+  day && day.date === today
+    ? { loggedToday: day.meals.map((m) => m.slot), lastWeightDay: day.weight.day, waterToday: day.water.glasses, waterGoal: day.water.goal }
+    : { loggedToday: [], lastWeightDay: null, waterToday: 0, waterGoal: null }
 
 /** Every banner to schedule, soonest first; only ones still ahead of `now`. */
 export const planReminders = ({ now, zone, prefs, loggedToday, lastWeightDay, waterToday, waterGoal }: PlanInputs): PlannedReminder[] => {
