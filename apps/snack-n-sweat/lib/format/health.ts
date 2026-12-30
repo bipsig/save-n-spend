@@ -32,6 +32,8 @@ export type HealthKind =
   | 'reps'
   /** a set's time: "1:05", "1:02:30". */
   | 'seconds'
+  /** rep·grams, a weighted exercise's volume: "2,340 kg". */
+  | 'liftVolume'
 
 /** A gap this small or smaller reads as on the target: half the goals stepper's 50. The weekly
  *  average rule only: a day is judged by snw-api's `dayFacts.withinTarget`, with no tolerance
@@ -101,6 +103,8 @@ export const healthText = (value: number, kind: HealthKind, masked: boolean): st
       return masked ? '••' : groupDigits(value)
     case 'seconds':
       return masked ? '••' : clockText(value)
+    case 'liftVolume':
+      return `${masked ? '••' : groupDigits(Math.round(value / 1000))} kg`
   }
 }
 
