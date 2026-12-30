@@ -26,12 +26,19 @@ describe("the activity table", () => {
             assert.equal(activityFor("other", null, effort), null);
             assert.equal(activityFor("sport", null, effort), null);
         }
-        assert.equal(ACTIVITY_TABLE.activities.length, (kinds.length + sports.length) * 3);
+        assert.equal(ACTIVITY_TABLE.activities.filter((a) => !a.variant).length, (kinds.length + sports.length) * 3);
+        assert.equal(ACTIVITY_TABLE.activities.filter((a) => a.variant).length, 3);
         for (const a of ACTIVITY_TABLE.activities) {
             assert.match(a.code, /^\d{5}$/);
             assert.ok(Number.isInteger(a.met10) && a.met10 >= 10 && a.met10 <= 200, a.code);
             assert.ok(a.description.length > 3);
         }
+        // A 0.2.0 phone takes the first row for a kind, sport and effort: it must be the plain one.
+        for (const a of ACTIVITY_TABLE.activities) {
+            const first = ACTIVITY_TABLE.activities.find((b) => b.kind === a.kind && b.sport === a.sport && b.effort === a.effort)!;
+            assert.equal(first.variant, undefined, `${a.kind} ${a.sport} ${a.effort}`);
+        }
+        assert.deepEqual((["easy", "moderate", "hard"] as const).map((e) => [activityFor("gym", null, e, "bodyweight")!.code, activityFor("gym", null, e, "bodyweight")!.met10]), [["02024", 28], ["02022", 38], ["02020", 75]]);
         // Where one Compendium activity covers every effort, it is the same row, never an in-between value.
         assert.deepEqual(new Set(["easy", "moderate", "hard"].map((e) => activityFor("sport", "cricket", e as "easy")!.code)), new Set(["15150"]));
     });
@@ -46,10 +53,10 @@ describe("the activity table", () => {
         const u = await api.user("table");
         const r = await u.send("GET", "/activities");
         assert.equal(r.status, 200);
-        assert.equal(r.headers.get("etag"), '"activities-v1"');
+        assert.equal(r.headers.get("etag"), '"activities-v2"');
         assert.match(r.headers.get("cache-control") ?? "", /private, max-age=86400/);
         assert.equal(r.json.data.activities.length, ACTIVITY_TABLE.activities.length);
-        const again = await u.send("GET", "/activities", undefined, { "If-None-Match": '"activities-v1"' });
+        const again = await u.send("GET", "/activities", undefined, { "If-None-Match": '"activities-v2"' });
         assert.deepEqual([again.status, again.text], [304, ""]);
         assert.equal((await api.send("GET", "/activities")).status, 401);
     });
