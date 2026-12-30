@@ -8,7 +8,7 @@ import { request } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/error'
 import { clearDraft, entryFromDraft, readDraft } from '@/lib/food/draft'
 import { holderFor, makeIdempotencyKey } from '@/lib/idempotency'
-import { QUEUE_FULL, idOf, pathOf, readOutbox, withEntry, writeOutbox, type OutboxEntry, type OutboxItem } from '@/lib/outbox'
+import { QUEUE_FULL, idOf, pathOf, readOutbox, syncReplansReminders, withEntry, writeOutbox, type OutboxEntry, type OutboxItem } from '@/lib/outbox'
 import { drainQueue } from '@/lib/outboxDrain'
 import { shouldQueue } from '@/lib/outboxPolicy'
 import { syncedLine } from '@/lib/pendingDay'
@@ -81,7 +81,7 @@ export const useOutbox = create<OutboxState>((set, get) => {
         }
         if (result.synced.length > 0) {
           toast.success(syncedLine(result.synced.length))
-          if (result.synced.some((i) => i.kind === 'meal' || i.kind === 'weight')) void replanReminders()
+          if (syncReplansReminders(result.synced)) void replanReminders()
         }
       }
       catch {
