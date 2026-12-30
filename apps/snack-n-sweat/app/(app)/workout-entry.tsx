@@ -10,6 +10,7 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Caps from '@/components/ui/Caps'
 import Chip from '@/components/ui/Chip'
+import FormError from '@/components/ui/FormError'
 import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
 import OptionTile from '@/components/ui/OptionTile'
@@ -289,6 +290,7 @@ export default function WorkoutEntry() {
         back="close"
         footer={
           <>
+            <FormError message={error} />
             {(problem || routineProblem) && <AppText size="xs" color="inkDim" style={styles.center}>{problem ?? routineProblem}</AppText>}
             {/* A new workout saves offline into the queue; an edit or a delete needs the server. */}
             <Button
@@ -471,7 +473,6 @@ export default function WorkoutEntry() {
             )}
           </Card>
         )}
-        {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
       </ScreenScaffold>
 
       <ExercisePicker
