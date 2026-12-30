@@ -14,3 +14,4 @@ export const withinTarget = ({ day, today, meals, eatenKcal, kcalTarget }: {
     if (kcalTarget === null || meals === 0 || day >= today) return null;
     return eatenKcal <= kcalTarget;
 };
+

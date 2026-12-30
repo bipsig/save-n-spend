@@ -21,10 +21,11 @@ import GetStarted from '@/components/today/GetStarted'
 import NutrientsCard from '@/components/today/NutrientsCard'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
 import WeekCard from '@/components/today/WeekCard'
-import MilestoneNote from '@/components/today/MilestoneNote'
-import type { DayReply, ListReply, MeReply, MyFood, Page, WeekReview, WeightsReply, Workout } from '@snack-n-sweat/types'
-import { todayMilestone } from '@/lib/progress/milestones'
-import { WEIGHTS_PATH } from '@/lib/progress/weightTrend'
+import Highlights from '@/components/today/Highlights'
+import type { DayReply, HighlightsReply, ListReply, MeReply, MyFood, Page, UsualMealBody, UsualMealReply, WeekReview, Workout } from '@snack-n-sweat/types'
+import { post } from '@/lib/api/client'
+import { dismissKeysOf, REPEAT_MEAL_QUIET, todayHighlights, usualSaver, type ShownHighlight } from '@/lib/highlights'
+import { sendKeyed } from '@/lib/idempotency'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
@@ -60,7 +61,7 @@ export default function Today() {
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
   // A reply of another day reads again once a day: across midnight the one on hand is
   // yesterday's. If the server still answers another day, its zone is the account's and it shows.
-  const { data: reply, loading, error, refetch, fromCache, served, phoneToday: today } = useTodayReply(timeZone)
+  const { data: reply, loading, error, refetch, fromCache, served, phoneToday: today, today: accountDay } = useTodayReply(timeZone)
   const staleReply = !!reply && !served
   const { data: workoutPage } = useApiQuery<Page<Workout>>(served ? `/workouts?from=${served.date}&to=${served.date}` : null)
   // Entries in their undo window are already gone from every figure here (SNW-27).
@@ -119,13 +120,40 @@ export default function Today() {
   const weekStart = seenReady ? weekToAsk({ today, hiddenWeek: weekHidden, sinceDay }) : null
   const { data: week } = useApiQuery<WeekReview>(weekStart ? weekPath(weekStart) : null)
   const showWeek = !!weekStart && showsWeekCard({ reply: week, hiddenWeek: weekHidden, sinceDay })
-  // A weight milestone (SNW-72) for 7 days after it was reached, in the highlights place. The
-  // same path as Progress's first range, so it is one read and one saved copy for both.
-  const hasTarget = (me?.user.goals.targetWeightG ?? user?.goals.targetWeightG ?? null) !== null
-  const { data: weights } = useApiQuery<WeightsReply>(hasTarget ? WEIGHTS_PATH : null)
+  // Highlights (SNW-68), the weight milestone among them: every write marks them stale, and
+  // coming back to Today reads them again once they are.
+  const { data: highlightReply } = useApiQuery<HighlightsReply>('/highlights')
+  useFocusEffect(useCallback(() => refetchIfStale('/highlights'), []))
   const dismissed = useSeen((s) => s.dismissed)
-  const milestone = seenReady && hasTarget ? todayMilestone(weights?.milestones, today, dismissed) : null
-  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: !!milestone })
+  // Matched with the day Today shows, the server's when its zone and this phone's differ: a saved
+  // copy of another day's highlights may no longer be true.
+  const highlights = seenReady ? todayHighlights(highlightReply, accountDay, dismissed, masked) : []
+  const [savingUsual, setSavingUsual] = useState<string | null>(null)
+  // Each meal saved once (SNW-112): the key is cleared on success, and a reply read before the
+  // save still offers the meal.
+  const [saver] = useState(() => usualSaver(async ({ mealId, name }) => {
+    const body: UsualMealBody = { fromMealId: mealId, name }
+    setSavingUsual(mealId)
+    try {
+      await sendKeyed(`usual:highlight:${mealId}`, 'POST', '/usual-meals', body, (idempotencyKey) => post<UsualMealReply>('/usual-meals', body, { idempotencyKey }))
+    }
+    finally {
+      setSavingUsual(null)
+    }
+  }))
+  useEffect(() => saver.settle(highlightReply), [saver, highlightReply])
+  const saveUsual = async (h: ShownHighlight) => {
+    if (!h.action) return
+    try {
+      if (!(await saver.save(h.action))) return
+      useSeen.getState().dismiss(REPEAT_MEAL_QUIET, accountDay)
+      toast.success(`${h.action.name} saved as a usual meal`)
+    }
+    catch (err) {
+      toast.fromError(err, "Couldn't save the usual meal")
+    }
+  }
+  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: highlights.length > 0 })
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
 
@@ -263,14 +291,17 @@ export default function Today() {
                   />
                 ) : null
               case 'highlights':
-                return milestone ? (
-                  <MilestoneNote
+                return (
+                  <Highlights
                     key={note}
-                    title={milestone.title}
-                    onOpen={paused ? undefined : () => router.navigate({ pathname: '/progress', params: { view: 'weight' } })}
-                    onDismiss={paused ? undefined : () => useSeen.getState().dismiss(milestone.key, today)}
+                    items={highlights}
+                    saving={savingUsual}
+                    onOpen={paused ? undefined : (h) => h.link && router.navigate({ pathname: '/progress', params: h.link })}
+                    onPeek={peek}
+                    onAction={paused ? undefined : (h) => void saveUsual(h)}
+                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(dismissKeysOf(h), accountDay)}
                   />
-                ) : null
+                )
               default:
                 return null
             }

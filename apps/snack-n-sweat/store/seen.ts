@@ -37,7 +37,7 @@ interface SeenState extends Saved {
   hydrate: (userId: string) => Promise<void>
   hideGetStarted: () => void
   hideWeekCard: (start: string) => void
-  dismiss: (key: string, today: string) => void
+  dismiss: (keys: string | readonly string[], today: string) => void
 }
 
 const read = async (userId: string): Promise<Saved> => {
@@ -79,6 +79,9 @@ export const useSeen = create<SeenState>((set, get) => {
 
     hideGetStarted: () => save({ getStartedHidden: true }),
     hideWeekCard: (start) => save({ weekCardHidden: start }),
-    dismiss: (key, today) => save({ dismissed: pruneDismissed({ ...get().dismissed, [key]: today }, today) }),
+    dismiss: (keys, today) => {
+      const now = Object.fromEntries((typeof keys === 'string' ? [keys] : keys).map((k) => [k, today]))
+      save({ dismissed: pruneDismissed({ ...get().dismissed, ...now }, today) })
+    },
   }
 })

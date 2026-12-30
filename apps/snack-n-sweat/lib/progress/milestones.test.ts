@@ -41,16 +41,7 @@ test('a ring only where the day is an entry on the chart', () => {
   assert.deepEqual(ms.ringMarks(items, undefined), [])
 })
 
-test("Today's note shows for 7 days from the day reached, once per start and quarter", () => {
-  assert.deepEqual(ms.todayMilestone(m, '2026-12-12', {}), { key: 'weight_milestone:2026-10-01:2', title: 'Half of the way to your target weight' })
-  assert.ok(ms.todayMilestone(m, '2026-12-18', {}), 'the 7th day')
-  assert.equal(ms.todayMilestone(m, '2026-12-19', {}), null, 'the 8th day')
-  assert.equal(ms.todayMilestone(m, '2026-12-14', { 'weight_milestone:2026-10-01:2': '2026-12-13' }), null, 'its × holds')
-  assert.ok(ms.todayMilestone({ ...m, start: { day: '2026-12-01', weightG: 82_000 } }, '2026-12-14', { 'weight_milestone:2026-10-01:2': '2026-12-13' }), 'a new start is a new key')
-  assert.equal(ms.todayMilestone({ start: m.start, reached: [] }, '2026-12-12', {}), null)
-})
-
-test('the milestone note takes the highlights place in the stack, at most two notes', () => {
+test('highlights take their place in the stack, at most two notes', () => {
   assert.deepEqual(noteStack({ failed: false, weekly: false, getStarted: false, highlights: true }), ['highlights'])
   assert.deepEqual(noteStack({ failed: true, weekly: true, getStarted: true, highlights: true }), ['failed', 'weekly', 'getStarted'], 'it waits when both others show')
   assert.deepEqual(noteStack({ failed: false, weekly: true, getStarted: false, highlights: true }), ['weekly', 'highlights'])
@@ -98,10 +89,10 @@ test("a fresh GET /me moves the session's zone and first day when they differ", 
 
 test('milestone copy has no praise word or exclamation', () => {
   const PRAISE = /\b(great|well done|congrat\w*|amazing|awesome|proud|keep it up)\b|!(?!=)/i
-  const files = ['lib/progress/milestones.ts', 'components/today/MilestoneNote.tsx']
+  const files = ['lib/progress/milestones.ts', 'components/today/Highlights.tsx']
   for (const f of files) {
     const strings = readFileSync(join(ROOT_DIR, f), 'utf8').match(/'[^'\n]*'|"[^"\n]*"|`[^`\n]*`/g) ?? []
     for (const s of strings) assert.ok(!PRAISE.test(s), `${f}: ${s}`)
   }
-  assert.ok(readdirSync(join(ROOT_DIR, 'components/today')).includes('MilestoneNote.tsx'))
+  assert.ok(readdirSync(join(ROOT_DIR, 'components/today')).includes('Highlights.tsx'))
 })

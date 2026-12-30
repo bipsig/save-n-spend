@@ -92,8 +92,13 @@ export const buildHistory = (key: string, held: Held[], own: Map<string, OwnExer
 };
 
 const NEWEST = { day: -1, at: -1, _id: -1 } as const;
-/** On the partial index: only workouts that hold an exercise. */
-const HOLDS = { "exercises.0": { $exists: true } } as const;
+/**
+ * Gym and Yoga workouts that hold an exercise. Exercises kept on a workout edited to another kind
+ * stay stored but aren't counted (SNW-135). The `exercises.0` clause is the partial index's own
+ * filter: without it the history read can't use `userId_1_exercises.key_1_day_-1`. The stats read
+ * has no `exercises.key` to match, so it plans on `userId_1_day_-1` and filters the rest.
+ */
+const HOLDS = { "exercises.0": { $exists: true }, kind: { $in: ["gym", "yoga"] } } as const;
 
 /** shortcut: one projected read of every workout with exercises (about 1 MB for a heavy 5 years); a stored per-exercise summary if Diagnostics shows it slow on Render. */
 export const exerciseStats = async (userId: Types.ObjectId): Promise<ExerciseStat[]> => {

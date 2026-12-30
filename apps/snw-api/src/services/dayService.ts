@@ -28,7 +28,7 @@ export const putWeight = async (userId: Types.ObjectId, zone: string, day: strin
 
 /** A target with no start: the first weight ever, the only start that can be known for a target
  *  set before milestones, and the one weigh-in there is for a target set with none (SNW-72, S19). */
-const fillTargetStart = async (userId: Types.ObjectId): Promise<{ day: string; weightG: number } | null> => {
+export const fillTargetStart = async (userId: Types.ObjectId): Promise<{ day: string; weightG: number } | null> => {
     const first = await WeightModel.findOne({ userId }, { day: 1, weightG: 1 }).sort({ day: 1 }).lean();
     if (!first) return null;
     const start = { day: first.day, weightG: first.weightG };
