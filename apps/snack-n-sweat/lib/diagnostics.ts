@@ -96,6 +96,8 @@ const SPECIAL: Record<string, string> = {
   'GET /diagnostics/requests': 'load the server log',
   'POST /feedback': 'send a report',
   'POST /triage/feedback/fixed': 'mark reports fixed',
+  'GET /exercises/stats': 'load your exercises',
+  'GET /exercises/:key/history': "load an exercise's sessions",
 }
 
 const PAST: Record<string, string> = {
