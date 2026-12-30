@@ -26,7 +26,7 @@ export const progressViews = (hasExercises: boolean) => VIEWS.filter((v) => hasE
 export const hasExercisesView = (stats: ExerciseStat[] | undefined, view: ProgressView): boolean =>
   stats === undefined ? view === 'exercises' : stats.length > 0
 
-/** The view to draw: a remembered Exercises with no exercise any more (another account, an erase) reads as Days. */
+/** The view to draw: a remembered Exercises with no exercise any more (another account, its workouts removed) reads as Days. */
 export const shownView = (view: ProgressView, hasExercises: boolean): ProgressView => (view === 'exercises' && !hasExercises ? 'days' : view)
 
 // "Nutrients" and "Exercises", the longest labels, are about 66 pt wide in bold at the default
