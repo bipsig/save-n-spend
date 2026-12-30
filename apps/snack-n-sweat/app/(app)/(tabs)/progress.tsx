@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Card from '@/components/data/Card'
 import MonthCalendar from '@/components/progress/MonthCalendar'
+import ExercisesView from '@/components/progress/ExercisesView'
 import NutrientsView from '@/components/progress/NutrientsView'
 import WeightChart from '@/components/progress/WeightChart'
 import WeekRow, { AllWeeksRow } from '@/components/review/WeekRow'
@@ -15,10 +16,11 @@ import Icon from '@/components/ui/Icon'
 import SectionHeader from '@/components/ui/SectionHeader'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import StatTile from '@/components/ui/StatTile'
-import type { MonthReply, NutrientDaysReply, WeightRange, WeightsReply } from '@snack-n-sweat/types'
+import type { ExerciseStat, ListReply, MonthReply, NutrientDaysReply, WeightRange, WeightsReply } from '@snack-n-sweat/types'
 import { monthBounds, monthCells, monthPath, monthSummary, noSavedMonth, thisMonth, waitingMealDays } from '@/lib/calendar'
 import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { nutrientDaysPath, PROGRESS_RANGE, rangeOf } from '@/lib/nutrients/average'
+import { hasExercisesView, progressViews, shownView } from '@/lib/progress/exercises'
 import { milestoneLine } from '@/lib/progress/milestones'
 import { FIRST_RANGE, rangeFor, RANGES, toTargetText, trendStats, weightsPath, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
@@ -32,17 +34,12 @@ import { useSession } from '@/store/session'
 import { useSettings, type ProgressView } from '@/store/settings'
 import { colors, spacing } from '@/theme'
 
-const VIEWS: { key: ProgressView; label: string }[] = [
-  { key: 'days', label: 'Days' },
-  { key: 'weight', label: 'Weight' },
-  { key: 'nutrients', label: 'Nutrients' },
-]
-
-// Progress (design 2.7, small-features design 2.2): a segment, Days · Weight · Nutrients,
-// remembered on this phone. Days holds the month calendar (SNW-69) and the weekly reviews
-// (SNW-66); Weight holds the weight trend, its tiles and entries, with the milestone rings
-// (SNW-72); Nutrients the last 30 days of one nutrient at a time (SNW-67). One tooltip, owned
-// here: a tap outside a chart, a new range or a new view closes it.
+// Progress (design 2.7, small-features design 2.2): a segment, Days · Weight · Nutrients ·
+// Exercises, remembered on this phone. Days holds the month calendar (SNW-69) and the weekly
+// reviews (SNW-66); Weight holds the weight trend, its tiles and entries, with the milestone rings
+// (SNW-72); Nutrients the last 30 days of one nutrient at a time (SNW-67); Exercises, from the
+// first one logged, each exercise with its best set (SNW-120). One tooltip, owned here: a tap
+// outside a chart, a new range or a new view closes it.
 export default function Progress() {
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
@@ -50,26 +47,35 @@ export default function Progress() {
   const { today } = useTodayReply(timeZone)
   const sinceDay = user ? firstDayOf(user, timeZone) : null
   const masked = usePrivacyMask()
-  // "Nutrients", the longest label, is about 85 pt wide in bold at the default size (measured on
-  // an SE); a segment is a third of the screen less the margins and the track's padding.
   const { fontScale, width } = useWindowDimensions()
-  const viewChips = Math.min(fontScale, 2) * VIEW_LABEL_W > (width - 48) / 3 - 8
   const paused = useConnectivity((s) => s.paused)
   const offline = useConnectivity((s) => s.offline)
   const peek = () => masked && useSettings.getState().peek()
 
   // A link can ask for a view (Today's milestone note opens Weight); it is then the one kept.
-  const view = useSettings((s) => s.progressView)
-  const { view: asked, month: askedMonth } = useLocalSearchParams<{ view?: string; month?: string }>()
+  const saved = useSettings((s) => s.progressView)
+  const { view: asked, month: askedMonth, key: askedKey } = useLocalSearchParams<{ view?: string; month?: string; key?: string }>()
+  // Exercises is a segment from the first exercise logged (SNW-120 E20). The stats are shared
+  // with the workout entry, so this is usually the saved copy.
+  const statsQuery = useApiQuery<ListReply<ExerciseStat>>('/exercises/stats')
+  const exerciseStats = statsQuery.data?.items
+  const hasExercises = hasExercisesView(exerciseStats, saved)
+  const views = progressViews(hasExercises)
+  const view = shownView(saved, hasExercises)
+  // "Nutrients", the longest label, is about 85 pt wide in bold at the default size (measured on
+  // an SE); a segment is its share of the screen less the margins and the track's padding.
+  const viewChips = Math.min(fontScale, 2) * VIEW_LABEL_W > (width - 48) / views.length - 8
   // Days: the month calendar. A link can open a month (last month's highlight), within the bounds.
   const [month, setMonth] = useState(() => thisMonth(timeZone))
   useEffect(() => {
-    if (asked === 'days' || asked === 'weight' || asked === 'nutrients') {
+    if (asked === 'days' || asked === 'weight' || asked === 'nutrients' || asked === 'exercises') {
       useSettings.getState().setProgressView(asked)
       if (askedMonth && /^\d{4}-\d{2}$/.test(askedMonth) && askedMonth <= thisMonth(timeZone)) setMonth(askedMonth)
-      router.setParams({ view: undefined, month: undefined })
+      router.setParams({ view: undefined, month: undefined, key: undefined })
+      // SNW-120 10.1: `view=exercises&key=` opens that exercise's page over the list.
+      if (asked === 'exercises' && askedKey) router.push({ pathname: '/exercise/[key]', params: { key: askedKey } })
     }
-  }, [asked, askedMonth, timeZone])
+  }, [asked, askedMonth, askedKey, timeZone])
 
   const monthQuery = useApiQuery<MonthReply>(monthPath(month))
   const waiting = waitingMealDays(useOutbox((s) => s.items), timeZone)
@@ -98,11 +104,11 @@ export default function Progress() {
   const nutrientQuery = useApiQuery<NutrientDaysReply>(view === 'nutrients' ? nutrientDaysPath(nutrientRange) : null)
 
   const latest = items[items.length - 1]
-  const shown = view === 'days' ? monthQuery : view === 'weight' ? weightQuery : nutrientQuery
+  const shown = view === 'days' ? monthQuery : view === 'weight' ? weightQuery : view === 'nutrients' ? nutrientQuery : statsQuery
   return (
     <ScreenScaffold
       title="Progress"
-      subtitle={view === 'weight' ? `Weight, ${rangeFor(range).words}` : undefined}
+      subtitle={view === 'weight' ? `Weight, ${rangeFor(range).words}` : view === 'exercises' ? 'Exercises, all time' : undefined}
       strip={<StatusStrip fromCache={shown.fromCache} />}
       onRefresh={shown.refetch}
       actions={paused ? [] : [{ kind: 'new', label: 'Add weight', onPress: () => router.push('/add-weight') }]}
@@ -112,7 +118,7 @@ export default function Progress() {
           // At large sizes three segments can't hold their labels on an SE: a chip row
           // wraps instead, each label whole and the same size.
           <View style={styles.views} accessibilityRole="tablist" accessibilityLabel="Progress view">
-            {VIEWS.map((v) => (
+            {views.map((v) => (
               <Chip
                 key={v.key}
                 label={v.label}
@@ -128,7 +134,7 @@ export default function Progress() {
           </View>
         ) : (
           <SegmentedControl
-            segments={VIEWS}
+            segments={views}
             value={view}
             onChange={(v) => {
               setActive(null)
@@ -180,6 +186,17 @@ export default function Progress() {
             onPeek={peek}
             activeIndex={active}
             onScrub={setActive}
+          />
+        )}
+
+        {view === 'exercises' && (
+          <ExercisesView
+            stats={exerciseStats}
+            loading={statsQuery.loading}
+            error={statsQuery.error}
+            onRetry={() => void statsQuery.refetch()}
+            masked={masked}
+            onOpen={(key) => router.push({ pathname: '/exercise/[key]', params: { key } })}
           />
         )}
 
