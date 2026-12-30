@@ -1,6 +1,15 @@
 // What Today shows, worked out from GET /day. Pure, so it's tested under node; the screen only
 // lays it out. Times and dates are cut in the account's zone, never the phone's.
 import type { DayReply, Meal, Slot, Workout } from '@snack-n-sweat/types'
+import { fab, spacing } from '../theme/spacing'
+
+// A padded Card's content on Today ends 39 pt in from the screen's right edge: the scaffold's
+// 20 pt margin, the card's 1 pt border and 18 pt padding.
+const CARD_CONTENT_INSET = 20 + 1 + 18
+
+/** Right margin that keeps a card's tappable parts left of the floating +, wherever the list is
+ * scrolled: under it, a tap would open Add a meal instead. */
+export const FAB_GUTTER = fab.right + fab.size - CARD_CONTENT_INSET + spacing.sm
 
 export const SLOTS: Slot[] = ['breakfast', 'lunch', 'dinner', 'snack']
 

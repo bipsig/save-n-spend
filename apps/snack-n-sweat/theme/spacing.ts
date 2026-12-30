@@ -19,5 +19,8 @@ export const radius = {
 // Smallest tap area for anything pressable (Apple HIG). Smaller visuals reach it with hitSlop.
 export const touchTarget = 44;
 
+// The floating + (components/ui/Fab): its size and its inset from the screen's right edge.
+export const fab = { size: 58, right: 20 } as const;
+
 export type SpacingToken = keyof typeof spacing;
 export type RadiusToken = keyof typeof radius;

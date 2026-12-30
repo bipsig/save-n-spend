@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import Icon from './Icon'
 import { haptics } from '@/lib/haptics'
-import { colors, gradients, spacing } from '@/theme'
+import { colors, fab, gradients, spacing } from '@/theme'
 
 // Deeper than a CTA's 0.98: a small circle needs more travel before the squeeze shows.
 const PRESSED_SCALE = 0.9
@@ -56,9 +56,9 @@ export default function Fab({ onPress, label = 'Add a meal' }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', right: 20 },
+  wrap: { position: 'absolute', right: fab.right },
   glow: {
-    borderRadius: 29,
+    borderRadius: fab.size / 2,
     backgroundColor: colors.brandDeep,
     shadowColor: colors.glow,
     shadowOpacity: 0.55,
@@ -66,6 +66,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 10,
   },
-  fab: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  round: { borderRadius: 29 },
+  fab: { width: fab.size, height: fab.size, borderRadius: fab.size / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  round: { borderRadius: fab.size / 2 },
 })

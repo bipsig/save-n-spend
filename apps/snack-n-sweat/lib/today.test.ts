@@ -5,7 +5,16 @@ import type { Meal } from "@snack-n-sweat/types";
 
 fake("expo-secure-store", { getItemAsync: async () => null, setItemAsync: async () => {} });
 const { countText, groupDigits, healthText } = require("./format/health") as typeof import("./format/health");
-const { dayHeading, glassesWord, itemsLine, mealsInOrder, ringShare, timeIn, waterBars } = require("./today") as typeof import("./today");
+const { dayHeading, FAB_GUTTER, glassesWord, itemsLine, mealsInOrder, ringShare, timeIn, waterBars } = require("./today") as typeof import("./today");
+const { fab, spacing } = require("../theme/spacing") as typeof import("../theme/spacing");
+
+test("a card row on Today ends left of the floating +, on a narrow and a wide phone", () => {
+  for (const width of [375, 402]) {
+    const rowRight = width - 20 - 1 - 18 - FAB_GUTTER;
+    const fabLeft = width - fab.right - fab.size;
+    assert.ok(fabLeft - rowRight >= spacing.sm, `${width} pt: row ends at ${rowRight}, the + starts at ${fabLeft}`);
+  }
+});
 
 test("kcal left reads in words, never a negative", () => {
   assert.equal(healthText(580, "kcalLeft", false), "580 kcal left");

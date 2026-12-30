@@ -1,5 +1,5 @@
 import { colors, useColors, withAlpha } from './colors'
-import { spacing, radius, touchTarget } from './spacing'
+import { spacing, radius, touchTarget, fab } from './spacing'
 import { fontWeight, fontSize, caps } from './typography'
 import { shadows } from './shadows'
 import { chartEntryColor, chartValueColor, chartTargetColor, chartScrubLine, chartGrid, chartTooltip, chartLegend } from './charts'
@@ -15,7 +15,7 @@ export const theme = {
   gradients,
 } as const
 
-export { colors, useColors, withAlpha, spacing, radius, touchTarget, fontWeight, fontSize, caps, shadows, gradients, chipGradients, chipInk, chipGlow, barGradients, chipTintFor, slotTints }
+export { colors, useColors, withAlpha, spacing, radius, touchTarget, fab, fontWeight, fontSize, caps, shadows, gradients, chipGradients, chipInk, chipGlow, barGradients, chipTintFor, slotTints }
 export { chartEntryColor, chartValueColor, chartTargetColor, chartScrubLine, chartGrid, chartTooltip, chartLegend }
 
 export type { ColorToken, Palette } from './colors'
