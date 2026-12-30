@@ -14,3 +14,17 @@ export const withinTarget = ({ day, today, meals, eatenKcal, kcalTarget }: {
     if (kcalTarget === null || meals === 0 || day >= today) return null;
     return eatenKcal <= kcalTarget;
 };
+
+/** The same rule for a nutrient with a daily target (SNW-67, design 2.3): at or under it, as the
+ *  app's "left" and "over" read. Also null when the day's amount isn't fully known: a meal with
+ *  no figure for it adds an unknown amount. */
+export const withinNutrientTarget = ({ day, today, meals, amount, target }: {
+    day: string;
+    today: string;
+    meals: number;
+    amount: number | null;
+    target: number | null;
+}): boolean | null => {
+    if (target === null || amount === null || meals === 0 || day >= today) return null;
+    return amount <= target;
+};

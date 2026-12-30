@@ -13,6 +13,7 @@ import feedbackRoutes from "./feedbackRoutes";
 import triageRoutes from "./triageRoutes";
 import restoreRoutes from "./restoreRoutes";
 import reviewRoutes from "./reviewRoutes";
+import highlightRoutes from "./highlightRoutes";
 
 // `/snw/api/v1/...`: one line per area, each area's routes in its own file.
 const router = Router();
@@ -38,5 +39,6 @@ router.use("/feedback", feedbackRoutes);
 router.use("/triage", triageRoutes);
 router.use("/restore", restoreRoutes);
 router.use("/review", reviewRoutes);
+router.use("/highlights", highlightRoutes);
 
 export default router;
