@@ -10,10 +10,11 @@ import Chip from '@/components/ui/Chip'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import Toggle from '@/components/ui/Toggle'
 import type { ExportFormat } from '@snack-n-sweat/types'
-import { todayIn } from '@/lib/days'
+import { firstDayOf } from '@/lib/days'
 import type { ReportSize } from '@/lib/api/contract'
 import { EXPORT_FORMATS, exportData, exportPdf, reportSize } from '@/lib/exportData'
-import { PDF_PERIODS, daysIn, mealPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
+import { useTodayReply } from '@/lib/query/useTodayReply'
+import { NUTRIENT_ROWS, PDF_PERIODS, daysIn, mealPagesLine, nutrientCardKeys, nutrientPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { useSettings } from '@/store/settings'
@@ -27,13 +28,15 @@ const PDF_BLURB = 'A report of what you ate, your workouts, weight and water, wi
 
 // Export my data (design 2.8), shaped like Save n Spend's export sheet: pick a format, one CTA
 // that says what it builds, refused offline because an export is never served from the cache.
-// PDF (SNW-60, mockup export-pdf.html) adds a period and two switches; its sections are fixed
-// (ruling Q19). It stays open while a newer notice waits (SNW-31).
+// PDF (SNW-60, mockup export-pdf.html) adds a period and three switches; its sections are fixed
+// (ruling Q19). Nutrients (SNW-67 design 10.3) is off by default. It stays open while a newer
+// notice waits (SNW-31).
 export default function ExportSheet({ visible, onClose }: Props) {
   const [format, setFormat] = useState<Format>('json')
   const [period, setPeriod] = useState<PdfPeriod>('30d')
   const [chart, setChart] = useState(true)
   const [meals, setMeals] = useState(false)
+  const [nutrients, setNutrients] = useState(false)
   const [busy, setBusy] = useState(false)
   // What the meal pages will hold, counted for the period shown, so the page line counts meals.
   const [counted, setCounted] = useState<{ key: string; size: ReportSize | null } | null>(null)
@@ -41,19 +44,25 @@ export default function ExportSheet({ visible, onClose }: Props) {
   const privacyMode = useSettings((s) => s.privacyMode)
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
+  // The account's today, as Today takes it, so a PDF's period ends on the day Today shows.
+  const { today } = useTodayReply(timeZone)
   useEffect(() => {
     if (!visible) return
     setFormat('json')
     setPeriod('30d')
     setChart(true)
     setMeals(false)
+    setNutrients(false)
     setCounted(null)
   }, [visible])
   const sheet = usePresented(visible)
   const pdf = format === 'pdf'
   const chosen = EXPORT_FORMATS.find((f) => f.key === format)
-  const range = periodRange(period, todayIn(timeZone))
+  const range = periodRange(period, today)
   const days = daysIn(range)
+  // The nutrient cards: protein, carbs and fat, and one per other nutrient with a target.
+  const cards = nutrientCardKeys(user?.nutrientTargets).length
+  const layout = { cards, nutrients: nutrients ? NUTRIENT_ROWS : 0 }
   const key = `${range.from}:${range.to}`
   useEffect(() => {
     if (!visible || !pdf || offline || counted?.key === key) return
@@ -68,11 +77,11 @@ export default function ExportSheet({ visible, onClose }: Props) {
     setBusy(true)
     try {
       if (pdf) {
-        await exportPdf(period, { chart, meals, name: user?.name ?? '' }, todayIn(timeZone), timeZone)
+        await exportPdf(period, { chart, meals, nutrients, name: user?.name ?? '', sinceDay: user ? firstDayOf(user, timeZone) : null }, today, timeZone)
         toast.success('Your report exported as PDF')
       }
       else {
-        await exportData(format, todayIn(timeZone))
+        await exportData(format, today)
         toast.success(`Your data exported as ${chosen?.label ?? format.toUpperCase()}`)
       }
       onClose()
@@ -132,15 +141,22 @@ export default function ExportSheet({ visible, onClose }: Props) {
             </View>
             <View style={[styles.switchRow, styles.divider]}>
               <View style={styles.flex}>
+                <AppText size="sm" weight="bold">Nutrients</AppText>
+                <AppText size="xs" color="inkDim">Each nutrient's average a day, over tracked days. {nutrientPagesLine(days, chart, cards)}</AppText>
+              </View>
+              <Toggle value={nutrients} onValueChange={setNutrients} label="Nutrients" />
+            </View>
+            <View style={[styles.switchRow, styles.divider]}>
+              <View style={styles.flex}>
                 <AppText size="sm" weight="bold">Every meal</AppText>
-                <AppText size="xs" color="inkDim">{failed ? 'Every meal in the period' : mealPagesLine(days, chart, size)}</AppText>
+                <AppText size="xs" color="inkDim">{failed ? 'Every meal in the period' : mealPagesLine(days, chart, size, layout)}</AppText>
               </View>
               <Toggle value={meals} onValueChange={setMeals} label="Every meal" />
             </View>
           </View>
           {meals && failed
             ? privacyMode && <AppText size="xs" color="inkDim">The PDF shows every figure, even with privacy mode on.</AppText>
-            : <AppText size="xs" color="inkDim">{pagesLine(meals ? (size && pageEstimate(days, chart, size)) : pageEstimate(days, chart), privacyMode)}</AppText>}
+            : <AppText size="xs" color="inkDim">{pagesLine(meals ? (size && pageEstimate(days, chart, size, layout)) : pageEstimate(days, chart, null, layout), privacyMode)}</AppText>}
         </>
       )}
       {offline && <AppText size="sm" weight="bold" color="warning">You're offline. An export needs the server, so connect and try again.</AppText>}

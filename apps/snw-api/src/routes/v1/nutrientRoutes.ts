@@ -1,13 +1,14 @@
 import { Router } from "express";
-import { getNutrientDays, putTargets } from "../../controllers/nutrientController";
+import { getNutrientDays, getNutrientTop, putTargets } from "../../controllers/nutrientController";
 import { dataRoute } from "../../middleware/dataRoute";
 import { withIdempotency } from "../../middleware/idempotency";
 import { validate } from "../../middleware/validate";
-import { nutrientDaysSchemas, putNutrientTargetsSchemas } from "../../schemas/nutrientSchema";
+import { nutrientDaysSchemas, nutrientTopSchemas, putNutrientTargetsSchemas } from "../../schemas/nutrientSchema";
 
 const router = Router();
 router.use(dataRoute);
 router.get("/days", validate(nutrientDaysSchemas), getNutrientDays);
+router.get("/top", validate(nutrientTopSchemas), getNutrientTop);
 
 export default router;
 

@@ -46,6 +46,8 @@ export const NUTRIENT_KEYS: readonly NutrientKey[] = NUTRIENTS.map((x) => x.key)
 
 export const NUTRIENT: Record<NutrientKey, NutrientInfo> = Object.fromEntries(NUTRIENTS.map((x) => [x.key, x])) as Record<NutrientKey, NutrientInfo>
 
+export const isNutrientKey = (s: unknown): s is NutrientKey => typeof s === 'string' && (NUTRIENT_KEYS as readonly string[]).includes(s)
+
 /** A name inside a sentence: "fibre", "thiamin (B1)", but "Vitamin C" as written. */
 export const midName = ({ name }: Pick<NutrientInfo, 'name'>): string =>
   name.startsWith('Vitamin') ? name : name[0].toLowerCase() + name.slice(1)

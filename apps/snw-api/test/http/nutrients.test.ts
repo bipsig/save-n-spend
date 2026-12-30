@@ -188,6 +188,68 @@ describe("GET /day and GET /nutrients/days", () => {
         resetUserLimits(u.id);
     });
 
+    it("gives the PDF report and the weekly review the same days GET /nutrients/days gives", async () => {
+        const u = await api.user("nutr-report");
+        await u.send("PUT", "/nutrient-targets", { prot: 60000 });
+        await u.send("POST", "/meals", meal([roti]));
+        await u.send("POST", "/meals", meal([dal, guess], { eatenAt: "2026-12-18T14:00:00Z" }));
+        await u.send("POST", "/meals", meal([pickle], { eatenAt: "2026-12-16T05:00:00Z" }));
+        await api.db().collection("snw_meals").insertOne({
+            userId: oid(u.id), day: "2026-12-16", eatenAt: new Date("2026-12-16T04:00:00Z"), slot: "breakfast", text: null, parser: "rules",
+            items: [roti], kcal: 239, clientId: cid(), createdAt: new Date(), updatedAt: new Date(),
+        });
+        const range = (await u.send("GET", "/nutrients/days?from=2026-12-14&to=2026-12-20")).json.data;
+        assert.equal(range.days.length, 3);
+
+        const r = await u.send("GET", "/export/report?from=2026-12-14&to=2026-12-20");
+        assert.equal(r.status, 200, r.text);
+        const report = r.json.data;
+        assert.deepEqual(report.nutrientTargets, range.targets);
+        assert.equal(report.days.length, 7, "every day of the range");
+        for (const d of report.days) {
+            const same = range.days.find((x: { day: string }) => x.day === d.day);
+            assert.deepEqual(d.nutrients, same ? { n: same.n, miss: same.miss } : null, d.day);
+        }
+
+        const week = (await u.send("GET", "/review/week?start=2026-12-14")).json.data;
+        assert.deepEqual(week.nutrients, range, "the review counts every day from its Monday");
+        resetUserLimits(u.id);
+    });
+
+    it("lists the items that gave the most of a nutrient, named alike as one, and never a guess or another user's", async () => {
+        const u = await api.user("nutr-top");
+        const other = await api.user("nutr-top-other");
+        for (let i = 0; i < 4; i++) await other.send("POST", "/meals", meal([{ ...dal, qty: 5, grams: 750, kcal: 975 }]));
+        await u.send("POST", "/meals", meal([roti, dal]));
+        await u.send("POST", "/meals", meal([{ ...roti, name: "Roti" }, pickle, guess], { eatenAt: "2026-12-19T14:00:00Z" }));
+        await u.send("POST", "/meals", meal([edited], { eatenAt: "2026-12-18T14:00:00Z" }));
+        await u.send("POST", "/meals", meal([dal], { eatenAt: "2026-11-30T14:00:00Z" }));
+        const p = (id: string, grams: number) => Math.round((per100(id).n![0] as number) * grams * 10);
+
+        const r = await u.send("GET", "/nutrients/top?key=prot&from=2026-12-01&to=2026-12-31");
+        assert.equal(r.status, 200, r.text);
+        const { items } = r.json.data;
+        assert.ok(items.length <= 3);
+        const rotiRow = items.find((i: { name: string }) => i.name.toLowerCase() === "roti");
+        assert.deepEqual(rotiRow, { name: "roti", amount: 2 * p("fdc:2707713", 80), times: 2 }, "the edited roti adds nothing; the name is the latest eaten (20 Dec)");
+        assert.deepEqual(items.find((i: { name: string }) => i.name === "dal makhani"), { name: "dal makhani", amount: p("recipe:dal-makhani", 150), times: 1 }, "November's dal is outside the range");
+        assert.ok(!items.some((i: { name: string }) => i.name === guess.name));
+        assert.deepEqual(items.map((i: { amount: number }) => i.amount), [...items.map((i: { amount: number }) => i.amount)].sort((a, b) => b - a), "most first");
+
+        // Roti and pickle have a known 0 of cholesterol, so only the dal gave any; none of the three has caffeine.
+        const chol = (await u.send("GET", "/nutrients/top?key=chol&from=2026-12-01&to=2026-12-31")).json.data.items;
+        assert.deepEqual(chol.map((i: { name: string }) => i.name), ["dal makhani"], "an item that gave 0 isn't listed");
+        assert.deepEqual((await u.send("GET", "/nutrients/top?key=caf&from=2026-12-01&to=2026-12-31")).json.data.items, [], "all zeros: no rows");
+
+        for (const q of ["key=kcal&from=2026-12-01&to=2026-12-31", "key=prot&from=2026-01-01&to=2027-01-02", "key=prot&from=2026-12-02&to=2026-12-01", "from=2026-12-01&to=2026-12-02"]) {
+            const bad = await u.send("GET", `/nutrients/top?${q}`);
+            assert.deepEqual([bad.status, bad.json.code], [400, "invalid_input"], q);
+        }
+        assert.equal((await api.send("GET", "/nutrients/top?key=prot&from=2026-12-01&to=2026-12-02")).status, 401);
+        resetUserLimits(u.id);
+        resetUserLimits(other.id);
+    });
+
     it("caps the range at 366 days and checks the dates", async () => {
         const u = await api.user("nutr-range");
         assert.equal((await u.send("GET", "/nutrients/days?from=2026-01-01&to=2027-01-01")).status, 200);

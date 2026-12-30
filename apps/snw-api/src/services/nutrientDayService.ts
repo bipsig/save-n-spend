@@ -1,5 +1,5 @@
 import type { PipelineStage, Types } from "mongoose";
-import type { NutrientDaysReply, Nutrients } from "@snack-n-sweat/types";
+import type { NutrientDaysReply, NutrientKey, Nutrients, NutrientTopReply } from "@snack-n-sweat/types";
 import { NUTRIENT_KEYS } from "../data/nutrients";
 import MealModel from "../models/Meal";
 import UserModel from "../models/User";
@@ -59,4 +59,28 @@ export const nutrientDays = async (userId: Types.ObjectId, from: string, to: str
         }),
         targets,
     };
+};
+
+/** How many items "Most from" lists. */
+export const TOP_ITEMS = 3;
+
+/**
+ * GET /nutrients/top: the items that gave the most of one nutrient over the range, from each
+ * item's stored figure (pinned when its meal was saved). Items named alike, case aside, are one
+ * row, named as most recently eaten. An item with no figure for it adds nothing.
+ */
+export const nutrientTop = async (userId: Types.ObjectId, key: NutrientKey, from: string, to: string): Promise<NutrientTopReply> => {
+    const rows = await MealModel.aggregate<{ name: string; amount: number; times: number }>([
+        { $match: { userId, day: { $gte: from, $lte: to } } },
+        { $sort: { eatenAt: -1, _id: -1 } },
+        { $unwind: "$items" },
+        { $match: { [`items.nutrients.n.${key}`]: { $type: "number" } } },
+        { $group: { _id: { $toLower: "$items.name" }, name: { $first: "$items.name" }, amount: { $sum: `$items.nutrients.n.${key}` }, times: { $sum: 1 } } },
+        // An item that gave none of it (a known 0, as egg for fibre) isn't one it came from.
+        { $match: { amount: { $gt: 0 } } },
+        { $sort: { amount: -1, _id: 1 } },
+        { $limit: TOP_ITEMS },
+        { $project: { _id: 0, name: 1, amount: 1, times: 1 } },
+    ]);
+    return { items: rows };
 };

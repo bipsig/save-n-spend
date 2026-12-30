@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { StyleSheet, View, useWindowDimensions } from 'react-native'
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import Card from '@/components/data/Card'
 import NutrientRow from '@/components/nutrients/NutrientRow'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
@@ -30,7 +30,7 @@ const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
 // Day nutrients (SNW-67 design 9.3, mockup trend.html): the day's 34 by section, each with the
 // day's figure, its target if set and "at least" where part of it isn't known. Chevrons move a
 // day. The figures are GET /day's (today's through the same read as Today); a queued meal adds
-// the phone's preview and says so.
+// the phone's preview and says so. A row opens that nutrient's page (batch 4).
 export default function DayNutrients() {
   const masked = usePrivacyMask()
   const stacked = stacks(useWindowDimensions().fontScale)
@@ -89,7 +89,20 @@ export default function DayNutrients() {
                   const row = nutrientRow(key, day.n, day.miss, targets[key], masked)
                   const missing = dayMissLine(day.miss, key)
                   const sub = [row.left, missing].filter(Boolean).join(' · ') || null
-                  return <NutrientRow key={key} first={s !== 0 && i === 0} name={row.name} value={row.value} sub={sub} bar={row.bar} stacked={stacked} accessibilityLabel={missing ? `${row.label}, ${missing}` : row.label} />
+                  return (
+                    <NutrientRow
+                      key={key}
+                      first={s !== 0 && i === 0}
+                      name={row.name}
+                      value={row.value}
+                      sub={sub}
+                      bar={row.bar}
+                      stacked={stacked}
+                      accessibilityLabel={missing ? `${row.label}, ${missing}` : row.label}
+                      onPress={() => router.push({ pathname: '/nutrient/[key]', params: { key } })}
+                      hint="Shows it day by day"
+                    />
+                  )
                 })}
               </Card>
             </View>

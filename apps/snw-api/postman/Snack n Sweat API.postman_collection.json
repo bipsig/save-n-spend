@@ -799,6 +799,30 @@
               ]
             }
           }
+        },
+        {
+          "name": "Most from (one nutrient)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/nutrients/top?key=prot&from=2026-12-01&to=2026-12-31",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "nutrients",
+                "top"
+              ],
+              "query": [
+                { "key": "key", "value": "prot" },
+                { "key": "from", "value": "2026-12-01" },
+                { "key": "to", "value": "2026-12-31" }
+              ]
+            }
+          }
         }
       ]
     },

@@ -45,10 +45,14 @@ const SectionHeader = ({ label, actionLabel = "View all", onAction, detail, deta
 );
 
 const styles = StyleSheet.create({
+  // Wraps at the largest text sizes, so a detail ("Estimates", a range) moves under the label
+  // whole rather than being cut to "Est".
   row: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
+    columnGap: 8,
   },
   link: {
     flexDirection: "row",

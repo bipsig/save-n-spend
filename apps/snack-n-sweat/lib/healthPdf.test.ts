@@ -45,6 +45,16 @@ test("the summary cards, from the days; days without meals don't drag the averag
   ]);
 });
 
+test("Days logged counts from the first day with history when it is inside the period (SNW-102)", () => {
+  const r = report({ days: [day("2026-12-26"), day("2026-12-27"), day("2026-12-28", { eatenKcal: 1771 }), day("2026-12-29", { eatenKcal: 1500 })] });
+  const logged = (since: string | null) => pdf.summaryFigures(r, since)[1].value;
+  assert.equal(logged(null), "2 of 4", "no first day: the whole period");
+  assert.equal(logged("2026-12-28"), "2 of 2", "an account made on 28 Dec");
+  assert.equal(logged("2026-12-29"), "2 of 2", "a meal backdated before the account's first day starts the count");
+  assert.equal(logged("2026-11-01"), "2 of 4", "history older than the period");
+  assert.match(pdf.healthPdfHtml(r, { chart: false, meals: false, name: "", timeZone: "Asia/Kolkata", sinceDay: "2026-12-28" }), /2 of 2/);
+});
+
 test("over the target reads in words, never as a negative", () => {
   assert.equal(pdf.targetLine(2120, 2000), "estimate · 120 over the 2,000 target");
   assert.equal(pdf.targetLine(1880, 2000), "estimate · target 2,000");
@@ -55,7 +65,7 @@ test("over the target reads in words, never as a negative", () => {
 });
 
 test("an empty period has dashes and plain words, no NaN", () => {
-  const f = pdf.summaryFigures(report({ days: [day("2026-12-29")], streakDays: 0, goals: { kcalTarget: null, workoutsPerWeek: null, targetWeightG: null, waterGlasses: null } }));
+  const f = pdf.summaryFigures(report({ range: { from: "2026-12-29", to: "2026-12-29" }, days: [day("2026-12-29")], streakDays: 0, goals: { kcalTarget: null, workoutsPerWeek: null, targetWeightG: null, waterGlasses: null } }));
   assert.deepEqual(f.map((x) => `${x.value} | ${x.sub}`), ["— | no meals logged", "0 of 1 | streak 0", "0 | 0 a week", "— | no estimate", "— | no weigh-ins", "— | no goal"]);
   const html = pdf.healthPdfHtml(report({ days: [day("2026-12-29")] }), { chart: true, meals: true, name: "", timeZone: "Asia/Kolkata" });
   assert.doesNotMatch(html, /NaN|undefined|Infinity/);
@@ -64,10 +74,10 @@ test("an empty period has dashes and plain words, no NaN", () => {
 
 test("the day table goes newest first, with dashes where a day has nothing", () => {
   assert.deepEqual(pdf.dayRows(report().days), [
-    ["29 Dec", "—", "—", "1", "—", "—"],
-    ["28 Dec", "1,771", "165", "1", "8", "71.6"],
-    ["27 Dec", "2,120", "—", "0", "5", "—"],
-    ["26 Dec", "1,690", "330", "1", "7", "71.9"],
+    ["29 Dec", "—", "—", "1", "—", "—", "—", "—", "—"],
+    ["28 Dec", "1,771", "165", "1", "8", "71.6", "—", "—", "—"],
+    ["27 Dec", "2,120", "—", "0", "5", "—", "—", "—", "—"],
+    ["26 Dec", "1,690", "330", "1", "7", "71.9", "—", "—", "—"],
   ]);
 });
 

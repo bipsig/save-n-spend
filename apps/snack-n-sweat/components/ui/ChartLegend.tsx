@@ -7,8 +7,8 @@ export type LegendItem = {
   label: string;
   color: string;
   /** `dot` for areas and bars, `line` for lines and steps, `dashed` for a dashed line, `ring`
-   *  for a marker on a line. */
-  mark?: "dot" | "line" | "dashed" | "ring";
+   *  for a marker on a line, `outline` for a hollow bar, `stub` for a short faint one. */
+  mark?: "dot" | "line" | "dashed" | "ring" | "outline" | "stub";
   /** Drawn right-aligned after the label, such as a slice's share ("62.4%"). */
   value?: string;
 };
@@ -24,6 +24,8 @@ const Mark = ({ color, mark = "dot" }: Pick<LegendItem, "color" | "mark">) => {
   if (mark === "dot") return <View style={[styles.dot, { backgroundColor: color }]} />;
   if (mark === "line") return <View style={[styles.line, { backgroundColor: color }]} />;
   if (mark === "ring") return <View style={[styles.ring, { borderColor: color }]} />;
+  if (mark === "outline") return <View style={[styles.outline, { borderColor: color }]} />;
+  if (mark === "stub") return <View style={styles.stubBox}><View style={[styles.stub, { backgroundColor: color }]} /></View>;
   return (
     <View style={styles.dashed}>
       <View style={[styles.dash, { backgroundColor: color }]} />
@@ -70,6 +72,9 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   dot: { width: L.mark, height: L.mark, borderRadius: L.markRadius },
   ring: { width: L.mark + 2, height: L.mark + 2, borderRadius: (L.mark + 2) / 2, borderWidth: 1.5 },
+  outline: { width: L.mark, height: L.mark, borderRadius: L.markRadius, borderWidth: 1.5 },
+  stubBox: { width: L.mark, height: L.mark, justifyContent: "flex-end" },
+  stub: { width: L.mark, height: 3, borderRadius: 1 },
   line: { width: L.lineW, height: L.lineH, borderRadius: 2 },
   dashed: { width: L.lineW, flexDirection: "row", justifyContent: "space-between" },
   dash: { width: 5, height: L.lineH, borderRadius: 1 },

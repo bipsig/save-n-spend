@@ -1,3 +1,5 @@
+import type { NutrientMiss, Nutrients } from '@snack-n-sweat/types'
+
 // Wire shapes for the diagnostics routes (M3 batch 1). The rest of the contract is
 // @snack-n-sweat/types; snw-api declares the same shapes in schemas/diagnosticsSchema.ts.
 
@@ -139,6 +141,9 @@ export type ReportDay = {
   waterGlasses: number | null
   /** The weight entered that day, not the latest before it. */
   weightG: number | null
+  /** SNW-67: the day's nutrients as GET /nutrients/days gives them; null with no meal that day.
+   *  Absent from a server before them. */
+  nutrients?: { n: Nutrients; miss: NutrientMiss } | null
 }
 
 /** A meal in the report's optional list. */
@@ -159,6 +164,8 @@ export type HealthReport = {
   /** Days in a row with a meal, ending `to` (or the day before), as GET /day counts it. */
   streakDays: number
   days: ReportDay[]
+  /** SNW-67: the user's daily nutrient targets. Absent from a server before them. */
+  nutrientTargets?: Nutrients
   /** Only with `meals=1`. */
   meals?: ReportMeal[]
 }

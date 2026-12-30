@@ -32,7 +32,7 @@ describe("export report", () => {
         assert.deepEqual(report.goals, { kcalTarget: 2000, workoutsPerWeek: 4, targetWeightG: 68_000, waterGlasses: 8 });
         assert.equal(report.meals, undefined, "meals only when asked");
         assert.deepEqual(report.days.map((d: { day: string }) => d.day), ["2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"]);
-        assert.deepEqual(report.days[0], { day: "2026-12-26", eatenKcal: 0, burnedKcal: null, workouts: 0, waterGlasses: null, weightG: null });
+        assert.deepEqual(report.days[0], { day: "2026-12-26", eatenKcal: 0, burnedKcal: null, workouts: 0, waterGlasses: null, weightG: null, nutrients: null });
 
         // Three sample days against GET /day.
         for (const date of ["2026-12-27", "2026-12-28", "2026-12-29"]) {
