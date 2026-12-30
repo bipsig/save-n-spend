@@ -202,6 +202,22 @@ describe("checkTable", () => {
         assert.ok(table.foods.length > 5000);
         for (const [key, ids] of Object.entries(readHandMade().aliases)) assert.deepEqual(table.aliases[key], ids, key);
     });
+
+    it("salts the savoury recipes, so their sodium is near USDA's own cooked dishes, and leaves the sweet ones unsalted", () => {
+        const table = JSON.parse(fs.readFileSync(TABLE_FILE, "utf8")) as FoodsFile;
+        const na = NUTRIENTS.findIndex((x) => x.key === "na");
+        const sodium = (id: string) => table.foods.find((f) => f.id === id)!.n[na] as number;
+        const salted = (id: string) => readHandMade().recipes.find((r) => r.id === id)!.ingredients.some((i) => i.food === "fdc:173468");
+        // Chickpeas and kidney beans from dried, fat added: 222 and 218 mg (FNDDS).
+        for (const id of ["recipe:chole", "recipe:rajma", "recipe:dal-makhani", "recipe:poha", "recipe:bhindi-masala"]) {
+            assert.ok(salted(id), id);
+            assert.ok(sodium(id) >= 150 && sodium(id) <= 600, `${id} ${sodium(id)} mg`);
+        }
+        assert.ok(sodium("recipe:mango-pickle") >= 900, "an achar is at least as salty as a brined pickle (957 mg)");
+        for (const id of ["recipe:kheer", "recipe:gulab-jamun", "recipe:suji-halwa", "recipe:sweet-lassi", "recipe:masala-chai", "recipe:filter-coffee"]) {
+            assert.ok(!salted(id), id);
+        }
+    });
 });
 
 describe("diffTables and serializeTable", () => {
