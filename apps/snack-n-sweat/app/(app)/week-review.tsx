@@ -19,6 +19,7 @@ import {
   averageLine, barsLabel, dailyTargetLine, daysNotLogged, FOOTNOTE, foodFigure, goalDots, isWeekStart, longRange, screenRange, spoken, waitingInWeek,
   waitingLine, weekBars, weekPath, weekTitle, weighInsLine, weightDetail, weightFigure, workoutDetail, workoutFigure, workoutItemLine,
 } from '@/lib/weekReview'
+import { NOT_ENOUGH_WEEK, weekNutrients } from '@/lib/nutrients/average'
 import { KIND_LOOK } from '@/lib/workout/kindLook'
 import { useConnectivity } from '@/store/connectivity'
 import { useOutbox } from '@/store/outbox'
@@ -46,6 +47,7 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
   const dots = goalDots(r, masked)
   const unlogged = daysNotLogged(r)
   const weight = weightDetail(r, masked)
+  const nutrients = weekNutrients(r, masked)
   const lines = (...texts: (string | null)[]) => texts.filter(Boolean).join('. ')
   return (
     <>
@@ -73,6 +75,27 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
           {!!unlogged && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" color="inkDim">{unlogged}</AppText>}
         </Card>
       </PressableScale>
+
+      {nutrients && (
+        // SNW-67 design 10.1: averages over the week's fully tracked days, no comparison words.
+        <PressableScale onPress={peek} disabled={!masked} scaleTo={0.98} haptic={masked}>
+          <Card style={styles.card}>
+            <Head icon="sparkles" tint="amber" label="Nutrients" />
+            {!nutrients.enough
+              ? <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" weight="semibold" color="inkDim">{NOT_ENOUGH_WEEK}</AppText>
+              : nutrients.rows.map((row, i) => (
+                  <View key={row.key} style={[styles.nutrient, i > 0 && styles.divider]} accessible accessibilityLabel={spoken(row.label)}>
+                    <View style={styles.nutrientHead}>
+                      <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" weight="bold">{row.name}</AppText>
+                      {!!row.target && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" weight="semibold" color="inkDim">{row.target}</AppText>}
+                    </View>
+                    <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" weight="black">{row.value}</AppText>
+                    <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" color="inkDim">{row.line}</AppText>
+                  </View>
+                ))}
+          </Card>
+        </PressableScale>
+      )}
 
       <PressableScale onPress={peek} disabled={!masked} scaleTo={0.98} haptic={masked}>
         <Card style={styles.card}>
@@ -177,6 +200,8 @@ const styles = StyleSheet.create({
   dotOn: { backgroundColor: colors.success },
   item: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10 },
   divider: { borderTopWidth: 1, borderTopColor: colors.surface2 },
+  nutrient: { gap: 2, paddingVertical: spacing.sm },
+  nutrientHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: spacing.sm },
   link: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginTop: spacing.xs },
   footnote: { paddingHorizontal: spacing.xs },
   empty: { alignItems: 'center' },

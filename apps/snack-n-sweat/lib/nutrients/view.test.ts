@@ -214,7 +214,7 @@ test("rows stack at the accessibility text sizes", () => {
 test("nutrient copy gives no advice", () => {
   const BANNED = /\b(recommended|should|healthy|unhealthy|too much|too little|% ?DV|daily value|goal met|high in|low in)\b/i;
   const dir = (d: string) => readdirSync(join(ROOT_DIR, d)).map((f) => join(ROOT_DIR, d, f));
-  const files = [...dir("lib/nutrients"), ...dir("components/nutrients"), join(ROOT_DIR, "app/(app)/day-nutrients.tsx"), join(ROOT_DIR, "app/(app)/nutrient-targets.tsx"), join(ROOT_DIR, "components/food/ItemEditSheet.tsx")].filter((f) => !f.endsWith(".test.ts"));
+  const files = [...dir("lib/nutrients"), ...dir("components/nutrients"), join(ROOT_DIR, "app/(app)/day-nutrients.tsx"), join(ROOT_DIR, "app/(app)/nutrient-targets.tsx"), join(ROOT_DIR, "components/food/ItemEditSheet.tsx"), join(ROOT_DIR, "app/(app)/nutrient/[key].tsx"), join(ROOT_DIR, "components/progress/NutrientsView.tsx"), join(ROOT_DIR, "app/(app)/week-review.tsx"), join(ROOT_DIR, "lib/healthPdf.ts")].filter((f) => !f.endsWith(".test.ts"));
   assert.ok(files.length >= 4);
   assert.deepEqual(files.filter((f) => BANNED.test(readFileSync(f, "utf8"))), []);
 });
