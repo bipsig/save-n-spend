@@ -631,6 +631,55 @@ export interface WeekReview {
   nutrients?: NutrientDaysReply;
 }
 
+// Highlights (SNW-68)
+
+export type HighlightRule =
+  | 'weight_milestone'
+  | 'workouts_month_best'
+  | 'logging_best'
+  | 'target_run'
+  | 'water_run'
+  | 'workout_weeks'
+  | 'protein_run'
+  | 'fibre_run'
+  | 'repeat_meal'
+  | 'month_logged';
+
+/** How the phone fills a token: `days`, `weeks` and `times` never mask; the rest do. */
+export type FigureKind = 'days' | 'weeks' | 'times' | 'count' | 'kcal' | 'weight' | 'glasses';
+
+export type HighlightRoute = '/progress?view=days' | `/progress?view=days&month=${string}` | '/progress?view=weight' | '/progress?view=nutrients';
+
+/**
+ * A fact about the person's own entries. `title` and `body` carry `{token}`s, each filled on the
+ * phone from `figures` through its formatter, so privacy mode masks them; a token with no figure,
+ * or a figure of a kind the phone doesn't know, drops the highlight. Words that aren't figures (a
+ * meal's items, a month's name) are already in the text.
+ */
+export interface Highlight {
+  ruleId: HighlightRule;
+  /** Stable per subject and bucket, so a dismissal holds until something new is true. */
+  key: string;
+  /** Bigger first. Fixed per rule. */
+  rank: number;
+  title: string;
+  body: string | null;
+  figures: Record<string, { kind: FigureKind; value: number }>;
+  /** Where a tap goes; null for no tap. A route the phone doesn't know is no tap. */
+  route: HighlightRoute | null;
+  /** `name` is what the usual meal is saved as. */
+  action: { label: string; kind: 'saveUsual'; mealId: Id; name: string } | null;
+}
+
+/** GET /highlights → 200 HighlightsReply, ranked, every one that fired; the phone shows two. */
+export interface HighlightsReply {
+  /** Today in the user's zone: a saved copy of another day isn't shown. */
+  date: DayKey;
+  highlights: Highlight[];
+  /** The account's first 7 days, or fewer than 5 days with a meal: no highlights yet. */
+  warmingUp: boolean;
+}
+
 // Tables (ETag; send `If-None-Match`, a 304 has no body)
 
 export interface FoodPortion {
