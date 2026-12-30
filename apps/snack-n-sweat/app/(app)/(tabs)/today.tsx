@@ -18,6 +18,7 @@ import PressableScale from '@/components/ui/PressableScale'
 import SectionHeader from '@/components/ui/SectionHeader'
 import StatTile from '@/components/ui/StatTile'
 import GetStarted from '@/components/today/GetStarted'
+import NutrientsCard from '@/components/today/NutrientsCard'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
 import type { DayReply, MeReply, Page, Workout } from '@snack-n-sweat/types'
 import type { FirstStepsFlag } from '@/lib/api/contract'
@@ -26,7 +27,8 @@ import { openForEdit } from '@/lib/food/editing'
 import { haptics } from '@/lib/haptics'
 import { buildSteps, progressOf, showsGetStarted } from '@/lib/onboarding'
 import { failedItems, failedLine, isPending, ringNote, withQueued } from '@/lib/pendingDay'
-import { loadTables } from '@/lib/tables'
+import { dayTrackingLine, shownDay, withPreview } from '@/lib/nutrients/view'
+import { loadTables, useFoodTable } from '@/lib/tables'
 import { refetchIfStale, useApiQuery } from '@/lib/query/useApiQuery'
 import { glassesWord, mealsInOrder, ringShare, waterBars, withoutPending } from '@/lib/today'
 import { createWaterQueue, nextGlasses } from '@/lib/water'
@@ -72,7 +74,11 @@ export default function Today() {
         weight: queued.weight,
       }
     : withoutDeleted
-  const meals = day ? [...day.meals, ...(queued?.pendingMeals ?? [])] : []
+  // A waiting meal's nutrients are the phone's preview until the server works them out (Q10).
+  const foods = useFoodTable((t) => t.value)
+  const pendingMeals = (queued?.pendingMeals ?? []).map((m) => withPreview(m, foods))
+  const meals = day ? [...day.meals, ...pendingMeals] : []
+  const nutrients = served && shown ? shownDay(served.nutrients, served.meals, [...shown.meals, ...pendingMeals]) : null
   const workouts = [...(shown?.workouts ?? []), ...(queued?.pendingWorkouts ?? [])]
   const peek = () => masked && useSettings.getState().peek()
 
@@ -200,6 +206,18 @@ export default function Today() {
               progress={progress}
               onStepPress={paused ? undefined : (step) => router.push(step.route)}
               onHide={() => useSeen.getState().hideGetStarted()}
+            />
+          )}
+
+          {nutrients && meals.length > 0 && (
+            <NutrientsCard
+              day={nutrients}
+              targets={served?.nutrients?.targets ?? {}}
+              tracking={dayTrackingLine(day.meals)}
+              waiting={pendingMeals.length}
+              masked={masked}
+              onPeek={peek}
+              onOpen={paused ? undefined : () => router.push({ pathname: '/day-nutrients', params: { date: day.date } })}
             />
           )}
 
