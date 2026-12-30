@@ -1,7 +1,8 @@
 import { Types, type ClientSession } from "mongoose";
 import type { Meal, MealItem, MyFood, Page, UsualMeal } from "@snack-n-sweat/types";
 import { CAPS } from "../constants";
-import MealModel, { type IMeal, type IMealItem } from "../models/Meal";
+import { foodTable } from "../data/foodTable";
+import MealModel, { type ILoggedItem, type IMeal, type IMealItem } from "../models/Meal";
 import MyFoodModel, { type IMyFood } from "../models/MyFood";
 import UsualMealModel, { type IUsualMeal } from "../models/UsualMeal";
 import { AppError } from "../utils/AppError";
@@ -9,16 +10,35 @@ import { iso } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
 import { MESSAGES, notFound } from "../utils/messages";
 import { dayKeyInZone } from "../utils/timezone";
+import { itemNutrients, mealNutrients, savedNutrients } from "./nutrients";
 
 type WithId<T> = T & { _id: Types.ObjectId };
 
 const itemDto = (i: IMealItem): MealItem => ({ name: i.name, foodId: i.foodId ?? null, source: i.source, qty: i.qty, unit: i.unit, grams: i.grams, kcal: i.kcal });
+const loggedItemDto = (i: ILoggedItem): MealItem => ({ ...itemDto(i), nutrients: i.nutrients ?? null });
 const total = (items: { kcal: number }[]): number => items.reduce((s, i) => s + i.kcal, 0);
+
+const mealNutrientsDto = (m: IMeal): Meal["nutrients"] => {
+    const saved = savedNutrients(m);
+    return saved ? { n: saved.n ?? {}, miss: saved.miss ?? {} } : null;
+};
 
 export const mealDto = (m: WithId<IMeal>): Meal => ({
     _id: String(m._id), day: m.day, eatenAt: m.eatenAt.toISOString(), slot: m.slot, text: m.text ?? null, parser: m.parser,
-    items: m.items.map(itemDto), kcal: m.kcal, clientId: m.clientId, createdAt: m.createdAt.toISOString(), updatedAt: m.updatedAt.toISOString(),
+    items: m.items.map(loggedItemDto), kcal: m.kcal, nutrients: mealNutrientsDto(m),
+    clientId: m.clientId, createdAt: m.createdAt.toISOString(), updatedAt: m.updatedAt.toISOString(),
 });
+
+/**
+ * The items with their nutrients and the meal's, from the table as it is now (SNW-67 design 4.2);
+ * pinned once saved. The phone's figures are never read: it can't send any.
+ * shortcut: own figures have no nutrients until batch 3 adds them, so `mine` items are not tracked yet.
+ */
+export const withNutrients = async (items: IMealItem[]): Promise<{ items: ILoggedItem[]; nutrients: NonNullable<IMeal["nutrients"]> }> => {
+    const table = await foodTable();
+    const per = items.map((i) => itemNutrients(i, (id) => table.byId.get(id)));
+    return { items: items.map((i, k) => ({ ...i, nutrients: per[k] })), nutrients: { v: table.version, ...mealNutrients(per) } };
+};
 export const usualMealDto = (u: WithId<IUsualMeal>): UsualMeal => ({
     _id: String(u._id), name: u.name, items: u.items.map(itemDto), kcal: u.kcal, uses: u.uses, lastUsedAt: iso(u.lastUsedAt),
 });
@@ -39,6 +59,7 @@ export type MealInput = { clientId: string; eatenAt: Date; slot: IMeal["slot"]; 
 export const createMeal = async (userId: Types.ObjectId, zone: string, input: MealInput): Promise<Meal> => {
     const day = dayKeyInZone(input.eatenAt, zone);
     await checkDayCap(userId, day);
+    const worked = await withNutrients(input.items);
     try {
         const meal = await inTransaction(async (session: ClientSession) => {
             if (input.usualMealId) {
@@ -47,7 +68,7 @@ export const createMeal = async (userId: Types.ObjectId, zone: string, input: Me
             }
             const [m] = await MealModel.create([{
                 userId, day, eatenAt: input.eatenAt, slot: input.slot, text: input.text ?? null, parser: input.parser,
-                items: input.items, kcal: total(input.items), clientId: input.clientId,
+                items: worked.items, kcal: total(input.items), nutrients: worked.nutrients, clientId: input.clientId,
             }], { session });
             return m;
         });
@@ -69,7 +90,10 @@ export const updateMeal = async (userId: Types.ObjectId, zone: string, id: strin
     if (patch.slot) set.slot = patch.slot;
     if (patch.text !== undefined) set.text = patch.text;
     if (patch.parser) set.parser = patch.parser;
-    if (patch.items) { set.items = patch.items; set.kcal = total(patch.items); }
+    if (patch.items) {
+        const worked = await withNutrients(patch.items);
+        Object.assign(set, { items: worked.items, kcal: total(patch.items), nutrients: worked.nutrients });
+    }
     const meal = await MealModel.findOneAndUpdate({ _id: id, userId }, { $set: set }, { new: true }).lean();
     if (!meal) throw AppError.notFound(notFound("meal"));
     return mealDto(meal);

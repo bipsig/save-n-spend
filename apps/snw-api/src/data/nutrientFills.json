@@ -1,0 +1,54 @@
+{
+  "fdc:168933": {
+    "sug": { "from": "fdc:169761", "why": "Semolina, unenriched: refined wheat flour (all-purpose, unenriched) is the nearest milled wheat USDA gives sugars for" },
+    "se": { "from": "fdc:169715", "why": "Semolina, unenriched: enriched semolina is the same grain; enrichment adds B vitamins, folic acid and iron, not selenium" },
+    "ve": { "from": "fdc:169715", "why": "Semolina, unenriched: enriched semolina is the same grain; enrichment adds no vitamin E" },
+    "vk": { "from": "fdc:169761", "why": "Semolina, unenriched: refined wheat flour (all-purpose, unenriched) is the nearest milled wheat USDA gives vitamin K for" },
+    "chln": { "from": "fdc:169761", "why": "Semolina, unenriched: refined wheat flour (all-purpose, unenriched) is the nearest milled wheat USDA gives choline for" },
+    "caf": { "v": 0, "why": "Semolina, unenriched: wheat has no caffeine" }
+  },
+  "fdc:170162": {
+    "chln": { "from": "fdc:170571", "why": "Cashew nuts, raw: the same nut dry roasted without salt; roasting adds no choline" },
+    "caf": { "v": 0, "why": "Cashew nuts, raw: a nut has no caffeine" },
+    "alc": { "v": 0, "why": "Cashew nuts, raw: not fermented, so no alcohol" }
+  },
+  "fdc:170919": {
+    "sug": { "from": "fdc:170926", "why": "Cardamom: ground ginger is the nearest dried spice of the same plant family USDA gives figures for; recipes use about 1 g" },
+    "se": { "from": "fdc:170926", "why": "Cardamom: ground ginger, same plant family, dried spice; recipes use about 1 g" },
+    "ve": { "from": "fdc:170926", "why": "Cardamom: ground ginger, same plant family, dried spice; recipes use about 1 g" },
+    "vk": { "from": "fdc:170926", "why": "Cardamom: ground ginger, same plant family, dried spice; recipes use about 1 g" },
+    "chln": { "from": "fdc:170926", "why": "Cardamom: ground ginger, same plant family, dried spice; recipes use about 1 g" },
+    "fol": { "from": "fdc:170926", "why": "Cardamom: ground ginger, same plant family, dried spice; recipes use about 1 g" },
+    "caf": { "v": 0, "why": "Cardamom: a spice with no caffeine" },
+    "alc": { "v": 0, "why": "Cardamom: not fermented, so no alcohol" }
+  },
+  "fdc:171324": {
+    "sug": { "from": "fdc:172420", "why": "Fenugreek seed: raw lentils are the nearest dried legume seed USDA gives sugars for; fat types are left out, as fenugreek has six times lentils' fat" },
+    "ve": { "from": "fdc:172420", "why": "Fenugreek seed: raw lentils, the nearest dried legume seed with the figure" },
+    "vk": { "from": "fdc:172420", "why": "Fenugreek seed: raw lentils, the nearest dried legume seed with the figure" },
+    "chln": { "from": "fdc:172420", "why": "Fenugreek seed: raw lentils, the nearest dried legume seed with the figure" },
+    "caf": { "v": 0, "why": "Fenugreek seed: a seed with no caffeine" },
+    "alc": { "v": 0, "why": "Fenugreek seed: not fermented, so no alcohol" }
+  },
+  "fdc:172337": {
+    "sug": { "v": 0, "why": "Mustard oil: an oil has no carbohydrate, so no sugars" },
+    "chol": { "v": 0, "why": "Mustard oil: a plant oil has no cholesterol" },
+    "vd": { "v": 0, "why": "Mustard oil: a plant oil has no vitamin D" },
+    "ve": { "from": "fdc:172336", "why": "Mustard oil: canola (rapeseed) oil is the nearest oil of the same plant family USDA gives vitamin E for" },
+    "vk": { "from": "fdc:172336", "why": "Mustard oil: canola (rapeseed) oil, same plant family" },
+    "chln": { "from": "fdc:172336", "why": "Mustard oil: canola (rapeseed) oil, same plant family" },
+    "caf": { "v": 0, "why": "Mustard oil: an oil has no caffeine" },
+    "alc": { "v": 0, "why": "Mustard oil: not fermented, so no alcohol" }
+  },
+  "fdc:174259": {
+    "sug": { "from": "fdc:174256", "why": "Urad (mungo beans), raw: raw mung beans are the nearest USDA pulse with the figure" },
+    "ve": { "from": "fdc:174256", "why": "Urad (mungo beans), raw: raw mung beans, the nearest USDA pulse with the figure" },
+    "vk": { "from": "fdc:174256", "why": "Urad (mungo beans), raw: raw mung beans, the nearest USDA pulse with the figure" },
+    "chln": { "from": "fdc:174256", "why": "Urad (mungo beans), raw: raw mung beans, the nearest USDA pulse with the figure" },
+    "caf": { "v": 0, "why": "Urad (mungo beans), raw: a pulse has no caffeine" },
+    "alc": { "v": 0, "why": "Urad (mungo beans), raw: not fermented, so no alcohol" }
+  },
+  "fdc:174288": {
+    "chln": { "from": "fdc:173756", "why": "Besan: it is ground raw chickpeas (bengal gram)" }
+  }
+}

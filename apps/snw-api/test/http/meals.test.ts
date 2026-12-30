@@ -28,8 +28,9 @@ describe("meals", () => {
         const m = ok.json.data.meal;
         assert.equal(m.day, "2026-12-25");
         assert.equal(m.kcal, 570);
-        assert.deepEqual(m.items[1], dal);
-        assert.deepEqual(Object.keys(m).sort(), ["_id", "clientId", "createdAt", "day", "eatenAt", "items", "kcal", "parser", "slot", "text", "updatedAt"]);
+        // The fixture's kcal isn't the table's for these grams, so the server takes it as typed by hand.
+        assert.deepEqual(m.items[1], { ...dal, nutrients: { untracked: "edited" } });
+        assert.deepEqual(Object.keys(m).sort(), ["_id", "clientId", "createdAt", "day", "eatenAt", "items", "kcal", "nutrients", "parser", "slot", "text", "updatedAt"]);
         await u.send("PATCH", "/me", { timeZone: "UTC" });
         const utc = await post(u, meal());
         assert.equal(utc.json.data.meal.day, "2026-12-24");

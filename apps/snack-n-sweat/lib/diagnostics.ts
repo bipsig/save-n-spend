@@ -62,6 +62,7 @@ const NOUNS: Record<string, [string, string]> = {
   goals: ['your goals', 'your goals'],
   day: ['Today', 'Today'],
   foods: ['the food table', 'the food table'],
+  nutrients: ['nutrients', 'nutrients'],
   activities: ['the activity table', 'the activity table'],
   export: ['your export', 'your export'],
   me: ['your account', 'your account'],

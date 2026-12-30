@@ -10,6 +10,7 @@ import UserModel from "../models/User";
 import UsualMealModel from "../models/UsualMeal";
 import WeightModel from "../models/Weight";
 import WorkoutModel from "../models/Workout";
+import { NUTRIENTS } from "../data/nutrients";
 import { userDto } from "../utils/dto";
 import { mealDto, myFoodDto, usualMealDto } from "./mealService";
 import { workoutDto } from "./workoutService";
@@ -24,10 +25,14 @@ const without_id = <T extends { _id?: unknown }>(o: T): Omit<T, "_id"> => { cons
 const write = (out: Writable, chunk: string): Promise<void> =>
     out.write(chunk) ? Promise.resolve() : new Promise((resolve) => out.once("drain", () => resolve()));
 
+const withoutItemNutrients = <M extends { items: { nutrients?: unknown }[] }>(m: M): M => ({ ...m, items: m.items.map(({ nutrients: _drop, ...i }) => i) });
+
 type Section = { key: string; model: Model<any>; sort: Record<string, 1 | -1>; map: (doc: any) => unknown };
 
 const SECTIONS: Section[] = [
-    { key: "meals", model: MealModel, sort: { day: 1, eatenAt: 1, _id: 1 }, map: (d) => without_id(mealDto(d)) },
+    // Each meal keeps its nutrient totals; its items keep food and grams, which give theirs again,
+    // so the file stays near its size before nutrients (a restore works them out anyway).
+    { key: "meals", model: MealModel, sort: { day: 1, eatenAt: 1, _id: 1 }, map: (d) => withoutItemNutrients(without_id(mealDto(d))) },
     { key: "usualMeals", model: UsualMealModel, sort: { createdAt: 1, _id: 1 }, map: (d) => without_id(usualMealDto(d)) },
     { key: "myFoods", model: MyFoodModel, sort: { key: 1 }, map: (d) => myFoodDto(d) },
     { key: "workouts", model: WorkoutModel, sort: { day: 1, at: 1, _id: 1 }, map: (d) => without_id(workoutDto(d)) },
@@ -68,9 +73,28 @@ export const writeJsonExport = async (userId: Types.ObjectId, out: Writable): Pr
         await write(out, (first ? "" : ",") + JSON.stringify({ action: l.action, noticeVersion: l.noticeVersion, at: l.at.toISOString() }));
         first = false;
     }
-    await write(out, "]}");
+    const header = NUTRIENTS.map(({ key, name, unit, tier }) => ({ key, name, unit, tier }));
+    await write(out, `],"nutrients":${JSON.stringify(header)},"nutrientsNote":${JSON.stringify(NUTRIENTS_NOTE)}}`);
     return true;
 };
+
+export const NUTRIENTS_NOTE = "Each meal's nutrients are its total, in 1/1000 of each nutrient's unit (12300 is 12.3 g). A nutrient that isn't there wasn't tracked, which isn't 0. Items list no nutrients: each one's food and grams are enough to work them out again.";
+
+const UNIT_SLUG = { g: "g", mg: "mg", "µg": "ug" } as const;
+/** protein_g, vitamin_b12_ug: each nutrient's CSV column, in its shown unit. */
+export const NUTRIENT_COLUMNS = NUTRIENTS.map((x) => `${x.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${UNIT_SLUG[x.unit]}`);
+
+const NOT_TRACKED: Record<string, string> = { edited: "calories typed by hand", guess: "rough guess", noFigures: "no nutrient figures" };
+
+/** An item's nutrient cells in the shown unit, blank when not known, then why none is known. */
+const nutrientCells = (item: { nutrients?: { n?: Record<string, number | undefined>; untracked?: string } }): unknown[] => {
+    const n = item.nutrients?.n;
+    const why = !item.nutrients ? "saved before nutrients" : item.nutrients.untracked ? NOT_TRACKED[item.nutrients.untracked] : null;
+    return [...NUTRIENTS.map((x) => { const v = n?.[x.key]; return typeof v === "number" ? v / 1000 : null; }), why];
+};
+
+/** The CSV's last line, one cell: written through csvCell, so its comma doesn't split it. */
+export const CSV_FOOTER = "Food figures: USDA FoodData Central and Snack n Sweat recipe estimates; a blank nutrient cell means not tracked, not 0. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.";
 
 /** One CSV cell: quoted when needed, and a leading = + - @ (a spreadsheet formula) defused with '. */
 export const csvCell = (v: unknown): string => {
@@ -84,9 +108,9 @@ const row = (cells: unknown[]): string => `${cells.map(csvCell).join(",")}\n`;
 /** Meals (one row per item), workouts and weights, as three sections with a title line each. */
 export const writeCsvExport = async (userId: Types.ObjectId, out: Writable): Promise<boolean> => {
     if (!(await UserModel.exists({ _id: userId }))) return false;
-    await write(out, "Meals\n" + row(["day", "eaten_at", "slot", "text", "item", "qty", "unit", "grams", "kcal", "source"]));
+    await write(out, "Meals\n" + row(["day", "eaten_at", "slot", "text", "item", "qty", "unit", "grams", "kcal", "source", ...NUTRIENT_COLUMNS, "nutrients_not_tracked"]));
     for await (const m of MealModel.find({ userId }).sort({ day: 1, eatenAt: 1, _id: 1 }).lean().cursor()) {
-        for (const i of m.items) await write(out, row([m.day, m.eatenAt.toISOString(), m.slot, m.text, i.name, i.qty, i.unit, i.grams, i.kcal, i.source]));
+        for (const i of m.items) await write(out, row([m.day, m.eatenAt.toISOString(), m.slot, m.text, i.name, i.qty, i.unit, i.grams, i.kcal, i.source, ...nutrientCells(i)]));
     }
     await write(out, "\nWorkouts\n" + row(["day", "at", "kind", "sport", "minutes", "effort", "note", "compendium_code", "met", "weight_kg_used", "kcal_burned_estimate"]));
     for await (const w of WorkoutModel.find({ userId }).sort({ day: 1, at: 1, _id: 1 }).lean().cursor()) {
@@ -94,6 +118,6 @@ export const writeCsvExport = async (userId: Types.ObjectId, out: Writable): Pro
     }
     await write(out, "\nWeights\n" + row(["day", "weight_kg"]));
     for await (const w of WeightModel.find({ userId }).sort({ day: 1 }).lean().cursor()) await write(out, row([w.day, w.weightG / 1000]));
-    await write(out, "\nFood figures: USDA FoodData Central and Snack n Sweat recipe estimates. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.\n");
+    await write(out, "\n" + row([CSV_FOOTER]));
     return true;
 };
