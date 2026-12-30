@@ -422,6 +422,39 @@ export type WeightRange = '1m' | '3m' | '1y' | 'all';
 export interface WeightsReply {
   items: { day: DayKey; weightG: number }[];
   targetG: number | null;
+  /** Absent from a server before milestones (SNW-72). Worked out over every weight since the
+   *  start, whatever the range. */
+  milestones?: WeightMilestones;
+}
+
+/** 1, 2, 3: a quarter, half and three quarters of the way from the start to the target. */
+export type MilestoneQuarter = 1 | 2 | 3;
+
+/**
+ * Where "the way" to the target weight starts, and which quarters the 7-entry average has
+ * reached (SNW-72). `start` is recorded by the server when a target is set (or at the first
+ * weigh-in after it); null with no target or no weight. `reached` is empty when the target is
+ * less than 2 kg from the start. Once reached, a quarter stays reached.
+ */
+export interface WeightMilestones {
+  start: { day: DayKey; weightG: number } | null;
+  reached: { quarter: MilestoneQuarter; day: DayKey }[];
+}
+
+/**
+ * GET /day/month?month=YYYY-MM (2020-01 to this month in the user's zone) → 200 MonthReply.
+ * No kcal: the grid shows none, and a day's screen reads its own (SNW-69).
+ */
+export interface MonthReply {
+  month: string;
+  /** Today in the user's zone. */
+  today: DayKey;
+  /** The account's first day. */
+  since: DayKey;
+  kcalTarget: number | null;
+  /** Only days with a meal, oldest first. `withinTarget` is the day rule (`dayFacts`): null with
+   *  no target, or for today and later. Counted against today's target. */
+  days: { day: DayKey; meals: number; withinTarget: boolean | null }[];
 }
 
 /** PUT /weights/:day (I) → 200 WeightReply. One a day: a second replaces the first. */
@@ -625,4 +658,6 @@ export interface ExportFile {
   /** What the meals' `nutrients` keys mean; values are in 1/1000 of each unit. */
   nutrients?: Omit<NutrientInfo, 'digits'>[];
   nutrientsNote?: string;
+  /** Where the way to the target weight starts (SNW-72); absent before milestones. */
+  targetStart?: { day: DayKey; weightG: number } | null;
 }
