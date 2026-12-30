@@ -236,6 +236,11 @@ describe("GET /day and GET /nutrients/days", () => {
         assert.ok(!items.some((i: { name: string }) => i.name === guess.name));
         assert.deepEqual(items.map((i: { amount: number }) => i.amount), [...items.map((i: { amount: number }) => i.amount)].sort((a, b) => b - a), "most first");
 
+        // Roti and pickle have a known 0 of cholesterol, so only the dal gave any; none of the three has caffeine.
+        const chol = (await u.send("GET", "/nutrients/top?key=chol&from=2026-12-01&to=2026-12-31")).json.data.items;
+        assert.deepEqual(chol.map((i: { name: string }) => i.name), ["dal makhani"], "an item that gave 0 isn't listed");
+        assert.deepEqual((await u.send("GET", "/nutrients/top?key=caf&from=2026-12-01&to=2026-12-31")).json.data.items, [], "all zeros: no rows");
+
         for (const q of ["key=kcal&from=2026-12-01&to=2026-12-31", "key=prot&from=2026-01-01&to=2027-01-02", "key=prot&from=2026-12-02&to=2026-12-01", "from=2026-12-01&to=2026-12-02"]) {
             const bad = await u.send("GET", `/nutrients/top?${q}`);
             assert.deepEqual([bad.status, bad.json.code], [400, "invalid_input"], q);
