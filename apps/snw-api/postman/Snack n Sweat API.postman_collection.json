@@ -1478,7 +1478,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{snwBase}}/api/v1/export/report?from=2026-12-01&to=2026-12-30&meals=0",
+              "raw": "{{snwBase}}/api/v1/export/report?from=2026-12-01&to=2026-12-30&meals=0&exercises=0",
               "host": [
                 "{{snwBase}}"
               ],
@@ -1499,6 +1499,10 @@
                 },
                 {
                   "key": "meals",
+                  "value": "0"
+                },
+                {
+                  "key": "exercises",
                   "value": "0"
                 }
               ]
