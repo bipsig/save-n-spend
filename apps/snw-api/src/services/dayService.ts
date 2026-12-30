@@ -6,10 +6,10 @@ import UserModel from "../models/User";
 import WeightModel from "../models/Weight";
 import WorkoutModel from "../models/Workout";
 import { AppError } from "../utils/AppError";
+import { nutrientMap } from "../utils/dto";
 import { MESSAGES, notFound } from "../utils/messages";
 import { addDays, dayKeyInZone, isoWeekday } from "../utils/timezone";
 import { mealDto } from "./mealService";
-import { nutrientTargets } from "./nutrientDayService";
 import { dayNutrients } from "./nutrients";
 
 /** Today in the zone; a day after it is refused (one day of slack for a phone across a date line). */
@@ -69,15 +69,14 @@ export const getDay = async (userId: Types.ObjectId, zone: string, date?: string
     const day = date ?? dayKeyInZone(new Date(), zone);
     const monday = addDays(day, 1 - isoWeekday(day));
     const sunday = addDays(monday, 6);
-    const [user, meals, workoutsToday, weekCount, latest, water, mealDays, targets] = await Promise.all([
-        UserModel.findById(userId).select("goals").lean(),
+    const [user, meals, workoutsToday, weekCount, latest, water, mealDays] = await Promise.all([
+        UserModel.findById(userId).select("goals nutrientTargets").lean(),
         MealModel.find({ userId, day }).sort({ eatenAt: 1, _id: 1 }).lean(),
         WorkoutModel.find({ userId, day }, { kcalBurned: 1 }).lean(),
         WorkoutModel.countDocuments({ userId, day: { $gte: monday, $lte: sunday } }),
         WeightModel.findOne({ userId, day: { $lte: day } }).sort({ day: -1 }).lean(),
         DayModel.findOne({ userId, day }).lean(),
         MealModel.distinct("day", { userId, day: { $lte: day, $gte: addDays(day, -STREAK_WINDOW_DAYS) } }),
-        nutrientTargets(userId),
     ]);
     const earlier = latest ? await WeightModel.findOne({ userId, day: { $lte: addDays(day, -30) } }).sort({ day: -1 }).lean() : null;
     const estimated = workoutsToday.filter((w) => typeof w.kcalBurned === "number");
@@ -90,6 +89,6 @@ export const getDay = async (userId: Types.ObjectId, zone: string, date?: string
         weight: { latestG: latest?.weightG ?? null, day: latest?.day ?? null, change30dG: latest && earlier ? latest.weightG - earlier.weightG : null },
         water: { glasses: water?.waterGlasses ?? 0, goal: user?.goals?.waterGlasses ?? null },
         streakDays: streakFrom(day, (mealDays as string[]).sort().reverse()),
-        nutrients: { ...dayNutrients(meals), targets },
+        nutrients: { ...dayNutrients(meals), targets: nutrientMap(user?.nutrientTargets) },
     };
 };

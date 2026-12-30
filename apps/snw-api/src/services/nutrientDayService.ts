@@ -2,12 +2,23 @@ import type { PipelineStage, Types } from "mongoose";
 import type { NutrientDaysReply, Nutrients } from "@snack-n-sweat/types";
 import { NUTRIENT_KEYS } from "../data/nutrients";
 import MealModel from "../models/Meal";
+import UserModel from "../models/User";
+import { AppError } from "../utils/AppError";
+import { nutrientMap } from "../utils/dto";
+import { AUTH_MESSAGES } from "../middleware/authMiddleware";
 
-/**
- * The user's daily nutrient targets.
- * shortcut: none can be set until batch 3 adds PUT /nutrient-targets; read them from the user then.
- */
-export const nutrientTargets = async (_userId: Types.ObjectId): Promise<Nutrients> => ({});
+/** The user's daily nutrient targets; none set is `{}`. */
+export const nutrientTargets = async (userId: Types.ObjectId): Promise<Nutrients> =>
+    nutrientMap((await UserModel.findById(userId).select("nutrientTargets").lean())?.nutrientTargets);
+
+/** PUT /nutrient-targets: replaces the set with the keys sent. `goals` is never touched, nor this by PUT /goals. */
+export const putNutrientTargets = async (userId: Types.ObjectId, targets: Nutrients): Promise<Nutrients> => {
+    const set = nutrientMap(targets);
+    const u = await UserModel.findByIdAndUpdate(userId, Object.keys(set).length ? { $set: { nutrientTargets: set } } : { $unset: { nutrientTargets: 1 } }, { new: true })
+        .select("nutrientTargets").lean();
+    if (!u) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
+    return nutrientMap(u.nutrientTargets);
+};
 
 const has = (k: string) => ({ $ne: [{ $type: `$nutrients.n.${k}` }, "missing"] });
 

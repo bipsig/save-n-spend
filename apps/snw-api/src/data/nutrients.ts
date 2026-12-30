@@ -51,5 +51,19 @@ export const NUTRIENTS: readonly Nutrient[] = [
 
 export const NUTRIENT_KEYS: readonly NutrientKey[] = NUTRIENTS.map((x) => x.key);
 
+/**
+ * The highest daily target (and own figure per unit) taken, in the unit: only a typo catch, so
+ * each is far above anything eaten in a day ("That's more than 1,000 g"). Never shown as advice.
+ */
+export const NUTRIENT_CEILING: Readonly<Record<NutrientKey, number>> = {
+    prot: 1_000, carb: 2_000, fat: 1_000, fib: 1_000, sug: 2_000, sat: 1_000, na: 50_000, chol: 10_000,
+    mufa: 1_000, pufa: 1_000, ca: 20_000, fe: 1_000, mg: 10_000, p: 20_000, k: 50_000, zn: 1_000, cu: 100, se: 5_000,
+    va: 50_000, vc: 10_000, vd: 1_000, ve: 5_000, vk: 10_000, b1: 1_000, b2: 1_000, b3: 5_000, b6: 1_000, fol: 10_000, b12: 10_000, chln: 20_000,
+    caf: 10_000, alc: 1_000, h2o: 20_000,
+};
+
+/** What an own figure can carry (design 7.1): the Main nutrients a pack label shows. */
+export const OWN_NUTRIENT_KEYS = ["prot", "carb", "fat", "fib", "sug", "sat", "na", "chol"] as const satisfies readonly NutrientKey[];
+
 /** What the table and the export say about each place in `n`. */
 export const nutrientHeader = (): NutrientInfo[] => NUTRIENTS.map(({ key, name, unit, tier, digits }) => ({ key, name, unit, tier, digits }));

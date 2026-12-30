@@ -56,7 +56,7 @@ describe("restore", () => {
         const r = await restore(to, file);
         assert.equal(r.status, 200, r.text);
         assert.deepEqual(r.json.data, {
-            added: { meals: 2, workouts: 1, weights: 1, water: 2, usualMeals: 1, myFoods: 1, goals: true },
+            added: { meals: 2, workouts: 1, weights: 1, water: 2, usualMeals: 1, myFoods: 1, goals: true, nutrientTargets: false },
             skipped: { meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0 },
         });
         assert.equal(r.json.message, "Restore done");
@@ -76,7 +76,7 @@ describe("restore", () => {
         resetUserLimits(to.id);
         const again = await restore(to, file);
         assert.equal(again.status, 200);
-        assert.deepEqual(again.json.data.added, { meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0, goals: false });
+        assert.deepEqual(again.json.data.added, { meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0, goals: false, nutrientTargets: false });
         assert.deepEqual(again.json.data.skipped, { meals: 2, workouts: 1, weights: 1, water: 2, usualMeals: 1, myFoods: 1 });
         assert.deepEqual(await counts(to.id), { meals: 2, workouts: 1, weights: 1, water: 2, usualMeals: 1, myFoods: 1 });
     });
@@ -93,7 +93,7 @@ describe("restore", () => {
         resetUserLimits(to.id);
         const r = await restore(to, file);
         assert.equal(r.status, 200, r.text);
-        assert.deepEqual(r.json.data.added, { meals: 2, workouts: 1, weights: 0, water: 1, usualMeals: 0, myFoods: 0, goals: false });
+        assert.deepEqual(r.json.data.added, { meals: 2, workouts: 1, weights: 0, water: 1, usualMeals: 0, myFoods: 0, goals: false, nutrientTargets: false });
         assert.deepEqual(r.json.data.skipped, { meals: 0, workouts: 0, weights: 1, water: 1, usualMeals: 1, myFoods: 1 });
         const day = (await to.send("GET", "/day?date=2026-12-21")).json.data;
         assert.deepEqual([day.water.glasses, day.kcal.target, day.weight.latestG], [1, 1800, 80_000]);

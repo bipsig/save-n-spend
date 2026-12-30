@@ -1,5 +1,7 @@
 import { Schema, type HydratedDocument } from "mongoose";
+import type { Nutrients } from "@snack-n-sweat/types";
 import { snwConnection } from "../config/db";
+import { NUTRIENT_KEYS } from "../data/nutrients";
 
 // A Snack n Sweat account. Unrelated to any Save n Spend account: the same email in both apps is
 // two accounts the server never links.
@@ -12,6 +14,8 @@ export interface IUser {
     consent: { givenAt: Date; noticeVersion: number; adult: true };
     goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null };
     useModel: boolean;
+    /** Daily nutrient targets (SNW-67), sparse: a key not stored has no target. Absent on accounts that never set one. */
+    nutrientTargets?: Nutrients;
     /** Access tokens issued at or before this are refused (password change, refresh-token reuse, account closed). */
     tokensValidAfter: Date | null;
     /** Set by DELETE /me: the account is closed and its data kept. Signing in again clears it. */
@@ -37,6 +41,8 @@ const UserSchema = new Schema<IUser>({
         waterGlasses: { type: Number, default: null },
     },
     useModel: { type: Boolean, default: true },
+    // Kept apart from `goals`, which PUT /goals replaces whole (design 6).
+    nutrientTargets: { type: new Schema(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, { type: Number }])), { _id: false }), default: undefined },
     tokensValidAfter: { type: Date, default: null },
     deactivatedAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });

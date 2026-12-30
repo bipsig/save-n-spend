@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import type { Nutrients, OwnNutrients } from "@snack-n-sweat/types";
 import { CAPS } from "../constants";
 import DayModel from "../models/Day";
 import MealModel, { type IMealItem } from "../models/Meal";
@@ -16,16 +17,18 @@ import { MESSAGES } from "../utils/messages";
 import { addDays, dayKeyInZone } from "../utils/timezone";
 import { activityFor, burnedKcal } from "./activities";
 import { EXPORT_APP, EXPORT_VERSION } from "./exportService";
-import { withNutrients } from "./mealService";
+import { ownNutrientsDto, withNutrients } from "./mealService";
+import type { OwnFigure } from "./nutrients";
+import { nutrientMap } from "../utils/dto";
 
 // Restore from a file (SNW-56, ruling Q11): adds what the account lacks and never changes what it
 // has. Meals and workouts by clientId, weights and water by day, usual meals by name, your figures
-// by key, goals only when none was ever set. The account's email, name, zone, consent log and
+// by key, goals only when none was ever set, nutrient targets only when the account has none. The account's email, name, zone, consent log and
 // reports are never read from the file. Every entry is checked first and one bad one refuses the
 // file; then everything goes in one transaction, or nothing does. Nothing from the file is logged.
 
 type Counts = Record<(typeof RESTORED)[number], number>;
-export type RestoreResult = { added: Counts & { goals: boolean }; skipped: Counts };
+export type RestoreResult = { added: Counts & { goals: boolean; nutrientTargets: boolean }; skipped: Counts };
 
 const zero = (): Counts => ({ meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0 });
 
@@ -65,6 +68,7 @@ type Parsed = {
     usualMeals: z.output<typeof ENTRY_SCHEMAS.usualMeals>[];
     myFoods: z.output<typeof ENTRY_SCHEMAS.myFoods>[];
     goals: z.output<typeof ENTRY_SCHEMAS.goals> | null;
+    nutrientTargets: Nutrients | null;
 };
 
 /** Every entry against its route's rules, plus the rules the services add (sport, future days). Pure. */
@@ -97,8 +101,15 @@ export const parseEntries = (file: Record<string, unknown>, today: string): Pars
         if (r.success) goals = r.data;
         else issues.push({ path: "user.goals", message: r.error.issues[0]?.message ?? "That entry isn't valid" });
     }
+    let nutrientTargets: Parsed["nutrientTargets"] = null;
+    const fileTargets = (file.user as { nutrientTargets?: unknown } | undefined)?.nutrientTargets;
+    if (fileTargets !== undefined && fileTargets !== null) {
+        const r = ENTRY_SCHEMAS.nutrientTargets.safeParse(pick("nutrientTargets", fileTargets), parseOptions);
+        if (r.success) nutrientTargets = r.data as Nutrients;
+        else issues.push({ path: "user.nutrientTargets", message: r.error.issues[0]?.message ?? "That entry isn't valid" });
+    }
     if (issues.length) throw new AppError(400, invalidEntries(issues.length), { code: "invalid_input", issues: issues.slice(0, 20) });
-    return { ...(out as Omit<Parsed, "goals">), goals };
+    return { ...(out as Omit<Parsed, "goals" | "nutrientTargets">), goals, nutrientTargets };
 };
 
 /** The first of each key in the file; later ones count as already here. */
@@ -154,8 +165,8 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
         WeightModel.find({ userId, day: { $in: weights.kept.map((w) => w.day) } }, { day: 1 }).lean(),
         DayModel.find({ userId, day: { $in: water.kept.map((w) => w.day) } }, { day: 1 }).lean(),
         UsualMealModel.find({ userId }, { name: 1 }).lean(),
-        MyFoodModel.find({ userId }, { key: 1 }).lean(),
-        UserModel.findById(userId).select("goals").lean(),
+        MyFoodModel.find({ userId }, { key: 1, kcalPerUnit: 1, nutrientsPerUnit: 1 }).lean(),
+        UserModel.findById(userId).select("goals nutrientTargets").lean(),
         WeightModel.find({ userId }, { day: 1, weightG: 1 }).sort({ day: 1 }).lean(),
     ]);
 
@@ -186,8 +197,13 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
     const neverSetGoals = !g || [g.kcalTarget, g.workoutsPerWeek, g.targetWeightG, g.waterGlasses].every((v) => v === null || v === undefined);
     const goals = neverSetGoals && parsed.goals && Object.values(parsed.goals).some((v) => v !== null) ? parsed.goals : null;
 
-    // Nutrients as a normal save works them out; any the file carries were never read (`pick`).
-    const mealNutrients = await Promise.all(addMeals.map((m) => withNutrients(m.items)));
+    const targets = parsed.nutrientTargets && Object.keys(parsed.nutrientTargets).length && !Object.keys(nutrientMap(user?.nutrientTargets)).length ? parsed.nutrientTargets : null;
+
+    // Nutrients as a normal save works them out, with the account's own figures and then the
+    // file's new ones; any nutrients the file's meals carry were never read (`pick`).
+    const own = new Map<string, OwnFigure>(addFoods.map((f) => [f.key, { kcalPerUnit: f.kcalPerUnit, nutrientsPerUnit: ownNutrientsDto(f.nutrientsPerUnit as OwnNutrients | null | undefined) }]));
+    for (const f of foodKeys) own.set(f.key, { kcalPerUnit: f.kcalPerUnit, nutrientsPerUnit: nutrientMap(f.nutrientsPerUnit) });
+    const mealNutrients = await Promise.all(addMeals.map((m) => withNutrients(m.items, own)));
 
     await inTransaction(async (session) => {
         const opts = { session, ordered: true } as const;
@@ -217,12 +233,18 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
                 userId, name: u.name, items: u.items, kcal: total(u.items), uses: u.uses ?? 0, lastUsedAt: u.lastUsedAt ? new Date(u.lastUsedAt) : null,
             })), opts);
         }
-        if (addFoods.length) await MyFoodModel.insertMany(addFoods.map((f) => ({ userId, key: f.key, label: f.label, unit: f.unit, grams: f.grams ?? null, kcalPerUnit: f.kcalPerUnit })), opts);
+        if (addFoods.length) {
+            await MyFoodModel.insertMany(addFoods.map((f) => {
+                const nutrients = ownNutrientsDto(f.nutrientsPerUnit as OwnNutrients | null | undefined);
+                return { userId, key: f.key, label: f.label, unit: f.unit, grams: f.grams ?? null, kcalPerUnit: f.kcalPerUnit, ...(nutrients ? { nutrientsPerUnit: nutrients } : {}) };
+            }), opts);
+        }
         if (goals) await UserModel.updateOne({ _id: userId }, { $set: { goals } }, { session });
+        if (targets) await UserModel.updateOne({ _id: userId }, { $set: { nutrientTargets: targets } }, { session });
     });
 
     return {
-        added: { meals: addMeals.length, workouts: addWorkouts.length, weights: addWeights.length, water: addWater.length, usualMeals: addUsuals.length, myFoods: addFoods.length, goals: !!goals },
+        added: { meals: addMeals.length, workouts: addWorkouts.length, weights: addWeights.length, water: addWater.length, usualMeals: addUsuals.length, myFoods: addFoods.length, goals: !!goals, nutrientTargets: !!targets },
         skipped,
     };
 };

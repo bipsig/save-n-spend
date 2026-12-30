@@ -1,16 +1,16 @@
 import { Types, type ClientSession } from "mongoose";
-import type { Meal, MealItem, MyFood, Page, UsualMeal } from "@snack-n-sweat/types";
+import type { Meal, MealItem, MyFood, OwnNutrients, Page, UsualMeal } from "@snack-n-sweat/types";
 import { CAPS } from "../constants";
 import { foodTable } from "../data/foodTable";
 import MealModel, { type ILoggedItem, type IMeal, type IMealItem } from "../models/Meal";
 import MyFoodModel, { type IMyFood } from "../models/MyFood";
 import UsualMealModel, { type IUsualMeal } from "../models/UsualMeal";
 import { AppError } from "../utils/AppError";
-import { iso } from "../utils/dto";
+import { iso, nutrientMap } from "../utils/dto";
 import { inTransaction } from "../utils/inTransaction";
 import { MESSAGES, notFound } from "../utils/messages";
 import { dayKeyInZone } from "../utils/timezone";
-import { itemNutrients, mealNutrients, savedNutrients } from "./nutrients";
+import { itemNutrients, mealNutrients, savedNutrients, type OwnFigure } from "./nutrients";
 
 type WithId<T> = T & { _id: Types.ObjectId };
 
@@ -29,20 +29,36 @@ export const mealDto = (m: WithId<IMeal>): Meal => ({
     clientId: m.clientId, createdAt: m.createdAt.toISOString(), updatedAt: m.updatedAt.toISOString(),
 });
 
+/** The user's own figures that `mine` items name, by key, for the nutrient math. */
+export const ownFigures = async (userId: Types.ObjectId, items: IMealItem[]): Promise<Map<string, OwnFigure>> => {
+    const keys = [...new Set(items.filter((i) => i.source === "mine" && i.foodId?.startsWith("mine:")).map((i) => i.foodId!.slice(5)))];
+    if (!keys.length) return new Map();
+    const docs = await MyFoodModel.find({ userId, key: { $in: keys } }, { key: 1, kcalPerUnit: 1, nutrientsPerUnit: 1 }).lean();
+    return new Map(docs.map((d) => [d.key, { kcalPerUnit: d.kcalPerUnit, nutrientsPerUnit: nutrientMap(d.nutrientsPerUnit) }]));
+};
+
 /**
- * The items with their nutrients and the meal's, from the table as it is now (SNW-67 design 4.2);
- * pinned once saved. The phone's figures are never read: it can't send any.
- * shortcut: own figures have no nutrients until batch 3 adds them, so `mine` items are not tracked yet.
+ * The items with their nutrients and the meal's, from the table and the user's own figures as
+ * they are now (SNW-67 design 4.2); pinned once saved. The phone's figures are never read: it
+ * can't send any.
  */
-export const withNutrients = async (items: IMealItem[]): Promise<{ items: ILoggedItem[]; nutrients: NonNullable<IMeal["nutrients"]> }> => {
+export const withNutrients = async (items: IMealItem[], own: Map<string, OwnFigure>): Promise<{ items: ILoggedItem[]; nutrients: NonNullable<IMeal["nutrients"]> }> => {
     const table = await foodTable();
-    const per = items.map((i) => itemNutrients(i, (id) => table.byId.get(id)));
+    const per = items.map((i) => itemNutrients(i, (id) => table.byId.get(id), (key) => own.get(key)));
     return { items: items.map((i, k) => ({ ...i, nutrients: per[k] })), nutrients: { v: table.version, ...mealNutrients(per) } };
 };
 export const usualMealDto = (u: WithId<IUsualMeal>): UsualMeal => ({
     _id: String(u._id), name: u.name, items: u.items.map(itemDto), kcal: u.kcal, uses: u.uses, lastUsedAt: iso(u.lastUsedAt),
 });
-export const myFoodDto = (f: IMyFood): MyFood => ({ key: f.key, label: f.label, unit: f.unit, grams: f.grams ?? null, kcalPerUnit: f.kcalPerUnit, updatedAt: f.updatedAt.toISOString() });
+/** Own nutrients as sent: null when none was typed, and only the keys typed (a blank is never 0). */
+export const ownNutrientsDto = (stored: OwnNutrients | null | undefined): OwnNutrients | null => {
+    const n = nutrientMap(stored);
+    return Object.keys(n).length ? n : null;
+};
+
+export const myFoodDto = (f: IMyFood): MyFood => ({
+    key: f.key, label: f.label, unit: f.unit, grams: f.grams ?? null, kcalPerUnit: f.kcalPerUnit, nutrientsPerUnit: ownNutrientsDto(f.nutrientsPerUnit), updatedAt: f.updatedAt.toISOString(),
+});
 
 /**
  * shortcut: the per-day count is read before the write, outside the transaction, so two meals
@@ -59,7 +75,7 @@ export type MealInput = { clientId: string; eatenAt: Date; slot: IMeal["slot"]; 
 export const createMeal = async (userId: Types.ObjectId, zone: string, input: MealInput): Promise<Meal> => {
     const day = dayKeyInZone(input.eatenAt, zone);
     await checkDayCap(userId, day);
-    const worked = await withNutrients(input.items);
+    const worked = await withNutrients(input.items, await ownFigures(userId, input.items));
     try {
         const meal = await inTransaction(async (session: ClientSession) => {
             if (input.usualMealId) {
@@ -91,7 +107,7 @@ export const updateMeal = async (userId: Types.ObjectId, zone: string, id: strin
     if (patch.text !== undefined) set.text = patch.text;
     if (patch.parser) set.parser = patch.parser;
     if (patch.items) {
-        const worked = await withNutrients(patch.items);
+        const worked = await withNutrients(patch.items, await ownFigures(userId, patch.items));
         Object.assign(set, { items: worked.items, kcal: total(patch.items), nutrients: worked.nutrients });
     }
     const meal = await MealModel.findOneAndUpdate({ _id: id, userId }, { $set: set }, { new: true }).lean();
@@ -144,12 +160,20 @@ export const deleteUsualMeal = async (userId: Types.ObjectId, id: string): Promi
 export const listMyFoods = async (userId: Types.ObjectId): Promise<MyFood[]> =>
     (await MyFoodModel.find({ userId }).sort({ label: 1, key: 1 }).lean()).map(myFoodDto);
 
-export const putMyFood = async (userId: Types.ObjectId, key: string, input: { label: string; unit: string; grams?: number | null; kcalPerUnit: number }): Promise<MyFood> => {
+/**
+ * Replaces the figure: nutrients not sent go, because they described the old kcal (design 7.1).
+ * Meals already saved keep their pinned figures.
+ */
+export const putMyFood = async (userId: Types.ObjectId, key: string, input: { label: string; unit: string; grams?: number | null; kcalPerUnit: number; nutrientsPerUnit?: OwnNutrients | null }): Promise<MyFood> => {
     const exists = await MyFoodModel.exists({ userId, key });
     if (!exists && (await MyFoodModel.countDocuments({ userId })) >= CAPS.myFoods) throw AppError.limitReached(MESSAGES.myFoodsCap);
+    const nutrients = ownNutrientsDto(input.nutrientsPerUnit);
     const doc = await MyFoodModel.findOneAndUpdate(
         { userId, key },
-        { $set: { label: input.label, unit: input.unit, grams: input.grams ?? null, kcalPerUnit: input.kcalPerUnit } },
+        {
+            $set: { label: input.label, unit: input.unit, grams: input.grams ?? null, kcalPerUnit: input.kcalPerUnit, ...(nutrients ? { nutrientsPerUnit: nutrients } : {}) },
+            ...(nutrients ? {} : { $unset: { nutrientsPerUnit: 1 } }),
+        },
         { new: true, upsert: true, setDefaultsOnInsert: true },
     ).lean();
     return myFoodDto(doc!);

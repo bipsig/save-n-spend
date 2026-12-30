@@ -2,6 +2,7 @@ import { z } from "./z";
 import { CAPS } from "../constants";
 import { isDayKey } from "../utils/timezone";
 import { objectId } from "./fields";
+import { ownNutrients } from "./nutrientFields";
 
 export const clientId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, "The entry's id isn't valid. Please update the app");
 export const instant = z.iso.datetime({ offset: true }).transform((s) => new Date(s))
@@ -72,5 +73,6 @@ export const putMyFoodSchemas = {
         unit: z.string().trim().min(1).max(20),
         grams: z.number().int().min(1).max(5_000).nullable().optional(),
         kcalPerUnit: z.number().int().min(0).max(CAPS.itemKcal, "An item can be at most 5,000 kcal"),
+        nutrientsPerUnit: ownNutrients.nullable().optional(),
     }),
 };
