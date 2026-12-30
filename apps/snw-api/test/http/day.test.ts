@@ -50,7 +50,7 @@ describe("goals, weight and water", () => {
         const again = await u.send("PUT", `/weights/${addDays(today, -10)}`, { weightG: 71_500 });
         assert.deepEqual([again.status, again.json.data.weight.weightG], [200, 71_500]);
         const month = await u.send("GET", "/weights?range=1m");
-        assert.deepEqual(month.json.data, { items: [{ day: addDays(today, -10), weightG: 71_500 }], targetG: 68_000 });
+        assert.deepEqual(month.json.data, { items: [{ day: addDays(today, -10), weightG: 71_500 }], targetG: 68_000, milestones: { start: { day: addDays(today, -100), weightG: 73_000 }, reached: [] } });
         assert.equal((await u.send("GET", "/weights")).json.data.items.length, 2, "all by default");
         assert.equal((await other.send("GET", "/weights")).json.data.items.length, 0);
         assert.equal((await u.send("PUT", `/weights/${addDays(today, 3)}`, { weightG: 70_000 })).json.message, "That date is in the future");

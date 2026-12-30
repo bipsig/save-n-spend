@@ -13,6 +13,9 @@ export interface IUser {
     timeZone: string;
     consent: { givenAt: Date; noticeVersion: number; adult: true };
     goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null };
+    /** Where the way to the target weight starts (SNW-72). Set by the server, never sent by the
+     *  phone; outside `goals`, as PUT /goals and a restore replace that object whole. */
+    targetStart: { day: string; weightG: number } | null;
     useModel: boolean;
     /** Daily nutrient targets (SNW-67), sparse: a key not stored has no target. Absent on accounts that never set one. */
     nutrientTargets?: Nutrients;
@@ -40,6 +43,7 @@ const UserSchema = new Schema<IUser>({
         targetWeightG: { type: Number, default: null },
         waterGlasses: { type: Number, default: null },
     },
+    targetStart: { type: new Schema({ day: { type: String, required: true }, weightG: { type: Number, required: true } }, { _id: false }), default: null },
     useModel: { type: Boolean, default: true },
     // Kept apart from `goals`, which PUT /goals replaces whole (design 6).
     nutrientTargets: { type: new Schema(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, { type: Number }])), { _id: false }), default: undefined },

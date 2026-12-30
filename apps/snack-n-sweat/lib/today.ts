@@ -66,6 +66,15 @@ export const noteStack = (show: { failed: boolean; weekly: boolean; getStarted: 
   return show.failed ? ['failed', ...notes] : notes
 }
 
+/** The /day reply when it is of `today`, else nothing: the app open across midnight still holds
+ *  yesterday's, and its meals must not show under Meals today, nor a water tap go to it
+ *  (SNW-73, SNW-78). */
+export const replyOfToday = <R extends Pick<DayReply, 'date'>>(reply: R | undefined, today: string): R | undefined =>
+  reply && reply.date === today ? reply : undefined
+
+/** A water tap on a day that has just ended. */
+export const NEW_DAY_WATER = 'A new day has started. Tap again once Today has loaded.'
+
 export const isEmptyDay = (day: Pick<DayReply, 'meals' | 'workouts'>): boolean => day.meals.length === 0 && day.workouts.today === 0
 
 /** Today's figures with the entries in their undo window taken out, so the totals drop the

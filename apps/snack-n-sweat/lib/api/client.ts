@@ -4,6 +4,7 @@
 import { useSession } from '@/store/session'
 import { useConnectivity } from '@/store/connectivity'
 import * as offlineCache from '@/lib/offlineCache'
+import { offlinePath } from '@/lib/offlineSlot'
 import { useRequestLog } from '@/store/requestLog'
 import { APP_VERSION, BASE_URL } from './base'
 import { makeRequestId } from './requestId'
@@ -83,6 +84,8 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
   const connectivity = useConnectivity.getState()
   const cacheable = method === 'GET' && opts.cache !== false
   const owner = tokenOwner(useSession.getState().tokens?.accessToken)
+  // Today's /day is saved under its day, so after midnight yesterday's is a miss (SNW-73).
+  const slot = cacheable ? offlinePath(path, new Date(), useSession.getState().user?.timeZone) : path
 
   // One Ref per call, sent to the server (which logs under it) and kept on the phone, so the
   // Ref in an error finds the same request on both sides.
@@ -100,7 +103,7 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
     })
 
   const fromCache = async (): Promise<Fetched<T> | null> => {
-    const saved = cacheable ? await offlineCache.read<T>(path, owner) : null
+    const saved = cacheable ? await offlineCache.read<T>(slot, owner) : null
     return saved ? { ...saved, fromCache: true, status: 0, headers: null } : null
   }
 
@@ -155,7 +158,7 @@ export const request = async <T>(method: Method, path: string, body?: unknown, o
     }
     record(res.status)
     connectivity.reportPaused(false)
-    if (cacheable && res.status !== 304) void offlineCache.write(path, parsed.data, owner)
+    if (cacheable && res.status !== 304) void offlineCache.write(slot, parsed.data, owner)
     // Signing out and deleting the account end the session: nothing is left to refetch.
     if (method !== 'GET' && !path.startsWith('/auth/') && !(method === 'DELETE' && path === '/me')) onWrite(path)
     return { data: parsed.data as T, fetchedAt: Date.now(), fromCache: false, status: res.status, headers: res.headers }

@@ -34,6 +34,7 @@ export const MESSAGES = {
     wrongCredentials: "That email and password don't match",
     wrongPassword: "That password isn't right",
     futureDay: "That date is in the future",
+    futureMonth: "That month is in the future",
     weekStartsMonday: "A week starts on a Monday",
     weekNotOver: "That week hasn't finished yet",
     mealSaved: "This meal is already saved",

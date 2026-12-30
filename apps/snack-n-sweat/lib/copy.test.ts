@@ -22,6 +22,17 @@ test("no screen or copy file uses advice or reward words", () => {
   assert.deepEqual(offenders, []);
 });
 
+// No praise or judgement words (small-features design 1, SNW-72's brief). A Material glyph name
+// (`auto-awesome`) isn't copy.
+const PRAISE = /(?<![-\w])(great|well done|congrat\w*|amazing|awesome|proud|keep it up)\b/i;
+
+test("no screen or copy file uses praise words", () => {
+  const offenders = ["app", "components", "lib", "data"]
+    .flatMap((d) => files(join(ROOT_DIR, d)))
+    .filter((f) => PRAISE.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, []);
+});
+
 // SNW-30: deleting the account closes it and keeps the data, as in Save n Spend. Erasing is only
 // by asking at the data-requests address.
 test("no screen or copy says deleting the account erases data", () => {

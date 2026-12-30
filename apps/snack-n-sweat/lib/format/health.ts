@@ -23,6 +23,9 @@ export type HealthKind =
   | 'kcalGap'
   /** "135 min". */
   | 'minutes'
+  /** target − eaten on a finished day: "180 kcal under your target", "120 kcal over your target"
+   *  (SNW-69's day screen; a day that's over has nothing "left"). No tolerance: the day rule. */
+  | 'kcalUnder'
 
 /** A gap this small or smaller reads as on the target: half the goals stepper's 50. The weekly
  *  average rule only: a day is judged by snw-api's `dayFacts.withinTarget`, with no tolerance
@@ -69,6 +72,12 @@ export const healthText = (value: number, kind: HealthKind, masked: boolean): st
     }
     case 'minutes':
       return `${masked ? '•••' : groupDigits(Math.round(value))} min`
+    case 'kcalUnder': {
+      if (masked) return 'target •••'
+      const gap = Math.round(value)
+      if (gap === 0) return 'On your target'
+      return `${groupDigits(Math.abs(gap))} kcal ${gap > 0 ? 'under' : 'over'} your target`
+    }
   }
 }
 

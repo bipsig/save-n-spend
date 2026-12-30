@@ -21,7 +21,10 @@ import GetStarted from '@/components/today/GetStarted'
 import NutrientsCard from '@/components/today/NutrientsCard'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
 import WeekCard from '@/components/today/WeekCard'
-import type { DayReply, ListReply, MeReply, MyFood, Page, WeekReview, Workout } from '@snack-n-sweat/types'
+import MilestoneNote from '@/components/today/MilestoneNote'
+import type { DayReply, ListReply, MeReply, MyFood, Page, WeekReview, WeightsReply, Workout } from '@snack-n-sweat/types'
+import { todayMilestone } from '@/lib/progress/milestones'
+import { WEIGHTS_PATH } from '@/lib/progress/weightTrend'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
@@ -32,7 +35,7 @@ import { dayTrackingLine, shownDay, withPreview } from '@/lib/nutrients/view'
 import { loadTables, useFoodTable } from '@/lib/tables'
 import { refetchIfStale, useApiQuery } from '@/lib/query/useApiQuery'
 import { todayIn } from '@/lib/days'
-import { glassesWord, mealsInOrder, noteStack, ringShare, waterBars, withoutPending } from '@/lib/today'
+import { glassesWord, mealsInOrder, NEW_DAY_WATER, noteStack, replyOfToday, ringShare, waterBars, withoutPending } from '@/lib/today'
 import { showsWeekCard, waitingInWeek, weekPath, weekToAsk } from '@/lib/weekReview'
 import { createWaterQueue, nextGlasses } from '@/lib/water'
 import { openWorkoutForEdit } from '@/lib/workout/editing'
@@ -54,7 +57,14 @@ export default function Today() {
   const paused = useConnectivity((s) => s.paused)
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
-  const { data: served, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
+  const { data: reply, loading, error, refetch, fromCache } = useApiQuery<DayReply>('/day')
+  // Only today's day shows: across midnight the reply on hand is yesterday's, so it reads again.
+  const today = todayIn(timeZone)
+  const served = replyOfToday(reply, today)
+  const staleReply = !!reply && !served
+  useEffect(() => {
+    if (staleReply) void refetch()
+  }, [staleReply, refetch])
   const { data: workoutPage } = useApiQuery<Page<Workout>>(served ? `/workouts?from=${served.date}&to=${served.date}` : null)
   // Entries in their undo window are already gone from every figure here (SNW-27).
   const pending = usePendingDeletes((p) => p.keys)
@@ -102,13 +112,18 @@ export default function Today() {
   const showGetStarted = !!progress && showsGetStarted({ hidden, seenReady, allDone: progress.allDone })
   // The weekly review (SNW-66): last week, from Monday until × or the next Monday. Asked by its
   // Monday, so a saved copy is always of the week it names; with none, offline shows no card.
-  const today = todayIn(timeZone)
   const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : null
   const weekHidden = useSeen((s) => s.weekCardHidden)
   const weekStart = seenReady ? weekToAsk({ today, hiddenWeek: weekHidden, sinceDay }) : null
   const { data: week } = useApiQuery<WeekReview>(weekStart ? weekPath(weekStart) : null)
   const showWeek = !!weekStart && showsWeekCard({ reply: week, hiddenWeek: weekHidden, sinceDay })
-  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: false })
+  // A weight milestone (SNW-72) for 7 days after it was reached, in the highlights place. The
+  // same path as Progress's first range, so it is one read and one saved copy for both.
+  const hasTarget = (me?.user.goals.targetWeightG ?? user?.goals.targetWeightG ?? null) !== null
+  const { data: weights } = useApiQuery<WeightsReply>(hasTarget ? WEIGHTS_PATH : null)
+  const dismissed = useSeen((s) => s.dismissed)
+  const milestone = seenReady && hasTarget ? todayMilestone(weights?.milestones, today, dismissed) : null
+  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: !!milestone })
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
 
@@ -131,6 +146,13 @@ export default function Today() {
   const glasses = glassesShown ?? day?.water.glasses ?? 0
   const changeWater = (dir: 1 | -1) => {
     if (!day) return
+    // A new day since this reply was read: the tap would go to yesterday (SNW-78).
+    if (day.date !== todayIn(timeZone)) {
+      haptics.warning()
+      toast.info(NEW_DAY_WATER)
+      void refetch()
+      return
+    }
     const next = nextGlasses(glasses, dir)
     if (next === glasses) return haptics.warning()
     if (dir === 1) haptics.tap()
@@ -148,7 +170,7 @@ export default function Today() {
       floating={!paused && <Fab label="Add a meal" onPress={() => router.push('/food-entry')} />}
     >
       {error && !day && <AppText size="sm" weight="bold" color="danger">{error}</AppText>}
-      {loading && !day && <AppText size="sm" color="inkDim">Loading today...</AppText>}
+      {(loading || (staleReply && !error)) && !day && <AppText size="sm" color="inkDim">Loading today...</AppText>}
       {day && (
         <View style={[styles.gap, paused && styles.dim]}>
           <PressableScale onPress={peek} disabled={!masked} scaleTo={0.98} haptic={masked} accessibilityRole="summary" accessibilityHint={masked ? 'Shows the figures for a moment' : undefined}>
@@ -236,6 +258,15 @@ export default function Today() {
                     progress={progress}
                     onStepPress={paused ? undefined : (step) => router.push(step.route)}
                     onHide={() => useSeen.getState().hideGetStarted()}
+                  />
+                ) : null
+              case 'highlights':
+                return milestone ? (
+                  <MilestoneNote
+                    key={note}
+                    title={milestone.title}
+                    onOpen={paused ? undefined : () => router.navigate({ pathname: '/progress', params: { view: 'weight' } })}
+                    onDismiss={paused ? undefined : () => useSeen.getState().dismiss(milestone.key, today)}
                   />
                 ) : null
               default:

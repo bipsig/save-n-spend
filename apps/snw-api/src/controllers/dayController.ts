@@ -1,11 +1,12 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
-import type { DayReply, GoalsReply, StatusReply, WaterReply, WeightReply, WeightsReply } from "@snack-n-sweat/types";
+import type { DayReply, GoalsReply, MonthReply, StatusReply, WaterReply, WeightReply, WeightsReply } from "@snack-n-sweat/types";
 import { isSnwReady } from "../config/db";
 import { CURRENT_NOTICE_VERSION } from "../constants";
 import type { Valid } from "../middleware/validate";
-import { daySchemas, listWeightSchemas, putGoalsSchemas, putWaterSchemas, putWeightSchemas, weightDaySchemas } from "../schemas/daySchema";
+import { daySchemas, listWeightSchemas, monthSchemas, putGoalsSchemas, putWaterSchemas, putWeightSchemas, weightDaySchemas } from "../schemas/daySchema";
 import * as days from "../services/dayService";
+import { getMonth as monthOf } from "../services/monthService";
 import * as reply from "../utils/response";
 import { userZone } from "../utils/userZone";
 
@@ -14,6 +15,12 @@ const me = (req: Request) => new Types.ObjectId(req.snwUser!.userId);
 export const getDay = async (req: Request, res: Response): Promise<void> => {
     const { query } = req.valid as Valid<typeof daySchemas>;
     const data: DayReply = await days.getDay(me(req), await userZone(req), query.date);
+    reply.ok(res, data);
+};
+
+export const getMonth = async (req: Request, res: Response): Promise<void> => {
+    const { query } = req.valid as Valid<typeof monthSchemas>;
+    const data: MonthReply = await monthOf(me(req), await userZone(req), query.month);
     reply.ok(res, data);
 };
 
@@ -43,7 +50,7 @@ export const putWater = async (req: Request, res: Response): Promise<void> => {
 
 export const putGoals = async (req: Request, res: Response): Promise<void> => {
     const { body } = req.valid as Valid<typeof putGoalsSchemas>;
-    const data: GoalsReply = { goals: await days.putGoals(me(req), body) };
+    const data: GoalsReply = { goals: await days.putGoals(me(req), await userZone(req), body) };
     reply.ok(res, data, "Goals saved");
 };
 
