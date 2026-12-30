@@ -2,7 +2,7 @@
 // the sentence with tokens; this fills each token through the health formatters, so privacy mode
 // masks every figure. Pure, so it's tested under node.
 import type { FigureKind, Highlight, HighlightRule, HighlightsReply } from '@snack-n-sweat/types'
-import { countText, groupDigits, healthText, HIDDEN_LABEL } from './format/health'
+import { countText, groupDigits, healthText, HIDDEN_LABEL, kgSpoken, timeSpoken } from './format/health'
 import type { IconName } from './icons'
 import type { ChipTint } from '../theme/gradients'
 import { pruneDismissed } from '@/store/seen'
@@ -11,10 +11,11 @@ import { pruneDismissed } from '@/store/seen'
 export const MAX_HIGHLIGHTS = 2
 
 /** Kinds privacy mode hides. Day, week and times counts stay, as the streak pill does. */
-const MASKS: ReadonlySet<FigureKind> = new Set<FigureKind>(['count', 'kcal', 'weight', 'glasses'])
+const MASKS: ReadonlySet<FigureKind> = new Set<FigureKind>(['count', 'kcal', 'weight', 'glasses', 'lift', 'reps', 'seconds'])
 
-/** A figure's text, or null for a kind this app doesn't know. */
-const figureText = (kind: FigureKind, value: number, masked: boolean): string | null => {
+/** A figure's text, or null for a kind this app doesn't know. `spoken`: what VoiceOver reads,
+ *  where it differs ("1:05" would be read as a time of day). */
+const figureText = (kind: FigureKind, value: number, masked: boolean, spoken = false): string | null => {
   switch (kind) {
     case 'days':
     case 'weeks':
@@ -27,6 +28,12 @@ const figureText = (kind: FigureKind, value: number, masked: boolean): string | 
       return healthText(value, 'kcal', masked)
     case 'weight':
       return healthText(value, 'weight', masked)
+    case 'lift':
+      return spoken && !masked ? kgSpoken(value) : healthText(value, 'lift', masked)
+    case 'reps':
+      return healthText(Math.round(value), 'reps', masked)
+    case 'seconds':
+      return spoken && !masked ? timeSpoken(Math.round(value)) : healthText(Math.round(value), 'seconds', masked)
     default:
       return null
   }
@@ -41,7 +48,7 @@ export const fillHighlight = (text: string, figures: Highlight['figures'], maske
   let ok = true
   const out = text.replace(/\{(\w+)\}/g, (_, name: string) => {
     const f = own(figures, name) ? figures[name] : undefined
-    const filled = f && typeof f.value === 'number' && Number.isFinite(f.value) ? figureText(f.kind, f.value, masked) : null
+    const filled = f && typeof f.value === 'number' && Number.isFinite(f.value) ? figureText(f.kind, f.value, masked, spoken) : null
     if (filled === null) {
       ok = false
       return ''
@@ -52,13 +59,29 @@ export const fillHighlight = (text: string, figures: Highlight['figures'], maske
 }
 
 /** Where a tap goes: only these, whatever the server sends. */
-export type HighlightLink = { view: 'days' | 'weight'; month?: string }
+export type HighlightLink = { view: 'days' | 'weight'; month?: string } | { view: 'exercises'; key: string }
+
+/** A library key or your own, as snw-api's LIBRARY_KEY and OWN_KEY. */
+const EXERCISE_KEY = /^([a-z][a-z0-9_]{1,39}|m:[a-z0-9]{10})$/
+
+const exerciseKeyOf = (encoded: string): string | null => {
+  try {
+    const key = decodeURIComponent(encoded)
+    return EXERCISE_KEY.test(key) ? key : null
+  }
+  catch {
+    return null
+  }
+}
 
 export const linkOf = (route: string | null): HighlightLink | null => {
   if (route === '/progress?view=days') return { view: 'days' }
   if (route === '/progress?view=weight') return { view: 'weight' }
   const m = route ? /^\/progress\?view=days&month=(\d{4}-(0[1-9]|1[0-2]))$/.exec(route) : null
-  return m ? { view: 'days', month: m[1] } : null
+  if (m) return { view: 'days', month: m[1] }
+  const e = route ? /^\/progress\?view=exercises&key=([^&#]+)$/.exec(route) : null
+  const key = e ? exerciseKeyOf(e[1]) : null
+  return key ? { view: 'exercises', key } : null
 }
 
 const ICONS: Record<HighlightRule, { icon: IconName; tint: ChipTint }> = {
@@ -70,6 +93,7 @@ const ICONS: Record<HighlightRule, { icon: IconName; tint: ChipTint }> = {
   workout_weeks: { icon: 'workout', tint: 'green' },
   repeat_meal: { icon: 'meal', tint: 'orange' },
   month_logged: { icon: 'review', tint: 'violet' },
+  exercise_best: { icon: 'workout', tint: 'blue' },
 }
 
 export type UsualAction = { label: string; mealId: string; name: string }

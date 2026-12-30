@@ -154,6 +154,18 @@ export const countText = (n: number, of: number | null, masked: boolean): string
   return of === null ? String(n) : `${n} of ${of}`
 }
 
+/** What VoiceOver reads for a set's time: "2 minutes 54 seconds". */
+export const timeSpoken = (seconds: number): string => {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  const part = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
+  return [...part(h, 'hour'), ...part(m, 'minute'), ...part(s, 'second')].join(' ') || '0 seconds'
+}
+
+/** What VoiceOver reads for a lifted weight: "52.5 kilograms". */
+export const kgSpoken = (grams: number): string => `${liftKg(grams)} kilograms`
+
 /** What VoiceOver reads for a masked figure. */
 export const HIDDEN_LABEL = 'Hidden'
 

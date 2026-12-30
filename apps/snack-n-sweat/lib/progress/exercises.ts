@@ -5,7 +5,7 @@
 import type { ExerciseHistory, ExerciseMeasure, ExerciseSession, ExerciseSet, ExerciseStat, Page, Workout } from '@snack-n-sweat/types'
 import { normalizeName } from '@/lib/api/data/findFood'
 import { addDays, dayMonth } from '@/lib/days'
-import { groupDigits, healthText, HIDDEN_LABEL } from '@/lib/format/health'
+import { groupDigits, healthText, HIDDEN_LABEL, kgSpoken, timeSpoken } from '@/lib/format/health'
 import { setText, shortDay } from '@/lib/workout/exercises'
 import type { ProgressView } from '@/store/settings'
 
@@ -64,16 +64,6 @@ export const bestSetText = (measure: ExerciseMeasure, best: ExerciseSet | null, 
   if (measure === 'reps') return `${healthText(best.reps ?? 0, 'reps', masked)} reps`
   return healthText(best.seconds ?? 0, 'seconds', masked)
 }
-
-const timeSpoken = (seconds: number): string => {
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = seconds % 60
-  const part = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
-  return [...part(h, 'hour'), ...part(m, 'minute'), ...part(s, 'second')].join(' ') || '0 seconds'
-}
-
-const kgSpoken = (grams: number): string => `${Math.round(grams / 10) / 100} kilograms`
 
 /** What VoiceOver reads for a best set: "50 kilograms for 8 reps", "32 reps", "2 minutes 10 seconds". */
 export const bestSetSpoken = (measure: ExerciseMeasure, best: ExerciseSet | null, masked: boolean): string => {

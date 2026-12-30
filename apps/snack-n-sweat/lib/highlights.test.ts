@@ -80,6 +80,40 @@ test('the usual-meal action carries the meal and the name', () => {
   assert.equal(hl.shownHighlight({ ...repeat, action: { ...repeat.action!, kind: 'logIt' as never } }, false)!.action, null, 'an action this app does not know is left off')
 })
 
+const lift: Highlight = {
+  ruleId: 'exercise_best', key: 'exercise_best:bench_press:52500', rank: 70, title: 'Heaviest bench press yet: {lift}', body: null,
+  figures: { lift: { kind: 'lift', value: 52_500 } }, route: '/progress?view=exercises&key=bench_press', action: null,
+}
+
+test("exercise_best (SNW-120): a set's figure through its formatter, masked, and read out", () => {
+  const h = hl.shownHighlight(lift, false)!
+  assert.deepEqual([h.title, h.label, h.link, h.icon, h.hidesFigure], [
+    'Heaviest bench press yet: 52.5 kg', 'Highlight. Heaviest bench press yet: 52.5 kilograms. Opens Progress.', { view: 'exercises', key: 'bench_press' }, 'workout', false,
+  ])
+  const m = hl.shownHighlight(lift, true)!
+  assert.deepEqual([m.title, m.label, m.hidesFigure], ['Heaviest bench press yet: •• kg', 'Highlight. Heaviest bench press yet: Hidden.', true], 'a tap peeks')
+  const reps = { ...lift, title: 'Most push-ups in one set yet: {reps}', figures: { reps: { kind: 'reps' as const, value: 1250 } } }
+  assert.deepEqual([hl.shownHighlight(reps, false)!.title, hl.shownHighlight(reps, true)!.title], ['Most push-ups in one set yet: 1,250', 'Most push-ups in one set yet: ••'])
+  const time = { ...lift, title: 'Longest plank yet: {seconds}', figures: { seconds: { kind: 'seconds' as const, value: 174 } } }
+  assert.deepEqual([hl.shownHighlight(time, false)!.title, hl.shownHighlight(time, false)!.label, hl.shownHighlight(time, true)!.title], [
+    'Longest plank yet: 2:54', 'Highlight. Longest plank yet: 2 minutes 54 seconds. Opens Progress.', 'Longest plank yet: ••',
+  ])
+  // A phone before SNW-120 doesn't know these kinds and drops the note; one newer than this does the same with its own.
+  assert.equal(hl.shownHighlight({ ...lift, figures: { lift: { kind: 'pace' as never, value: 300 } } }, false), null)
+  const shown = hl.todayHighlights(reply([lift, base]), '2026-12-30', { 'exercise_best:bench_press:50000': '2026-12-29' }, false)
+  assert.deepEqual(shown.map((x) => x.key), ['exercise_best:bench_press:52500', 'target_run:2026-12-25:5'], 'a × on the last record does not hide a new one')
+})
+
+test("an exercise route opens that exercise's page, for a key that can be one", () => {
+  assert.deepEqual(hl.linkOf('/progress?view=exercises&key=push_up'), { view: 'exercises', key: 'push_up' })
+  assert.deepEqual(hl.linkOf('/progress?view=exercises&key=m%3Aarcher0001'), { view: 'exercises', key: 'm:archer0001' }, 'your own, encoded')
+  assert.deepEqual(hl.linkOf('/progress?view=exercises&key=m:archer0001'), { view: 'exercises', key: 'm:archer0001' })
+  for (const bad of [
+    '/progress?view=exercises', '/progress?view=exercises&key=', '/progress?view=exercises&key=..%2Faccount', '/progress?view=exercises&key=Push_up',
+    '/progress?view=exercises&key=push_up&view=days', '/progress?view=exercises&key=%E0%A4%A', '/progress?view=exercises&key=m%3Ashort',
+  ]) assert.equal(hl.linkOf(bad), null, bad)
+})
+
 test("Today shows today's reply only, nothing while warming up, at most two", () => {
   const three = [workouts, base, { ...base, ruleId: 'water_run' as const, key: 'water_run:2026-12-27:3', title: 'Water goal reached {days} days in a row', body: null, route: null }]
   assert.deepEqual(hl.todayHighlights(reply(three), '2026-12-30', {}, false).map((h) => h.key), ['workouts_month_best:2026-12', 'target_run:2026-12-25:5'])
