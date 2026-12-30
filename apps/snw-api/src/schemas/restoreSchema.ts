@@ -1,7 +1,8 @@
 import { z } from "./z";
 import { putGoalsSchemas, putWaterSchemas, putWeightSchemas } from "./daySchema";
 import { createMealSchemas, dayKey, mealItems, myFoodKey, putMyFoodSchemas } from "./mealSchema";
-import { createWorkoutSchemas } from "./workoutSchema";
+import { createWorkoutSchemas, exerciseName, measure } from "./workoutSchema";
+import { OWN_KEY } from "../data/exercises";
 import { nutrientTargetsBody } from "./nutrientFields";
 
 // POST /restore (SNW-56): a JSON export as the body. The file itself is checked loosely here, as
@@ -13,7 +14,7 @@ import { nutrientTargetsBody } from "./nutrientFields";
 export const restoreSchemas = { body: z.record(z.string(), z.unknown()) };
 
 /** The sections a restore reads. Reports, the consent log and the account fields never are. */
-export const RESTORED = ["meals", "workouts", "weights", "water", "usualMeals", "myFoods"] as const;
+export const RESTORED = ["meals", "workouts", "weights", "water", "usualMeals", "myFoods", "myExercises"] as const;
 
 /** Bounded work per file (design 6.2): about 8 heavy years. */
 export const MAX_RESTORE_ENTRIES = 20_000;
@@ -30,6 +31,7 @@ export const ENTRY_SCHEMAS = {
         lastUsedAt: z.iso.datetime({ offset: true }).nullable().optional(),
     }).strict(),
     myFoods: putMyFoodSchemas.body.extend({ key: myFoodKey }).strict(),
+    myExercises: z.object({ key: z.string().regex(OWN_KEY), name: exerciseName, measure, bodyweight: z.boolean() }).strict(),
     goals: putGoalsSchemas.body.strict(),
     nutrientTargets: nutrientTargetsBody,
 } as const;
@@ -37,11 +39,12 @@ export const ENTRY_SCHEMAS = {
 /** The fields each section's entry is read from; anything else in the file is left behind. */
 export const ENTRY_FIELDS: Record<keyof typeof ENTRY_SCHEMAS, string[]> = {
     meals: ["clientId", "eatenAt", "slot", "text", "parser", "items"],
-    workouts: ["clientId", "at", "kind", "sport", "minutes", "effort", "note"],
+    workouts: ["clientId", "at", "kind", "sport", "minutes", "effort", "note", "exercises"],
     weights: ["day", "weightG"],
     water: ["day", "glasses"],
     usualMeals: ["name", "items", "uses", "lastUsedAt"],
     myFoods: ["key", "label", "unit", "grams", "kcalPerUnit", "nutrientsPerUnit"],
+    myExercises: ["key", "name", "measure", "bodyweight"],
     goals: ["kcalTarget", "workoutsPerWeek", "targetWeightG", "waterGlasses"],
     nutrientTargets: [],
 };
@@ -55,12 +58,23 @@ export const pick = (section: keyof typeof ENTRY_SCHEMAS, entry: unknown): unkno
     const out: Record<string, unknown> = {};
     for (const k of ENTRY_FIELDS[section]) {
         if (o[k] === undefined) continue;
-        out[k] = k === "items" && Array.isArray(o[k])
-            ? (o[k] as unknown[]).map((i) => (i && typeof i === "object" ? pickItem(i as Record<string, unknown>) : i))
+        out[k] = k === "items" && Array.isArray(o[k]) ? (o[k] as unknown[]).map((i) => pickOf(ITEM_FIELDS, i))
+            : k === "exercises" && Array.isArray(o[k]) ? (o[k] as unknown[]).map(pickExercise)
             : o[k];
     }
     return out;
 };
 
 const ITEM_FIELDS = ["name", "foodId", "source", "qty", "unit", "grams", "kcal"];
-const pickItem = (i: Record<string, unknown>) => Object.fromEntries(ITEM_FIELDS.filter((k) => i[k] !== undefined).map((k) => [k, i[k]]));
+const EXERCISE_FIELDS = ["key", "name", "measure", "bodyweight", "sets"];
+const SET_FIELDS = ["reps", "weightG", "seconds"];
+/** Only the listed fields of an object; anything that isn't an object is left for the schema to refuse. */
+const pickOf = (fields: string[], v: unknown): unknown => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+    const o = v as Record<string, unknown>;
+    return Object.fromEntries(fields.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+};
+const pickExercise = (e: unknown): unknown => {
+    const out = pickOf(EXERCISE_FIELDS, e) as Record<string, unknown> | null;
+    return out && typeof out === "object" && Array.isArray(out.sets) ? { ...out, sets: out.sets.map((x) => pickOf(SET_FIELDS, x)) } : out;
+};
