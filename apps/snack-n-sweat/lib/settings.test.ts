@@ -71,7 +71,12 @@ test("Progress's view is remembered per phone, Days first, and an unknown one re
   const again = load();
   await again.getState().hydrate();
   assert.equal(again.getState().progressView, "weight");
-  keychain.set("snw.settings", JSON.stringify({ progressView: "nutrients" }));
+  again.getState().setProgressView("nutrients");
+  relaunch();
+  const third = load();
+  await third.getState().hydrate();
+  assert.equal(third.getState().progressView, "nutrients", "SNW-67's third view");
+  keychain.set("snw.settings", JSON.stringify({ progressView: "calories" }));
   relaunch();
   const odd = load();
   await odd.getState().hydrate();

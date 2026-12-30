@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Card from '@/components/data/Card'
 import MonthCalendar from '@/components/progress/MonthCalendar'
+import NutrientsView from '@/components/progress/NutrientsView'
 import WeightChart from '@/components/progress/WeightChart'
 import WeekRow, { AllWeeksRow } from '@/components/review/WeekRow'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
@@ -13,9 +14,10 @@ import Icon from '@/components/ui/Icon'
 import SectionHeader from '@/components/ui/SectionHeader'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import StatTile from '@/components/ui/StatTile'
-import type { MonthReply, WeightRange, WeightsReply } from '@snack-n-sweat/types'
+import type { MonthReply, NutrientDaysReply, WeightRange, WeightsReply } from '@snack-n-sweat/types'
 import { monthBounds, monthCells, monthPath, monthSummary, noSavedMonth, thisMonth, waitingMealDays } from '@/lib/calendar'
 import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
+import { nutrientDaysPath, PROGRESS_RANGE, rangeOf } from '@/lib/nutrients/average'
 import { milestoneLine } from '@/lib/progress/milestones'
 import { FIRST_RANGE, rangeFor, RANGES, toTargetText, trendStats, weightsPath, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
@@ -31,12 +33,14 @@ import { colors, spacing } from '@/theme'
 const VIEWS: { key: ProgressView; label: string }[] = [
   { key: 'days', label: 'Days' },
   { key: 'weight', label: 'Weight' },
+  { key: 'nutrients', label: 'Nutrients' },
 ]
 
-// Progress (design 2.7, small-features design 2.2): a segment, Days · Weight, remembered on this
-// phone. Days holds the month calendar (SNW-69) and the weekly reviews (SNW-66); Weight holds the
-// weight trend, its tiles and entries, with the milestone rings (SNW-72). One tooltip, owned
-// here: a tap outside the chart or a new range closes it.
+// Progress (design 2.7, small-features design 2.2): a segment, Days · Weight · Nutrients,
+// remembered on this phone. Days holds the month calendar (SNW-69) and the weekly reviews
+// (SNW-66); Weight holds the weight trend, its tiles and entries, with the milestone rings
+// (SNW-72); Nutrients the last 30 days of one nutrient at a time (SNW-67). One tooltip, owned
+// here: a tap outside a chart, a new range or a new view closes it.
 export default function Progress() {
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
@@ -51,7 +55,7 @@ export default function Progress() {
   const view = useSettings((s) => s.progressView)
   const asked = useLocalSearchParams<{ view?: string }>().view
   useEffect(() => {
-    if (asked === 'days' || asked === 'weight') {
+    if (asked === 'days' || asked === 'weight' || asked === 'nutrients') {
       useSettings.getState().setProgressView(asked)
       router.setParams({ view: undefined })
     }
@@ -81,8 +85,12 @@ export default function Progress() {
   const close = () => active !== null && setActive(null)
   const reached = milestoneLine(data?.milestones)
 
+  // Nutrients: read only once the view is open.
+  const nutrientRange = rangeOf(PROGRESS_RANGE, today)
+  const nutrientQuery = useApiQuery<NutrientDaysReply>(view === 'nutrients' ? nutrientDaysPath(nutrientRange) : null)
+
   const latest = items[items.length - 1]
-  const shown = view === 'days' ? monthQuery : weightQuery
+  const shown = view === 'days' ? monthQuery : view === 'weight' ? weightQuery : nutrientQuery
   return (
     <ScreenScaffold
       title="Progress"
@@ -130,6 +138,21 @@ export default function Progress() {
               </>
             )}
           </>
+        )}
+
+        {view === 'nutrients' && (
+          <NutrientsView
+            reply={nutrientQuery.data}
+            range={nutrientRange}
+            sinceDay={sinceDay}
+            loading={nutrientQuery.loading}
+            error={nutrientQuery.error}
+            onRetry={() => void nutrientQuery.refetch()}
+            masked={masked}
+            onPeek={peek}
+            activeIndex={active}
+            onScrub={setActive}
+          />
         )}
 
         {view === 'weight' && (

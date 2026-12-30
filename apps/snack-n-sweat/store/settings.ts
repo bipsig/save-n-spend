@@ -17,7 +17,7 @@ export type AutoLockSeconds = (typeof AUTO_LOCK_DELAYS)[number]
 export const autoLockLabel = (seconds: AutoLockSeconds): string =>
   seconds === 0 ? 'Immediately' : seconds === 60 ? 'After 1 min' : 'After 5 min'
 
-export type ProgressView = 'days' | 'weight'
+export type ProgressView = 'days' | 'weight' | 'nutrients'
 
 type Saved = { privacyMode: boolean; diagnostics: boolean; appLock: boolean; autoLockSeconds: AutoLockSeconds; progressView: ProgressView }
 
@@ -60,7 +60,7 @@ export const useSettings = create<SettingsState>((set, get) => {
         if (typeof saved.appLock === 'boolean') set({ appLock: saved.appLock })
         const delay = AUTO_LOCK_DELAYS.find((d) => d === saved.autoLockSeconds)
         if (delay !== undefined) set({ autoLockSeconds: delay })
-        if (saved.progressView === 'days' || saved.progressView === 'weight') set({ progressView: saved.progressView })
+        if (saved.progressView === 'days' || saved.progressView === 'weight' || saved.progressView === 'nutrients') set({ progressView: saved.progressView })
       }
       catch {
         // An unreadable setting is the default; the next change writes it again.
