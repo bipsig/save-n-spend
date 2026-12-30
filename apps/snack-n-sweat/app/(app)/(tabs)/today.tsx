@@ -132,7 +132,10 @@ export default function Today() {
   const { data: highlightReply } = useApiQuery<HighlightsReply>('/highlights')
   useFocusEffect(useCallback(() => refetchIfStale('/highlights'), []))
   const dismissed = useSeen((s) => s.dismissed)
-  const highlights = seenReady ? todayHighlights(highlightReply, today, dismissed, masked) : []
+  // The day Today shows, which is the server's when its zone and this phone's differ: a saved
+  // copy of another day's highlights may no longer be true.
+  const highlightDay = served?.date ?? today
+  const highlights = seenReady ? todayHighlights(highlightReply, highlightDay, dismissed, masked) : []
   const [savingUsual, setSavingUsual] = useState<string | null>(null)
   const saveUsual = async (h: ShownHighlight) => {
     if (!h.action || savingUsual) return
@@ -296,7 +299,7 @@ export default function Today() {
                     onOpen={paused ? undefined : (h) => h.link && router.navigate({ pathname: '/progress', params: h.link })}
                     onPeek={peek}
                     onAction={paused ? undefined : (h) => void saveUsual(h)}
-                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(h.key, today)}
+                    onDismiss={paused ? undefined : (h) => useSeen.getState().dismiss(h.key, highlightDay)}
                   />
                 )
               default:
