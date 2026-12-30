@@ -343,6 +343,36 @@ describe("export, restore and erase with exercises", () => {
         resetUserLimits(d.id);
     });
 
+    it("restore keeps the name each past workout was saved with after a rename, kept or deleted (SNW-134)", async () => {
+        const u = await api.user("ex-rename-src");
+        const kept = ownKey();
+        const gone = ownKey();
+        await u.send("PUT", `/my-exercises/${kept}`, { name: "Old name", measure: "reps", bodyweight: true });
+        await u.send("PUT", `/my-exercises/${gone}`, { name: "Farmer carry walk", measure: "time", bodyweight: false });
+        const at = (d: number) => `2026-12-${d}T12:30:00Z`;
+        await post(u, { clientId: cid(), at: at(10), kind: "gym", minutes: 40, effort: "moderate", exercises: [{ key: kept, measure: "reps", sets: [{ reps: 10 }] }, { key: gone, measure: "time", sets: [{ seconds: 60 }] }] });
+        await u.send("PUT", `/my-exercises/${kept}`, { name: "New name", measure: "reps", bodyweight: true });
+        await u.send("PUT", `/my-exercises/${gone}`, { name: "Farmer's carry", measure: "time", bodyweight: false });
+        await post(u, { clientId: cid(), at: at(11), kind: "gym", minutes: 40, effort: "moderate", exercises: [{ key: kept, measure: "reps", sets: [{ reps: 12 }] }, { key: gone, measure: "time", sets: [{ seconds: 60 }] }] });
+        resetUserLimits(u.id);
+        assert.equal((await u.send("DELETE", `/my-exercises/${gone}`)).status, 204);
+        const names = async (who: TestUser) => (await who.send("GET", "/workouts?from=2026-12-10&to=2026-12-11")).json.data.items
+            .reverse().map((w: { day: string; exercises: { name: string; bodyweight: boolean }[] }) => [w.day, ...w.exercises.map((e) => `${e.name}/${e.bodyweight}`)]);
+        const want = [["2026-12-10", "Old name/true", "Farmer carry walk/false"], ["2026-12-11", "New name/true", "Farmer's carry/false"]];
+        assert.deepEqual(await names(u), want);
+
+        const file = (await exportOf(u)).json;
+        // A file whose entry says another bodyweight still gets the own exercise's.
+        file.workouts[0].exercises[0].bodyweight = false;
+        const to = await api.user("ex-rename-to");
+        const r = await to.send("POST", "/restore", file);
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual(await names(to), want, "restore never rewrites a past workout's name");
+        assert.deepEqual((await to.send("GET", "/my-exercises")).json.data.items.map((e: { key: string; name: string }) => [e.key, e.name]).sort(),
+            [[gone, "Farmer carry walk"], [kept, "New name"]].sort(), "the deleted one is made from the first snapshot, as before");
+        resetUserLimits(to.id);
+    });
+
     it("CSV gains the exercise count and one row per set", async () => {
         const { u, key } = await filled("ex-csv");
         const text = (await exportOf(u, "csv")).text;

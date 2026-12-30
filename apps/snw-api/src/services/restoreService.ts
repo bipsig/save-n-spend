@@ -18,6 +18,7 @@ import { MESSAGES } from "../utils/messages";
 import { addDays, dayKeyInZone } from "../utils/timezone";
 import { activityFor, burnedKcal, variantFor } from "./activities";
 import { newNameProblems, resolveList, type OwnExercise } from "./exercises";
+import { OWN_KEY } from "../data/exercises";
 import { normalizeName } from "../data/findFood";
 import MyExerciseModel from "../models/MyExercise";
 import { EXPORT_APP, EXPORT_VERSION } from "./exportService";
@@ -208,10 +209,13 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
     const workoutExercises = addWorkouts.map((w) => {
         const at = `workouts.${parsed.workouts.indexOf(w)}.exercises`;
         const before = new Set(newOwn.keys());
-        const { exercises, problems } = resolveList(w.exercises ?? [], ownExercises, [], newOwn);
+        const entries = w.exercises ?? [];
+        const { exercises, problems } = resolveList(entries, ownExercises, [], newOwn);
         for (const p of problems) exerciseIssues.push({ path: `${at}.${p.path}`, message: p.message });
-        for (const k of newOwn.keys()) if (!before.has(k)) ownPath.set(k, `${at}.${(w.exercises ?? []).findIndex((e) => e.key === k)}.name`);
-        return exercises;
+        for (const k of newOwn.keys()) if (!before.has(k)) ownPath.set(k, `${at}.${entries.findIndex((e) => e.key === k)}.name`);
+        // A past workout keeps the name it was saved with (design 4.4); measure and bodyweight stay the
+        // own exercise's. With no problems, `exercises` lines up with `entries`; with any, restore refuses.
+        return problems.length ? exercises : exercises.map((x, j) => (OWN_KEY.test(x.key) && entries[j].name ? { ...x, name: entries[j].name } : x));
     });
     // A routine's exercises resolve the same way, so an own key only a routine names is made too.
     const routineExercises = addRoutines.map((r) => {
