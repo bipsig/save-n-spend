@@ -2,7 +2,7 @@
   "expo": {
     "name": "Snack n Sweat",
     "slug": "snack-n-sweat",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "scheme": "snacknsweat",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.bipsig.snacknsweat",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "config": {
         "usesNonExemptEncryption": false
       },
