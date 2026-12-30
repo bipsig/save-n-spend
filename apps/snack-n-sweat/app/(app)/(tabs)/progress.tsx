@@ -1,133 +1,213 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import Card from '@/components/data/Card'
+import MonthCalendar from '@/components/progress/MonthCalendar'
 import WeightChart from '@/components/progress/WeightChart'
 import WeekRow, { AllWeeksRow } from '@/components/review/WeekRow'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import StatusStrip from '@/components/shell/StatusStrip'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
+import Icon from '@/components/ui/Icon'
 import SectionHeader from '@/components/ui/SectionHeader'
 import SegmentedControl from '@/components/ui/SegmentedControl'
 import StatTile from '@/components/ui/StatTile'
-import type { WeightRange, WeightsReply } from '@snack-n-sweat/types'
+import type { MonthReply, WeightRange, WeightsReply } from '@snack-n-sweat/types'
+import { monthBounds, monthCells, monthPath, monthSummary, noSavedMonth, thisMonth, waitingMealDays } from '@/lib/calendar'
 import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
-import { rangeFor, RANGES, toTargetText, trendStats, weightSummary } from '@/lib/progress/weightTrend'
+import { milestoneLine } from '@/lib/progress/milestones'
+import { FIRST_RANGE, rangeFor, RANGES, toTargetText, trendStats, weightsPath, weightSummary } from '@/lib/progress/weightTrend'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { dayHeading } from '@/lib/today'
 import { dayMonth, todayIn } from '@/lib/days'
 import { pastWeeks } from '@/lib/weekReview'
 import { useConnectivity } from '@/store/connectivity'
+import { useOutbox } from '@/store/outbox'
 import { useSession } from '@/store/session'
-import { useSettings } from '@/store/settings'
+import { useSettings, type ProgressView } from '@/store/settings'
 import { colors, spacing } from '@/theme'
 
-// Progress (design 2.7, mockup 07): the weight trend over a range, three tiles in words, and
-// the entries. One tooltip, owned here: a tap outside the chart or a new range closes it.
+const VIEWS: { key: ProgressView; label: string }[] = [
+  { key: 'days', label: 'Days' },
+  { key: 'weight', label: 'Weight' },
+]
+
+// Progress (design 2.7, small-features design 2.2): a segment, Days · Weight, remembered on this
+// phone. Days holds the month calendar (SNW-69) and the weekly reviews (SNW-66); Weight holds the
+// weight trend, its tiles and entries, with the milestone rings (SNW-72). One tooltip, owned
+// here: a tap outside the chart or a new range closes it.
 export default function Progress() {
   const user = useSession((s) => s.user)
   const timeZone = user?.timeZone ?? 'Asia/Kolkata'
   const today = todayIn(timeZone)
-  // Weekly reviews (SNW-66): the last three closed weeks, dates only, then All weeks.
   const sinceDay = user ? todayIn(timeZone, new Date(user.since)) : null
-  const weeks = sinceDay ? pastWeeks(today, sinceDay) : []
   const masked = usePrivacyMask()
   const paused = useConnectivity((s) => s.paused)
-  const [range, setRange] = useState<WeightRange>('3m')
+  const offline = useConnectivity((s) => s.offline)
+  const peek = () => masked && useSettings.getState().peek()
+
+  // A link can ask for a view (Today's milestone note opens Weight); it is then the one kept.
+  const view = useSettings((s) => s.progressView)
+  const asked = useLocalSearchParams<{ view?: string }>().view
+  useEffect(() => {
+    if (asked === 'days' || asked === 'weight') {
+      useSettings.getState().setProgressView(asked)
+      router.setParams({ view: undefined })
+    }
+  }, [asked])
+
+  // Days: the month calendar.
+  const [month, setMonth] = useState(() => thisMonth(timeZone))
+  const monthQuery = useApiQuery<MonthReply>(monthPath(month))
+  const waiting = waitingMealDays(useOutbox((s) => s.items), timeZone)
+  const reply = monthQuery.data
+  const cells = reply ? monthCells(reply, waiting, masked) : []
+  const bounds = monthBounds(month, reply?.today ?? today, reply?.since ?? sinceDay ?? today)
+  const monthNotice = reply ? null : offline ? noSavedMonth(month) : monthQuery.error
+  const openDay = (day: string) => (day === today ? router.navigate('/today') : router.push({ pathname: '/day/[date]', params: { date: day } }))
+  // Weekly reviews (SNW-66): the last three closed weeks, dates only, then All weeks.
+  const weeks = sinceDay ? pastWeeks(today, sinceDay) : []
+
+  // Weight.
+  const [range, setRange] = useState<WeightRange>(FIRST_RANGE)
   const [active, setActive] = useState<number | null>(null)
-  const { data, loading, error, refetch, fromCache } = useApiQuery<WeightsReply>(`/weights?range=${range}`)
+  const weightQuery = useApiQuery<WeightsReply>(weightsPath(range))
+  const { data, loading, error, refetch } = weightQuery
   const items = data?.items ?? []
   const targetG = data?.targetG ?? null
   const stats = trendStats(items, targetG)
   const newestFirst = [...items].reverse()
   const close = () => active !== null && setActive(null)
-  const peek = () => masked && useSettings.getState().peek()
+  const reached = milestoneLine(data?.milestones)
 
   const latest = items[items.length - 1]
+  const shown = view === 'days' ? monthQuery : weightQuery
   return (
     <ScreenScaffold
       title="Progress"
-      subtitle={`Weight, ${rangeFor(range).words}`}
-      strip={<StatusStrip fromCache={fromCache} />}
-      onRefresh={refetch}
+      subtitle={view === 'weight' ? `Weight, ${rangeFor(range).words}` : undefined}
+      strip={<StatusStrip fromCache={shown.fromCache} />}
+      onRefresh={shown.refetch}
       actions={paused ? [] : [{ kind: 'new', label: 'Add weight', onPress: () => router.push('/add-weight') }]}
     >
       <Pressable onPress={close} accessible={false} style={styles.gap}>
         <SegmentedControl
-          segments={RANGES.map((r) => ({ key: r.key, label: r.label, accessibilityLabel: r.accessibilityLabel }))}
-          value={range}
-          onChange={(r) => {
+          segments={VIEWS}
+          value={view}
+          onChange={(v) => {
             setActive(null)
-            setRange(r)
+            useSettings.getState().setProgressView(v)
           }}
-          size="sm"
-          accessibilityLabel="Range"
+          accessibilityLabel="Progress view"
         />
-        {error && !data && (
+
+        {view === 'days' && (
           <>
-            <AppText size="sm" weight="bold" color="danger">{error}</AppText>
-            <Button label="Try again" variant="secondary" size="sm" onPress={() => void refetch()} />
+            <MonthCalendar
+              month={month}
+              reply={reply}
+              cells={cells}
+              summary={reply ? monthSummary(reply, cells, masked) : null}
+              masked={masked}
+              canBack={bounds.canBack}
+              canForward={bounds.canForward}
+              onMonth={setMonth}
+              onDay={openDay}
+              onSetTarget={paused ? undefined : () => router.push('/goals')}
+              notice={monthNotice}
+              loading={monthQuery.loading}
+              onPeek={masked ? peek : undefined}
+            />
+            {weeks.length > 0 && sinceDay && (
+              <>
+                <SectionHeader label="Weekly reviews" />
+                <Card padded={false}>
+                  {weeks.slice(0, RECENT_WEEKS).map((start, i) => <WeekRow key={start} start={start} today={today} first={i === 0} />)}
+                  <AllWeeksRow since={dayMonth(sinceDay)} />
+                </Card>
+              </>
+            )}
           </>
         )}
-        {loading && !data && <AppText size="sm" color="inkDim">Loading weights...</AppText>}
-        {data && items.length === 0 && (
-          <Card style={styles.card}>
-            <AppText size="sm" weight="bold">No weights in this range</AppText>
-            <AppText size="xs" color="inkDim">Add one a day and the trend shows here.</AppText>
-          </Card>
-        )}
-        {items.length > 0 && (
+
+        {view === 'weight' && (
           <>
-            <Card style={styles.card}>
-              <WeightChart
-                items={items}
-                targetG={targetG}
-                masked={masked}
-                activeIndex={active}
-                onScrub={setActive}
-                summary={weightSummary(items, range, masked)}
-              />
-            </Card>
-            <View style={styles.tiles}>
-              <StatTile label="Now" value={formatHealth(stats.latestG as number, 'weight')} sub={latest.day === today ? 'today' : 'latest'} onPress={masked ? peek : undefined} accessibilityLabel={masked ? `Now, ${HIDDEN_LABEL}` : undefined} />
-              <StatTile
-                label={rangeFor(range).since}
-                value={stats.changeG === null ? '—' : formatHealth(stats.changeG, 'weightChange')}
-                sub={stats.changeG === null ? undefined : `from ${formatHealth(items[0].weightG, 'weight')}`}
-                onPress={masked ? peek : undefined}
-                accessibilityLabel={masked ? `${rangeFor(range).since}, ${HIDDEN_LABEL}` : stats.changeG === null ? `${rangeFor(range).since}, one entry so far` : undefined}
-              />
-              <StatTile
-                label="To target"
-                value={stats.toTargetG === null ? 'No target' : toTargetText(stats.toTargetG, masked)}
-                sub={targetG === null ? 'set one in Goals' : formatHealth(targetG, 'weight')}
-                onPress={stats.toTargetG === null && !paused ? () => router.push('/goals') : masked ? peek : undefined}
-                accessibilityLabel={masked && stats.toTargetG !== null ? `To target, ${HIDDEN_LABEL}` : undefined}
-              />
-            </View>
-          </>
-        )}
-        {weeks.length > 0 && sinceDay && (
-          <>
-            <SectionHeader label="Weekly reviews" />
-            <Card padded={false}>
-              {weeks.slice(0, RECENT_WEEKS).map((start, i) => <WeekRow key={start} start={start} today={today} first={i === 0} />)}
-              <AllWeeksRow since={dayMonth(sinceDay)} />
-            </Card>
-          </>
-        )}
-        {newestFirst.length > 0 && (
-          <>
-            <SectionHeader label="Entries" />
-            <Card padded={false}>
-              {newestFirst.map((w, i) => (
-                <View key={w.day} style={[styles.row, i > 0 && styles.divider]} accessible accessibilityLabel={`${dayHeading(w.day)}, ${masked ? HIDDEN_LABEL : formatHealth(w.weightG, 'weight')}`}>
-                  <AppText size="sm" weight="bold" style={styles.flex}>{dayHeading(w.day)}</AppText>
-                  <AppText size="sm" weight="black">{formatHealth(w.weightG, 'weight')}</AppText>
+            <SegmentedControl
+              segments={RANGES.map((r) => ({ key: r.key, label: r.label, accessibilityLabel: r.accessibilityLabel }))}
+              value={range}
+              onChange={(r) => {
+                setActive(null)
+                setRange(r)
+              }}
+              size="sm"
+              accessibilityLabel="Range"
+            />
+            {error && !data && (
+              <>
+                <AppText size="sm" weight="bold" color="danger">{error}</AppText>
+                <Button label="Try again" variant="secondary" size="sm" onPress={() => void refetch()} />
+              </>
+            )}
+            {loading && !data && <AppText size="sm" color="inkDim">Loading weights...</AppText>}
+            {data && items.length === 0 && (
+              <Card style={styles.card}>
+                <AppText size="sm" weight="bold">No weights in this range</AppText>
+                <AppText size="xs" color="inkDim">Add one a day and the trend shows here.</AppText>
+              </Card>
+            )}
+            {items.length > 0 && (
+              <>
+                <Card style={styles.card}>
+                  <WeightChart
+                    items={items}
+                    targetG={targetG}
+                    masked={masked}
+                    activeIndex={active}
+                    onScrub={setActive}
+                    milestones={data?.milestones}
+                    summary={weightSummary(items, range, masked, data?.milestones)}
+                  />
+                </Card>
+                {!!reached && (
+                  // Already in the chart's VoiceOver sentence.
+                  <View style={styles.reached} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                    <Icon name="goals" size={16} color="success" />
+                    <AppText size="xs" weight="bold" style={styles.flex} maxFontSizeMultiplier={2}>{reached}</AppText>
+                  </View>
+                )}
+                <View style={styles.tiles}>
+                  <StatTile label="Now" value={formatHealth(stats.latestG as number, 'weight')} sub={latest.day === today ? 'today' : 'latest'} onPress={masked ? peek : undefined} accessibilityLabel={masked ? `Now, ${HIDDEN_LABEL}` : undefined} />
+                  <StatTile
+                    label={rangeFor(range).since}
+                    value={stats.changeG === null ? '—' : formatHealth(stats.changeG, 'weightChange')}
+                    sub={stats.changeG === null ? undefined : `from ${formatHealth(items[0].weightG, 'weight')}`}
+                    onPress={masked ? peek : undefined}
+                    accessibilityLabel={masked ? `${rangeFor(range).since}, ${HIDDEN_LABEL}` : stats.changeG === null ? `${rangeFor(range).since}, one entry so far` : undefined}
+                  />
+                  <StatTile
+                    label="To target"
+                    value={stats.toTargetG === null ? 'No target' : toTargetText(stats.toTargetG, masked)}
+                    sub={targetG === null ? 'set one in Goals' : formatHealth(targetG, 'weight')}
+                    onPress={stats.toTargetG === null && !paused ? () => router.push('/goals') : masked ? peek : undefined}
+                    accessibilityLabel={masked && stats.toTargetG !== null ? `To target, ${HIDDEN_LABEL}` : undefined}
+                  />
                 </View>
-              ))}
-            </Card>
+              </>
+            )}
+            {newestFirst.length > 0 && (
+              <>
+                <SectionHeader label="Entries" />
+                <Card padded={false}>
+                  {newestFirst.map((w, i) => (
+                    <View key={w.day} style={[styles.row, i > 0 && styles.divider]} accessible accessibilityLabel={`${dayHeading(w.day)}, ${masked ? HIDDEN_LABEL : formatHealth(w.weightG, 'weight')}`}>
+                      <AppText size="sm" weight="bold" style={styles.flex}>{dayHeading(w.day)}</AppText>
+                      <AppText size="sm" weight="black">{formatHealth(w.weightG, 'weight')}</AppText>
+                    </View>
+                  ))}
+                </Card>
+              </>
+            )}
           </>
         )}
       </Pressable>
@@ -141,6 +221,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   gap: { gap: spacing.lg },
   card: { gap: spacing.xs },
+  reached: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: -spacing.sm },
   tiles: { flexDirection: 'row', gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 8 },
   divider: { borderTopWidth: 1, borderTopColor: colors.surface2 },

@@ -20,7 +20,10 @@ import StatTile from '@/components/ui/StatTile'
 import GetStarted from '@/components/today/GetStarted'
 import UnsyncedSheet from '@/components/today/UnsyncedSheet'
 import WeekCard from '@/components/today/WeekCard'
-import type { DayReply, MeReply, Page, WeekReview, Workout } from '@snack-n-sweat/types'
+import MilestoneNote from '@/components/today/MilestoneNote'
+import type { DayReply, MeReply, Page, WeekReview, WeightsReply, Workout } from '@snack-n-sweat/types'
+import { todayMilestone } from '@/lib/progress/milestones'
+import { WEIGHTS_PATH } from '@/lib/progress/weightTrend'
 import type { FirstStepsFlag } from '@/lib/api/contract'
 import { countText, formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { openForEdit } from '@/lib/food/editing'
@@ -106,7 +109,13 @@ export default function Today() {
   const weekStart = seenReady ? weekToAsk({ today, hiddenWeek: weekHidden, sinceDay }) : null
   const { data: week } = useApiQuery<WeekReview>(weekStart ? weekPath(weekStart) : null)
   const showWeek = !!weekStart && showsWeekCard({ reply: week, hiddenWeek: weekHidden, sinceDay })
-  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: false })
+  // A weight milestone (SNW-72) for 7 days after it was reached, in the highlights place. The
+  // same path as Progress's first range, so it is one read and one saved copy for both.
+  const hasTarget = (me?.user.goals.targetWeightG ?? user?.goals.targetWeightG ?? null) !== null
+  const { data: weights } = useApiQuery<WeightsReply>(hasTarget ? WEIGHTS_PATH : null)
+  const dismissed = useSeen((s) => s.dismissed)
+  const milestone = seenReady && hasTarget ? todayMilestone(weights?.milestones, today, dismissed) : null
+  const stack = noteStack({ failed: failed.length > 0, weekly: showWeek, getStarted: showGetStarted, highlights: !!milestone })
   // The food and activity tables are checked at most once a day, when Today opens (design 5.6).
   useEffect(loadTables, [])
 
@@ -241,6 +250,15 @@ export default function Today() {
                     progress={progress}
                     onStepPress={paused ? undefined : (step) => router.push(step.route)}
                     onHide={() => useSeen.getState().hideGetStarted()}
+                  />
+                ) : null
+              case 'highlights':
+                return milestone ? (
+                  <MilestoneNote
+                    key={note}
+                    title={milestone.title}
+                    onOpen={paused ? undefined : () => router.navigate({ pathname: '/progress', params: { view: 'weight' } })}
+                    onDismiss={paused ? undefined : () => useSeen.getState().dismiss(milestone.key, today)}
                   />
                 ) : null
               default:
