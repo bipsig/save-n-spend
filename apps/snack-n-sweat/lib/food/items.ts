@@ -97,12 +97,14 @@ export const totalKcal = (items: Pick<MealItem, 'kcal'>[]): number => items.redu
 /** What the server takes: the draft fields stripped. */
 export const toMealItem = ({ name, foodId, source, qty, unit, grams, kcal }: DraftItem): MealItem => ({ name, foodId, source, qty, unit, grams, kcal })
 
-/** "2 pieces · 80 g", "½ plate · 90 g". */
-export const portionLine = (item: Pick<MealItem, 'qty' | 'unit' | 'grams'>): string => {
-  const q = item.qty === 0.5 ? '½' : Number.isInteger(item.qty) ? String(item.qty) : String(item.qty)
-  const unit = item.qty > 1 && item.unit !== 'glass' ? `${item.unit}s` : item.qty > 1 ? 'glasses' : item.unit
-  return `${q} ${unit} · ${item.grams} g`
+/** "2 pieces", "½ plate", "1.5 plates". */
+export const qtyUnit = ({ qty, unit }: Pick<MealItem, 'qty' | 'unit'>): string => {
+  const q = qty === 0.5 ? '½' : String(qty)
+  return `${q} ${qty <= 1 ? unit : unit === 'glass' ? 'glasses' : `${unit}s`}`
 }
+
+/** "2 pieces · 80 g", "½ plate · 90 g". */
+export const portionLine = (item: Pick<MealItem, 'qty' | 'unit' | 'grams'>): string => `${qtyUnit(item)} · ${item.grams} g`
 
 export const SOURCE_TAG: Record<MealItem['source'], string | null> = { usda: null, recipe: 'Recipe estimate', guess: 'Rough guess', mine: 'Your figure' }
 

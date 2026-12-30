@@ -99,6 +99,17 @@ describe("own figures with nutrients", () => {
         assert.deepEqual((await u.send("GET", "/my-foods")).json.data.items[0].nutrientsPerUnit, null);
     });
 
+    it("tracks the meal the figure was saved from, though its kcal per unit was rounded", async () => {
+        const u = await api.user("own-nutr-round");
+        // What the app sends for 5 ladoo typed at 102 kcal with 10 g protein: 102 / 5 rounds to 20.
+        const put = await u.send("PUT", "/my-foods/ladoo", { label: "ladoo", unit: "piece", grams: 30, kcalPerUnit: 20, nutrientsPerUnit: { prot: 2_000 } });
+        assert.equal(put.status, 200, put.text);
+        const ladoo = { name: "ladoo", foodId: "mine:ladoo", source: "mine", qty: 5, unit: "piece", grams: 150, kcal: 102 };
+        const m = (await u.send("POST", "/meals", meal([ladoo]))).json.data.meal;
+        assert.deepEqual(m.items[0].nutrients, { n: { prot: 10_000 } });
+        assert.equal(m.nutrients.n.prot, 10_000);
+    });
+
     it("takes only the Main nutrients, and none negative; {} and null both mean none", async () => {
         const u = await api.user("own-nutr-bad");
         const body = (n: unknown) => ({ label: "Poha", unit: "plate", kcalPerUnit: 270, nutrientsPerUnit: n });

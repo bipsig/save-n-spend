@@ -13,7 +13,7 @@ import PressableScale from '@/components/ui/PressableScale'
 import SectionHeader from '@/components/ui/SectionHeader'
 import { nutrientSpoken, nutrientText } from '@/lib/format/health'
 import { portionLine, SOURCE_TAG } from '@/lib/food/items'
-import { NUTRIENT, SECTIONS } from '@/lib/nutrients/list'
+import { midName, NUTRIENT, SECTIONS } from '@/lib/nutrients/list'
 import { figureOf, figureText, itemsFor, mealMissLine, stacks, UNTRACKED_TAG } from '@/lib/nutrients/view'
 import { spacing } from '@/theme'
 
@@ -132,8 +132,8 @@ function ItemsFor({ nutrient, meal, masked, stacked, title, onBack }: { nutrient
       </Card>
       <AppText size="xs" color="inkDim">
         {without.length === 0 && untracked === 0
-          ? `Every item in this meal has a ${info.name.toLowerCase()} figure.`
-          : `${info.name} reads at least this much: some items here have no ${info.name.toLowerCase()} figure.`}
+          ? `Every item in this meal has a ${midName(info)} figure.`
+          : `${info.name} reads at least this much: some items here have no ${midName(info)} figure.`}
       </AppText>
     </>
   )

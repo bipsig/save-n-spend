@@ -19,6 +19,11 @@ export const KCAL_TOLERANCE = 1;
 
 const kcalMatches = (sent: number, expected: number) => Math.abs(sent - Math.round(expected)) <= KCAL_TOLERANCE;
 
+// An own figure keeps whole kcal per unit, rounded from the kcal typed for `qty` of the dish, so the
+// meal it was saved from can sit up to half a kcal per unit away (5 ladoo at 102 kcal is 20 each).
+const ownKcalMatches = (sent: number, figure: OwnFigure, qty: number) =>
+    Math.abs(sent - figure.kcalPerUnit * qty) <= Math.max(KCAL_TOLERANCE, qty / 2);
+
 export const itemNutrients = (
     item: MealItemBody,
     food: (id: string) => TableFood | undefined,
@@ -28,7 +33,7 @@ export const itemNutrients = (
     if (item.source === "mine") {
         const figure = item.foodId?.startsWith("mine:") ? own(item.foodId.slice(5)) : undefined;
         const per = figure?.nutrientsPerUnit;
-        if (!figure || !per || !Object.keys(per).length || !kcalMatches(item.kcal, figure.kcalPerUnit * item.qty)) return { untracked: "noFigures" };
+        if (!figure || !per || !Object.keys(per).length || !ownKcalMatches(item.kcal, figure, item.qty)) return { untracked: "noFigures" };
         const n: Nutrients = {};
         for (const k of NUTRIENT_KEYS) {
             const v = per[k];

@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import type { ScrollView } from "react-native";
+import { Keyboard, StyleSheet, TextInput, View } from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -78,6 +78,26 @@ const AppSheet = forwardRef<BottomSheetModal, Props>(({ children, onDismiss, scr
 
   // Content swapped in place. Runs on mount too, which is a no-op.
   useEffect(resetScroll, [scrollResetKey, resetScroll]);
+
+  // The keyboard and the footer above it cover the lower part of the sheet, and the body doesn't
+  // follow focus by itself, so a box low in a long form would be typed into unseen. iOS sends
+  // didShow on every move of focus too, so a box focused with the keyboard already up is covered.
+  const scrollY = useRef(0);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.current = e.nativeEvent.contentOffset.y;
+  }, []);
+  useEffect(() => {
+    if (!scrollable) return;
+    const sub = Keyboard.addListener("keyboardDidShow", (e) => {
+      const input = TextInput.State.currentlyFocusedInput();
+      if (!presented.current || !input) return;
+      input.measureInWindow((_x, y, _w, h) => {
+        const over = y + h - (e.endCoordinates.screenY - footerHeight - spacing.md);
+        if (over > 0) scrollRef.current?.scrollTo({ y: scrollY.current + over, animated: true });
+      });
+    });
+    return () => sub.remove();
+  }, [scrollable, footerHeight]);
 
   const present = useCallback<BottomSheetModal["present"]>((data) => {
     if (presented.current || Date.now() - closedAt.current < CLOSING_GUARD_MS) return;
@@ -192,6 +212,7 @@ const AppSheet = forwardRef<BottomSheetModal, Props>(({ children, onDismiss, scr
           showsVerticalScrollIndicator={false}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
+          onScroll={onScroll}
         >
           {children}
         </BottomSheetScrollView>

@@ -3,7 +3,7 @@
 // figure, never 0. No suggested value anywhere; the bounds the server keeps only catch typos.
 import type { NutrientInfo, NutrientKey, Nutrients, OwnNutrientKey, OwnNutrients } from '@snack-n-sweat/types'
 import { nutrientAmount } from '@/lib/format/health'
-import { NUTRIENT, NUTRIENT_KEYS } from './list'
+import { midName, NUTRIENT, NUTRIENT_KEYS } from './list'
 
 /** The nutrients an own figure can carry, as on a pack label (snw-api's OWN_NUTRIENT_KEYS). */
 export const OWN_KEYS: readonly OwnNutrientKey[] = ['prot', 'carb', 'fat', 'fib', 'sug', 'sat', 'na', 'chol']
@@ -46,7 +46,7 @@ export const setKeys = (targets: Nutrients): NutrientKey[] => NUTRIENT_KEYS.filt
 export const targetsSummary = (targets: Nutrients): { value: string; sub: string } => {
   const keys = setKeys(targets)
   if (!keys.length) return { value: 'None set', sub: 'Any nutrient you want to follow' }
-  const names = keys.map((k, i) => (i === 0 ? NUTRIENT[k].name : NUTRIENT[k].name.toLowerCase()))
+  const names = keys.map((k, i) => (i === 0 ? NUTRIENT[k].name : midName(NUTRIENT[k])))
   const sub = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
   return { value: `${keys.length} set`, sub }
 }

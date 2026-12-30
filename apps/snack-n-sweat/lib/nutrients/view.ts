@@ -6,7 +6,7 @@ import type { DayNutrients, Meal, MealItem, MealItemBody, MealNutrients, MyFood,
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { dayNutrients, itemNutrients, mealNutrients, savedNutrients } from '@/lib/food/nutrients'
 import { HIDDEN_LABEL, nutrientLeftText, nutrientOfText, nutrientSpoken, nutrientText } from '@/lib/format/health'
-import { ALWAYS_SHOWN, NUTRIENT, NUTRIENT_KEYS } from './list'
+import { ALWAYS_SHOWN, midName, NUTRIENT, NUTRIENT_KEYS } from './list'
 
 export type Figure = { state: 'known' | 'atLeast' | 'none'; value: number }
 
@@ -115,7 +115,7 @@ export const mealLine = (m: MealNutrients, masked: boolean): string | null => {
   const shown = ALWAYS_SHOWN.filter((k) => m.n[k] !== undefined)
   if (shown.length === 0) return null
   const partial = ALWAYS_SHOWN.some((k) => m.miss[k])
-  const line = shown.map((k) => `${nutrientText(m.n[k] as number, NUTRIENT[k], masked)} ${NUTRIENT[k].name.toLowerCase()}`).join(' · ')
+  const line = shown.map((k) => `${nutrientText(m.n[k] as number, NUTRIENT[k], masked)} ${midName(NUTRIENT[k])}`).join(' · ')
   return partial ? `At least ${line}` : line
 }
 
@@ -174,7 +174,7 @@ export const itemsFor = <I extends Pick<MealItem, 'name' | 'nutrients'>>(list: I
 /** Under a nutrient on a meal's list: "Dal makhani has no sugars figure", "2 items have no …". */
 export const mealMissLine = (list: Pick<MealItem, 'name' | 'nutrients'>[], key: NutrientKey): string | null => {
   const { without } = itemsFor(list, key)
-  const what = NUTRIENT[key].name.toLowerCase()
+  const what = midName(NUTRIENT[key])
   if (without.length === 1) return `${capital(without[0].name)} has no ${what} figure`
   return without.length ? `${items(without.length)} have no ${what} figure` : null
 }
