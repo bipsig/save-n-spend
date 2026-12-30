@@ -98,3 +98,65 @@ export type TriageUpdateBody = { status?: FeedbackStatus; fixedIn?: string | nul
 
 /** GET /me and POST /auth/login also say whether this account may triage (SNW_TRIAGE_USER_IDS). */
 export type TriageFlag = { canTriage?: boolean }
+
+// ── Data: restore and the PDF report (M3 batch 4, SNW-56, SNW-60) ─────────────────────────
+// snw-api declares the same shapes in schemas/restoreSchema.ts and services/reportService.ts.
+// shortcut: here and not in @snack-n-sweat/types, as above, until a batch may change packages/.
+
+/** The top of GET /export's JSON file from batch 4 on. Additive: a 0.1.x file has neither, and
+ *  an old reader of the file ignores both. */
+export type ExportFileHeader = { app: 'snack-n-sweat'; version: 1 }
+
+/** What one restore counts, per kind of entry. */
+export type RestoreCounts = {
+  meals: number
+  workouts: number
+  weights: number
+  /** Days of water. */
+  water: number
+  usualMeals: number
+  myFoods: number
+}
+
+/** POST /restore (I) with a JSON export as the body → 200 RestoreReply. Adds what the account
+ *  lacks and never changes what it has: meals and workouts by clientId, weights and water by day,
+ *  usual meals by name, your figures by key, goals only when none was ever set. */
+export type RestoreReply = { added: RestoreCounts & { goals: boolean }; skipped: RestoreCounts }
+
+/** One day of GET /export/report. Null where the day has nothing to show. */
+export type ReportDay = {
+  day: string
+  eatenKcal: number
+  /** The sum of the day's burned estimates; null when no workout that day has one. */
+  burnedKcal: number | null
+  workouts: number
+  waterGlasses: number | null
+  /** The weight entered that day, not the latest before it. */
+  weightG: number | null
+}
+
+/** A meal in the report's optional list. */
+export type ReportMeal = {
+  day: string
+  eatenAt: string
+  slot: 'breakfast' | 'lunch' | 'dinner' | 'snack'
+  text: string | null
+  kcal: number
+  items: { name: string; qty: number; unit: string; kcal: number }[]
+}
+
+/** GET /export/report?from&to&meals=0|1 (at most 366 days) → 200 HealthReport. Every day of the
+ *  range, oldest first, in the account's zone; the goals as they are now. Never from the cache. */
+export type HealthReport = {
+  range: { from: string; to: string }
+  goals: { kcalTarget: number | null; workoutsPerWeek: number | null; targetWeightG: number | null; waterGlasses: number | null }
+  /** Days in a row with a meal, ending `to` (or the day before), as GET /day counts it. */
+  streakDays: number
+  days: ReportDay[]
+  /** Only with `meals=1`. */
+  meals?: ReportMeal[]
+}
+
+/** GET /export/report/size?from&to → 200 ReportSize: each day with a meal, newest first, and the
+ *  characters of each meal's item line as the PDF prints it. Counts only; the read allowance. */
+export type ReportSize = { days: { day: string; itemChars: number[] }[] }

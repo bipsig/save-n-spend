@@ -41,6 +41,7 @@ export const MESSAGES = {
     myFoodsCap: `You can keep up to ${CAPS.myFoods} of your own dishes`,
     workoutsPerDayCap: `You can log up to ${CAPS.workoutsPerDay} workouts a day`,
     rateLimitedFeedback: "That's a lot of reports for one day. Try again tomorrow",
+    rateLimitedRestore: "Too many restores. Try again in an hour",
     feedbackOpenCap: "You have 50 reports waiting. We'll get to them first",
     feedbackBlocked: "You can't send reports from this account",
     feedbackBadKind: "Pick Bug, Idea or Other",

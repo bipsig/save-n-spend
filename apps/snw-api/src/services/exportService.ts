@@ -43,11 +43,16 @@ const SECTIONS: Section[] = [
     },
 ];
 
+/** Names the file for a restore (SNW-56), so another app's backup is told apart. Added in front
+ *  of the 0.1.x fields; nothing was renamed or removed, so an older reader still reads it. */
+export const EXPORT_APP = "snack-n-sweat";
+export const EXPORT_VERSION = 1;
+
 /** Writes the JSON file (contract `ExportFile`). Returns false when the user is gone. */
 export const writeJsonExport = async (userId: Types.ObjectId, out: Writable): Promise<boolean> => {
     const user = await UserModel.findById(userId).lean();
     if (!user) return false;
-    await write(out, `{"exportedAt":${JSON.stringify(new Date().toISOString())},"user":${JSON.stringify(without_id(userDto(user)))}`);
+    await write(out, `{"app":${JSON.stringify(EXPORT_APP)},"version":${EXPORT_VERSION},"exportedAt":${JSON.stringify(new Date().toISOString())},"user":${JSON.stringify(without_id(userDto(user)))}`);
     for (const s of SECTIONS) {
         await write(out, `,${JSON.stringify(s.key)}:[`);
         let first = true;

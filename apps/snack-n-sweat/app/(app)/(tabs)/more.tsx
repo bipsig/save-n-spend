@@ -7,6 +7,9 @@ import { withoutCover } from '@/components/shell/AppLockGate'
 import ScreenScaffold from '@/components/shell/ScreenScaffold'
 import ExportSheet from '@/components/sheets/ExportSheet'
 import LockAfterSheet from '@/components/sheets/LockAfterSheet'
+import RestoreSheet from '@/components/sheets/RestoreSheet'
+import SignOutSheet from '@/components/sheets/SignOutSheet'
+import { pickRestoreFile, type PickedFile } from '@/lib/restore'
 import { AppText } from '@/components/ui/AppText'
 import Avatar from '@/components/ui/Avatar'
 import Caps from '@/components/ui/Caps'
@@ -24,6 +27,7 @@ import { APP_VERSION } from '@/lib/api/base'
 import { useMyReports, useRepliesLabel } from '@/lib/feedbackApi'
 import { mailUs } from '@/lib/mail'
 import { ANSWER_DAYS, DATA_REQUEST_EMAIL } from '@/lib/notice'
+import { useOutbox } from '@/store/outbox'
 import { useSession } from '@/store/session'
 import { useReminders } from '@/store/reminders'
 import { autoLockLabel, useSettings } from '@/store/settings'
@@ -86,6 +90,21 @@ export default function More() {
   const openCount = triage.data?.open
   const { showNewTag } = useWhatsNewState()
   const [exporting, setExporting] = useState(false)
+  const [restoring, setRestoring] = useState<PickedFile | null>(null)
+  // A file that can't be restored is refused here, before the sheet (mockup restore.html).
+  const pickRestore = async () => {
+    try {
+      const picked = await withoutCover(pickRestoreFile)
+      if (!picked) return
+      if (picked.ok) setRestoring(picked)
+      else toast.error(picked.message)
+    }
+    catch {
+      toast.error("Couldn't read that file. Try again")
+    }
+  }
+  const unsynced = useOutbox((s) => s.items.length)
+  const [signingOut, setSigningOut] = useState(false)
   const kcalTarget = user?.goals.kcalTarget ?? null
   const shownName = user?.name ?? user?.email ?? ''
   return (
@@ -149,7 +168,8 @@ export default function More() {
 
       <Caps header style={styles.groupLabel}>Your data</Caps>
       <Card padded={false} style={styles.group}>
-        <SettingsRow kind="nav" first icon="export" tint="teal" label="Export my data" sub="JSON or CSV, to your share sheet" onPress={() => setExporting(true)} />
+        <SettingsRow kind="nav" first icon="export" tint="teal" label="Export my data" sub="JSON, CSV or a PDF report, to your share sheet" onPress={() => setExporting(true)} />
+        <SettingsRow kind="nav" icon="upload" tint="green" label="Restore from a file" sub="Adds entries from a JSON export" onPress={() => void pickRestore()} />
         <SettingsRow kind="nav" icon="info" tint="amber" label="About the figures" sub="USDA FoodData Central, our recipes, 2024 Adult Compendium" onPress={() => router.push('/about')} />
         <SettingsRow kind="nav" icon="mail" tint="blue" label="Data requests" sub={`${DATA_REQUEST_EMAIL} · answered within ${ANSWER_DAYS} days`} onPress={() => void mailUs('Snack n Sweat data request')} />
       </Card>
@@ -175,8 +195,10 @@ export default function More() {
       </Card>
 
       <Card padded={false} style={styles.group}>
-        <SettingsRow kind="danger" first icon="signOut" label="Sign out" onPress={() => void signOut()} />
+        <SettingsRow kind="danger" first icon="signOut" label="Sign out" onPress={() => (unsynced > 0 ? setSigningOut(true) : void signOut())} />
       </Card>
+      <RestoreSheet picked={restoring} onClose={() => setRestoring(null)} />
+      <SignOutSheet visible={signingOut} unsynced={unsynced} onClose={() => setSigningOut(false)} onSignOut={() => { setSigningOut(false); void signOut() }} />
       <ExportSheet visible={exporting} onClose={() => setExporting(false)} />
       <LockAfterSheet visible={lockAfterOpen} onClose={() => setLockAfterOpen(false)} />
     </ScreenScaffold>

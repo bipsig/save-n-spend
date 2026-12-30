@@ -1,9 +1,10 @@
-// The meal being entered. Offline, a parsed meal is kept as a draft on the phone and saved when
-// the user taps Save back online (design 5.5); the same clientId goes with it, so a save that
-// did reach the server is never logged twice. One draft at a time.
+// The meal being entered, and the body it is saved with. Before the offline queue (SNW-55) an
+// offline meal waited here as a file until Save was tapped back online (design 5.5); the queue
+// takes such a file over once (store/outbox.ts) and nothing writes it any more.
 import * as FileSystem from 'expo-file-system/legacy'
 import type { Meal, MealBody, MealParser, Slot } from '@snack-n-sweat/types'
 import { makeIdempotencyKey } from '@/lib/idempotency'
+import type { OutboxEntry } from '@/lib/outbox'
 import { toMealItem, totalKcal, type DraftItem } from './items'
 
 const FILE = `${FileSystem.documentDirectory}snw-meal-draft.json`
@@ -60,8 +61,11 @@ export const readDraft = async (): Promise<MealDraft | null> => {
   }
 }
 
-export const saveDraft = async (d: MealDraft): Promise<void> => {
-  await FileSystem.writeAsStringAsync(FILE, JSON.stringify(d))
+/** A draft file left by 0.1.x becomes one queued meal, with its clientId, so a save that did
+ *  reach the server is never logged twice. Only a new meal that was read and could be saved. */
+export const entryFromDraft = (d: MealDraft | null): Extract<OutboxEntry, { kind: 'meal' }> | null => {
+  if (!d || d.mealId || typeof d.clientId !== 'string' || !Array.isArray(d.items) || draftProblem(d)) return null
+  return { kind: 'meal', body: mealBody(d) }
 }
 
 export const clearDraft = async (): Promise<void> => {

@@ -31,7 +31,10 @@ describe("export", () => {
         assert.match(r.headers.get("content-disposition") ?? "", /^attachment; filename="snack-n-sweat-\d{4}-\d{2}-\d{2}\.json"$/);
         assert.equal(r.headers.get("cache-control"), "no-store");
         const f = r.json;
-        assert.deepEqual(Object.keys(f), ["exportedAt", "user", "meals", "usualMeals", "myFoods", "workouts", "weights", "water", "reports", "consentLog"]);
+        // Batch 4 put `app` and `version` in front; every 0.1.x field is still there, in its order,
+        // so a reader of the old file reads this one.
+        assert.deepEqual(Object.keys(f), ["app", "version", "exportedAt", "user", "meals", "usualMeals", "myFoods", "workouts", "weights", "water", "reports", "consentLog"]);
+        assert.deepEqual([f.app, f.version], ["snack-n-sweat", 1]);
         assert.equal(f.user.email, u.email);
         assert.deepEqual([f.meals.length, f.usualMeals.length, f.myFoods.length, f.workouts.length, f.weights.length, f.water.length], [1, 1, 1, 1, 1, 1]);
         assert.equal(f.meals[0].text, "two rotis");

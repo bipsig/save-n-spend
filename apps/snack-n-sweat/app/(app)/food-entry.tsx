@@ -17,7 +17,7 @@ import Input from '@/components/ui/Input'
 import { post, put } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/error'
 import type { ListReply, MyFood, MyFoodReply, UsualMeal, UsualMealBody, UsualMealReply } from '@snack-n-sweat/types'
-import { draftFromMeal, draftProblem, newDraft, readDraft, type MealDraft } from '@/lib/food/draft'
+import { draftFromMeal, draftProblem, newDraft, type MealDraft } from '@/lib/food/draft'
 import { takeEditing } from '@/lib/food/editing'
 import { deleteMeal, deleteUsualMeal, usualKey } from '@/lib/deletes'
 import { applyPick, usePick } from '@/lib/food/pick'
@@ -33,6 +33,7 @@ import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { haptics } from '@/lib/haptics'
 import { SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
+import { QUEUED_MESSAGE } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
 import { toast } from '@/store/toast'
 import { useSession } from '@/store/session'
@@ -55,7 +56,6 @@ export default function FoodEntry() {
   const [read, setRead] = useState(draft.items.length > 0)
   const [editing, setEditing] = useState<DraftItem | null>(null)
   const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { data: usualReply } = useApiQuery<ListReply<UsualMeal>>('/usual-meals')
   const { data: mineReply } = useApiQuery<ListReply<MyFood>>('/my-foods')
@@ -67,14 +67,6 @@ export default function FoodEntry() {
 
   useEffect(() => {
     void load()
-    if (draft.mealId) return
-    // A meal kept on the phone while offline opens again, ready to save.
-    void readDraft().then((saved) => {
-      if (!saved) return
-      setDraft(saved)
-      setRead(true)
-      setNote("Saved as a draft. It'll be added when you tap Save back online.")
-    })
   }, [])
 
   const readMeal = async () => {
@@ -94,13 +86,11 @@ export default function FoodEntry() {
     setBusy(true)
     try {
       const result = await saveMeal(draft)
-      if (result.saved) {
-        haptics.success()
-        router.back()
-        return
-      }
-      haptics.warning()
-      setNote("Saved as a draft. It'll be added when you tap Save back online.")
+      // Queued: the sheet closes as usual and the toast says where it went (mockup offline.html).
+      if (result.saved) haptics.success()
+      else toast.success(QUEUED_MESSAGE)
+      router.back()
+      return
     }
     catch (err) {
       haptics.error()
@@ -197,10 +187,11 @@ export default function FoodEntry() {
             ) : (
               <>
                 {problem && draft.items.length > 0 && <AppText size="xs" color="inkDim" style={styles.center}>{problem}</AppText>}
+                {/* A new meal saves offline into the queue; an edit or a delete needs the server (m3-design 10). */}
                 <Button
-                  label={offline && !draft.mealId ? 'Keep as a draft' : `Save ${SLOT_LABEL[draft.slot].toLowerCase()} · ${formatHealth(total, 'kcal')}`}
+                  label={offline && draft.mealId ? 'Needs a connection' : `Save ${SLOT_LABEL[draft.slot].toLowerCase()} · ${formatHealth(total, 'kcal')}`}
                   onPress={() => void save()}
-                  disabled={!!problem}
+                  disabled={!!problem || (offline && !!draft.mealId)}
                   loading={busy}
                 />
                 {draft.mealId && (
@@ -208,7 +199,7 @@ export default function FoodEntry() {
                     label="Delete meal"
                     variant="dangerGhost"
                     size="sm"
-                    disabled={busy}
+                    disabled={busy || offline}
                     onPress={() => {
                       // Hidden at once with Undo on the toast; sent after 5 seconds (SNW-27).
                       deleteMeal({ _id: draft.mealId as string, slot: draft.slot })
@@ -279,7 +270,6 @@ export default function FoodEntry() {
         {read && draft.items.length > 0 && !draftProblem(draft) && draft.parser !== 'usual' && (
           <Button label="Save as a usual meal" variant="ghost" size="sm" icon="add" onPress={() => { setNamingError(null); setNaming(usualNameFor(draft.items)) }} />
         )}
-        {note && <AppText size="sm" weight="bold" color="warning" accessibilityLiveRegion="polite">{note}</AppText>}
         {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
       </ScreenScaffold>
       <ItemEditSheet item={editing} index={index} offerOwnFigure onClose={() => setEditing(null)} onRemove={removeItem} onPickDish={pickDish} onDone={doneItem} />

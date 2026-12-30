@@ -1,0 +1,195 @@
+// The PDF report (SNW-60, rulings Q18 and Q19): one read of GET /export/report, laid out as fixed
+// sections: summary figures, the weight chart (a switch), the day table, and every meal (a
+// switch). Figures are never masked here: the file is the user's own, as the JSON and CSV are.
+// Every kcal figure says it is an estimate. Pure, so it's tested under node.
+import type { HealthReport, ReportDay, ReportMeal, ReportSize } from '@/lib/api/contract'
+import { addDays } from './days'
+import { groupDigits, healthText } from './format/health'
+import { figureCard, figureRow, htmlEscape, pdfDocument, PDF_COLORS, table } from './pdfShell'
+import { movingAverage, weightScale } from './progress/weightTrend'
+import { SLOT_LABEL, timeIn } from './today'
+
+export type PdfPeriod = '7d' | '30d' | '3m' | 'year'
+
+export const PDF_PERIODS: { key: PdfPeriod; label: string }[] = [
+  { key: '7d', label: 'Last 7 days' },
+  { key: '30d', label: 'Last 30 days' },
+  { key: '3m', label: 'Last 3 months' },
+  { key: 'year', label: 'This year' },
+]
+
+/** Both ends inclusive, in the account's days: the last 7, 30 or 91 days, or 1 Jan to today. */
+export const periodRange = (period: PdfPeriod, today: string): { from: string; to: string } => {
+  switch (period) {
+    case '7d': return { from: addDays(today, -6), to: today }
+    case '30d': return { from: addDays(today, -29), to: today }
+    case '3m': return { from: addDays(today, -90), to: today }
+    case 'year': return { from: `${today.slice(0, 4)}-01-01`, to: today }
+  }
+}
+
+export const daysIn = (r: { from: string; to: string }): number =>
+  Math.round((Date.parse(`${r.to}T12:00:00Z`) - Date.parse(`${r.from}T12:00:00Z`)) / 86_400_000) + 1
+
+export const PDF_SOURCES = 'Food figures: USDA FoodData Central and Snack n Sweat recipe estimates. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.'
+export const PDF_TARGET_NOTE = 'Target: your current daily goal.'
+
+// The page, in points, as expo-print lays it out on A4 (measured from the phone's PDFs): the day
+// table, then every meal, each meal kept whole on a page (page-break-inside: avoid).
+const PAGE = 785
+/** Text stops a little above the bottom margin: a meal or the footer that would end below it moves on. */
+const BOTTOM = 770
+const ROW = 21.4
+const ROWS_FIRST_PAGE = 17
+const ROWS_FIRST_PAGE_NO_CHART = 25
+const ROWS_PER_PAGE = 36
+/** From the last table row to the first meal: the Every meal heading and the first day's. */
+const MEALS_HEAD = 53.7
+const DAY_HEAD = 14.4
+const LINE = 12
+const MEAL_PAD = 7.2
+const FOOTER = 42
+/** Characters of an item line that fit across the page, allowing for where the words wrap. */
+const LINE_CHARS = 85
+
+/** How many pages the PDF prints: the table for `days` days, then, when `size` is given, every
+ *  meal it counts. Lays the meals out as the page does, so a heavy day of long meals counts. */
+export const pageEstimate = (days: number, chart: boolean, size: ReportSize | null = null): number => {
+  const first = chart ? ROWS_FIRST_PAGE : ROWS_FIRST_PAGE_NO_CHART
+  const rest = Math.max(0, days - first)
+  let pages = 1 + Math.ceil(rest / ROWS_PER_PAGE)
+  let y = rest ? (rest % ROWS_PER_PAGE || ROWS_PER_PAGE) * ROW : PAGE - (first - days) * ROW
+  if (size) y += MEALS_HEAD
+  size?.days.forEach((day, i) => {
+    if (i) y += DAY_HEAD
+    for (const chars of day.itemChars) {
+      const h = MEAL_PAD + LINE * (1 + Math.max(1, Math.ceil(chars / LINE_CHARS)))
+      if (y + h > BOTTOM) { pages++; y = 0 }
+      y += h
+    }
+  })
+  // The sources footer, which runs onto a page of its own when the last meal fills one.
+  return y + FOOTER > BOTTOM ? pages + 1 : pages
+}
+
+/** Under the Every meal switch: "Adds about 4 pages", or the count still on its way. */
+export const mealPagesLine = (days: number, chart: boolean, size: ReportSize | null): string => {
+  if (!size) return 'Counting the meals…'
+  const n = pageEstimate(days, chart, size) - pageEstimate(days, chart)
+  return n === 0 ? 'Fits on the pages above' : `Adds about ${n} ${n === 1 ? 'page' : 'pages'}`
+}
+
+/** "About 2 pages" (null while the meals are counted), and the privacy-mode warning when it's on. */
+export const pagesLine = (pages: number | null, privacyMode: boolean): string =>
+  `${pages === null ? 'Counting pages…' : `About ${pages} ${pages === 1 ? 'page' : 'pages'}`}${privacyMode ? ' · the PDF shows every figure, even with privacy mode on.' : ''}`
+
+const kg = (g: number): string => (Math.round(g / 100) / 10).toFixed(1)
+const oneDecimal = (n: number): string => (Math.round(n * 10) / 10).toString()
+const DASH = '—'
+
+/** "30 Nov – 29 Dec 2026", the year on the second date, and on both when they differ. */
+export const rangeLabel = (r: { from: string; to: string }): string => {
+  const fmt = (day: string, year: boolean) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' })
+  const sameYear = r.from.slice(0, 4) === r.to.slice(0, 4)
+  return r.from === r.to ? fmt(r.to, true) : `${fmt(r.from, !sameYear)} – ${fmt(r.to, true)}`
+}
+
+const shortDay = (day: string): string => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+/** Against the daily target in words, never a negative: "target 2,000" or "120 over the 2,000 target". */
+export const targetLine = (avg: number, target: number | null): string => {
+  if (target === null) return 'estimate · no daily target'
+  return avg > target ? `estimate · ${groupDigits(avg - target)} over the ${groupDigits(target)} target` : `estimate · target ${groupDigits(target)}`
+}
+
+export type Figure = { label: string; value: string; sub: string }
+
+/** The six summary cards, from the report's days. */
+export const summaryFigures = (report: HealthReport): Figure[] => {
+  const { days, goals } = report
+  const logged = days.filter((d) => d.eatenKcal > 0)
+  const eaten = logged.reduce((s, d) => s + d.eatenKcal, 0)
+  const avg = logged.length ? Math.round(eaten / logged.length) : null
+  const workouts = days.reduce((s, d) => s + d.workouts, 0)
+  const estimates = days.filter((d) => d.burnedKcal !== null)
+  const burned = estimates.reduce((s, d) => s + (d.burnedKcal ?? 0), 0)
+  const weights = days.filter((d): d is ReportDay & { weightG: number } => d.weightG !== null)
+  const water = days.filter((d): d is ReportDay & { waterGlasses: number } => d.waterGlasses !== null)
+  const glasses = water.length ? water.reduce((s, d) => s + d.waterGlasses, 0) / water.length : null
+  const first = weights[0]
+  const last = weights[weights.length - 1]
+  return [
+    { label: 'Eaten a day', value: avg === null ? DASH : `${groupDigits(avg)} kcal`, sub: avg === null ? 'no meals logged' : targetLine(avg, goals.kcalTarget) },
+    { label: 'Days logged', value: `${logged.length} of ${days.length}`, sub: `streak ${report.streakDays}` },
+    { label: 'Workouts', value: String(workouts), sub: `${oneDecimal(workouts / (days.length / 7))} a week` },
+    { label: 'Burned in workouts', value: estimates.length ? `${groupDigits(burned)} kcal` : DASH, sub: estimates.length ? 'estimate' : 'no estimate' },
+    {
+      label: 'Weight change',
+      value: weights.length > 1 ? healthText(last.weightG - first.weightG, 'weightChange', false) : DASH,
+      sub: weights.length > 1 ? `${kg(first.weightG)} → ${kg(last.weightG)}` : weights.length ? `one weigh-in, ${kg(first.weightG)} kg` : 'no weigh-ins',
+    },
+    { label: 'Water a day', value: glasses === null ? DASH : `${oneDecimal(glasses)} ${glasses === 1 ? 'glass' : 'glasses'}`, sub: goals.waterGlasses === null ? 'no goal' : `goal ${goals.waterGlasses}` },
+  ]
+}
+
+/** One row per day, newest first, as the mockup's table. */
+export const dayRows = (days: ReportDay[]): string[][] =>
+  [...days].reverse().map((d) => [
+    shortDay(d.day),
+    d.eatenKcal > 0 ? groupDigits(d.eatenKcal) : DASH,
+    d.burnedKcal === null ? DASH : groupDigits(d.burnedKcal),
+    String(d.workouts),
+    d.waterGlasses === null ? DASH : String(d.waterGlasses),
+    d.weightG === null ? DASH : kg(d.weightG),
+  ])
+
+const W = 535
+const H = 120
+const PAD = 6
+
+/** The weight chart: each weigh-in as a dot, the 7-entry average as the line, the target dashed.
+ *  Null with no weigh-in in the range. */
+export const weightChart = (days: ReportDay[], targetG: number | null): string | null => {
+  const points = days.map((d, i) => ({ i, g: d.weightG })).filter((p): p is { i: number; g: number } => p.g !== null)
+  if (!points.length) return null
+  const { lo, hi } = weightScale(points.map((p) => p.g), targetG)
+  const x = (i: number) => (days.length === 1 ? W / 2 : PAD + (i / (days.length - 1)) * (W - 2 * PAD))
+  const y = (g: number) => PAD + (1 - (g - lo) / (hi - lo)) * (H - 2 * PAD)
+  const avg = movingAverage(points.map((p) => p.g))
+  const line = points.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(avg[k]).toFixed(1)}`).join(' ')
+  const target = targetG === null ? '' : `<line x1="0" y1="${y(targetG).toFixed(1)}" x2="${W}" y2="${y(targetG).toFixed(1)}" stroke="${PDF_COLORS.coral}" stroke-dasharray="4 4" opacity=".7"/>`
+  const dots = points.map((p) => `<circle cx="${x(p.i).toFixed(1)}" cy="${y(p.g).toFixed(1)}" r="2.6" fill="${PDF_COLORS.dot}"/>`).join('')
+  // Full width of the page's text column, whatever scale WebKit prints at; the height follows.
+  return `<svg class="chart" width="100%" viewBox="0 0 ${W} ${H}"><line x1="0" y1="${H - 1}" x2="${W}" y2="${H - 1}" stroke="${PDF_COLORS.rule}"/>${target}<path d="${line}" fill="none" stroke="${PDF_COLORS.orange}" stroke-width="2"/>${dots}</svg>`
+    + (targetG === null ? '' : `<div class="note">target ${kg(targetG)} kg</div>`)
+}
+
+/** Every meal, one heading per day, newest day first. */
+const mealList = (meals: ReportMeal[], timeZone: string): string => {
+  const byDay = new Map<string, ReportMeal[]>()
+  for (const m of meals) byDay.set(m.day, [...(byDay.get(m.day) ?? []), m])
+  return [...byDay.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([day, list]) =>
+    `<h4>${htmlEscape(shortDay(day))}</h4>${list.map((m) => {
+      const items = m.items.map((i) => `${i.name} (${i.qty} ${i.unit}, ${groupDigits(i.kcal)} kcal)`).join(', ')
+      return `<div class="meal"><div><b>${htmlEscape(`${SLOT_LABEL[m.slot]} · ${timeIn(m.eatenAt, timeZone)}`)}</b><div class="what">${htmlEscape(items)}</div></div><div class="n">${htmlEscape(`${groupDigits(m.kcal)} kcal`)}</div></div>`
+    }).join('')}`).join('')
+}
+
+export type PdfOptions = { chart: boolean; meals: boolean; name: string; timeZone: string }
+
+/** The whole document. Every string from the account is escaped. */
+export const healthPdfHtml = (report: HealthReport, opts: PdfOptions): string => {
+  const chart = opts.chart ? weightChart(report.days, report.goals.targetWeightG) : null
+  const body = [
+    '<h3>Summary</h3>',
+    figureRow(summaryFigures(report).map((f) => figureCard(f.label, f.value, f.sub))),
+    opts.chart ? `<h3>Weight</h3>${chart ?? '<div class="note">No weigh-ins in this period.</div>'}` : '',
+    '<h3>Day by day</h3>',
+    table(['Day', 'Eaten (kcal)', 'Burned (kcal)', 'Workouts', 'Water', 'Weight (kg)'], dayRows(report.days)),
+    opts.meals && report.meals ? `<h3>Every meal</h3>${report.meals.length ? mealList(report.meals, opts.timeZone) : '<div class="note">No meals in this period.</div>'}` : '',
+  ].join('')
+  return pdfDocument({ rangeLabel: rangeLabel(report.range), meta: opts.name || undefined, body, footer: [PDF_SOURCES, PDF_TARGET_NOTE] })
+}
+
+/** `snack-n-sweat-report-2026-11-30-to-2026-12-29.pdf`. */
+export const pdfFileName = (r: { from: string; to: string }): string => `snack-n-sweat-report-${r.from}-to-${r.to}.pdf`

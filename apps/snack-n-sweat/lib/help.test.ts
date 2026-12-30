@@ -9,11 +9,12 @@ fake("expo-secure-store", { getItemAsync: async () => null, setItemAsync: async 
 const h = require("@/lib/help") as typeof import("@/lib/help");
 const { ANSWER_DAYS } = require("@/lib/notice") as typeof import("@/lib/notice");
 const { PEEK_MS } = require("@/store/settings") as typeof import("@/store/settings");
+const { MAX_ITEMS } = require("@/lib/outboxPolicy") as typeof import("@/lib/outboxPolicy");
 
 const api = (...parts: string[]) => readFileSync(join(ROOT_DIR, "..", "snw-api", "src", ...parts), "utf8");
 
 test("every number in an answer comes from a constant", () => {
-  const allowed = new Set([h.KCAL_BASIS_GRAMS, h.COMPENDIUM_YEAR, PEEK_MS / 1000, ANSWER_DAYS].map(String));
+  const allowed = new Set([h.KCAL_BASIS_GRAMS, h.COMPENDIUM_YEAR, PEEK_MS / 1000, ANSWER_DAYS, MAX_ITEMS].map(String));
   for (const item of h.HELP_ITEMS) {
     for (const d of `${item.question} ${item.answer}`.match(/\d+/g) ?? []) assert.ok(allowed.has(d), `${item.question}: ${d}`);
   }

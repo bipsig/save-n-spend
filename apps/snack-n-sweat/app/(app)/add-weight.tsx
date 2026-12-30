@@ -5,15 +5,15 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import FormError from '@/components/ui/FormError'
 import Input from '@/components/ui/Input'
-import { put } from '@/lib/api/client'
 import { replanReminders } from '@/lib/reminderSchedule'
 import { messageOf } from '@/lib/api/error'
-import type { WeightBody, WeightReply } from '@snack-n-sweat/types'
+import type { WeightBody } from '@snack-n-sweat/types'
 import { todayIn } from '@/lib/days'
 import { haptics } from '@/lib/haptics'
-import { sendKeyed } from '@/lib/idempotency'
 import { weightProblem, weightToGrams } from '@/lib/workout/weight'
+import { QUEUED_MESSAGE, writeOrQueue } from '@/store/outbox'
 import { useSession } from '@/store/session'
+import { toast } from '@/store/toast'
 
 // Today's weight (design 2.7): one a day, a second entry replaces the first. It also feeds the
 // burned estimate for workouts on or after today.
@@ -32,9 +32,11 @@ export default function AddWeight() {
     const day = todayIn(timeZone)
     const body: WeightBody = { weightG: grams }
     try {
-      await sendKeyed(`weight:${day}`, 'PUT', `/weights/${day}`, body, (idempotencyKey) => put<WeightReply>(`/weights/${day}`, body, { idempotencyKey }))
-      haptics.success()
-      void replanReminders()
+      if ((await writeOrQueue(`weight:${day}`, { kind: 'weight', day, body })) === 'queued') toast.success(QUEUED_MESSAGE)
+      else {
+        haptics.success()
+        void replanReminders()
+      }
       router.back()
     }
     catch (err) {

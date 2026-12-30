@@ -6,36 +6,75 @@ import { usePresented } from '@/components/sheets/usePresented'
 import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Caps from '@/components/ui/Caps'
+import Chip from '@/components/ui/Chip'
 import SegmentedControl from '@/components/ui/SegmentedControl'
+import Toggle from '@/components/ui/Toggle'
 import type { ExportFormat } from '@snack-n-sweat/types'
 import { todayIn } from '@/lib/days'
-import { EXPORT_FORMATS, exportData } from '@/lib/exportData'
+import type { ReportSize } from '@/lib/api/contract'
+import { EXPORT_FORMATS, exportData, exportPdf, reportSize } from '@/lib/exportData'
+import { PDF_PERIODS, daysIn, mealPagesLine, pageEstimate, pagesLine, periodRange, type PdfPeriod } from '@/lib/healthPdf'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
+import { useSettings } from '@/store/settings'
 import { toast } from '@/store/toast'
-import { spacing } from '@/theme'
+import { colors, spacing } from '@/theme'
 
 type Props = { visible: boolean; onClose: () => void }
+type Format = ExportFormat | 'pdf'
+
+const PDF_BLURB = 'A report of what you ate, your workouts, weight and water, with every figure marked as an estimate.'
 
 // Export my data (design 2.8), shaped like Save n Spend's export sheet: pick a format, one CTA
 // that says what it builds, refused offline because an export is never served from the cache.
-// It stays open while a newer notice waits (SNW-31).
+// PDF (SNW-60, mockup export-pdf.html) adds a period and two switches; its sections are fixed
+// (ruling Q19). It stays open while a newer notice waits (SNW-31).
 export default function ExportSheet({ visible, onClose }: Props) {
-  const [format, setFormat] = useState<ExportFormat>('json')
+  const [format, setFormat] = useState<Format>('json')
+  const [period, setPeriod] = useState<PdfPeriod>('30d')
+  const [chart, setChart] = useState(true)
+  const [meals, setMeals] = useState(false)
   const [busy, setBusy] = useState(false)
+  // What the meal pages will hold, counted for the period shown, so the page line counts meals.
+  const [counted, setCounted] = useState<{ key: string; size: ReportSize | null } | null>(null)
   const offline = useConnectivity((s) => s.offline)
-  const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
+  const privacyMode = useSettings((s) => s.privacyMode)
+  const user = useSession((s) => s.user)
+  const timeZone = user?.timeZone ?? 'Asia/Kolkata'
   useEffect(() => {
-    if (visible) setFormat('json')
+    if (!visible) return
+    setFormat('json')
+    setPeriod('30d')
+    setChart(true)
+    setMeals(false)
+    setCounted(null)
   }, [visible])
   const sheet = usePresented(visible)
-  const chosen = EXPORT_FORMATS.find((f) => f.key === format) ?? EXPORT_FORMATS[0]
+  const pdf = format === 'pdf'
+  const chosen = EXPORT_FORMATS.find((f) => f.key === format)
+  const range = periodRange(period, todayIn(timeZone))
+  const days = daysIn(range)
+  const key = `${range.from}:${range.to}`
+  useEffect(() => {
+    if (!visible || !pdf || offline || counted?.key === key) return
+    let live = true
+    reportSize(range).then((size) => { if (live) setCounted({ key, size }) }, () => { if (live) setCounted({ key, size: null }) })
+    return () => { live = false }
+  }, [visible, pdf, offline, key, counted])
+  const size = counted?.key === key ? counted.size : null
+  const failed = counted?.key === key && counted.size === null
 
   const run = async () => {
     setBusy(true)
     try {
-      await exportData(format, todayIn(timeZone))
-      toast.success(`Your data exported as ${chosen.label}`)
+      if (pdf) {
+        await exportPdf(period, { chart, meals, name: user?.name ?? '' }, todayIn(timeZone), timeZone)
+        toast.success('Your report exported as PDF')
+      }
+      else {
+        await exportData(format, todayIn(timeZone))
+        toast.success(`Your data exported as ${chosen?.label ?? format.toUpperCase()}`)
+      }
       onClose()
     }
     catch (err) {
@@ -50,24 +89,69 @@ export default function ExportSheet({ visible, onClose }: Props) {
     <AppSheet
       ref={sheet}
       onDismiss={onClose}
+      scrollable
       footer={
         <SheetFooter>
-          <Button label={`Export ${chosen.label}`} onPress={() => void run()} disabled={offline} loading={busy} />
+          <Button
+            label={offline ? 'Needs a connection' : pdf ? 'Make PDF' : `Export ${chosen?.label ?? ''}`}
+            icon={pdf && !offline ? 'pdf' : undefined}
+            onPress={() => void run()}
+            disabled={offline}
+            loading={busy}
+          />
         </SheetFooter>
       }
     >
       <AppText size="lg" weight="black" accessibilityRole="header">Export my data</AppText>
-      <AppText size="sm" color="inkDim">A copy of everything this account keeps, as a file for your share sheet.</AppText>
+      {!pdf && <AppText size="sm" color="inkDim">A copy of everything this account keeps, as a file for your share sheet.</AppText>}
       <View style={styles.section}>
-        <Caps>Format</Caps>
-        <SegmentedControl segments={EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label }))} value={format} onChange={setFormat} accessibilityLabel="Format" />
-        <AppText size="xs" color="inkDim">{chosen.blurb}</AppText>
+        {!pdf && <Caps>Format</Caps>}
+        <SegmentedControl
+          segments={[...EXPORT_FORMATS.map((f) => ({ key: f.key as Format, label: f.label })), { key: 'pdf' as Format, label: 'PDF' }]}
+          value={format}
+          onChange={setFormat}
+          accessibilityLabel="Format"
+        />
+        <AppText size="xs" color="inkDim">{pdf ? PDF_BLURB : chosen?.blurb}</AppText>
       </View>
+      {pdf && (
+        <>
+          <View style={styles.section}>
+            <Caps>Period</Caps>
+            <View style={styles.chips}>
+              {PDF_PERIODS.map((p) => <Chip key={p.key} label={p.label} size="sm" selected={period === p.key} onPress={() => setPeriod(p.key)} />)}
+            </View>
+          </View>
+          <View>
+            <View style={styles.switchRow}>
+              <View style={styles.flex}>
+                <AppText size="sm" weight="bold">Weight chart</AppText>
+                <AppText size="xs" color="inkDim">Trend, average line and your target</AppText>
+              </View>
+              <Toggle value={chart} onValueChange={setChart} label="Weight chart" />
+            </View>
+            <View style={[styles.switchRow, styles.divider]}>
+              <View style={styles.flex}>
+                <AppText size="sm" weight="bold">Every meal</AppText>
+                <AppText size="xs" color="inkDim">{failed ? 'Every meal in the period' : mealPagesLine(days, chart, size)}</AppText>
+              </View>
+              <Toggle value={meals} onValueChange={setMeals} label="Every meal" />
+            </View>
+          </View>
+          {meals && failed
+            ? privacyMode && <AppText size="xs" color="inkDim">The PDF shows every figure, even with privacy mode on.</AppText>
+            : <AppText size="xs" color="inkDim">{pagesLine(meals ? (size && pageEstimate(days, chart, size)) : pageEstimate(days, chart), privacyMode)}</AppText>}
+        </>
+      )}
       {offline && <AppText size="sm" weight="bold" color="warning">You're offline. An export needs the server, so connect and try again.</AppText>}
     </AppSheet>
   )
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   section: { gap: spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
 })

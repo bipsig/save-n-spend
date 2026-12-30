@@ -27,7 +27,13 @@ const app = express();
 app.use(cors({ exposedHeaders: ["X-Request-Id", "Idempotent-Replayed", "ETag"] }));
 app.use(helmet());
 app.use(requestLogger);
-app.use(express.json({ limit: "1mb" }));
+// 1 MB everywhere but a restore, whose body is a whole export: the restore route reads it
+// itself, after the sign-in and its limiter (restoreRoutes.ts), so nobody's body is read at
+// 10 MB before they are known. The pattern is every path Express routes there (paths ignore
+// case and a trailing slash); a path it missed would only get the 1 MB parser.
+const RESTORE_PATH = /^\/api\/v1\/restore\/?$/i;
+const json = express.json({ limit: "1mb" });
+app.use((req, res, next) => (RESTORE_PATH.test(req.path) ? next() : json(req, res, next)));
 app.use(requireJsonBody);
 
 // Answers as soon as the app is mounted, whether or not the database is open yet: the wake

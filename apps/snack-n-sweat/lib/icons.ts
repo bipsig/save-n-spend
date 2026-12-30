@@ -29,6 +29,8 @@ export const iconMap = {
   reorder: 'swap-vert',
   doneAll: 'done-all',
   download: 'file-download',
+  upload: 'file-upload',
+  pdf: 'picture-as-pdf',
   bell: 'notifications-none',
 
   // Things
