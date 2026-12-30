@@ -13,7 +13,7 @@ fake('expo-secure-store', {
 const ms = require('./milestones') as typeof import('./milestones')
 const { weightSummary } = require('./weightTrend') as typeof import('./weightTrend')
 const { useSeen, seenKey, pruneDismissed } = require('@/store/seen') as typeof import('@/store/seen')
-const { noteStack, replyOfToday } = require('../today') as typeof import('../today')
+const { isReread, meChanges, noteStack, replyOfToday } = require('../today') as typeof import('../today')
 
 const m: WeightMilestones = {
   start: { day: '2026-10-01', weightG: 84_000 },
@@ -70,6 +70,30 @@ test("Today shows a /day reply only when it is of today (SNW-73, SNW-78)", () =>
   assert.equal(replyOfToday(yesterday, '2026-12-31'), undefined)
   assert.equal(replyOfToday(yesterday, '2026-12-30'), yesterday)
   assert.equal(replyOfToday(undefined, '2026-12-30'), undefined)
+})
+
+test("Today shows the server's /day of another day once it was read again, never a saved copy of one", () => {
+  const theirs = { date: '2026-12-30' }
+  // The account's zone was changed off this phone: the phone says 31 Dec, the server 30 Dec.
+  assert.equal(replyOfToday(theirs, '2026-12-31', { fromCache: false, readAgain: false }), undefined, 'first, it reads again')
+  assert.equal(replyOfToday(theirs, '2026-12-31', { fromCache: false, readAgain: true }), theirs, 'the server answered the same day again')
+  assert.equal(replyOfToday(theirs, '2026-12-31', { fromCache: true, readAgain: true }), undefined, 'a saved copy of another day')
+  assert.equal(replyOfToday(theirs, '2026-12-30', { fromCache: true, readAgain: false }), theirs)
+  // The reread counts for the day it was asked on, and only for an answer that came after it.
+  const reread = { today: '2026-12-31', after: 1000 }
+  assert.equal(isReread(reread, '2026-12-31', 2000), true)
+  assert.equal(isReread(reread, '2026-12-31', 1000), false, 'still the answer it was asked about')
+  assert.equal(isReread(reread, '2027-01-01', 2000), false, 'a new day reads again')
+  assert.equal(isReread(null, '2026-12-31', 2000), false)
+  assert.equal(isReread(reread, '2026-12-31', null), false)
+})
+
+test("a fresh GET /me moves the session's zone and first day when they differ", () => {
+  const session = { timeZone: 'Australia/Eucla', firstDay: '2026-12-01' }
+  assert.deepEqual(meChanges(session, { timeZone: 'Asia/Kolkata', firstDay: '2026-12-01' }), { timeZone: 'Asia/Kolkata' })
+  assert.deepEqual(meChanges(session, { timeZone: 'Australia/Eucla', firstDay: '2026-11-03' }), { firstDay: '2026-11-03' })
+  assert.equal(meChanges(session, { timeZone: 'Australia/Eucla', firstDay: '2026-12-01' }), null)
+  assert.equal(meChanges(session, { timeZone: 'Australia/Eucla' }), null, 'a server without firstDay leaves it')
 })
 
 test('milestone copy has no praise word or exclamation', () => {
