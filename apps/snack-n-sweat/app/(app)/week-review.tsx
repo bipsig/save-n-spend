@@ -27,13 +27,16 @@ import { useSettings } from '@/store/settings'
 import type { ChipTint } from '@/theme/gradients'
 import { colors, radius, spacing } from '@/theme'
 
+/** Text is held at twice its size, as on the card; the bars and dots keep theirs. */
+const MAX_SCALE = 2
+
 const isMonday = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T12:00:00Z`).getUTCDay() === 1
 
 function Head({ icon, tint, label }: { icon: IconName; tint: ChipTint; label: string }) {
   return (
     <View style={styles.head}>
       <Icon name={icon} size={17} containerSize={34} containerRadius={11} container="square" gradient={tint} />
-      <Caps header>{label}</Caps>
+      <Caps header maxFontSizeMultiplier={MAX_SCALE}>{label}</Caps>
     </View>
   )
 }
@@ -51,7 +54,7 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
       {waiting > 0 && (
         <View style={styles.waiting}>
           <Icon name="offline" size={16} color="info" />
-          <AppText size="xs" weight="semibold" color="info" style={styles.flex}>{waitingLine(waiting)}</AppText>
+          <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" weight="semibold" color="info" style={styles.flex}>{waitingLine(waiting)}</AppText>
         </View>
       )}
 
@@ -59,9 +62,9 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
         <Card style={styles.card}>
           <Head icon="meal" tint="orange" label="Food" />
           <View accessible accessibilityLabel={spoken(lines(foodFigure(r, masked), averageLine(r), dailyTargetLine(r, masked)))}>
-            <AppText size="lg" weight="black">{foodFigure(r, masked)}</AppText>
-            {!!averageLine(r) && <AppText size="xs" weight="semibold" color="inkDim">{averageLine(r)}</AppText>}
-            <AppText size="xs" weight="semibold" color="inkDim">{dailyTargetLine(r, masked)}</AppText>
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="lg" weight="black">{foodFigure(r, masked)}</AppText>
+            {!!averageLine(r) && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" weight="semibold" color="inkDim">{averageLine(r)}</AppText>}
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" weight="semibold" color="inkDim">{dailyTargetLine(r, masked)}</AppText>
           </View>
           <WeekBars
             bars={bars}
@@ -69,7 +72,7 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
             targetLabel={r.goals.kcalTarget === null ? null : masked ? '•••' : groupDigits(r.goals.kcalTarget)}
             label={barsLabel(r, masked)}
           />
-          {!!unlogged && <AppText size="xs" color="inkDim">{unlogged}</AppText>}
+          {!!unlogged && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" color="inkDim">{unlogged}</AppText>}
         </Card>
       </PressableScale>
 
@@ -77,13 +80,13 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
         <Card style={styles.card}>
           <Head icon="workout" tint="green" label="Workouts" />
           <View accessible accessibilityLabel={spoken(lines(workoutFigure(r, masked), r.workouts.count > 0 || masked ? workoutDetail(r, masked) : null))}>
-            <AppText size="lg" weight="black">{workoutFigure(r, masked)}</AppText>
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="lg" weight="black">{workoutFigure(r, masked)}</AppText>
             {!!dots && (
               <View style={styles.dots}>
                 {dots.map((on, i) => <View key={i} style={[styles.dot, on && styles.dotOn]} />)}
               </View>
             )}
-            {(r.workouts.count > 0 || masked) && <AppText size="xs" weight="semibold" color="inkDim">{workoutDetail(r, masked)}</AppText>}
+            {(r.workouts.count > 0 || masked) && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" weight="semibold" color="inkDim">{workoutDetail(r, masked)}</AppText>}
           </View>
         </Card>
       </PressableScale>
@@ -96,8 +99,8 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
               <View key={`${w.day}-${i}`} style={[styles.item, i > 0 && styles.divider]} accessible accessibilityLabel={spoken(`${workoutName(w)}, ${workoutItemLine(w, masked)}`)}>
                 <Icon name={look.icon} size={17} containerSize={34} containerRadius={11} container="square" gradient={look.tint} />
                 <View style={styles.flex}>
-                  <AppText size="sm" weight="bold">{workoutName(w)}</AppText>
-                  <AppText size="xs" color="inkDim">{workoutItemLine(w, masked)}</AppText>
+                  <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" weight="bold">{workoutName(w)}</AppText>
+                  <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" color="inkDim">{workoutItemLine(w, masked)}</AppText>
                 </View>
               </View>
             )
@@ -109,18 +112,18 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
         <Card style={styles.card}>
           <Head icon="weight" tint="blue" label="Weight" />
           <View accessible accessibilityLabel={spoken(lines(weightFigure(r, masked), weight, r.weight.weighIns > 0 ? weighInsLine(r.weight.weighIns) : null))}>
-            <AppText size="lg" weight="black">{weightFigure(r, masked)}</AppText>
-            {!!weight && <AppText size="xs" weight="semibold" color="inkDim">{weight}</AppText>}
-            {r.weight.weighIns > 0 && <AppText size="xs" weight="semibold" color="inkDim">{weighInsLine(r.weight.weighIns)}</AppText>}
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="lg" weight="black">{weightFigure(r, masked)}</AppText>
+            {!!weight && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" weight="semibold" color="inkDim">{weight}</AppText>}
+            {r.weight.weighIns > 0 && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" weight="semibold" color="inkDim">{weighInsLine(r.weight.weighIns)}</AppText>}
           </View>
           <PressableScale onPress={() => router.navigate('/progress')} scaleTo={0.98} style={styles.link} accessibilityRole="link">
-            <AppText size="sm" weight="bold" color="primary" style={styles.flex}>Weight on Progress</AppText>
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" weight="bold" color="primary" style={styles.flex}>Weight on Progress</AppText>
             <Icon name="chevronRight" size={18} color="primary" />
           </PressableScale>
         </Card>
       </PressableScale>
 
-      <AppText size="xs" color="inkDim" style={styles.footnote}>{FOOTNOTE}</AppText>
+      <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" color="inkDim" style={styles.footnote}>{FOOTNOTE}</AppText>
     </>
   )
 }
@@ -141,20 +144,20 @@ export default function WeekReviewScreen() {
   return (
     <ScreenScaffold title={title} subtitle={subtitle} back strip={<StatusStrip fromCache={fromCache} />} onRefresh={valid ? refetch : undefined}>
       <View style={styles.gap}>
-        {!valid && <AppText size="sm" color="inkDim">This week can't be opened.</AppText>}
+        {!valid && <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" color="inkDim">This week can't be opened.</AppText>}
         {error && !data && (
           <Card style={styles.card}>
-            <AppText size="sm" weight="bold">{offline ? 'Needs a connection' : error}</AppText>
-            {offline && <AppText size="xs" color="inkDim">This week isn't saved on this phone yet.</AppText>}
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" weight="bold">{offline ? 'Needs a connection' : error}</AppText>
+            {offline && <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" color="inkDim">This week isn't saved on this phone yet.</AppText>}
             <Button label="Try again" variant="secondary" size="sm" onPress={() => void refetch()} />
           </Card>
         )}
-        {loading && !data && <AppText size="sm" color="inkDim">Loading the week...</AppText>}
+        {loading && !data && <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" color="inkDim">Loading the week...</AppText>}
         {data && data.state === 'empty' && (
           <Card style={[styles.card, styles.empty]}>
             <Icon name="review" size={22} containerSize={44} containerRadius={14} container="square" gradient="violet" />
-            <AppText size="sm" weight="bold">Nothing logged that week</AppText>
-            <AppText size="xs" color="inkDim" style={styles.center}>
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="sm" weight="bold">Nothing logged that week</AppText>
+            <AppText maxFontSizeMultiplier={MAX_SCALE} size="xs" color="inkDim" style={styles.center}>
               No meals, workouts or weigh-ins from {longRange(data.week.start, data.week.end)}. Entries you add for those days show here.
             </AppText>
           </Card>
