@@ -60,16 +60,17 @@ export default function Progress() {
 
   // A link can ask for a view (Today's milestone note opens Weight); it is then the one kept.
   const view = useSettings((s) => s.progressView)
-  const asked = useLocalSearchParams<{ view?: string }>().view
+  const { view: asked, month: askedMonth } = useLocalSearchParams<{ view?: string; month?: string }>()
+  // Days: the month calendar. A link can open a month (last month's highlight), within the bounds.
+  const [month, setMonth] = useState(() => thisMonth(timeZone))
   useEffect(() => {
     if (asked === 'days' || asked === 'weight' || asked === 'nutrients') {
       useSettings.getState().setProgressView(asked)
-      router.setParams({ view: undefined })
+      if (askedMonth && /^\d{4}-\d{2}$/.test(askedMonth) && askedMonth <= thisMonth(timeZone)) setMonth(askedMonth)
+      router.setParams({ view: undefined, month: undefined })
     }
-  }, [asked])
+  }, [asked, askedMonth, timeZone])
 
-  // Days: the month calendar.
-  const [month, setMonth] = useState(() => thisMonth(timeZone))
   const monthQuery = useApiQuery<MonthReply>(monthPath(month))
   const waiting = waitingMealDays(useOutbox((s) => s.items), timeZone)
   const reply = monthQuery.data
