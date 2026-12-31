@@ -20,6 +20,16 @@ export const useBudgets = (month?: string) => {
 
 export const currentMonth = (): string => monthKey(0);
 
+/** The Budget screen's offset for a `YYYY-MM` month (0 = `thisMonth`), or null for a month
+ *  that isn't one or hasn't happened yet. */
+export const offsetOfMonth = (month: string | undefined, thisMonth: string): number | null => {
+  const m = /^(\d{4})-(\d{2})$/.exec(month ?? "");
+  const t = /^(\d{4})-(\d{2})$/.exec(thisMonth);
+  if (!m || !t) return null;
+  const offset = (Number(m[1]) - Number(t[1])) * 12 + (Number(m[2]) - Number(t[2]));
+  return offset <= 0 ? offset : null;
+};
+
 // The `YYYY-MM` key of the month `offset` months from the current one (0 = this
 // month, -1 = last), anchored on today in the user's zone — the same month the
 // server windows a budget's spend in (see the API's utils/monthRange).

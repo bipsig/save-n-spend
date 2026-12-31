@@ -86,11 +86,15 @@ export const tapNavigation = (current: string, route: string): { kind: "push" } 
  * The stored link names a screen rather than a path, so renaming a route here cannot orphan a
  * notification written months ago.
  */
-export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | `/warranties?txn=${string}` | `/report-detail?id=${string}` | "/my-reports" | `/triage-detail?id=${string}` | "/triage" | null => {
+export const routeFor = (link?: NotificationLink): "/bills" | "/bills?suggestions=1" | "/budget" | `/budget?month=${string}` | "/goals" | "/(tabs)/insights" | "/manage-accounts" | "/investments" | "/investments?revalue=1" | `/warranties?txn=${string}` | `/report-detail?id=${string}` | "/my-reports" | `/triage-detail?id=${string}` | "/triage" | null => {
   switch (link?.screen) {
     // The recurring-payments nudge (id: "suggestions") opens Bills with the review list up.
     case "bills": return link.id === "suggestions" ? "/bills?suggestions=1" : "/bills";
-    case "budget": return "/budget";
+    // A budget alert opens the month its spend belongs to (gaps row 174); `month` is sent from 2.9.x.
+    case "budget": {
+      const month = (link as NotificationLink & { month?: string }).month;
+      return month && /^\d{4}-\d{2}$/.test(month) ? `/budget?month=${month}` : "/budget";
+    }
     case "goals": return "/goals";
     case "insights": return "/(tabs)/insights";
     case "accounts": return "/manage-accounts";

@@ -23,3 +23,10 @@ test("a tap for the screen already on top doesn't stack a second copy (gaps row 
   assert.deepEqual(tapNavigation("/", "/bills"), { kind: "push" });
   assert.deepEqual(tapNavigation("/budget", "/goals"), { kind: "push" });
 });
+
+test("a budget alert opens the month its spend belongs to (gaps row 174)", () => {
+  const { routeFor } = require("./notifications") as typeof import("./notifications");
+  assert.equal(routeFor({ screen: "budget", id: "b1", month: "2026-09" } as never), "/budget?month=2026-09");
+  assert.equal(routeFor({ screen: "budget", id: "b1" }), "/budget");
+  assert.equal(routeFor({ screen: "budget", month: "../x" } as never), "/budget");
+});

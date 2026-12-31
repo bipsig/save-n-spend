@@ -38,3 +38,13 @@ test("the Budget screen asks this month the way Home does, past months by name (
   assert.equal(budgetsPath(undefined, "2026-12"), "/budgets");
   assert.equal(budgetsPath("2026-11", "2026-12"), "/budgets?month=2026-11");
 });
+
+test("the Budget screen turns a linked month into its offset (gaps row 174)", () => {
+  const { offsetOfMonth } = require("./budgets") as typeof import("./budgets");
+  assert.equal(offsetOfMonth("2026-09", "2026-10"), -1);
+  assert.equal(offsetOfMonth("2025-12", "2026-02"), -2);
+  assert.equal(offsetOfMonth("2026-10", "2026-10"), 0);
+  assert.equal(offsetOfMonth("2026-11", "2026-10"), null, "a month yet to happen");
+  assert.equal(offsetOfMonth("Sept", "2026-10"), null);
+  assert.equal(offsetOfMonth(undefined, "2026-10"), null);
+});
