@@ -596,7 +596,11 @@ still hear about it on the morning it is actually due.
 | Goal contribution | `services/goalAlertService.ts` |
 
 **Cron-driven** — `apps/api/src/jobs/reminderJob.ts`, scheduled hourly and
-started from `server.ts` after the database connects:
+started from `server.ts` after the database connects. Each pass reads the zones
+in use and loads only the live users it is already evening for, then runs them 8
+at a time, each user's steps in order. A pass that starts while the last one is
+still running is skipped (gaps row 137); the guard is per process, and the
+dedupe keys below cover a second instance:
 
 | Kind | Condition |
 |---|---|

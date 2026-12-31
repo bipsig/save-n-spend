@@ -311,55 +311,99 @@ export const remindCover = async (user: ReminderUser, zone: string, now: Date): 
     }
 };
 
+/** Users whose reminders run at the same time. Each user's own steps stay in order. */
+export const REMINDER_BATCH = 8;
+
+/** Runs `fn` over `items`, at most `size` at a time, one batch after another. */
+export const inBatches = async <T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> => {
+    for (let i = 0; i < items.length; i += size) {
+        await Promise.all(items.slice(i, i + size).map(fn));
+    }
+};
+
 /**
- * One pass over every live user, notifications switched off included: that switch silences
- * push only, and the bell still gets the rows (gaps row 17). `now` is a parameter so a
- * script or test can drive this at an arbitrary instant — nothing inside reads the clock. A full
- * scan is fine at this size; the shape to move to is a query per zone-offset bucket.
+ * The live users it is at least SEND_HOUR for, where they are. Read from the zones in use, so a
+ * tick before 6pm everywhere loads nobody. A zone the server can't read counts as the default
+ * zone, as everywhere else, and so does a user with none stored.
  */
-export const runReminders = async (now: Date = new Date()): Promise<void> => {
+const usersDue = async (now: Date): Promise<ReminderUser[]> => {
     // `deactivatedAt: null` matches a live account and one written before the field existed.
     // A deleted account must stop hearing from us even though its data is still there.
-    const users = await User.find({ deactivatedAt: null })
+    const live = { deactivatedAt: null };
+    const zones = (await User.distinct("prefs.timeZone", live)) as (string | null)[];
+    const due: (string | null)[] = zones.filter((z) => partsInZone(now, normalizeZone(z)).hour >= SEND_HOUR);
+    // `null` in `$in` also matches a user with no zone stored.
+    if (partsInZone(now, normalizeZone(null)).hour >= SEND_HOUR) due.push(null);
+    if (!due.length) return [];
+    return User.find({ ...live, "prefs.timeZone": { $in: due } })
         .select("pushToken prefs.timeZone prefs.notifications")
-        .lean();
+        .lean() as Promise<ReminderUser[]>;
+};
 
-    for (const user of users) {
-        try {
-            const zone = normalizeZone(user.prefs?.timeZone);
-            const { hour, weekday, day } = partsInZone(now, zone);
+let ticking = false;
 
-            // `>=` rather than `===` for catch-up: a restart can swallow the 6 o'clock hour,
-            // and late beats never. Dedupe keys prevent the double send.
-            if (hour < SEND_HOUR) continue;
+/**
+ * One pass over every live user it is evening for, notifications switched off included: that
+ * switch silences push only, and the bell still gets the rows (gaps row 17). `now` is a
+ * parameter so a script or test can drive this at an arbitrary instant — nothing inside reads
+ * the clock. Users run REMINDER_BATCH at a time, and a pass that starts while one is still
+ * running is skipped (gaps row 137): dedupe keys stop a double send, but two passes would
+ * still double the reads.
+ *
+ * shortcut: the overlap guard is this process's own; a second API instance would run its own
+ * pass, still deduped. Move it to a lease document in the database if the API ever runs twice.
+ */
+export const runReminders = async (now: Date = new Date()): Promise<{ ran: boolean; users: number }> => {
+    if (ticking) {
+        log({ source: "job", route: "reminders", message: "skipped: the previous pass is still running" });
+        return { ran: false, users: 0 };
+    }
+    ticking = true;
+    try {
+        const users = await usersDue(now);
+        await inBatches(users, REMINDER_BATCH, (user) => remindOne(user, now));
+        return { ran: true, users: users.length };
+    }
+    finally {
+        ticking = false;
+    }
+};
 
-            await remindBills(user as ReminderUser, zone, now);
-            await remindGoalDeadlines(user as ReminderUser, zone, now);
-            await remindRecurring(user as ReminderUser, zone, now);
-            await remindCover(user as ReminderUser, zone, now);
+const remindOne = async (user: ReminderUser, now: Date): Promise<void> => {
+    try {
+        const zone = normalizeZone(user.prefs?.timeZone);
+        const { hour, weekday, day } = partsInZone(now, zone);
 
-            if (hour >= DAILY_HOUR) {
-                await sendDailySummary(user as ReminderUser, zone, now);
-            }
+        // `>=` rather than `===` for catch-up: a restart can swallow the 6 o'clock hour,
+        // and late beats never. Dedupe keys prevent the double send.
+        if (hour < SEND_HOUR) return;
 
-            // Monday, where the user is.
-            if (weekday === 1 && hour >= WEEKLY_HOUR) {
-                await sendWeeklySummary(user as ReminderUser, zone, now);
-            }
+        await remindBills(user, zone, now);
+        await remindGoalDeadlines(user, zone, now);
+        await remindRecurring(user, zone, now);
+        await remindCover(user, zone, now);
 
-            if (day === 1 && hour >= MONTHLY_HOUR) {
-                await sendMonthlySummary(user as ReminderUser, zone, now);
-            }
-
-            // On the user's own chosen day of month (default 1, capped at 28 on the way in).
-            if (day === (user.prefs?.notifications?.investmentReminderDay ?? 1) && hour >= REVALUE_HOUR) {
-                await sendRevalueReminder(user as ReminderUser, zone, now);
-            }
+        if (hour >= DAILY_HOUR) {
+            await sendDailySummary(user, zone, now);
         }
-        catch (err) {
-            // One user's bad data must not stop the other users' reminders.
-            log({ source: "job", route: "reminders", userId: String(user._id), message: `failed: ${(err as Error).message}`, stack: (err as Error).stack ?? null });
+
+        // Monday, where the user is.
+        if (weekday === 1 && hour >= WEEKLY_HOUR) {
+            await sendWeeklySummary(user, zone, now);
         }
+
+        if (day === 1 && hour >= MONTHLY_HOUR) {
+            await sendMonthlySummary(user, zone, now);
+        }
+
+        // On the user's own chosen day of month (default 1, capped at 28 on the way in).
+        if (day === (user.prefs?.notifications?.investmentReminderDay ?? 1) && hour >= REVALUE_HOUR) {
+            await sendRevalueReminder(user, zone, now);
+        }
+    }
+    catch (err) {
+        // One user's bad data must not stop the other users' reminders.
+        log({ source: "job", route: "reminders", userId: String(user._id), message: `failed: ${(err as Error).message}`, stack: (err as Error).stack ?? null });
     }
 };
 
