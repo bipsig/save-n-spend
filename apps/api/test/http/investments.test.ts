@@ -409,3 +409,46 @@ test("Idempotency-Key on basis and delete; a refused redemption retried with the
     await replayed(api, u.send, "DELETE", `/investments/${last}?mode=undo`, undefined, { path: `/investments/${last}?mode=keep` });
     assert.deepEqual([await balanceOf(api, bank), await api.ro.col("accounts").count({ _id: { $in: [new ObjectId(gone), new ObjectId(last)] } })], [1_15_000, 0]);
 });
+
+test("a balance sync marked as a correction moves the value but not the last updated date (gaps row 169)", async () => {
+    const u = await api.user("r2s2-inv-reason");
+    const fund = await holding(u, { name: "Index fund", startingBalance: 1_00_000 });
+    const bank = await u.account("Bank", { startingBalance: 5_00_000 });
+    const hub = async () => {
+        const r = await u.send("GET", "/investments");
+        assert.equal(r.status, 200, r.text);
+        return r.json.data.holdings[0] as { current: number; lastUpdatedAt: string | null };
+    };
+    const syncAs = async (balance: number, reason?: string) => {
+        const r = await u.send("PATCH", `/accounts/${fund}/balance`, { balance, ...(reason ? { reason } : {}) });
+        assert.equal(r.status, 200, r.text);
+    };
+    const adjustments = async () => (await api.ro.col("transactions").find<{ occurredAt: Date; adjustmentReason?: string }>({ account: new ObjectId(fund) }))
+        .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
+
+    await syncAs(1_10_000, "correction");
+    const first = await hub();
+    assert.deepEqual([first.current, first.lastUpdatedAt], [1_10_000, null], "a correction alone is no update");
+
+    // 2.9.1's Revalue sends no reason: a value update, as before.
+    await syncAs(1_20_000);
+    const [, revalue] = await adjustments();
+    assert.equal(revalue.adjustmentReason, undefined);
+    assert.equal((await hub()).lastUpdatedAt, revalue.occurredAt.toISOString());
+
+    await syncAs(1_25_000, "correction");
+    await syncAs(1_26_000, "correction");
+    const h = await hub();
+    assert.deepEqual([h.current, h.lastUpdatedAt], [1_26_000, revalue.occurredAt.toISOString()]);
+    assert.deepEqual((await adjustments()).map((t) => t.adjustmentReason), ["correction", undefined, "correction", "correction"]);
+
+    const trend = (await u.send("GET", "/investments/trend")).json.data.holdings[0];
+    assert.deepEqual([trend.lastUpdatedAt, trend.points.at(-1).value], [revalue.occurredAt.toISOString(), 1_26_000]);
+
+    await syncAs(1_30_000, "value");
+    assert.notEqual((await hub()).lastUpdatedAt, revalue.occurredAt.toISOString());
+
+    // Any account takes a reason; an unknown one is refused.
+    assert.equal((await u.send("PATCH", `/accounts/${bank}/balance`, { balance: 4_90_000, reason: "correction" })).status, 200);
+    failed(await u.send("PATCH", `/accounts/${bank}/balance`, { balance: 4_80_000, reason: "guess" }), 400, "invalid_input");
+});

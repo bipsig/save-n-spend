@@ -19,7 +19,7 @@ export type BackupDocs = {
     expectedIncomes?: Doc[];
 };
 
-export type Target = "accounts" | "categories" | "trips" | "tripExpenses" | "goals" | "transactions";
+export type Target = "accounts" | "categories" | "trips" | "tripExpenses" | "goals" | "transactions" | "bills";
 type Source = "transactions" | "bills" | "budgets" | "categories" | "trips" | "tripExpenses" | "goalContributionLogs" | "expectedIncomes";
 
 /** [collection, dotted path (arrays are walked at any step), collection it must name] */
@@ -31,6 +31,7 @@ export const REFERENCES: [Source, string, Target][] = [
     ["transactions", "tripExpenseId", "tripExpenses"],
     ["transactions", "refundId", "transactions"],
     ["transactions", "refundOf", "transactions"],
+    ["transactions", "billId", "bills"],
     ["bills", "account", "accounts"],
     ["bills", "toInvestment", "accounts"],
     ["bills", "category", "categories"],
@@ -69,6 +70,7 @@ export const unresolvedReferences = (backup: BackupDocs): Reference[] => {
         tripExpenses: new Set(docsOf("tripExpenses").map((d) => key(d._id))),
         goals: new Set(docsOf("goals").map((d) => key(d._id))),
         transactions: new Set(docsOf("transactions").map((d) => key(d._id))),
+        bills: new Set(docsOf("bills").map((d) => key(d._id))),
     };
 
     const out: Reference[] = [];

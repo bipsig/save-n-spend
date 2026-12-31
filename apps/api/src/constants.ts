@@ -7,6 +7,8 @@ import type { AccountType, BillFrequency, CategoryKind, TransactionType, TripSta
 export const ACCOUNT_TYPES = ["bank", "credit_card", "cash", "wallet", "person", "investment"] as const;
 export const TRANSACTION_TYPES = ["expense", "income", "transfer", "positiveAdjustment", "negativeAdjustment"] as const;
 export const ADJUSTMENT_TYPES = ["positiveAdjustment", "negativeAdjustment"] as const;
+/** What a balance sync says its adjustment is (gaps row 169). */
+export const ADJUSTMENT_REASONS = ["value", "correction"] as const;
 /** The types a list or summary filter can ask for (adjustments are bookkeeping). */
 export const LISTED_TYPES = ["expense", "income", "transfer"] as const;
 export const PAYMENT_MODES = ["cash", "upi", "card", "transfer"] as const;

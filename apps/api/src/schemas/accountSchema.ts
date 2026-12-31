@@ -1,7 +1,7 @@
 import { z } from "./z";
 import { calendarDay, idList, money, name as nameField, objectId } from "./fields";
 
-import { ACCOUNT_TYPES, INVESTED_HOW } from "../constants";
+import { ACCOUNT_TYPES, ADJUSTMENT_REASONS, INVESTED_HOW } from "../constants";
 
 // Capped at NAME_MAX since 2.8.8 (gaps row 193): no stored name on dev was longer than 46, and
 // the app's forms cap at the same number since 2.8.7.
@@ -66,9 +66,14 @@ const reorderSchema = idList("An account in the list", "accounts");
 // account write that moves money, and it should not hide inside a rename.
 //
 // Signed and unbounded: a credit card's balance is negative as it is used.
+//
+// `reason` says what the new figure is: a new value for a holding, or a fixed mistake. Absent
+// (every app up to 2.9.1) reads as a value on a holding and a correction anywhere else
+// (gaps row 169).
 const syncAccountBalanceSchema = z.object({
     balance: money,
     note: z.string().trim().min(1).max(120).optional(),
+    reason: z.enum(ADJUSTMENT_REASONS).optional(),
 }).strict();
 
 // Correcting a holding's cost basis after the fact — how much has gone in, since when, and

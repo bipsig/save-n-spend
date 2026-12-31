@@ -586,6 +586,7 @@ difference as an adjustment transaction.
 |---|---|---|
 | `balance` | integer | Required. Paise. **The target figure, not a delta.** Signed and unbounded — a credit card's balance is negative as it is used. |
 | `note` | string | Optional, 1–120 chars, trimmed. Becomes the adjustment's title. Defaults to `"Balance correction"`. |
+| `reason` | `"value"` \| `"correction"` | Optional. Stored on the adjustment as `adjustmentReason`. `"correction"` says a mistake was fixed: the money still moves, but a holding's `lastUpdatedAt` and its history's `upd` don't (gaps row 169). Absent, as every app up to 2.9.1 sends it, reads as before: a value update on a holding. |
 
 **Important**
 The body is the balance the user is *reading off their banking app*. The server
@@ -1450,6 +1451,11 @@ What gets written, in one MongoDB transaction:
 | Recurring, not a SIP | The same `expense`. | `dueDay` advanced one `frequency` step on `anchorDay` (`yearly` adds a year; anything else adds a month), `lastPaidAt` = now, `settledDue` = the day just paid. `status` stays `pending`. |
 | SIP (`toInvestment` set) | A `transfer` from the charged account to the investment, no `title`, no `category`, `occurredAt` = now. It never reaches the spending charts. | Same as the matching row above. |
 
+The expense or transfer carries `billId` (the bill) and `billDueDay` (the due
+day it settled, `YYYY-MM-DD`), so `GET /reviews` can count the payment in the
+period it was made after `lastPaidAt` has moved on (gaps row 44). Only Pay
+writes them; no request schema accepts them.
+
 Balances move through `applyEffects`, like any other transaction. The bill is
 claimed with a conditional update first (status `pending` for a one-off, the
 current `dueDate` for a recurring one), so a double tap or an offline-queue
@@ -2097,12 +2103,13 @@ from the user document (default `INR`).
 | `habits` | object | `streakAtEnd` (streak ending on the period's last day), `activeDays` (days with any non-adjustment transaction), `totalDays`, `noSpendDays` (days with no `expense`, from 2.9.0; before, `totalDays - activeDays`). |
 | `netWorth` | object \| null | `{ total, previousTotal }` at the period's two boundaries. Month only; `null` for a week, or when history does not reach back. Counts the same accounts as today's net worth from 2.8.4 ([Net-worth history](#net-worth-history)). |
 | `goals` | `ReviewGoalContribution[]` | Goals with a logged contribution in the period, biggest first. Name falls back to `Goal` for a deleted goal. |
-| `bills` | `ReviewBillSummary` | `paidCount` (bills with `lastPaidAt` in the period, recurring included), `dueCount` and `late` (one-off bills only; a recurring bill's past due dates are not recoverable). `dueCount` goes by the bill's stored calendar day (`dueDay`, 2.9.0), so a zone change can't move a bill due on a month edge into the next month. |
+| `bills` | `ReviewBillSummary` | `paidCount`: bills with a payment made in the period, read from the payments Pay tags with `billId`, or from `lastPaidAt` for a bill with no tagged payment in it. `dueCount`: one-off bills due in the period; recurring bills with an occurrence in it, either one a tagged payment settled or the current due day or a later step of it (an unpaid occurrence stays due; a skipped one has no record and isn't due). `late`: per bill, the most days a payment in the period came after the day it settled, for recurring bills only through tagged payments (gaps row 44). `dueCount` goes by the bill's stored calendar day (`dueDay`, 2.9.0), so a zone change can't move a bill due on a month edge into the next month. |
 | `investments` | `ReviewInvestments \| null` | `contributed` (transfers into non-archived holdings), `portfolioChange` (net of value adjustments), `biggestGainer`. `null` when the user has no investment accounts. |
 
 `timeline` holds only what is real: the biggest expense, up to 5 highlight
-titles first seen in the period (from `HighlightLog`), each one-off bill paid
-late, the largest goal contribution, for a month the heaviest or lightest week,
+titles first seen in the period (from `HighlightLog`), each bill in `bills.late`
+(the same list, so a recurring bill paid late shows in both; gaps row 44), the
+largest goal contribution, for a month the heaviest or lightest week,
 and a closing "Period closes" entry. From 2.8.4 the biggest expense is the
 everyday one, the same row as `biggestExpense` (before, it could be a trip
 share). The heaviest or lightest week ("₹X spent") counts everyday spending only
@@ -2258,8 +2265,9 @@ Rules the history follows:
 - **It starts where the records start.** The first point is the month of the
   holding's creation, or of its earliest transfer or update if that is earlier.
   Nothing before that is known, so nothing before it is drawn.
-- **A value update is any adjustment on the holding**, including a plain
-  balance reconciliation. Money moved is a transfer.
+- **A value update is any adjustment on the holding** except one synced with
+  `reason: "correction"`, which moves the value but does not mark the month as
+  updated. Money moved is a transfer.
 - **A month with no update carries the last gain forward.** Money added in that
   month counts at cost; nothing is assumed to have grown or fallen. The point is
   flagged `upd: false`.
@@ -2305,7 +2313,7 @@ zeroed `thisMonth`.
 | `current` | integer | Paise. The stored balance. |
 | `gain` | integer | Paise. `current − invested`; includes the opening gain. May be negative. |
 | `realisedGain` | integer | Paise. 2.9.0 on. Gain taken out by redemptions; 0 when nothing was redeemed. May be negative. |
-| `lastUpdatedAt` | ISO string \| null | The latest adjustment on the holding, of any kind. `null` if it was never revalued. |
+| `lastUpdatedAt` | ISO string \| null | The latest adjustment on the holding that is not a `reason: "correction"` sync. `null` if it was never revalued. |
 | `investedSince` | ISO string \| null | When the opening amount started going in. |
 | `investedHow` | `"sip"` \| `"lump"` \| null | |
 | `annualReturn` | number \| null | See [Yearly return](#yearly-return). |
@@ -3536,9 +3544,11 @@ These are real behaviours found while documenting, not changes made.
    still answers. Fixed in 2.8.8: it no longer caps at 200 rows.
 6. **Fixed in 2.8.8: `DELETE /investments/{id}` refuses an archived holding** with
    `404`, as `PATCH .../basis` does.
-7. **`lastUpdatedAt` counts any adjustment**, including a plain balance
-   reconciliation, not only deliberate value updates. The history treats them
-   all as value updates too.
+7. **Fixed on the server: `lastUpdatedAt` can skip a correction.** A balance
+   sync sent with `reason: "correction"` no longer counts as a value update in
+   `lastUpdatedAt`, the history's `upd` or the stale-values highlight. Apps up
+   to 2.9.1 send no `reason`, so every one of their syncs still counts until an
+   app sends it from the edit sheet.
 8. **Fixed in 2.9.0: the comments in `investmentService.ts` and on
    `InvestmentsPayload`** no longer say `gain = Σ of its adjustments`; they
    describe average cost, the gain still invested and `realisedGain`.
