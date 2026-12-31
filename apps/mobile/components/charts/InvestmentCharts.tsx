@@ -7,7 +7,8 @@ import Caps from "@/components/ui/Caps";
 import ChartLegend from "@/components/ui/ChartLegend";
 import ChartTooltip, { type TooltipLine } from "@/components/ui/ChartTooltip";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
-import { formatCompact } from "@/lib/format/compact";
+import { formatCompact, formatCompactExact } from "@/lib/format/compact";
+import { distinctTicks } from "@/components/charts/axisTicks";
 import { formatPct } from "@/lib/format/pct";
 import { MONTHS } from "@/lib/format/months";
 import { chartA11y } from "@/lib/chartSummary";
@@ -32,10 +33,14 @@ export const lastN = <T,>(xs: T[], n: number): T[] => (xs.length > n ? xs.slice(
 // full (gaps row 67).
 const TICK_SCALE = 1.4;
 
+// The readouts above a chart hold here, and a figure shrinks to its one line: at the largest
+// sizes "₹2,50,000.00" broke inside the number (gaps row 312).
+const READOUT_SCALE = 2;
+
 // Ticks are scale marks, so they stay compact (₹1L, ₹75k); every figure read elsewhere is exact.
 const Axis = ({ w, y, ticks }: { w: number; y: (v: number) => number; ticks: number[] }) => (
   <>
-    {ticks.map((v) => (
+    {distinctTicks(ticks, formatCompactExact).map((v) => (
       <View key={v} pointerEvents="none" style={{ position: "absolute", left: w - AXIS_W + 4, top: y(v) - 7, width: AXIS_W - 4 }}>
         <AppText size="xs" color="inkDim" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TICK_SCALE}>{formatCompact(v)}</AppText>
       </View>
@@ -146,9 +151,9 @@ export const ValueHistoryChart = ({ points, height = 150, activeIndex, onScrub }
   return (
     <View style={styles.block}>
       <View style={styles.readout}>
-        <AppText size="xs" weight="bold" color="inkDim">{title}</AppText>
-        <AppText size="sm" weight="black">{formatMoney(sel.value)}</AppText>
-        <AppText size="xs" weight="bold" color={tone(gain)}>{signed(gain)} on {formatMoney(sel.invested)} invested</AppText>
+        <AppText size="xs" weight="bold" color="inkDim" maxFontSizeMultiplier={READOUT_SCALE}>{title}</AppText>
+        <AppText size="sm" weight="black" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={READOUT_SCALE}>{formatMoney(sel.value)}</AppText>
+        <AppText size="xs" weight="bold" color={tone(gain)} maxFontSizeMultiplier={READOUT_SCALE}>{signed(gain)} on {formatMoney(sel.invested)} invested</AppText>
       </View>
       <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...chartA11y(valueHistorySummary(points, masked))}>
         {w > 0 && (
@@ -258,10 +263,10 @@ export const ProfitChart = ({ points, growth, activeIndex, onScrub }: ProfitProp
   return (
     <View style={styles.block}>
       <View style={styles.readout}>
-        <AppText size="xs" weight="bold" color="inkDim">{title}</AppText>
-        <AppText size="sm" weight="black" color={tone(profit[i])}>{signed(profit[i])} profit so far</AppText>
-        <AppText size="xs" weight="bold" color={g.opening || !g.upd ? "inkDim" : tone(g.growth as number)}>{changeText}</AppText>
-        {g.upd && !g.opening && g.cover > 1 && <AppText size="xs" color="inkDim">Covers the {g.cover} months since the last update</AppText>}
+        <AppText size="xs" weight="bold" color="inkDim" maxFontSizeMultiplier={READOUT_SCALE}>{title}</AppText>
+        <AppText size="sm" weight="black" color={tone(profit[i])} maxFontSizeMultiplier={READOUT_SCALE}>{signed(profit[i])} profit so far</AppText>
+        <AppText size="xs" weight="bold" color={g.opening || !g.upd ? "inkDim" : tone(g.growth as number)} maxFontSizeMultiplier={READOUT_SCALE}>{changeText}</AppText>
+        {g.upd && !g.opening && g.cover > 1 && <AppText size="xs" color="inkDim" maxFontSizeMultiplier={READOUT_SCALE}>Covers the {g.cover} months since the last update</AppText>}
       </View>
       <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...chartA11y(profitSummary(points, growth, masked))}>
         {w > 0 && (

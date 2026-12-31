@@ -175,7 +175,8 @@ const CashFlowScreen = () => {
           <>
           <Card style={styles.card}>
             <Caps>In your accounts today</Caps>
-            <Money value={data.startBalance} size="xl" weight="black" />
+            {/* One line, shrinking to fit: at the largest sizes the figure broke inside the number (gaps row 312). */}
+            <Money value={data.startBalance} size="xl" weight="black" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={2} />
             {page === "projection" && (() => {
               const h = hero(data, fmt);
               const bad = h.tone === "danger";
