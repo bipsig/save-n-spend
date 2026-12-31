@@ -373,32 +373,6 @@ test("POST /auth/session: a copy that restarts the owner's unrefreshed session d
     assert.equal((await call("GET", "/accounts", undefined, renewed.json.data.accessToken)).status, 200);
 });
 
-test("POST /auth/session: a copy that restarted the owner's move and signs that session out ends every token, so the evidence isn't lost", async () => {
-    const v = await api.user("auth-move-copy-logout");
-    const phone = await signIn(v);
-    const owner = await move(v.token);
-    assert.equal(owner.status, 200, owner.text);
-    const copy = await move(v.token);
-    assert.equal(copy.status, 200, copy.text);
-
-    assert.equal((await call("POST", "/auth/logout", { refreshToken: copy.json.data.refreshToken })).status, 200);
-    assert.ok(await cutoffOf(v), "tokensValidAfter was not stamped");
-    failed(await call("GET", "/accounts", undefined, v.token), 401, "unauthenticated", { message: SESSION_ENDED });
-    failed(await move(v.token), 401, "unauthenticated");
-    failed(await refresh(owner.json.data.refreshToken), 401, "unauthenticated");
-    failed(await call("GET", "/accounts", undefined, phone.accessToken), 401, "unauthenticated");
-    api.resetLimits();
-    assert.equal((await sessionsOf(v)).length, 1, "only the other phone's session is left");
-
-    // A session no move restarted signs out alone.
-    const w = await api.user("auth-move-logout-plain");
-    const plain = await move(w.token);
-    assert.equal((await call("POST", "/auth/logout", { refreshToken: plain.json.data.refreshToken })).status, 200);
-    assert.equal(await cutoffOf(w), null);
-    assert.equal((await call("GET", "/accounts", undefined, w.token)).status, 200);
-    api.resetLimits();
-});
-
 test("POST /auth/session: a copy restarting 21 times can't push the owner's token out; the owner's refresh is still a replay", async () => {
     const v = await api.user("auth-move-copy-flood");
     const owner = await move(v.token);

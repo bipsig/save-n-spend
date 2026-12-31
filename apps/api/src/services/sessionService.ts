@@ -151,15 +151,7 @@ export const rotateSession = async (refreshToken: string): Promise<RotateResult>
     return { ok: false, replayed: false };
 };
 
-/**
- * Ends the session this refresh token is the current token of, if any. A session a move
- * restarted holds the evidence that a 7-day token has a second holder (`restartedHashes`), and
- * deleting it would turn that replay into a plain 401, so its sign-out ends every token issued
- * so far, as the replay would have.
- */
+/** Ends the session this refresh token is the current token of, if any. */
 export const endSession = async (refreshToken: string): Promise<void> => {
-    const ended = await Session.findOneAndDelete({ tokenHash: hashToken(refreshToken) }, { projection: { userId: 1, restartedHashes: 1 } }).lean();
-    if (ended?.restartedHashes?.length) {
-        await User.updateOne({ _id: ended.userId }, { $set: { tokensValidAfter: new Date(Date.now() + 1), tokenKept: null } });
-    }
+    await Session.deleteOne({ tokenHash: hashToken(refreshToken) });
 };
