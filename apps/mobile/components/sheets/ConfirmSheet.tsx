@@ -79,9 +79,11 @@ const ConfirmSheet = forwardRef<BottomSheetModal, Props>((
   };
 
   return (
-    // No pinned footer, unlike the form sheets: nothing here scrolls, so a bar of its own
-    // would only add a divider and a band of dead space under two buttons.
-    <AppSheet ref={innerRef} onDismiss={reset}>
+    // No pinned footer, unlike the form sheets: at the usual sizes nothing here scrolls, so a
+    // bar of its own would only add a divider and a band of dead space under two buttons. It is
+    // scrollable all the same: at the largest text the body pushed both buttons below the
+    // screen with no way to reach them (found checking SNS-291 on an SE).
+    <AppSheet ref={innerRef} onDismiss={reset} scrollable>
       <View style={styles.identity}>
         <Icon
           name={icon}
