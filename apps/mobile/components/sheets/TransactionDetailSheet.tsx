@@ -215,7 +215,9 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
   }
 
   return (
-    <AppSheet ref={innerRef} onDismiss={() => setConfirmView(false)}>
+    // Scrollable: at the largest text the actions sat below the screen with no way to reach them.
+    // The key sends the confirm view back to the top when it swaps in.
+    <AppSheet ref={innerRef} onDismiss={() => setConfirmView(false)} scrollable scrollResetKey={confirmView ? "confirm" : "detail"}>
       {transaction && (
         !confirmView ? (
           // Entering only: an exiting animation keeps both views mounted, and the sheet
@@ -248,10 +250,6 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
                 size="xl"
                 weight="black"
                 color={isTransfer ? "ink" : amount < 0 ? "danger" : "success"}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.5}
-                maxFontSizeMultiplier={2}
               />
               {isTransfer ? (
                 <AppText size="xs" color="inkDim">
