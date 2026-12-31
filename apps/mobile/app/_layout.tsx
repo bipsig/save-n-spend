@@ -262,10 +262,14 @@ const RootLayout = () => {
                   contentStyle: { backgroundColor: colors.bg },
                 }}
                 // Each screen gets its own crash boundary, so a screen that throws is replaced
-                // in place and the stack keeps its history. "Go to Home" pops back to the tabs.
+                // in place and the stack keeps its history. "Go to Home" pops back to the tabs,
+                // then picks Home: the tabs come back on whichever tab was last open (gaps row 268).
                 screenLayout={({ children, navigation }) => (
                   <ScreenErrorBoundary onHome={() => {
-                    if (navigation.canGoBack()) (navigation as { popToTop?: () => void }).popToTop?.();
+                    if (navigation.canGoBack()) {
+                      (navigation as { popToTop?: () => void }).popToTop?.();
+                      router.navigate("/(tabs)");
+                    }
                     else router.replace("/(tabs)");
                   }}>
                     {children}
