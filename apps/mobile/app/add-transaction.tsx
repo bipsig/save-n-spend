@@ -72,6 +72,10 @@ const schema = z.object({
   category: z.string(),
   note: z.string(),
   location: z.string(),
+  // Editing a row saved with no category (a bill paid with none, restored data): leaving it
+  // without one is allowed, and the edit then doesn't send one (gaps row 335). New rows still
+  // need a pick.
+  storedWithoutCategory: z.boolean(),
 }).superRefine((data, ctx) => {
   // A transfer/invest moves money between accounts — it has no title or category.
   // Spends (income/expense) require both.
@@ -79,7 +83,7 @@ const schema = z.object({
     if (data.title.trim().length === 0) {
       ctx.addIssue({ code: "custom", path: ["title"], message: "Title is required" });
     }
-    if (data.category.length === 0) {
+    if (data.category.length === 0 && !data.storedWithoutCategory) {
       ctx.addIssue({ code: "custom", path: ["category"], message: "Select a category" });
     }
   }
@@ -152,7 +156,7 @@ const AddTransaction = () => {
   const categories = useCategories();
   const { control, handleSubmit, watch, setValue, reset, setError, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { title: "", amount: "", category: "", type: "expense", note: "", location: "" }
+    defaultValues: { title: "", amount: "", category: "", type: "expense", note: "", location: "", storedWithoutCategory: false }
   })
   const mountKeys = useIdempotencyKey();
   // A new entry starts blank (and dated now), so its key lives with this mount. An edit, or a
@@ -198,6 +202,8 @@ const AddTransaction = () => {
       category: transaction.category ?? "",
       note: transaction.note ?? "",
       location: transaction.location ?? "",
+      // Only the row itself: a repeat is a new row, so it asks for a category like any other.
+      storedWithoutCategory: isEdit && !transaction.category,
     });
     setOccurredAt(landOn);
     setAccountId(transaction.account ?? null);
@@ -267,6 +273,7 @@ const AddTransaction = () => {
       category: (p.category as string | undefined) ?? "",
       note: (p.note as string | undefined) ?? "",
       location: (p.location as string | undefined) ?? "",
+      storedWithoutCategory: false,
     });
     if (p.occurredAt) setOccurredAt(new Date(p.occurredAt as string));
     setAccountId((p.account as string | undefined) ?? null);
@@ -605,7 +612,7 @@ const AddTransaction = () => {
         // Account moves are deferred in edit; patch only the editable fields per type.
         const editPayload = data.type === "transfer"
           ? { amount: parseMoney(data.amount), occurredAt: occurredAt.toISOString(), ...extras }
-          : { title: data.title, amount: parseMoney(data.amount), category: data.category, occurredAt: occurredAt.toISOString(), ...extras, ...coverFields };
+          : { title: data.title, amount: parseMoney(data.amount), ...(data.category ? { category: data.category } : {}), occurredAt: occurredAt.toISOString(), ...extras, ...coverFields };
         const saved = await patch<{ updatedAt?: string } | null>(`/transactions/${id}`, editPayload, { idempotencyKey: idem.keyFor("PATCH", `/transactions/${id}`, editPayload) });
         edited = { path: `/transactions/${id}`, sent: editPayload, saved };
       }
