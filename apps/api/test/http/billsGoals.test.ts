@@ -266,11 +266,14 @@ test("a bill with no category: its payment is an uncategorised expense, and edit
     const payment = (list.items ?? list.docs).find((t: { title: string }) => t.title === "No category") as { _id: string; category: unknown; type: string };
     assert.equal(payment.type, "expense");
     assert.equal(payment.category ?? null, null);
-    // What the 2.9.1 edit screen sends for a row with no category: everything but a category.
+    // What a client that leaves the category alone sends. 2.9.1's edit screen always sends one
+    // (it makes you pick), so it isn't changed by this.
     const edited = await send("PATCH", `/transactions/${payment._id}`, { title: "No category, December", amount: 150_000, note: "" });
     assert.equal(edited.status, 200, JSON.stringify(edited.json));
     assert.equal(edited.json.data.amount, 150_000);
     assert.equal(edited.json.data.category ?? null, null);
+    // A null reads as an empty field, not as a category archived since.
+    failed(await send("PATCH", `/transactions/${payment._id}`, { category: null }), 400, "invalid_input", "Category can't be empty");
     const filed = await send("PATCH", `/transactions/${payment._id}`, { category: cat });
     assert.equal(filed.status, 200, JSON.stringify(filed.json));
     assert.equal(String(filed.json.data.category?._id ?? filed.json.data.category), cat);
