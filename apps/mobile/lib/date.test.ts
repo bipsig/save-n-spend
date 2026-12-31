@@ -121,3 +121,18 @@ test("isRangeKey accepts only the five keys", () => {
   for (const key of ["day", "week", "month", "year", "all"]) assert.equal(range.isRangeKey(key), true);
   for (const value of ["Day", "", "quarter", 1, null, undefined]) assert.equal(range.isRangeKey(value), false);
 });
+
+test("SNS-246: a zone that can't be read opens pickers on the phone's today, not 1970", () => {
+  const warn = mock.method(console, "warn", () => {});
+  session.user.prefs.timeZone = "Not/AZone";
+  const picked = date.startOfToday();
+  const now = new Date(NOW);
+  assert.deepEqual([picked.getFullYear(), picked.getMonth(), picked.getDate()], [now.getFullYear(), now.getMonth(), now.getDate()]);
+  assert.equal(warn.mock.callCount(), 1);
+  warn.mock.restore();
+});
+
+test("SNS-246: a readable zone still opens on the account's today", () => {
+  const picked = date.startOfToday();
+  assert.deepEqual([picked.getFullYear(), picked.getMonth() + 1, picked.getDate()], [2026, 11, 16]);
+});
