@@ -179,16 +179,20 @@ const ActivityScreen = () => {
   // Opened from a dashboard tile ("Income" / "Expenses"), which names the kind and the month
   // its figure was summed over. `focus` is a nonce: without it, tapping the same tile after
   // changing the filter here by hand would arrive with identical params and change nothing.
+  // Everything the link doesn't name goes back to its default, so "Expenses this month" never
+  // opens on a search or an account picked earlier (gaps row 75).
   const params = useLocalSearchParams<{ type?: string; range?: string; focus?: string }>();
   useEffect(() => {
-    if (params.type && TYPES.some((t) => t.key === params.type)) {
-      setActiveType(params.type as TypeKey);
-      setActiveCategory(null);
-    }
-    if (isRangeKey(params.range)) {
-      setRange(params.range);
-      setOffset(0);
-    }
+    const type = TYPES.find((t) => t.key === params.type)?.key;
+    const linkedRange = isRangeKey(params.range) ? params.range : undefined;
+    if (!type && !linkedRange) return;
+    setActiveType(type ?? "all");
+    setActiveCategory(null);
+    setActiveAccounts([]);
+    setQuery("");
+    setDebouncedQuery("");
+    setRange(linkedRange ?? "month");
+    setOffset(0);
   }, [params.type, params.range, params.focus]);
 
   // Specific sub-categories narrow further than the parent alone; picking none just
