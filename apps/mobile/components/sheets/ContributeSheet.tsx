@@ -128,6 +128,7 @@ const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }
   return (
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={() => { reset(); clearError(); }}
       footer={goal ? (
         <SheetFooter error={error}>

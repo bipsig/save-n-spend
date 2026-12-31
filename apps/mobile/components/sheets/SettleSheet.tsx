@@ -87,6 +87,7 @@ const SettleSheet = forwardRef<BottomSheetModal, Props>(({ tripId, member, onSav
     <>
       <AppSheet
         ref={innerRef}
+        scrollable
         onDismiss={resetForm}
         footer={member ? (
           <SheetFooter error={error}>

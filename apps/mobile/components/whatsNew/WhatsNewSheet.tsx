@@ -68,7 +68,7 @@ const WhatsNewSheet = ({ release, alsoNew, lastSeen, onDismiss }: Props) => {
     : null;
 
   return (
-    <AppSheet ref={ref} onDismiss={handleDismiss}>
+    <AppSheet ref={ref} scrollable onDismiss={handleDismiss}>
       <SheetHeader icon="sparkles" tint="violet" title={title} subtitle={release.headline} />
 
       {highlights.length > 0 && (

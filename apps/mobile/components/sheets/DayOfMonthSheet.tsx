@@ -54,7 +54,7 @@ const DayOfMonthSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick, ti
   };
 
   return (
-    <AppSheet ref={innerRef} onDismiss={reset}>
+    <AppSheet ref={innerRef} scrollable onDismiss={reset}>
       <SheetHeader icon="date" title={title} subtitle={subtitle} />
 
       <View style={styles.grid}>

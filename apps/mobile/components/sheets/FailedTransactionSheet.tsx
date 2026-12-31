@@ -30,7 +30,7 @@ const FailedTransactionSheet = forwardRef<BottomSheetModal, Props>((
   const [discarding, setDiscarding] = useState(false);
 
   return (
-    <AppSheet ref={innerRef} onDismiss={() => setDiscarding(false)}>
+    <AppSheet ref={innerRef} scrollable onDismiss={() => setDiscarding(false)}>
       <SheetHeader icon="cloudOff" tint="red" title="Couldn't sync" subtitle={error ?? "The server rejected this transaction."} />
 
       <View style={styles.actions}>

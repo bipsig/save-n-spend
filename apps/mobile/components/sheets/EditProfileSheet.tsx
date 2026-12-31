@@ -72,6 +72,7 @@ const EditProfileSheet = forwardRef<BottomSheetModal, { onSaved?: () => void }>(
   return (
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={() => {
         // A cancelled edit shouldn't be there next time — the saved name should.
         setValue("name", user?.name ?? "");

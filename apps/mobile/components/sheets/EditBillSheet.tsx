@@ -227,6 +227,7 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
     <>
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={() => { reset(defaults(bill, draft)); clearError(); }}
       footer={
         <SheetFooter error={error}>

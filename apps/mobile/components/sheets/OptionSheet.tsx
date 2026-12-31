@@ -65,7 +65,7 @@ const OptionSheet = forwardRef<BottomSheetModal, Props>((
   };
 
   return (
-    <AppSheet ref={innerRef} onDismiss={reset}>
+    <AppSheet ref={innerRef} scrollable onDismiss={reset}>
       <SheetHeader icon={icon} title={title} subtitle={subtitle} />
 
       <View style={styles.chips}>

@@ -108,7 +108,7 @@ const MarkPaidSheet = forwardRef<BottomSheetModal, Props>(({ bill, onChanged }, 
 
   return (
     <>
-    <AppSheet ref={innerRef} onDismiss={() => {
+    <AppSheet ref={innerRef} scrollable onDismiss={() => {
       // Back to the bill's own account — a "pay from" picked and then cancelled shouldn't stick.
       setAccountId(bill?.account ?? defaultAccount?._id ?? null);
       clearError();
