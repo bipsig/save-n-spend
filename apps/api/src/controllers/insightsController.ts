@@ -11,7 +11,7 @@ import { AppError } from "../utils/AppError";
 import { notFound } from "../utils/messages";
 import { rowsFor, tripRule } from "../services/tripEntries";
 import {
-    buildCategoryCompare, categoryBreakdown, getAccountBreakDown, getAverageSpend, getIncomeVsExpense, getTopCategory, getTrend, parsePeriod,
+    breakdownCategories, buildCategoryCompare, categoryBreakdown, getAccountBreakDown, getAverageSpend, getIncomeVsExpense, getTopCategory, getTrend, parsePeriod,
 } from "../services/insightsService";
 
 // GET /insights?period=week|month|year
@@ -29,24 +29,27 @@ export const getInsights = async (req: Request, res: Response): Promise<void> =>
 
     const { currentStartDate, currentEndDate, previousStartDate, previousEndDate } = parsePeriod(period, offset, zone);
 
-    const trend = await getTrend(currentStartDate, currentEndDate, period, zone, userId, { tripPart: true, rule });
-    // Not stopped early — that period is over. The client compares the two by bucket index,
-    // which is what makes a 28-day February line up against a 31-day January.
-    const previousTrend = await getTrend(previousStartDate, previousEndDate, period, zone, userId, { tripPart: true, rule });
-    const incomeVsExpense = await getIncomeVsExpense(currentStartDate, currentEndDate, period, zone, userId, rule);
-    const { slices: byCategory, uncategorised } = await categoryBreakdown(userId, currentStartDate, currentEndDate, rule);
-    const { slices: previousByCategory } = await categoryBreakdown(userId, previousStartDate, previousEndDate, rule);
-    const categoryCompare = buildCategoryCompare(byCategory, previousByCategory);
-    const byAccount = await getAccountBreakDown(currentStartDate, currentEndDate, userId, rule);
-    const averageCurrent = await getAverageSpend(currentStartDate, currentEndDate, zone, userId, rule);
-    const averagePrevious = await getAverageSpend(previousStartDate, previousEndDate, zone, userId, rule);
-    const topCategory = await getTopCategory(byCategory);
     const counted = { userId: new mongoose.Types.ObjectId(req.user!.userId), type: { $in: ["expense", "income"] }, occurredAt: { $gte: currentStartDate, $lt: currentEndDate } };
-    const txnCount = await Transaction.countDocuments(counted);
-    // One trip = one transaction: everyday rows plus the trips closed in the period.
-    const entryCount = rule.entries
-        ? (await Transaction.aggregate<{ n: number }>([...rowsFor(rule, counted), { $count: "n" }]))[0]?.n ?? 0
-        : undefined;
+    const categories = await breakdownCategories(userId);
+    const [trend, previousTrend, incomeVsExpense, { slices: byCategory, uncategorised }, { slices: previousByCategory }, byAccount, averageCurrent, averagePrevious, txnCount, entryCount] = await Promise.all([
+        getTrend(currentStartDate, currentEndDate, period, zone, userId, { tripPart: true, rule }),
+        // Not stopped early — that period is over. The client compares the two by bucket index,
+        // which is what makes a 28-day February line up against a 31-day January.
+        getTrend(previousStartDate, previousEndDate, period, zone, userId, { tripPart: true, rule }),
+        getIncomeVsExpense(currentStartDate, currentEndDate, period, zone, userId, rule),
+        categoryBreakdown(userId, currentStartDate, currentEndDate, rule, categories),
+        categoryBreakdown(userId, previousStartDate, previousEndDate, rule, categories),
+        getAccountBreakDown(currentStartDate, currentEndDate, userId, rule),
+        getAverageSpend(currentStartDate, currentEndDate, zone, userId, rule),
+        getAverageSpend(previousStartDate, previousEndDate, zone, userId, rule),
+        Transaction.countDocuments(counted),
+        // One trip = one transaction: everyday rows plus the trips closed in the period.
+        rule.entries
+            ? Transaction.aggregate<{ n: number }>([...rowsFor(rule, counted), { $count: "n" }]).then((rows) => rows[0]?.n ?? 0)
+            : undefined,
+    ]);
+    const categoryCompare = buildCategoryCompare(byCategory, previousByCategory);
+    const topCategory = getTopCategory(byCategory);
 
     reply.ok(res, { period, timeZone: zone, periodStart: currentStartDate, periodEnd: currentEndDate, trend, previousTrend, incomeVsExpense, byCategory, uncategorised, categoryCompare, byAccount, avgDailySpendCurrent: averageCurrent.all, avgDailySpendPrevious: averagePrevious.all, avgDailyEverydaySpendCurrent: averageCurrent.everyday, avgDailyEverydaySpendPrevious: averagePrevious.everyday, topCategory, txnCount, ...(entryCount !== undefined ? { entryCount } : {}) }, "Insights fetched");
 }

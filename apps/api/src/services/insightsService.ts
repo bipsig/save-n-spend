@@ -116,13 +116,20 @@ export type CategoryBreakdown = {
  * Archived categories are included in the name lookup on purpose: spend filed under one before
  * it was archived still needs something to be called.
  */
-export const categoryBreakdown = async (userId: string | mongoose.Types.ObjectId, startTime: Date, endTime: Date, rule?: TripRule): Promise<CategoryBreakdown> => {
+/** The user's categories, archived ones included, as the breakdown names and rolls them up. */
+export const breakdownCategories = (userId: string | mongoose.Types.ObjectId) =>
+    Category.find({ userId: new mongoose.Types.ObjectId(String(userId)) }).select("_id name parent").lean();
+
+/** `categories` is `breakdownCategories`, passed in when one request builds several breakdowns. */
+export const categoryBreakdown = async (
+    userId: string | mongoose.Types.ObjectId,
+    startTime: Date,
+    endTime: Date,
+    rule?: TripRule,
+    categories?: Awaited<ReturnType<typeof breakdownCategories>>,
+): Promise<CategoryBreakdown> => {
     const uid = new mongoose.Types.ObjectId(String(userId));
-    const categories = await Category.find({
-        userId: uid
-    })
-        .select("_id name parent")
-        .lean();
+    categories ??= await breakdownCategories(uid);
 
     const byId = new Map(categories.map((c) => [c._id.toString(), c]));
     const nameOf = (id: string) => byId.get(id)?.name ?? "Uncategorised";
