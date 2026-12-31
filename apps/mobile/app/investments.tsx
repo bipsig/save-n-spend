@@ -42,6 +42,16 @@ const returnStr = (pct: number | null) => (pct !== null ? formatPct(pct, { kind:
 
 const HoldingRow = ({ h, onPress }: { h: InvestmentHolding; onPress: () => void }) => {
   const pct = returnPct(h.invested, h.gain);
+  // From AX1 the value goes under the name, as beside it the name was squeezed out.
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const value = (
+    <View style={large ? undefined : styles.holdRight}>
+      <Money value={h.current} weight="bold" size="sm" align={large ? "left" : "right"} />
+      <AppText size="xs" weight="bold" color={gainColor(h.gain)}>
+        {[gainStr(h.gain), returnStr(pct)].filter(Boolean).join(" · ")}
+      </AppText>
+    </View>
+  );
   return (
     <PressableScale onPress={onPress} scaleTo={0.98}>
       <View style={styles.holdRow}>
@@ -63,13 +73,9 @@ const HoldingRow = ({ h, onPress }: { h: InvestmentHolding; onPress: () => void 
           {h.annualReturnStatus === "ok" && h.annualReturn !== null && (
             <AppText size="xs" weight="bold" color={gainColor(h.annualReturn)} numberOfLines={1}>{formatAnnual(h.annualReturn)}</AppText>
           )}
+          {large && value}
         </View>
-        <View style={styles.holdRight}>
-          <Money value={h.current} weight="bold" size="sm" align="right" />
-          <AppText size="xs" weight="bold" color={gainColor(h.gain)}>
-            {[gainStr(h.gain), returnStr(pct)].filter(Boolean).join(" · ")}
-          </AppText>
-        </View>
+        {!large && value}
       </View>
     </PressableScale>
   );
