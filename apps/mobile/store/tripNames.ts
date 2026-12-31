@@ -17,6 +17,8 @@ interface TripNameState {
 // and Review) that carry only a tripId. Loaded on first use rather than at sign-in — most
 // sessions never show a trip row.
 let inFlight: Promise<void> | null = null;
+/** Ids missing from a loaded list that were asked for again this session. */
+const asked = new Set<string>();
 
 export const useTripNameStore = create<TripNameState>((set) => ({
   byId: {},
@@ -38,6 +40,7 @@ export const useTripNameStore = create<TripNameState>((set) => ({
   // A load still on its way for the previous session is not joined by the next one.
   reset: () => {
     inFlight = null;
+    asked.clear();
     set({ byId: {}, loaded: false });
   },
 }));
@@ -46,8 +49,13 @@ export const useTripNameStore = create<TripNameState>((set) => ({
 export const useTripName = (id: string | null | undefined): TripName | null => {
   const trip = useTripNameStore((s) => (id ? s.byId[id] : undefined));
   const loaded = useTripNameStore((s) => s.loaded);
+  const known = !!trip;
   useEffect(() => {
-    if (id && !loaded) void useTripNameStore.getState().load().catch(() => {});
-  }, [id, loaded]);
+    if (!id || known) return;
+    // A trip made since the list loaded (on another phone) is asked for once, not on every render.
+    if (loaded && asked.has(id)) return;
+    if (loaded) asked.add(id);
+    void useTripNameStore.getState().load().catch(() => {});
+  }, [id, loaded, known]);
   return trip ?? null;
 };
