@@ -7,7 +7,7 @@ import PressableScale from "./PressableScale";
 import KeyboardDoneBar from "./KeyboardDoneBar";
 import { haptics } from "@/lib/haptics";
 import { useKeyboardDoneId } from "@/lib/keyboardDone";
-import { colors, fontSize, spacing } from "@/theme";
+import { colors, fontSize, radius, spacing } from "@/theme";
 
 type Props = {
   value: string;
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   field: {
     position: "relative",
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: radius.field,
     backgroundColor: "rgba(255,255,255,0.07)",
   },
   ghostLayer: {

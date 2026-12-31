@@ -7,7 +7,7 @@ import PressableScale from "./PressableScale";
 import type { IconName } from "@/lib/icons";
 import type { ColorToken } from "@/theme";
 import type { ChipTint } from "@/theme/gradients";
-import { colors } from "@/theme";
+import { colors, radius } from "@/theme";
 
 type Props = {
   /** The caps line over the value. Omit for the value-only form (an account, a toggle). */
@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 13,
     paddingHorizontal: 16,
-    borderRadius: 16,
+    borderRadius: radius.field,
     backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.fieldBorder,
