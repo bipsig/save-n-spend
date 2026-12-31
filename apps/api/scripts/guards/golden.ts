@@ -10,8 +10,9 @@
  * Recording starts its own dev API (refuses any other database), looks the user up read-only,
  * and signs in through POST /auth/login with the password in GOLDEN_PASSWORD (asked for, unechoed,
  * when it isn't set), so the token carries a session as every token must (gaps rows 255, 321). It
- * signs out at the end. Apart from the sign-in and sign-out, only GETs are sent. GET /highlights is skipped for the real-data user, because it saves new highlights to
- * that user's history; throwaway users get it. The API still writes its own request log line
+ * signs out at the end. Apart from the sign-in and sign-out, only GETs are sent. GET /highlights
+ * is skipped for the real-data user, because it saves new highlights to that user's history;
+ * throwaway users get it. The API still writes its own request log line
  * (RequestLog, kept a week) for each request, as it does for any app request.
  */
 import fs from "fs";
