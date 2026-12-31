@@ -706,12 +706,10 @@ const AddTransaction = () => {
     );
   }
 
-  return (
-    // A native modal route hosts its own portal — without this, gorhom sheets render
-    // behind the modal and read as unclickable.
-    <BottomSheetModalProvider>
-    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} states={strip}>
-      <View style={styles.body}>
+  // The type and the amount. At the largest text they scroll with the middle of the form, so
+  // only the keypad and the save button stay pinned (gaps row 315).
+  const top = (
+    <>
         {/* Type — Expense / Income / Transfer. Immutable in edit mode. */}
         <View pointerEvents={isEdit ? "none" : "auto"} style={isEdit ? styles.segRowLocked : undefined}>
           <SegmentedControl segments={TYPE_SEGMENTS} value={type} onChange={switchType} accessibilityLabel="Type" />
@@ -739,6 +737,16 @@ const AddTransaction = () => {
             </AppText>
           )}
         </View>
+    </>
+  );
+
+  return (
+    // A native modal route hosts its own portal — without this, gorhom sheets render
+    // behind the modal and read as unclickable.
+    <BottomSheetModalProvider>
+    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} states={strip}>
+      <View style={styles.body}>
+        {!large && top}
 
         {/* Scrollable middle — title, category, account, date, note */}
         <ScrollView
@@ -754,6 +762,7 @@ const AddTransaction = () => {
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
+          {large && top}
           {/* Switching type rebuilds this list — a transfer has no title or category, and
               gains a destination. The fades keep that from reading as a glitch. */}
           {!isMoveType && (

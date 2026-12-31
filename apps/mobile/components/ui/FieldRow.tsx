@@ -58,7 +58,8 @@ const FieldRow = ({ label, value, placeholder, valueText, icon, chip, onPress, c
         <Icon name={icon} size={18} color="inkDim" />
       ) : null}
       <View style={styles.text}>
-        {label ? <Caps>{label}</Caps> : null}
+        {/* Held at 2x: uncapped, "Category" broke inside the word beside its chip. */}
+        {label ? <Caps maxFontSizeMultiplier={2}>{label}</Caps> : null}
         {shown}
       </View>
       {arrow !== "none" && <Icon name={arrow === "down" ? "chevronDown" : "chevronRight"} size={20} color="inkDim" />}
