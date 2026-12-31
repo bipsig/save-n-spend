@@ -21,8 +21,9 @@ export interface ITransaction extends Document {
     splitGroupId?: mongoose.Types.ObjectId | null;
     /** On every transaction a trip created or settled. Balances count them like any row. Totals
      *  read with `trips=entries` (the app's, services/tripEntries) count a closed trip as one
-     *  Trips expense on its close day and none of its own rows; budgets and recurring leave
-     *  them out. */
+     *  Trips expense on its close day and none of its own rows. Budgets, recurring, title
+     *  suggestions and the per-category reads (Insights' breakdown, a category's detail,
+     *  highlights' pace and spikes) leave them out. */
     tripId?: mongoose.Types.ObjectId | null;
     /** On the transactions a trip expense generated — they're edited through the trip. */
     tripExpenseId?: mongoose.Types.ObjectId | null;

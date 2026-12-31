@@ -48,9 +48,9 @@ const logHighlights = async (userId: string, highlights: Highlight[]): Promise<v
 // GET /highlights — the deterministic assistant (docs/insights-engine.md).
 //
 // Its one write is its own history (logHighlights above, HighlightLog): never a balance or
-// anything the user entered, so no answer it gives can move money. Review's timeline reads that
-// history (reviewTimelineService), so turned off, Review loses its highlight moments; nothing
-// else calls this path.
+// anything the user entered, so no answer it gives can move money. That history is read by
+// GET /highlights/history (getHighlightHistory below) and by Review's timeline
+// (reviewTimelineService), so turned off, both stop gaining entries; nothing else calls this path.
 
 /** The rules divide by history, and a brand-new account has none — a comparison
  *  against two weeks of data is noise dressed up as insight. Under these floors the
