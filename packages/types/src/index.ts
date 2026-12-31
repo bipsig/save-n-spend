@@ -633,6 +633,8 @@ export interface NotificationLink {
   // the server never writes this value; see rescheduleLocalNotifications.
   screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments' | 'transaction' | 'feedback' | 'triage'
   id?: string
+  /** "2026-09": the month a budget alert is about, which can be before the month it was sent. */
+  month?: string
 }
 
 export interface INotification {
