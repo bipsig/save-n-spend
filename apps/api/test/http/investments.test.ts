@@ -161,7 +161,7 @@ test("seeded portfolio: hub, trend, report and history, by hand and against the 
     const ats = report.ledger.map((e: { at: string }) => e.at);
     assert.deepEqual(ats, [...ats].sort());
     const of = (id: string) => report.ledger.filter((e: { holdingId: string }) => e.holdingId === id).map((e: Record<string, unknown>) => [e.kind, e.amount, e.valueAfter]);
-    assert.deepEqual(of(icici), [["in", 20_00_000, 1_30_00_000], ["update", 5_00_000, 1_35_00_000], ["out", -10_00_000, 1_25_00_000], ["added", 1_25_00_000, 1_25_00_000], ["update", -2_00_000, 1_23_00_000]]);
+    assert.deepEqual(of(icici), [["added", 1_10_00_000, 1_10_00_000], ["in", 20_00_000, 1_30_00_000], ["update", 5_00_000, 1_35_00_000], ["out", -10_00_000, 1_25_00_000], ["update", -2_00_000, 1_23_00_000]]);
     assert.deepEqual(of(ppf), [["added", 50_00_000, 50_00_000], ["in", 1_00_000, 51_00_000], ["update", 4_00_000, 55_00_000]]);
     assert.deepEqual(of(gold), [["added", 20_00_000, 20_00_000]]);
 
