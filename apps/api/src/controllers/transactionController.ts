@@ -13,6 +13,7 @@ import Transaction, { type ITransaction } from "../models/Transaction";
 import { applyEffects, changes, editedFields, requireLiveAccounts, resplit } from "../services/transactionService";
 import { requireCategory } from "../services/ownership";
 import { afterExpenseCommitted } from "../services/budgetAlertService";
+import { unpayBill } from "../services/billUnpay";
 import * as reply from "../utils/response";
 import { picksTrips, resolveTransactionFilter, summaryTotals, TRIPS_CATEGORY, type SummaryGroup, type TransactionFilters } from "../services/transactionFilter";
 import { entryStages } from "../services/tripEntries";
@@ -494,6 +495,7 @@ export const bulkConvertToInvestment = async (req: Request, res: Response): Prom
 export const deleteTransaction = async (req: Request, res: Response) : Promise<void> => {
     const { params: { id }, query: { withRefund } } = req.valid as Valid<typeof deleteTransactionRequest>;
     const userId = req.user!.userId;
+    const zone = await resolveZone(req);
 
     await inTransaction(async (session) => {
         const row = await Transaction.findOne({ _id: id, userId }).session(session);
@@ -517,6 +519,8 @@ export const deleteTransaction = async (req: Request, res: Response) : Promise<v
             const gone = await Transaction.findOneAndDelete({ _id: rowId, userId }, { session });
             if (!gone) continue;
             await applyEffects(gone, "revert", session);
+            // A bill's payment: the bill reads as if that Pay never happened (gaps row 336).
+            await unpayBill(userId, gone, zone, session);
             deleted += 1;
         }
         if (deleted === 0) throw missing();

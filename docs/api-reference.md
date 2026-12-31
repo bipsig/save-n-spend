@@ -1085,6 +1085,7 @@ transaction. **Response** — `200`, message `Transaction deleted`, `data: null`
 | Has a `tripExpenseId` | `409` `conflict`, `This is part of a trip expense. Change it from the trip`. |
 | A returned purchase (2.9.0) | Its refund stays, with `refundOf` cleared, unless the query has `withRefund=1`, which deletes the refund in the same transaction. `withRefund` is `0` or `1`; anything else is `400`. |
 | A refund (2.9.0) | Deletes the refund; the purchase keeps `returnedOn` and loses `refundId`. |
+| A bill's payment (Pay tagged it with `billId`) | The bill reads as if that Pay never happened (gaps row 336): a one-off with no payment left is `pending` again; a recurring bill whose latest settled occurrence this paid, with nothing moving it since, is due on that occurrence again; `lastPaidAt` becomes the latest payment left, or `null`. Deleting an older payment leaves the due day. A row naming a bill that is gone or isn't the user's changes no bill. |
 
 Deleting an adjustment reverts the correction it made.
 
