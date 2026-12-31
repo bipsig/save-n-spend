@@ -555,8 +555,8 @@ hides the sections: a ledger is always the contents.
 - Days and months are read in the user's zone (`appZone()`), not the device's.
 - The builder returns `{ shared: false, count: 0 }` when there is nothing to export, and
   the sheet says so rather than sharing an empty file.
-- The CTA is disabled and relabelled **Needs a connection** while offline.
-- On success the sheet dismisses and a toast says what was exported and as what.
+- While offline the CTA keeps its label ("Export PDF"), is disabled, and shows "Needs a connection" under it, like every other gated button.
+- On success the sheet dismisses and a toast says the file is ready to share, and as what ("12 transactions ready to share as CSV"). It never says "exported": the share sheet resolves the same way when it is cancelled.
 
 ### Add a fourth report
 

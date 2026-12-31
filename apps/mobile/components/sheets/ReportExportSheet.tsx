@@ -13,6 +13,7 @@ import { haptics } from "@/lib/haptics";
 import { errorText } from "@/lib/apiError";
 import { toast } from "@/store/toast";
 import { useConnectivity } from "@/store/connectivity";
+import { onlineGate } from "@/lib/onlineGate";
 import { spacing } from "@/theme";
 import type { ColorToken } from "@/theme";
 
@@ -97,8 +98,11 @@ const ReportExportSheet = forwardRef<ExportSheetHandle, Props>(({ descriptor, fo
     dismiss: () => innerRef.current?.dismiss(),
   }));
 
-  const stop = offline ? "Needs a connection" : blocked;
-  const label = stop ?? (busy ? "Preparing…" : `Export ${format.toUpperCase()}`);
+  // Offline the button keeps saying what it does, with the gate's hint under it (gaps row 203).
+  const gate = onlineGate(offline, `Export ${format.toUpperCase()}`);
+  const stop = !gate.allowed || !!blocked;
+  const label = blocked ?? (busy ? "Preparing…" : gate.label);
+  const icon = gate.icon ?? (stop || busy ? undefined : "download");
   const unavailable = (["csv", "pdf"] as ExportFormat[]).filter((f) => !descriptor.formats.includes(f));
 
   return (
@@ -110,7 +114,7 @@ const ReportExportSheet = forwardRef<ExportSheetHandle, Props>(({ descriptor, fo
         <View style={styles.footer}>
           {!stop && note && <AppText size="xs" color="inkDim" style={styles.center}>{note}</AppText>}
           {message && <AppText size="sm" color={message.tone} style={styles.center}>{message.text}</AppText>}
-          <Button label={label} icon={stop || busy ? undefined : "download"} loading={busy || loading} disabled={!!stop} onPress={run} />
+          <Button label={label} icon={icon} hint={gate.hint} loading={busy || loading} disabled={stop} onPress={run} />
         </View>
       }
     >
