@@ -12,11 +12,14 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import SectionHeader from '@/components/ui/SectionHeader'
-import type { MeReply, NutrientKey } from '@snack-n-sweat/types'
+import SegmentedControl from '@/components/ui/SegmentedControl'
+import type { MeReply, NutrientKey, TargetKind } from '@snack-n-sweat/types'
 import { messageOf } from '@/lib/api/error'
 import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { NUTRIENT, SECTIONS } from '@/lib/nutrients/list'
-import { amountText, parseTarget, targetsOf, targetText, withTarget } from '@/lib/nutrients/targets'
+import {
+  amountText, KIND_WORD, kindLine, kindOf, parseTarget, serverHasKinds, TARGETS_INTRO, targetLabel, targetsOf, targetText, withKind, withTarget,
+} from '@/lib/nutrients/targets'
 import { stacks } from '@/lib/nutrients/view'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { saveNutrientTargets } from '@/lib/saveNutrientTargets'
@@ -37,9 +40,14 @@ export default function NutrientTargets() {
   const paused = useConnectivity((s) => s.paused)
   const stacked = stacks(useWindowDimensions().fontScale)
   const saved = useSession((s) => s.user?.nutrientTargets)
+  const savedKinds = useSession((s) => s.user?.nutrientTargetKinds)
   const { data, fromCache } = useApiQuery<MeReply>('/me')
   const targets = targetsOf(data?.user.nutrientTargets ?? saved)
+  // SNW-113 4.5: the Reach | Limit control only for a server whose /me carries kinds.
+  const kinds = (data ? data.user.nutrientTargetKinds : savedKinds) ?? {}
+  const hasKinds = data ? serverHasKinds(data.user) : savedKinds !== undefined
   const [editing, setEditing] = useState<NutrientKey | null>(null)
+  const [kind, setKind] = useState<TargetKind>('reach')
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -49,6 +57,7 @@ export default function NutrientTargets() {
     if (paused) return
     const v = targets[key]
     setText(v === undefined ? '' : amountText(v))
+    setKind(kindOf(key, kinds))
     setError(null)
     setEditing(key)
   }
@@ -58,7 +67,7 @@ export default function NutrientTargets() {
     setBusy(true)
     setError(null)
     try {
-      await saveNutrientTargets(withTarget(targets, editing, value))
+      await saveNutrientTargets(withTarget(targets, editing, value), withKind(kinds, editing, value === null ? null : kind), hasKinds)
       toast.success(value === null ? `${NUTRIENT[editing].name} target removed` : 'Target saved')
       setEditing(null)
     }
@@ -82,11 +91,12 @@ export default function NutrientTargets() {
   const parsed = key ? parseTarget(text, key) : null
   const current = key ? targets[key] : undefined
   const problem = parsed && !parsed.ok ? parsed.problem : error
-  const unchanged = !!parsed?.ok && (parsed.value ?? undefined) === current
+  // Flipping the kind alone is a change worth saving.
+  const unchanged = !!parsed?.ok && (parsed.value ?? undefined) === current && (!hasKinds || !key || kind === kindOf(key, kinds))
 
   return (
     <ScreenScaffold title="Nutrient targets" back strip={<StatusStrip fromCache={fromCache} />}>
-      <AppText size="sm" color="inkDim">Set a daily number for any nutrient you want to follow. Snack n Sweat doesn't suggest amounts.</AppText>
+      <AppText size="sm" color="inkDim">{hasKinds ? TARGETS_INTRO : "Set a daily number for any nutrient you want to follow. Snack n Sweat doesn't suggest amounts."}</AppText>
       {SECTIONS.map((section) => (
         <View key={section.title} style={styles.section}>
           <SectionHeader label={section.title} />
@@ -101,10 +111,11 @@ export default function NutrientTargets() {
                   name={NUTRIENT[k].name}
                   value={value}
                   dim={!set}
+                  note={set && hasKinds ? KIND_WORD[kindOf(k, kinds)] : null}
                   stacked={stacked}
                   onPress={paused ? undefined : () => open(k)}
                   hint={masked && set ? 'Shows the figures for a moment' : 'Opens the target'}
-                  accessibilityLabel={`${NUTRIENT[k].name} target, ${!set ? 'no target' : masked ? HIDDEN_LABEL : `${amountText(targets[k] as number)} ${UNIT_WORD[NUTRIENT[k].unit]} a day`}`}
+                  accessibilityLabel={hasKinds ? targetLabel(targets, kinds, k, masked) : `${NUTRIENT[k].name} target, ${!set ? 'no target' : masked ? HIDDEN_LABEL : `${amountText(targets[k] as number)} ${UNIT_WORD[NUTRIENT[k].unit]} a day`}`}
                 />
               )
             })}
@@ -141,7 +152,16 @@ export default function NutrientTargets() {
               InputComponent={BottomSheetTextInput}
               size="lg"
             />
-            {!problem && <AppText size="xs" color="inkDim">Snack n Sweat doesn't suggest amounts. Today shows how far you are from it, in {UNIT_WORD[info.unit]}.</AppText>}
+            {hasKinds && (
+              <SegmentedControl
+                segments={[{ key: 'reach', label: KIND_WORD.reach }, { key: 'limit', label: KIND_WORD.limit }]}
+                value={kind}
+                onChange={setKind}
+                accessibilityLabel="Kind of target"
+                maxFontSizeMultiplier={2}
+              />
+            )}
+            {!problem && <AppText size="xs" color="inkDim">{hasKinds ? kindLine(kind) : `Snack n Sweat doesn't suggest amounts. Today shows how far you are from it, in ${UNIT_WORD[info.unit]}.`}</AppText>}
           </View>
         )}
       </AppSheet>

@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native'
 import { AppText } from '@/components/ui/AppText'
+import Caps from '@/components/ui/Caps'
 import Icon from '@/components/ui/Icon'
 import PressableScale from '@/components/ui/PressableScale'
 import { colors, spacing } from '@/theme'
@@ -22,16 +23,25 @@ type Props = {
   hint?: string
   /** The value in the dim ink: "No target". */
   dim?: boolean
+  /** A small caption under the value: a target's kind, "Reach" (SNW-113). */
+  note?: string | null
 }
 
 // One nutrient in a list: name and figure, a neutral bar when there's a target, a line under.
 // The bar keeps one colour under and over the target: no colour means good or bad (design 1).
-export default function NutrientRow({ name, value, sub, bar, stacked, first = false, accessibilityLabel, onPress, hint = 'Shows the items it came from', dim = false }: Props) {
+export default function NutrientRow({ name, value, sub, bar, stacked, first = false, accessibilityLabel, onPress, hint = 'Shows the items it came from', dim = false, note = null }: Props) {
   const body = (
     <>
       <View style={[styles.line, stacked && styles.stacked]}>
         <AppText size="sm" weight="bold" style={!stacked && styles.name}>{name}</AppText>
-        <AppText size="sm" weight={dim ? 'semibold' : 'black'} color={dim ? 'inkDim' : undefined} style={!stacked && styles.value}>{value}</AppText>
+        {note ? (
+          <View style={[!stacked && styles.value, !stacked && styles.noted]}>
+            <AppText size="sm" weight={dim ? 'semibold' : 'black'} color={dim ? 'inkDim' : undefined} style={!stacked && styles.right}>{value}</AppText>
+            <Caps size="sm" color="inkDim" style={!stacked && styles.right}>{note}</Caps>
+          </View>
+        ) : (
+          <AppText size="sm" weight={dim ? 'semibold' : 'black'} color={dim ? 'inkDim' : undefined} style={!stacked && styles.value}>{value}</AppText>
+        )}
         {!!onPress && !stacked && <Icon name="chevronRight" size={16} color="inkDim" />}
       </View>
       {bar !== undefined && bar !== null && (
@@ -59,6 +69,8 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
   name: { flex: 1 },
   value: { flexShrink: 1, textAlign: 'right' },
+  noted: { alignItems: 'flex-end' },
+  right: { textAlign: 'right' },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
 })

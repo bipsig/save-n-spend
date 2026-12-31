@@ -1,9 +1,9 @@
 // Nutrient targets and own figures' nutrients (SNW-67 design 6, 7.1) as the screens type and
 // read them. Pure, so it's tested. A blank stays blank: an empty field is no target and no
 // figure, never 0. No suggested value anywhere; the bounds the server keeps only catch typos.
-import type { NutrientInfo, NutrientKey, Nutrients, OwnNutrientKey, OwnNutrients } from '@snack-n-sweat/types'
-import { nutrientAmount } from '@/lib/format/health'
-import { midName, NUTRIENT, NUTRIENT_KEYS } from './list'
+import type { NutrientInfo, NutrientKey, Nutrients, NutrientTargetsBody, OwnNutrientKey, OwnNutrients, TargetKind, TargetKinds } from '@snack-n-sweat/types'
+import { HIDDEN_LABEL, nutrientAmount, nutrientSpoken } from '@/lib/format/health'
+import { DEFAULT_KIND, midName, NUTRIENT, NUTRIENT_KEYS } from './list'
 
 /** The nutrients an own figure can carry, as on a pack label (snw-api's OWN_NUTRIENT_KEYS). */
 export const OWN_KEYS: readonly OwnNutrientKey[] = ['prot', 'carb', 'fat', 'fib', 'sug', 'sat', 'na', 'chol']
@@ -58,6 +58,54 @@ export const withTarget = (targets: Nutrients, key: NutrientKey, value: number |
   else next[key] = value
   return next
 }
+
+// ── Reach and Limit (SNW-113) ──────────────────────────────────────────────
+
+/** A target's kind: the one the server sent, else the nutrient's default. Pass the reply's map,
+ *  or the session's when the reply has none (a saved copy from before the update). */
+export const kindOf = (key: NutrientKey, kinds?: TargetKinds | null): TargetKind => kinds?.[key] ?? DEFAULT_KIND[key]
+
+/** Whether this server keeps kinds: its /me carried the field, even `{}`. Only then does the
+ *  sheet show the control and send the second body, which an older server refuses. */
+export const serverHasKinds = (user: { nutrientTargetKinds?: TargetKinds } | null | undefined): boolean => user?.nutrientTargetKinds !== undefined
+
+/** The kinds with one changed, or dropped with its target (null). */
+export const withKind = (kinds: TargetKinds, key: NutrientKey, kind: TargetKind | null): TargetKinds => {
+  const next: TargetKinds = { ...kinds }
+  if (kind === null) delete next[key]
+  else next[key] = kind
+  return next
+}
+
+/** PUT /nutrient-targets' body: `{ targets, kinds }` to a server that keeps kinds, with a kind
+ *  only for a target that has a number; the plain map otherwise. */
+export const targetsBody = (targets: Nutrients, kinds: TargetKinds, hasKinds: boolean): NutrientTargetsBody =>
+  hasKinds ? { targets, kinds: Object.fromEntries(setKeys(targets).map((k) => [k, kindOf(k, kinds)])) as TargetKinds } : targets
+
+export const KIND_WORD: Record<TargetKind, string> = { reach: 'Reach', limit: 'Limit' }
+
+export const TARGETS_INTRO = "Set a daily number for any nutrient you want to follow, and whether it's an amount to reach or a limit. Snack n Sweat doesn't suggest amounts."
+
+/** The line under the sheet's Reach | Limit control. */
+export const kindLine = (kind: TargetKind): string =>
+  kind === 'reach' ? "Today shows how much is left to reach it. Snack n Sweat doesn't suggest amounts." : "Today shows how much is left before it. Snack n Sweat doesn't suggest amounts."
+
+/** VoiceOver's end for a kind: "to reach", "limit". */
+const kindSpoken = (kind: TargetKind): string => (kind === 'reach' ? 'to reach' : 'limit')
+
+/** A target row's VoiceOver: "Protein target, 60 grams a day, to reach"; masked the number hides, the kind stays. */
+export const targetLabel = (targets: Nutrients, kinds: TargetKinds | null | undefined, key: NutrientKey, masked: boolean): string => {
+  const v = targets[key]
+  const name = `${NUTRIENT[key].name} target`
+  if (v === undefined) return `${name}, no target`
+  return `${name}, ${masked ? HIDDEN_LABEL : `${nutrientSpoken(v, NUTRIENT[key], false)} a day`}, ${kindSpoken(kindOf(key, kinds))}`
+}
+
+/** The nutrient page's "Your target" tile: "a day · reach". */
+export const tileSub = (kind: TargetKind): string => `a day · ${kind}`
+
+export const tileLabel = (key: NutrientKey, target: number, kind: TargetKind, masked: boolean): string =>
+  `Your target, ${masked ? HIDDEN_LABEL : `${nutrientSpoken(target, NUTRIENT[key], false)} a day`}, ${kindSpoken(kind)}`
 
 /** A stored map with only its numbers: a user from a server before targets has none. */
 export const targetsOf = (targets: Nutrients | null | undefined): Nutrients =>
