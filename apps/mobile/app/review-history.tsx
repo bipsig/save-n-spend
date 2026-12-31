@@ -6,13 +6,12 @@ import Caps from "@/components/ui/Caps";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import { AppText } from "@/components/ui/AppText";
-import { listReviewMonths, listReviewWeeks, type ReviewHistoryRow } from "@/lib/reviews";
+import { listReviewMonths, listReviewWeeks, useHistoryStart, type ReviewHistoryRow } from "@/lib/reviews";
 import { screenTitles } from "@/data/menu";
 import { spacing, colors } from "@/theme";
 
-// Nothing is fetched here — every row is an enumerable calendar date (see
-// listReviewMonths/listReviewWeeks), and the review behind it is computed fresh the
-// moment it's opened.
+// Every row is an enumerable calendar date (see listReviewMonths/listReviewWeeks), back to the
+// account's first period, and the review behind it is computed fresh the moment it's opened.
 const Row = ({ row, first }: { row: ReviewHistoryRow; first?: boolean }) => (
   <PressableScale
     onPress={() => router.push({ pathname: "/review", params: { period: row.period, offset: String(row.offset) } })}
@@ -30,13 +29,15 @@ const Row = ({ row, first }: { row: ReviewHistoryRow; first?: boolean }) => (
 );
 
 const ReviewHistoryScreen = () => {
-  const months = listReviewMonths();
-  const weeks = listReviewWeeks();
+  const firstDay = useHistoryStart();
+  const months = listReviewMonths(firstDay);
+  const weeks = listReviewWeeks(firstDay);
 
   return (
     <ScreenScaffold title={screenTitles.reviews} back>
       <Caps header style={styles.groupLabel}>Months</Caps>
       <Card padded={false} style={styles.group}>
+        {months.length === 0 && <AppText size="sm" color="inkDim" style={styles.empty}>Your first month shows here once it's over.</AppText>}
         {months.map((row, i) => (
           <Row key={`${row.period}-${row.offset}`} row={row} first={i === 0} />
         ))}
@@ -44,6 +45,7 @@ const ReviewHistoryScreen = () => {
 
       <Caps header style={styles.groupLabel}>Weeks</Caps>
       <Card padded={false} style={styles.group}>
+        {weeks.length === 0 && <AppText size="sm" color="inkDim" style={styles.empty}>Your first week shows here once it's over.</AppText>}
         {weeks.map((row, i) => (
           <Row key={`${row.period}-${row.offset}`} row={row} first={i === 0} />
         ))}
@@ -53,6 +55,10 @@ const ReviewHistoryScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  empty: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
   groupLabel: {
     paddingHorizontal: 2,
     marginTop: spacing.xs,

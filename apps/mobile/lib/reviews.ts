@@ -1,6 +1,8 @@
-import type { ReviewPayload, ReviewPeriod } from "@save-n-spend/types";
+import type { ITransaction, Paginated, ReviewPayload, ReviewPeriod } from "@save-n-spend/types";
 import { rangeBounds, rangeNavLabel } from "@/lib/dateRange";
 import { useApiQuery } from "@/lib/query/useApiQuery";
+import { dayKey, useAppZone } from "@/lib/zone";
+import { useSession } from "@/store/session";
 
 // GET /reviews?period=&offset= — computed on demand, same shape as useHealthScore/
 // useDashboardSummary. `offset` must be -1 or older (a review is a CLOSED period; the
@@ -24,16 +26,37 @@ export type ReviewHistoryRow = { period: ReviewPeriod; offset: number; label: st
 
 const HISTORY_LENGTH = 12;
 
-/** Enumerable calendar dates, not a paginated list — there's nothing to fetch here, a
- *  review for any of these is computed fresh the moment it's opened. */
-export const listReviewMonths = (): ReviewHistoryRow[] =>
-  Array.from({ length: HISTORY_LENGTH }, (_, i) => {
-    const offset = -(i + 1);
-    return { period: "month", offset, label: rangeNavLabel("month", offset) };
-  });
+/** Enumerable calendar dates, not a paginated list — a review for any of these is computed
+ *  fresh the moment it's opened. Newest first, from the period that just closed back to the
+ *  one `firstDay` (`YYYY-MM-DD`) falls in, so a new account lists no empty periods (gaps row
+ *  285); at most 12. Null `firstDay` (not known yet) lists all 12. */
+const listReviews = (period: ReviewPeriod, firstDay: string | null): ReviewHistoryRow[] => {
+  const rows: ReviewHistoryRow[] = [];
+  for (let offset = -1; rows.length < HISTORY_LENGTH; offset--) {
+    const end = rangeBounds(period, offset).endDate;
+    if (firstDay && end && end < firstDay) break;
+    rows.push({ period, offset, label: rangeNavLabel(period, offset) });
+  }
+  return rows;
+};
 
-export const listReviewWeeks = (): ReviewHistoryRow[] =>
-  Array.from({ length: HISTORY_LENGTH }, (_, i) => {
-    const offset = -(i + 1);
-    return { period: "week", offset, label: rangeNavLabel("week", offset) };
-  });
+export const listReviewMonths = (firstDay: string | null = null): ReviewHistoryRow[] => listReviews("month", firstDay);
+
+export const listReviewWeeks = (firstDay: string | null = null): ReviewHistoryRow[] => listReviews("week", firstDay);
+
+/** The account's first day, `YYYY-MM-DD` in its zone: the day it was made, or its oldest
+ *  transaction when that is earlier (a restored backup, an entry dated back), as investment
+ *  history starts at a holding's earliest record. Null until both are known. */
+export const useHistoryStart = (): string | null => {
+  const createdAt = useSession((s) => s.user?.createdAt ?? null);
+  const zone = useAppZone();
+  // The list is newest first: with one row a page, the last page is the oldest transaction.
+  const head = useApiQuery<Paginated<ITransaction>>("/transactions?limit=1");
+  const total = head.data?.total ?? 0;
+  const tail = useApiQuery<Paginated<ITransaction>>(total > 1 ? `/transactions?limit=1&page=${total}` : null);
+  if (!head.data) return null;
+  const oldest = total === 0 ? null : total === 1 ? head.data.items[0] : tail.data?.items[0];
+  if (total > 1 && !oldest) return null;
+  const days = [createdAt, oldest?.occurredAt].filter((d): d is string => !!d).map((d) => dayKey(new Date(d), zone));
+  return days.length ? days.sort()[0] : null;
+};
