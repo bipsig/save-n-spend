@@ -12,6 +12,11 @@ import { colors, radius, spacing } from "@/theme"
 // consecutive logged days) everywhere it appears in the app, not just on the Highlights card.
 const STREAK_MIN_DAYS = 3;
 
+// The greeting and name hold at twice their size, as screen titles do; the streak pill sits in a
+// fixed 30 pt pill, so it holds sooner.
+const MAX_SCALE = 2;
+const PILL_MAX_SCALE = 1.3;
+
 type Props = {
   name: string,
   /** Overrides the derived greeting. Nothing passes it — it exists so a screen with a
@@ -60,10 +65,10 @@ const AppHeader = ({
       <View style={styles.leftContainer}>
         <Avatar initials={displayInitials} size="md" gradient />
         <View style={styles.who}>
-          <AppText weight="black" size="md" numberOfLines={1}>
+          <AppText weight="black" size="md" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
             {label}
           </AppText>
-          <AppText size="sm" weight="semibold" color="inkDim" numberOfLines={1}>
+          <AppText size="sm" weight="semibold" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
             {name}
           </AppText>
         </View>
@@ -73,7 +78,7 @@ const AppHeader = ({
         {streakDays !== undefined && streakDays >= STREAK_MIN_DAYS && (
           <View style={styles.streak} accessibilityLabel={`${streakDays} day streak`}>
             <Icon name="streak" size={13} color="warning" />
-            <AppText size="xs" weight="black" color="warning">{streakDays}</AppText>
+            <AppText size="xs" weight="black" color="warning" maxFontSizeMultiplier={PILL_MAX_SCALE}>{streakDays}</AppText>
           </View>
         )}
         <PeekButton />

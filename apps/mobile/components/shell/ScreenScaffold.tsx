@@ -38,6 +38,8 @@ type Props = {
   /** A paged list in the scaffold's own scroll: called as the scroll nears the bottom, and when
    *  the content is shorter than the screen (lib/listEnd). The caller ignores it at the end. */
   onEndReached?: () => void;
+  /** The scaffold's own scroll view, for a screen that scrolls to an item (useScrollToItem). */
+  scrollRef?: React.Ref<ScrollView>;
   children: React.ReactNode;
 };
 
@@ -57,6 +59,7 @@ const ScreenScaffold = ({
   refreshing = false,
   floating,
   onEndReached,
+  scrollRef,
   children,
 }: Props) => {
   const { top, bottom } = useSafeAreaInsets();
@@ -83,6 +86,7 @@ const ScreenScaffold = ({
         <ScreenStrip states={states} />
         {scroll ? (
           <ScrollView
+            ref={scrollRef}
             style={styles.scroll}
             scrollEnabled={scrollEnabled}
             contentContainerStyle={styles.content}

@@ -127,7 +127,8 @@ const GetStartedCard = ({ progress, onStepPress, onDismiss }: Props) => {
       {/* Not a button — a quiet opt-out. Somebody who never wants a budget should be
           able to clear this off their dashboard without it feeling like giving up, and
           without it competing with the steps for attention. */}
-      <PressableScale onPress={onDismiss} scaleTo={0.97}>
+      {/* The slop takes the 24 pt row to the 44 pt minimum target without moving the card. */}
+      <PressableScale onPress={onDismiss} scaleTo={0.97} hitSlop={{ top: 10, bottom: 10 }} accessibilityRole="button">
         <View style={styles.dismiss}>
           <AppText size="xs" weight="semibold" color="inkDim">
             Hide this

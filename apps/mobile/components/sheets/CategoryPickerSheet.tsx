@@ -69,6 +69,7 @@ const CategoryPickerSheet = forwardRef<BottomSheetModal, Props>(({ kind, exclude
   const [draft, setDraft] = useState<CategoryFormValue>(emptyDraft);
   const patch = (next: Partial<CategoryFormValue>) => setDraft((prev) => ({ ...prev, ...next }));
   const createGate = useOnlineGate(categoryCtaLabel(false, draft.parent));
+  const newGate = useOnlineGate("+ New top-level category");
 
   // Opening the form is what decides the parent: tapping "add here" inside a heading
   // answers the question by pointing at it, so the form needs no parent selector. A new
@@ -248,16 +249,15 @@ const CategoryPickerSheet = forwardRef<BottomSheetModal, Props>(({ kind, exclude
     </>
   ) : (
     // Each group carries its own "new under …" row, so this one is explicitly for a
-    // heading that doesn't exist yet. Dimmed rather than `disabled` when offline — the
-    // tap still lands, so the guard inside `startCreate` gets to explain why.
-    <View style={offline && styles.dimmed}>
-      <Button
-        label={offline ? "New category" : "+ New top-level category"}
-        variant="secondary"
-        icon={offline ? "lock" : undefined}
-        onPress={() => startCreate(null)}
-      />
-    </View>
+    // heading that doesn't exist yet.
+    <Button
+      label={newGate.label}
+      variant="secondary"
+      icon={newGate.icon}
+      hint={newGate.hint}
+      disabled={!newGate.allowed}
+      onPress={() => startCreate(null)}
+    />
   );
 
   return (
@@ -378,9 +378,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   addRowDim: {
-    opacity: 0.55,
-  },
-  dimmed: {
     opacity: 0.55,
   },
   childRow: {

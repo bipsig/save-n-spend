@@ -20,7 +20,7 @@ import ErrorState from "@/components/states/ErrorState";
 import NotFoundState from "@/components/states/NotFoundState";
 import SkeletonState from "@/components/states/SkeletonState";
 import formatMoney, { amountTextSchema, paiseToAmountText, parseMoney, usePrivacyMask } from "@/lib/money";
-import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
+import { beforeToday, dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { formatCalendar, localCalendar } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
 import { haptics } from "@/lib/haptics";
@@ -200,6 +200,10 @@ const AddGoal = () => {
         : null;
 
   const onSubmit = async (data: FormValues) => {
+    if (!editing && deadline && beforeToday(deadline)) {
+      setSubmitError("Pick a deadline from today on.");
+      return;
+    }
     const name = data.name.trim();
     const fields = {
       name,
@@ -399,13 +403,13 @@ const AddGoal = () => {
                 the switch reads as one thing replacing another rather than a jump. */}
             {deadline ? (
               <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
-                {/* No floor while editing: a goal's deadline may already have passed,
-                    and a picker that refuses to show it can't be moved. */}
+                {/* No floor on the wheel: an edited goal's deadline may already have passed,
+                    and on a new goal a floor snaps a December-to-January spin back (SNS-246).
+                    A new goal's past deadline is refused on save instead. */}
                 <DateField
                   label="Deadline"
                   value={deadline}
                   onChange={setDeadline}
-                  minimumDate={editing ? undefined : startOfToday()}
                 />
               </Animated.View>
             ) : (

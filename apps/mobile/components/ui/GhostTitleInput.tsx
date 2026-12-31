@@ -80,7 +80,13 @@ const GhostTitleInput = ({ value, onChangeText, onBlur, placeholder, error, ghos
           {/* The tappable fallback — same accept path as the swipe, reachable by anyone
               who can't or would rather not swipe a text field. */}
           {ghostSuffix && (
-            <PressableScale style={styles.accept} onPress={accept} scaleTo={0.85} hitSlop={8}>
+            <PressableScale
+              style={styles.accept}
+              onPress={accept}
+              scaleTo={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Use ${value}${ghostSuffix}`}
+            >
               <Icon name="chevronRight" size={18} color="primary" />
             </PressableScale>
           )}
@@ -132,15 +138,17 @@ const styles = StyleSheet.create({
   },
   // Room for the accept arrow, so a long ghosted suffix never runs under it.
   inputWithAccept: {
-    paddingRight: 40,
+    paddingRight: 44,
   },
+  // 44 pt wide over the field's full height, the minimum touch target.
   accept: {
     position: "absolute",
-    right: 10,
+    right: 0,
     top: 0,
     bottom: 0,
+    width: 44,
+    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 4,
   },
 });
 

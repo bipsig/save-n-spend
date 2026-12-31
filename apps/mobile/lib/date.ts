@@ -76,9 +76,28 @@ export const dayToPicker = (value: string): Date =>
 export const pickerToDay = (picked: Date): string =>
   `${picked.getFullYear()}-${String(picked.getMonth() + 1).padStart(2, "0")}-${String(picked.getDate()).padStart(2, "0")}`;
 
+/** A picked day before today in the account's zone. New goal deadlines and new bill due dates
+ *  are refused with this on save rather than floored on the wheel: an iOS wheel spun from
+ *  December into January reads as this year's January and snaps back to a floor (SNS-246). */
+export const beforeToday = (picked: Date): boolean => pickerToDay(picked) < pickerToDay(startOfToday());
+
 /** Today in the account's zone, as a picker Date: the floor for "today or later" pickers and
- *  the default for a new day. */
-export const startOfToday = (): Date => calendarToPicker(calendarToday(appZone()));
+ *  the default for a new day. When the zone can't be read (a phone once opened a new trip's
+ *  pickers on 1970 with no wheel moving), the phone's own today, so a picker always opens on a
+ *  real day. */
+export const startOfToday = (): Date => {
+  const zone = appZone();
+  try {
+    const today = calendarToPicker(calendarToday(zone));
+    if (Number.isFinite(today.getTime()) && today.getFullYear() >= 2000) return today;
+    console.warn(`startOfToday: zone ${zone} gave ${today.toString()}, using the phone's day`);
+  }
+  catch (err) {
+    console.warn(`startOfToday: zone ${zone} unreadable, using the phone's day`, err);
+  }
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+};
 
 /** An instant as the picker Date whose local fields read the account zone's clock: the "When"
  *  of a transaction, shown and edited where the user's money is counted. */

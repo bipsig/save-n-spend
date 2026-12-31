@@ -92,6 +92,11 @@ const CashFlowMonthGrid = ({ month, days, todayKey, selected, onSelect, firstBel
                   weight={isToday || isSelected ? "black" : "semibold"}
                   color={!day ? "inkDim" : short ? "danger" : "ink"}
                   style={!day && styles.dayOff}
+                  // A two-digit day outgrows a seventh of the row at the largest text (SNS-296).
+                  maxFontSizeMultiplier={2}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                 >
                   {d}
                 </AppText>

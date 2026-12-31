@@ -30,3 +30,15 @@ test("a budget alert opens the month its spend belongs to (gaps row 174)", () =>
   assert.equal(routeFor({ screen: "budget", id: "b1" }), "/budget");
   assert.equal(routeFor({ screen: "budget", month: "../x" } as never), "/budget");
 });
+
+test("a bill or goal notification opens its list scrolled to that item (gaps row 174)", () => {
+  const { routeFor } = require("./notifications") as typeof import("./notifications");
+  assert.equal(routeFor({ screen: "bills", id: "6a0025e82e5c0588114cc336" }), "/bills?focus=6a0025e82e5c0588114cc336");
+  assert.equal(routeFor({ screen: "goals", id: "6a0025e82e5c0588114cc337" }), "/goals?focus=6a0025e82e5c0588114cc337");
+  assert.equal(routeFor({ screen: "bills", id: "suggestions" }), "/bills?suggestions=1");
+  assert.equal(routeFor({ screen: "bills" }), "/bills");
+  assert.equal(routeFor({ screen: "goals" }), "/goals");
+  assert.equal(routeFor({ screen: "goals", id: "a&b=c" }), "/goals?focus=a%26b%3Dc");
+  // Bills already on top: the tap hands the screen the new focus instead of stacking a copy.
+  assert.deepEqual(tapNavigation("/bills", "/bills?focus=b1"), { kind: "setParams", params: { focus: "b1" } });
+});
