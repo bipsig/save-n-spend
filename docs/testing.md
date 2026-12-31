@@ -121,7 +121,7 @@ prod. Run them from `apps/api`; see `scripts/guards/README.md` for the arguments
 
 | Check | Command | Needs |
 |---|---|---|
-| Golden responses: every GET the app makes returns the same values | `npm run guard:golden -- record …` then `… compare …` | A local API on the **dev** copy of Sagnik's data |
+| Golden responses: every GET the app makes returns the same values | `npm run guard:golden -- record …` then `… compare …` | A local API on the **dev** copy of Sagnik's data, and that account's password (`GOLDEN_PASSWORD`, or typed when asked) |
 | Old-app contract: every request the app sends still means the same | `npm run guard:contract -- --label <label>` | A local API on dev; leaves a throwaway user |
 | Invariants on real data | `npm run check:invariants` (dev); `-- --db save-n-spend-prod --prod-readonly` | Read-only. Prod only with Sagnik's go-ahead |
 | Replay and race on dev | `npm run guard:replay -- --label <label>` | A local API on dev; leaves a throwaway user |

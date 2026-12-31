@@ -70,6 +70,17 @@ test("editedFields: what the 2.6.0 edit screen sends passes and comes back as th
     assert.deepEqual(editedFields(transfer, { amount: 12_000, occurredAt }), { amount: 12_000, occurredAt: new Date(occurredAt) });
 });
 
+test("editedFields: an expense stored with no category, as Pay writes one for a bill without one, can be edited and stays so (gaps row 332)", () => {
+    const payment = row({ category: null, title: "Rent" });
+    assert.deepEqual(editedFields(payment, { title: "Rent, December", amount: 12_000 }), { title: "Rent, December", amount: 12_000 });
+    const picked = String(id());
+    assert.deepEqual(editedFields(payment, { category: picked }), { category: picked });
+    assert.throws(() => editedFields(payment, { category: "nope" }), /ZodError|Category/);
+    assert.doesNotThrow(() => editedFields(row({ type: "income", category: null, title: "Refund" }), { amount: 5_000 }));
+    // A transfer still can't gain one.
+    assert.throws(() => editedFields(row({ type: "transfer", toAccount: id(), category: null, title: null }), { category: picked }), /ZodError|didn't expect/);
+});
+
 test("editedFields: fields stored on a row of another shape don't block an edit of it", () => {
     // A transfer that kept a category from older data, and an expense that gained a toAccount (row 29's bug).
     assert.doesNotThrow(() => editedFields(row({ type: "transfer", toAccount: id() }), { amount: 5_000 }));
