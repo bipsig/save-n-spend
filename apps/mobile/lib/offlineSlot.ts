@@ -37,7 +37,7 @@ export const windowOf = (path: string, now: Date, zone: string): string | null =
       default: return day.slice(0, 7);
     }
   };
-  if (base === "/insights" || base.startsWith("/insights/category/")) return by(param(query, "period") ?? "month");
+  if (base === "/insights" || base.startsWith("/insights/category/") || base === "/reviews") return by(param(query, "period") ?? "month");
   if (base === SUMMARY) return by(param(query, "period"));
   if (base === "/budgets") return param(query, "month") !== null ? null : day.slice(0, 7);
   if (base === "/cash-flow" || base === "/dashboard/insights" || base === "/dashboard/health") return day.slice(0, 7);
@@ -60,6 +60,17 @@ export const offlinePath = (path: string, now: Date = new Date(), zone?: string)
   }
   const window = zone ? windowOf(path, now, zone) : null;
   return window ? `${key}#${window}` : key;
+};
+
+/**
+ * Where 2.8.6 to 2.8.9 saved a path relative to today: the same key with no window. Read once a
+ * windowed key misses, so the first offline launch after updating still has Home's copy (gaps
+ * row 208), and served only if it was fetched inside today's window. Null for a path with no
+ * window, whose key never changed.
+ */
+export const unwindowedSlot = (path: string, now: Date, zone: string): { key: string; window: string } | null => {
+  const window = windowOf(path, now, zone);
+  return window ? { key: offlinePath(path), window } : null;
 };
 
 /** The saved summary leaves out "Since you last opened": its figures belong to the `since` it

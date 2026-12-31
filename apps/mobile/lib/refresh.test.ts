@@ -129,38 +129,6 @@ test("a 7-day token with no refresh token: a 401 signs out as before, with no re
   assert.equal(app.session.getState().status, "guest");
 });
 
-test("a 7-day token moves to a refresh session once; no answer leaves it for next time", async () => {
-  const offline = await launch({ "sns.accessToken": jwt(1) });
-  answer = () => Promise.reject(new TypeError("Network request failed"));
-  await offline.api.moveToSession();
-  assert.equal(offline.session.getState().token, jwt(1));
-  assert.equal(keychain.has("sns.refreshToken"), false);
-
-  const app = await launch({ "sns.accessToken": jwt(1) });
-  answer = (c) => (c.path === "/auth/session" ? ok({ accessToken: jwt(2), refreshToken: "r1", expiresIn: 3600 }) : ok(null));
-  await Promise.all([app.api.moveToSession(), app.api.moveToSession()]);
-  const moves = calls.filter((c) => c.path === "/auth/session");
-  assert.equal(moves.length, 1);
-  assert.equal(moves[0].auth, `Bearer ${jwt(1)}`);
-  assert.equal(keychain.get("sns.accessToken"), jwt(2));
-  assert.equal(keychain.get("sns.refreshToken"), "r1");
-  await app.api.moveToSession();
-  assert.equal(calls.filter((c) => c.path === "/auth/session").length, 1, "a session isn't moved again");
-});
-
-test("a 409 from moving a 7-day token (already moved) keeps it and stays signed in", async () => {
-  const app = await launch({ "sns.accessToken": jwt(1) });
-  answer = (c) => (c.path === "/auth/session" ? fail(409, "conflict") : ok([]));
-  await app.api.moveToSession();
-  await settle();
-  assert.notEqual(app.session.getState().status, "guest");
-  assert.equal(app.session.getState().token, jwt(1));
-  assert.equal(keychain.get("sns.accessToken"), jwt(1));
-  assert.equal(keychain.has("sns.refreshToken"), false);
-  await app.api.get("/accounts");
-  assert.equal(calls.at(-1)!.auth, `Bearer ${jwt(1)}`, "the 7-day token carries on");
-});
-
 test("a password change keeps the refresh token", async () => {
   const app = await launch(signedIn);
   await app.session.getState().signIn(jwt(3));

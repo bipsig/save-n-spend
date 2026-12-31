@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { ICategory } from '@save-n-spend/types';
 import { getFetched } from '@/lib/api';
 import { liveOnly } from '@/lib/categoryLabel';
+import { sessionGeneration } from '@/store/session';
 
 interface CategoryState {
   /** Live categories only: what pickers, budgets, filters and the manage screen offer. */
@@ -28,7 +29,9 @@ export const useCategoryStore = create<CategoryState>((set) => ({
   // Pull the user's categories from the API. Called when the session flips to
   // `authed` (boot-with-token or fresh login) — see the effect in _layout.
   load: async () => {
+    const started = sessionGeneration();
     const { data: all, fetchedAt } = await getFetched<ICategory[]>('/categories?include=archived');
+    if (started !== sessionGeneration()) return;
     set({ all, list: liveOnly(all), loaded: true, fetchedAt });
   },
 

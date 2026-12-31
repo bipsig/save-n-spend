@@ -88,10 +88,16 @@ Before you start, install the following.
    npm start --workspace=apps/mobile -- --localhost
    ```
 
-   The API binds to loopback, and a plain `npm run dev:mobile` makes Metro hand
-   the app your Mac's LAN address, which a loopback-only server refuses.
-   `--localhost` makes Metro hand out `localhost` instead. This is the same
-   choice [Shipping](SHIPPING.md) lays out, along with the simulator workflow.
+   The API binds to loopback, and so does Metro: the `start` and `ios` scripts
+   preload `scripts/loopback.cjs`, because Expo otherwise listens on every
+   network interface even with `--localhost`, and anyone on the same Wi-Fi could
+   fetch the app's source. The preload also makes Metro hand out `localhost`,
+   which the simulator reaches; `--localhost` says the same and is kept for
+   habit. Snack n Sweat's scripts do the same on port 8082. Check with
+   `lsof -nP -iTCP:8081 -sTCP:LISTEN`, which should show `127.0.0.1:8081` only.
+   A phone on the LAN can't reach a loopback Metro, which is the point; this is
+   the same choice [Shipping](SHIPPING.md) lays out, along with the simulator
+   workflow.
 
 5. (Optional) Seed the development database with sample data.
 

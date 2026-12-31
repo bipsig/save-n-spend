@@ -28,10 +28,11 @@ fake("@/store/requestLog", { useRequestLog: { getState: () => ({ add: (e: (typeo
 
 const api = require("./api") as typeof import("./api");
 const cache = require("./offlineCache") as typeof import("./offlineCache");
+const reachModule = require("./reach") as typeof import("./reach");
 
 type Sent = { url: string; method: string; headers: Record<string, string>; body?: string };
 let sent: Sent[] = [];
-let answer: () => Promise<Response>;
+let answer: (init: RequestInit) => Promise<Response>;
 
 const reply = (status: number, body: string, headers: Record<string, string> = {}) => () =>
   Promise.resolve(new Response(status === 204 ? null : body, { status, headers }));
@@ -40,7 +41,7 @@ const noSignal = () => Promise.reject(new TypeError("Network request failed"));
 
 globalThis.fetch = (async (url: string, init: RequestInit) => {
   sent.push({ url, method: init.method!, headers: init.headers as Record<string, string>, body: init.body as string | undefined });
-  return answer();
+  return answer(init);
 }) as typeof fetch;
 
 beforeEach(async () => {
@@ -411,4 +412,77 @@ test("a write marks the reads stale; the outbox's rows wait for the end of the p
   await failure(() => api.post("/transactions", {}, { idempotencyKey: "k3" }));
   assert.equal(queryClient.getQueryState(key)?.isInvalidated, false);
   queryClient.clear();
+});
+
+// Gaps row 56: a stalled request ends at a deadline instead of iOS's minute, and a caller can
+// abort one it no longer wants.
+
+/** A server that never answers, and a fetch that never settles, abort or not: only the app's own
+ *  deadline can end the request. Each test reads the outcome off a flag, so on code with no
+ *  deadline it fails instead of hanging. */
+const stall = () => new Promise<Response>(() => {});
+
+test("a read with no answer by the deadline is no answer: the saved copy, and offline", async () => {
+  answer = json(200, { success: true, data: ["cached"] });
+  await api.get("/bills");
+  mock.timers.enable({ apis: ["setTimeout"] });
+  answer = stall;
+  let result: unknown = "pending";
+  void api.get("/bills").then((r) => { result = r; });
+  await flush();
+  mock.timers.tick(reachModule.REQUEST_TIMEOUT_MS - 1);
+  await flush();
+  assert.equal(result, "pending");
+  mock.timers.tick(1);
+  await flush();
+  assert.deepEqual(result, ["cached"]);
+  assert.equal(reach.at(-1), "offline");
+});
+
+test("a write past the deadline fails as no answer, and a caller can set its own deadline", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  answer = stall;
+  let status: number | null = null;
+  void failure(() => api.post("/goals", { name: "x" }, { idempotencyKey: "k", timeoutMs: 1_000 })).then((e) => { status = e.status; });
+  await flush();
+  mock.timers.tick(999);
+  await flush();
+  assert.equal(status, null, "still waiting before its own deadline");
+  mock.timers.tick(1);
+  await flush();
+  assert.equal(status, 0);
+});
+
+test("a request its caller aborts rejects with the abort, not as offline or from the saved copy", async () => {
+  answer = json(200, { success: true, data: ["cached"] });
+  await api.get("/bills");
+  reach.length = 0;
+  answer = stall;
+  const abort = new AbortController();
+  let outcome: unknown = "pending";
+  void api.getFetched("/bills", { signal: abort.signal }).then((r) => { outcome = r; }, (e: Error) => { outcome = e.name; });
+  abort.abort();
+  await flush();
+  assert.equal(outcome, "AbortError");
+  assert.deepEqual(reach, []);
+});
+
+// Gaps row 208: the first offline launch after updating finds Home's copy saved by the build
+// before windowed keys, but only one fetched inside today's window.
+const OWNER = "65a1b2c3d4e5f60718293a41";
+
+test("offline, a windowed read falls back to the copy saved without a window, if it is this window's", async () => {
+  const path = "/dashboard/summary?period=month&trips=entries";
+  await cache.write("/dashboard/summary?period=month&trips=entries", { income: 5 }, OWNER);
+  answer = noSignal;
+  assert.deepEqual(await api.get(`${path}&since=2026-12-01T00%3A00%3A00.000Z`), { income: 5 });
+});
+
+test("a copy saved without a window in an earlier month is not served", async () => {
+  const path = "/insights?period=month&offset=0&trips=entries";
+  mock.timers.enable({ apis: ["Date"], now: Date.now() - 62 * 86_400_000 });
+  await cache.write(path, { total: 1 }, OWNER);
+  mock.timers.reset();
+  answer = noSignal;
+  assert.equal((await failure(() => api.get(path))).status, 0);
 });

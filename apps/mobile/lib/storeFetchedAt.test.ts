@@ -12,7 +12,7 @@ const answers: Record<string, unknown> = {
   "/accounts": [{ _id: "a1", name: "Cash" }],
   "/categories?include=archived": [{ _id: "c1", name: "Food" }, { _id: "c2", name: "Old", isArchived: true }],
 };
-fake("@/store/session", { useSession: { getState: () => ({ user: { prefs: { timeZone: "Asia/Kolkata" } } }) } });
+fake("@/store/session", { useSession: { getState: () => ({ user: { prefs: { timeZone: "Asia/Kolkata" } } }) }, sessionGeneration: () => 0 });
 fake("@/lib/api", { getFetched: async (path: string) => ({ data: answers[path], fetchedAt: SAVED }) });
 
 const { useAccountStore } = require("../store/accounts") as typeof import("../store/accounts");

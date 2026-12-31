@@ -26,7 +26,7 @@ import { deleteTarget, deleteWithUndo } from "@/lib/undo";
 import AccountPickerSheet from "@/components/sheets/AccountPickerSheet";
 import { convertToInvestment, holdingLook } from "@/lib/investments";
 import { holderFor, sendKeyed } from "@/lib/idempotency";
-import { useTrip } from "@/lib/trips";
+import { useTripName } from "@/store/tripNames";
 import FieldRow from "@/components/ui/FieldRow";
 import ConfirmSheet from "@/components/sheets/ConfirmSheet";
 import CoverDatesSheet from "@/components/sheets/CoverDatesSheet";
@@ -87,8 +87,9 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
   // Made by a trip. A trip expense's transactions (your share, what a friend owes on it) only
   // change through the trip, which rewrites them together; a settle-up stands alone.
   const tripExpense = !!transaction?.tripExpenseId;
-  const { data: trip } = useTrip(transaction?.tripId ?? undefined);
-  const tripLabel = trip ? `your ${trip.trip.name} trip` : "a trip";
+  // The name from the trip-name store, not the whole trip fetched for one field (gaps row 154).
+  const trip = useTripName(transaction?.tripId);
+  const tripLabel = trip ? `your ${trip.name} trip` : "a trip";
   const openTrip = () => {
     if (!transaction?.tripId) return;
     innerRef.current?.dismiss();

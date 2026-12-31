@@ -8,10 +8,11 @@ import type { AuthTokens, RefreshBody } from "@save-n-spend/types";
 import { useSession } from "@/store/session";
 import { useConnectivity } from "@/store/connectivity";
 import * as offlineCache from "@/lib/offlineCache";
-import { offlineData, offlinePath } from "@/lib/offlineSlot";
+import { offlineData, offlinePath, unwindowedSlot, windowOf } from "@/lib/offlineSlot";
 import { tokenOwner } from "@/lib/cacheOwner";
 import { appZone } from "@/lib/zone";
 import { BASE_URL, HEALTH_URL } from "@/lib/apiBase";
+import { fetchText } from "@/lib/reach";
 import { makeRequestId, routePattern } from "@/lib/requestId";
 import { APP_VERSION } from "@/lib/errorReporting";
 import { useRequestLog } from "@/store/requestLog";
@@ -56,8 +57,7 @@ const retryUntilAwake = (): Promise<void> => (wakeRetry ??= (async () => {
       await sleep(WAKE_RETRY_MS[Math.min(attempt, WAKE_RETRY_MS.length - 1)]);
       if (!useServerWaking.getState().waking) return; // another request already got an answer
       try {
-        const res = await fetch(HEALTH_URL, { method: "GET" });
-        const text = await res.text();
+        const { res, text } = await fetchText(HEALTH_URL, { method: "GET" });
         if (res.ok ? readSuccessBody(text).ok : !isWakingReply(errorFromResponse(res.status, text, {}, null))) {
           setWaking(false);
         }
@@ -76,7 +76,7 @@ const retryUntilAwake = (): Promise<void> => (wakeRetry ??= (async () => {
 const isWakingReply = (err: ApiError): boolean => err.unreadable && err.reason === WAKING_MESSAGE;
 
 /** The routes that take no access token, so a 401 from them is never one to refresh. */
-const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/auth/session"]);
+const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"]);
 
 type Renewal = { kind: "renewed" } | { kind: "refused" } | { kind: "unanswered" } | { kind: "failed"; err: ApiError };
 
@@ -96,12 +96,11 @@ const renew = (): Promise<Renewal> => (renewal ??= (async (): Promise<Renewal> =
     let text: string;
     try {
       const body: RefreshBody = { refreshToken: sent };
-      res = await fetch(`${BASE_URL}/auth/refresh`, {
+      ({ res, text } = await fetchText(`${BASE_URL}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Request-Id": requestId, "X-App-Version": APP_VERSION },
         body: JSON.stringify(body),
-      });
-      text = await res.text();
+      }));
     }
     catch {
       return { kind: "unanswered" };
@@ -135,6 +134,11 @@ export type RequestOptions = {
   /** Sent as `If-Match`: the `updatedAt` an edit's save got back, so an undo is refused (409
    *  `conflict`) when the record changed since. */
   ifMatch?: string;
+  /** Aborts the request, for a caller whose answer is no longer wanted. An aborted request
+   *  rejects with the abort, never as offline and never with a saved copy. */
+  signal?: AbortSignal;
+  /** Overrides REQUEST_TIMEOUT_MS. Past it the request counts as no answer. */
+  timeoutMs?: number;
 };
 
 /** What a read returns with its data: when that data was fetched, and whether it is the saved
@@ -164,7 +168,17 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
 
   const cacheable = method === "GET" && opts.cache !== false;
   // Keyed when sent: an answer to "this month" asked on 31 Oct is October's, whenever it lands.
-  const slot = offlinePath(path, new Date(), appZone());
+  const sentAt = new Date();
+  const zone = appZone();
+  const slot = offlinePath(path, sentAt, zone);
+  const readSaved = async () => {
+    const saved = await offlineCache.read<T>(slot, owner);
+    if (saved) return saved;
+    const older = unwindowedSlot(path, sentAt, zone);
+    if (!older) return null;
+    const copy = await offlineCache.read<T>(older.key, owner);
+    return copy && windowOf(path, new Date(copy.fetchedAt), zone) === older.window ? copy : null;
+  };
 
   // Nothing (usable) came back, so there is no status and nothing about the token is in
   // question. Status 0 is how a caller tells this apart from a rejection.
@@ -175,7 +189,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
     // A GET has a fallback a write does not: its last-known answer. Every hook renders
     // this exactly as if the request had succeeded — no per-hook offline handling.
     if (cacheable) {
-      const cached = await offlineCache.read<T>(slot, owner);
+      const cached = await readSaved();
       if (cached) return { ...cached, fromCache: true };
     }
     throw offlineError(requestId);
@@ -183,7 +197,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
 
   const send = async (bearer: string | null): Promise<{ res: Response; text: string } | null> => {
     try {
-      const res = await fetch(`${BASE_URL}${path}`, {
+      return await fetchText(`${BASE_URL}${path}`, {
         method,
         headers: {
           "Content-Type": "application/json",
@@ -194,10 +208,10 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
           ...(opts.ifMatch ? { "If-Match": opts.ifMatch } : {}),
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
-      return { res, text: await res.text() };
+      }, opts.timeoutMs, opts.signal);
     }
-    catch {
+    catch (err) {
+      if (opts.signal?.aborted) throw err;
       return null;
     }
   };
@@ -250,7 +264,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
   // (`cache: false`) and writes still fail; the outbox handles writes.
   if (!isWakingReply(err)) setWaking(false);
   else if (cacheable) {
-    const cached = await offlineCache.read<T>(slot, owner);
+    const cached = await readSaved();
     if (cached) {
       setWaking(true);
       void retryUntilAwake();
@@ -262,29 +276,10 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
 
 const dataOf = <T>(fetched: Promise<Fetched<T>>): Promise<T> => fetched.then((r) => r.data);
 
-let moving: Promise<void> | null = null;
-
-/** A 7-day sign-in from 2.9.0 or earlier becomes a refresh session, so updating the app doesn't
- *  end in a sign-out when that token runs out. No answer leaves it for the next launch. */
-export const moveToSession = (): Promise<void> => (moving ??= (async () => {
-  try {
-    const { token, refreshToken } = useSession.getState();
-    if (!token || refreshToken) return;
-    const tokens = await dataOf(request<AuthTokens>("POST", "/auth/session", {}, { invalidate: false }));
-    if (useSession.getState().token === token) await useSession.getState().signIn(tokens.accessToken, tokens.refreshToken);
-  }
-  catch {
-    // Refused or unanswered: the 7-day token carries on as before.
-  }
-  finally {
-    moving = null;
-  }
-})());
-
 // Pass a type to get a typed result: post<{ accessToken: string }>("/auth/login", v).
 export const get = <T>(path: string, opts?: RequestOptions) => dataOf(request<T>("GET", path, undefined, opts));
 /** `get` plus when its data was fetched; what lib/query reads through. */
-export const getFetched = <T>(path: string) => request<T>("GET", path);
+export const getFetched = <T>(path: string, opts?: RequestOptions) => request<T>("GET", path, undefined, opts);
 export const post = <T>(path: string, body?: unknown, opts?: RequestOptions) => dataOf(request<T>("POST", path, body, opts));
 export const put = <T>(path: string, body?: unknown, opts?: RequestOptions) => dataOf(request<T>("PUT", path, body, opts));
 export const patch = <T>(path: string, body?: unknown, opts?: RequestOptions) => dataOf(request<T>("PATCH", path, body, opts));

@@ -14,7 +14,9 @@ fake("@/lib/api", {
     return answer();
   },
   post: async () => null,
+  ApiError: class ApiError extends Error {},
 });
+fake("@/lib/reach", { UPLOAD_TIMEOUT_MS: 120_000 });
 fake("@/lib/export", { dayStamp: () => "2026-11-22", shareFile: async (uri: string) => { shared.push(uri); } });
 let picked = "{}";
 fake("expo-document-picker", { getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file:///picked.json" }] }) });

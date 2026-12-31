@@ -81,6 +81,18 @@ const readEnvelope = (text: string): { message: string; code: ApiErrorCode | nul
   };
 };
 
+/** What a reply with no readable body says, by status (gaps row 51): a proxy or an older API
+ *  can answer with a bare status, and "Something went wrong" tells the user nothing. */
+const BODILESS: Record<number, string> = {
+  400: "That wasn't accepted, so check what you entered and try again",
+  401: "You're signed out, so sign in again",
+  403: "That isn't something this account can do",
+  404: "That isn't there any more, so pull down to refresh",
+  409: "That changed somewhere else, so refresh and try again",
+  413: "That's too large to send",
+  429: "Too many tries at once, so wait a moment and try again",
+};
+
 export const errorFromResponse = (
   status: number,
   text: string,
@@ -90,7 +102,7 @@ export const errorFromResponse = (
   const retryAfterMs = parseRetryAfter(headers.retryAfter);
   const envelope = readEnvelope(text);
   const reason = envelope?.message
-    ?? (status === 502 || status === 503 || status === 504 || /^\s*</.test(text) ? WAKING_MESSAGE : UNREADABLE_MESSAGE);
+    ?? (status === 502 || status === 503 || status === 504 || /^\s*</.test(text) ? WAKING_MESSAGE : BODILESS[status] ?? UNREADABLE_MESSAGE);
   // The reference rides on the message, so every screen that shows `err.message` shows it.
   const message = requestId ? `${reason} · Ref ${requestId}` : reason;
   return new ApiError(message, status, requestId, {
@@ -149,3 +161,17 @@ export const splitIssues = <F extends string>(
 /** The sentence to show for a caught value: its message, or `fallback` when it has none. */
 export const errorText = (err: unknown, fallback: string): string =>
   err instanceof Error && err.message ? err.message : fallback;
+
+/**
+ * A failure that keeps what failed in front (gaps row 74): "Couldn't delete Tea — it's back.
+ * You're offline". `headline` always shows; the caught error adds why. A headline's own "Try
+ * again." is dropped when a reason follows, since the reason says what to do.
+ */
+export const failedMessage = (headline: string, err: unknown): string => {
+  const why = err instanceof ApiError && err.status === 0
+    ? "You're offline"
+    : err instanceof Error ? err.message.trim() : "";
+  if (!why) return headline;
+  const lead = headline.replace(/\s*Try again\.?$/, "").replace(/[.!…]+$/, "");
+  return lead === why ? why : `${lead}. ${why}`;
+};
