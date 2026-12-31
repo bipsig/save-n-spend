@@ -116,7 +116,8 @@ const CloseDateSheet = forwardRef<BottomSheetModal, Props>(({ tripName, amount, 
                   accessibilityLabel={`${formatCalendar(cell, "weekday")}${spent.has(cell) ? ", has trip expenses" : ""}`}
                   accessibilityState={{ selected, disabled: !allowed }}
                 >
-                  <AppText size="sm" weight="semibold" color={selected ? "ink" : allowed ? "inkSecondary" : "inkDim"} style={!allowed && styles.off}>
+                  <AppText size="sm" weight="semibold" color={selected ? "ink" : allowed ? "inkSecondary" : "inkDim"} style={!allowed && styles.off} maxFontSizeMultiplier={2} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    {/* A two-digit day outgrows a seventh of the row at the largest text (SNS-296). */}
                     {Number(cell.slice(8))}
                   </AppText>
                   {spent.has(cell) && <View style={[styles.dot, selected && styles.dotOn]} />}
