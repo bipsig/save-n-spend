@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { ExerciseMeasure, ExerciseSet, FigureKind, Highlight } from "@snack-n-sweat/types";
 import { addDays } from "../utils/timezone";
 import { COPY, highlightsFrom, isWarmingUp, type HighlightSnapshot } from "./highlightRules";
+import { bestOf } from "./exerciseMath";
 import { exerciseBests, type ExerciseSessions, type MealDay } from "./highlightSnapshotMath";
 
 const TODAY = "2026-12-03";
@@ -231,6 +232,32 @@ describe("exercise_best (SNW-120 16.1)", () => {
         assert.deepEqual(best(mixed)?.figures, { reps: { kind: "reps", value: 26 } }, "the plain set counts");
         const vest = ex("plank", "Plank", "time", [["2026-11-01", { seconds: 60, weightG: 5_000 }], ["2026-11-10", { seconds: 75, weightG: 5_000 }], ["2026-11-20", { seconds: 80 }], [TODAY, { seconds: 90 }]]);
         assert.equal(best(vest), null, "weighted sessions aren't earlier sessions for the floor");
+    });
+
+    it("the sessions before the week, summed up as the read sends them, find the same records (SNW-165)", () => {
+        const FROM = addDays(TODAY, -6);
+        const figure = (m: ExerciseMeasure, s: ExerciseSet) => (m === "weight" ? s.weightG ?? 0 : m === "reps" ? s.reps ?? 0 : s.seconds ?? 0);
+        const summed = (e: ExerciseSessions): ExerciseSessions => {
+            const before = e.sessions.filter((s) => s.day < FROM).flatMap((s) => { const b = bestOf(e.measure, s.sets); return b ? [{ day: s.day, value: figure(e.measure, b) }] : []; });
+            const sessions = e.sessions.filter((s) => s.day >= FROM);
+            return before.length ? { ...e, sessions, earlier: { top: Math.max(...before.map((b) => b.value)), count: before.length, first: before[0].day } } : { ...e, sessions };
+        };
+        const at = (last: [string, ExerciseSet]) => ex("bench_press", "Bench press", "weight", [...early, last]);
+        const reps = (key: string, name: string, last: string, n: number, extra: ExerciseSet = {}) => ex(key, name, "reps", [["2026-11-01", { reps: 20 }], ["2026-11-10", { reps: 25, ...extra }], ["2026-11-20", { reps: 22 }], [last, { reps: n }]]);
+        const cases: ExerciseSessions[] = [
+            BENCH, sessions(BENCH, 1),
+            ex("bench_press", "Bench press", "weight", [["2026-11-13", kg(50)], ["2026-11-19", kg(47.5)], ["2026-11-26", kg(50)], [TODAY, kg(52.5)]]),
+            ex("bench_press", "Bench press", "weight", [["2026-11-13", kg(50)], ["2026-11-19", kg(47.5)], ["2026-11-26", kg(50)], ["2026-12-01", kg(45)], [TODAY, kg(52.5)]]),
+            at([TODAY, kg(50)]), at([TODAY, kg(50, 12)]), at(["2026-11-27", kg(55)]), at(["2026-11-26", kg(55)]),
+            ex("bench_press", "Bench press", "weight", [...BENCH.sessions.map((s) => [s.day, s.sets] as [string, ExerciseSet[]]), ["2026-12-05", kg(60)]]),
+            ex("bench_press", "Bench press", "weight", [...early, ["2026-11-30", kg(52.5)], ["2026-12-02", kg(52.5)], [TODAY, kg(55)]]),
+            reps("push_up", "Push-ups", "2026-12-02", 30), reps("push_up", "Push-ups", TODAY, 26, { weightG: 10_000 }), reps("m:archer0001", "Archer push-up", TODAY, 33),
+            ex("plank", "Plank", "time", [["2026-11-01", { seconds: 60, weightG: 5_000 }], ["2026-11-10", { seconds: 75, weightG: 5_000 }], ["2026-11-20", { seconds: 80 }], [TODAY, { seconds: 90 }]]),
+            ex("plank", "Plank", "time", [["2026-11-01", { seconds: 60 }], ["2026-11-10", { seconds: 75 }], ["2026-11-20", { seconds: 80 }], ["2026-11-29", { seconds: 90 }], [TODAY, { seconds: 95 }]]),
+        ];
+        for (const [i, e] of cases.entries()) assert.deepEqual(exerciseBests([summed(e)], FROM, TODAY), exerciseBests([e], FROM, TODAY), `case ${i}`);
+        assert.deepEqual(bests(...cases.map(summed)), bests(...cases), "all together, in the same order");
+        assert.ok(bests(...cases).length >= 5, "the cases hold records, not only misses");
     });
 
     it("a phone before it drops the highlight: its figure kinds are new", () => {

@@ -129,21 +129,47 @@ export const exerciseHistory = async (userId: Types.ObjectId, key: string, from:
     return buildHistory(key, held, own, from, to);
 };
 
+type Earlier = { _id: { key: string; measure: ExerciseMeasure }; top: number; count: number; first: string };
+
 /**
- * The exercises done from `from` to `to`, each with every session up to `to` (the highlights'
- * exercise_best). One small read of the window; only when it holds an exercise, a second read
- * of those exercises' workouts, on the partial index.
+ * Per key and measure, the sessions before `before` with a counted set, summed up in the database
+ * as `exerciseBests` reads them: the top figure (weight for `weight`; else reps or seconds, sets
+ * with added weight left out, as `bestOf`), how many, and the first day.
+ */
+const earlierSessions = (userId: Types.ObjectId, keys: string[], before: string) => WorkoutModel.aggregate<Earlier>([
+    { $match: { userId, ...HOLDS, "exercises.key": { $in: keys }, day: { $lt: before } } },
+    { $project: { _id: 0, day: 1, exercises: 1 } },
+    { $unwind: "$exercises" },
+    { $match: { "exercises.key": { $in: keys } } },
+    { $project: {
+        day: 1, key: "$exercises.key", measure: "$exercises.measure",
+        value: { $max: { $map: {
+            input: { $filter: { input: "$exercises.sets", as: "s", cond: { $or: [{ $eq: ["$exercises.measure", "weight"] }, { $eq: [{ $type: "$$s.weightG" }, "missing"] }] } } },
+            as: "s",
+            in: { $ifNull: [{ $switch: { branches: [{ case: { $eq: ["$exercises.measure", "weight"] }, then: "$$s.weightG" }, { case: { $eq: ["$exercises.measure", "reps"] }, then: "$$s.reps" }], default: "$$s.seconds" } }, 0] },
+        } } },
+    } },
+    { $match: { value: { $ne: null } } },
+    { $group: { _id: { key: "$key", measure: "$measure" }, top: { $max: "$value" }, count: { $sum: 1 }, first: { $min: "$day" } } },
+]);
+
+/**
+ * The exercises done from `from` to `to`, each with its sessions in that window and the earlier
+ * ones summed up (the highlights' exercise_best). One read of the window's workouts; only when it
+ * holds an exercise, a grouped read of those exercises' earlier sessions on the partial index, so
+ * the reply is a few rows however long the history.
  */
 export const recentExerciseSessions = async (userId: Types.ObjectId, from: string, to: string): Promise<ExerciseSessions[]> => {
-    const recent = await WorkoutModel.find({ userId, ...HOLDS, day: { $gte: from, $lte: to } }, { "exercises.key": 1 }).lean();
+    const recent = await WorkoutModel.find({ userId, ...HOLDS, day: { $gte: from, $lte: to } }, { day: 1, at: 1, exercises: 1 }).sort(NEWEST).lean<Held[]>();
     const keys = [...new Set(recent.flatMap((w) => (w.exercises ?? []).map((e) => e.key)))];
     if (!keys.length) return [];
-    const [held, own] = await Promise.all([
-        WorkoutModel.find({ userId, ...HOLDS, "exercises.key": { $in: keys }, day: { $lte: to } }, { day: 1, at: 1, exercises: 1 }).sort(NEWEST).lean<Held[]>(),
+    const [earlier, own] = await Promise.all([
+        earlierSessions(userId, keys, from),
         MyExerciseModel.find({ userId, key: { $in: keys.filter((k) => k.startsWith("m:")) } }, { key: 1, name: 1, measure: 1, bodyweight: 1 }).lean(),
     ]);
-    const wanted = new Set(keys);
-    // A workout read for one key also holds others, whose sessions here would be partial.
-    const only = held.map((w) => ({ ...w, exercises: (w.exercises ?? []).filter((e) => wanted.has(e.key)) }));
-    return buildSessions(only, new Map(own.map((e) => [e.key, { name: e.name, measure: e.measure, bodyweight: e.bodyweight }])));
+    // The window holds each key's newest workout, so its current measure and name are the same as over the whole history.
+    return buildSessions(recent, new Map(own.map((e) => [e.key, { name: e.name, measure: e.measure, bodyweight: e.bodyweight }]))).map((e) => {
+        const p = earlier.find((r) => r._id.key === e.key && r._id.measure === e.measure);
+        return p ? { ...e, earlier: { top: p.top, count: p.count, first: p.first } } : e;
+    });
 };

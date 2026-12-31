@@ -120,8 +120,10 @@ export const repeatedMeals = (meals: RecentMeal[], usual: Set<string>): { signat
     return [...by.values()].filter((g) => g.times > 1).sort((a, b) => b.times - a.times || b.newest.eatenAt - a.newest.eatenAt);
 };
 
+/** Counted sessions before the listed ones, summed up: the best figure (as `recordValue`), how many, and the first day. */
+export type EarlierSessions = { top: number; count: number; first: string };
 /** One exercise's sessions in its current measure, oldest first. `at` is ms. */
-export type ExerciseSessions = { key: string; name: string; measure: ExerciseMeasure; sessions: { day: string; at: number; sets: ExerciseSet[] }[] };
+export type ExerciseSessions = { key: string; name: string; measure: ExerciseMeasure; sessions: { day: string; at: number; sets: ExerciseSet[] }[]; earlier?: EarlierSessions };
 /** A session in the window that beat every earlier one; `value` is grams, reps or seconds. */
 export type ExerciseBest = { key: string; name: string; measure: ExerciseMeasure; day: string; at: number; value: number };
 
@@ -136,14 +138,15 @@ export const EXERCISE_FLOOR = { earlierSessions: 3, earlierDays: 21 } as const;
  * Each exercise's newest session from `from` to `today` whose best set (E19) beats every earlier
  * session's, after at least 3 earlier sessions, the first at least 21 days before it. A session
  * with no counted set (only added weight on `reps` and `time`) is not a session here. For `weight`
- * it must be heavier, not just more reps at the same weight. Newest first.
+ * it must be heavier, not just more reps at the same weight. `earlier` stands for sessions before
+ * the listed ones. Newest first.
  */
 export const exerciseBests = (exercises: ExerciseSessions[], from: string, today: string): ExerciseBest[] => {
     const out: ExerciseBest[] = [];
     for (const e of exercises) {
-        let top: number | null = null;
-        let count = 0;
-        let first: string | null = null;
+        let top: number | null = e.earlier?.top ?? null;
+        let count = e.earlier?.count ?? 0;
+        let first: string | null = e.earlier?.first ?? null;
         let found: ExerciseBest | null = null;
         for (const s of e.sessions) {
             if (s.day > today) break;
