@@ -65,8 +65,13 @@ const racing = async (t: TestContext, first: () => Promise<Reply>, second = firs
     const bothRead = new Promise<void>((resolve) => { release = resolve; });
     let otherWrote!: () => void;
     const other = new Promise<void>((resolve) => { otherWrote = resolve; });
-    const timeout = setTimeout(() => { release(); otherWrote(); }, 5_000);
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = arrived < 2; release(); otherWrote(); }, 5_000);
+    // Returns a Promise, not a Query: a route that chains `.lean()` or `.session()` on this
+    // call would throw here. Neither bill route does.
     t.mock.method(Bill, "findOneAndUpdate", async (...a: Parameters<typeof Bill.findOneAndUpdate>) => {
+        // Counts calls, not requests: a retry of one request could stand in for the other's
+        // write, but only if that one never writes and this one retries in the same window.
         const held = ++arrived <= 2;
         if (arrived === 2) release();
         await bothRead;
@@ -83,6 +88,7 @@ const racing = async (t: TestContext, first: () => Promise<Reply>, second = firs
     });
     try {
         const replies = await Promise.all([first(), second()]);
+        assert.ok(!timedOut, "the hold timed out before both writes arrived");
         assert.ok(arrived >= 2, "both requests reached the write");
         return replies;
     } finally {
