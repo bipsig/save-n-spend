@@ -1,5 +1,5 @@
 import type { ChangePasswordReply, IUser, IUserPrefs, INotificationPrefs, RefreshBody } from "@save-n-spend/types";
-import { del, patch, post } from "@/lib/api";
+import { del, getFetched, patch, post } from "@/lib/api";
 import { deviceZone } from "@/lib/zone";
 import { useSession } from "@/store/session";
 import { usePendingDeletes } from "@/store/pendingDeletes";
@@ -64,6 +64,28 @@ export const updatePrefs = async (prefs: PrefsPatch): Promise<IUser> => {
     const now = useSession.getState().user;
     if (before && now && now._id === before._id) useSession.getState().setUser(withPrefs(now, previousOf(before, prefs)));
     throw err;
+  }
+};
+
+/** How old the account read may get before coming back to the app reads it again. */
+export const USER_STALE_MS = 60_000;
+let userReadAt = 0;
+
+/**
+ * Reads the account again on coming back to the app, so a zone or a name changed on another
+ * phone reaches this one without a relaunch (gaps row 295). A saved copy is ignored: it can be
+ * older than what this phone just saved.
+ */
+export const refreshUserIfStale = async (now: number = Date.now()): Promise<void> => {
+  const before = useSession.getState().user;
+  if (!before || now - userReadAt < USER_STALE_MS) return;
+  userReadAt = now;
+  try {
+    const { data: me, fromCache } = await getFetched<IUser>("/auth/me");
+    if (!fromCache && useSession.getState().user?._id === before._id) useSession.getState().setUser(me);
+  }
+  catch {
+    // Offline or refused: the session keeps what it has, and a refusal already signed out.
   }
 };
 

@@ -3,6 +3,8 @@ import type { ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { AppState } from "react-native";
+import { refreshUserIfStale } from "@/lib/profile";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -201,6 +203,15 @@ const RootLayout = () => {
       // sign-out.
       void usePendingDeletes.getState().flushAll();
     }
+  }, [status]);
+
+  // The account as the server has it now, on coming back to the app (lib/profile).
+  useEffect(() => {
+    if (status !== "authed") return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshUserIfStale();
+    });
+    return () => sub.remove();
   }, [status]);
 
   // Reconnecting is what actually syncs a queue, not just what stops the banner saying so.

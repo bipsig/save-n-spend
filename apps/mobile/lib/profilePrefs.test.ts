@@ -21,10 +21,11 @@ const launch = () => {
   fake("@/lib/push", { detachPush: async () => {} });
   fake("@/lib/perUser", { clearPerUser: async () => {} });
   fake("@/lib/zone", { deviceZone: () => "Asia/Kolkata" });
-  fake("@/lib/api", { del: async () => null, post: async () => null, patch: () => reply() });
+  let me: () => Promise<unknown> = async () => ({ data: null, fromCache: false });
+  fake("@/lib/api", { del: async () => null, post: async () => null, patch: () => reply(), getFetched: () => me() });
   relaunch();
   const profile = require("./profile") as typeof import("./profile");
-  return { profile, session, answer: (r: () => Promise<unknown>) => { reply = r; } };
+  return { profile, session, answer: (r: () => Promise<unknown>) => { reply = r; }, answerMe: (r: () => Promise<unknown>) => { me = r; } };
 };
 
 const daily = (app: ReturnType<typeof launch>) => app.session.getState().user?.prefs.notifications.dailySummary;
@@ -53,4 +54,21 @@ test("a refused save puts back only what it changed", async () => {
   await assert.rejects(saving);
   assert.equal(daily(app), false);
   assert.equal(app.session.getState().user?.prefs.notifications.weeklySummary, true);
+});
+
+// Gaps row 295.
+test("coming back reads the account again, so a zone changed on another phone lands", async () => {
+  const app = launch();
+  const fresh = { _id: "u1", prefs: { timeZone: "Europe/London", notifications: {} } };
+  app.answerMe(async () => ({ data: fresh, fromCache: false }));
+  await app.profile.refreshUserIfStale(1_000_000);
+  assert.equal(app.session.getState().user?.prefs.timeZone, "Europe/London");
+
+  // Not again within a minute, and never from a saved copy.
+  app.answerMe(async () => ({ data: { ...fresh, prefs: { ...fresh.prefs, timeZone: "Asia/Tokyo" } }, fromCache: false }));
+  await app.profile.refreshUserIfStale(1_000_000 + 30_000);
+  assert.equal(app.session.getState().user?.prefs.timeZone, "Europe/London");
+  app.answerMe(async () => ({ data: { ...fresh, prefs: { ...fresh.prefs, timeZone: "Asia/Tokyo" } }, fromCache: true }));
+  await app.profile.refreshUserIfStale(1_000_000 + app.profile.USER_STALE_MS);
+  assert.equal(app.session.getState().user?.prefs.timeZone, "Europe/London");
 });
