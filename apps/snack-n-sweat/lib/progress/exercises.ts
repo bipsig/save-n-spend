@@ -144,13 +144,16 @@ export const chartPoints = (sessions: ExerciseSession[], measure: ExerciseMeasur
     return [{ day: s.day, workoutId: s.workoutId, value, set: s.best }]
   })
 
-/** A volume: "2,340 kg", "180 reps", "6:40". */
-export const volumeText = (measure: ExerciseMeasure, volume: number, masked: boolean): string =>
-  measure === 'weight' ? healthText(volume, 'liftVolume', masked) : measure === 'reps' ? `${healthText(volume, 'reps', masked)} reps` : healthText(volume, 'seconds', masked)
+/** A volume: "2,340 kg", "180 reps", "6:40". "—" when no set counted toward it (every set had
+ *  added weight, so there is no best set either), as the best set reads (SNW-173). */
+export const volumeText = (measure: ExerciseMeasure, volume: number, best: ExerciseSet | null, masked: boolean): string => {
+  if (!best) return '—'
+  return measure === 'weight' ? healthText(volume, 'liftVolume', masked) : measure === 'reps' ? `${healthText(volume, 'reps', masked)} reps` : healthText(volume, 'seconds', masked)
+}
 
 /** The tooltip's figure: the whole best set, or the volume. */
 export const pointText = (measure: ExerciseMeasure, metric: ExerciseMetric, p: Point, masked: boolean): string =>
-  metric === 'volume' ? volumeText(measure, p.value, masked) : bestSetText(measure, p.set, masked)
+  metric === 'volume' ? volumeText(measure, p.value, p.set, masked) : bestSetText(measure, p.set, masked)
 
 /** An axis label: "50 kg", "30", "2:00"; volume "2,000 kg". Masked "•• kg", "••". */
 export const tickText = (measure: ExerciseMeasure, metric: ExerciseMetric, v: number, masked: boolean): string => {
@@ -216,6 +219,9 @@ const longDay = (day: string, today: string): string => {
 const volumeSpoken = (measure: ExerciseMeasure, v: number): string =>
   measure === 'weight' ? `${groupDigits(Math.round(v / 1000))} kilograms` : measure === 'reps' ? `${groupDigits(v)} ${v === 1 ? 'rep' : 'reps'}` : timeSpoken(v)
 
+/** VoiceOver's word for the "—" volume, as 'no best set without added weight'. */
+const NO_VOLUME_SPOKEN = 'no volume without added weight'
+
 /**
  * The chart's VoiceOver sentence (design 10.2): "Bench press, last 3 months, 14 sessions, best
  * set 50 kilograms for 8 reps on 21 December". Best set is over all time, as its tile is; Volume
@@ -235,6 +241,7 @@ export const exerciseSummary = (
   if (masked) return `${head}, amounts hidden.`
   if (metric === 'volume') {
     const top = h.sessions.reduce((a, b) => (b.volume > a.volume ? b : a))
+    if (!top.best) return `${head}, ${NO_VOLUME_SPOKEN}.`
     return `${head}, most volume ${volumeSpoken(h.measure, top.volume)} on ${longDay(top.day, today)}.`
   }
   if (!h.best || !h.bestDay) return `${head}, no best set without added weight.`
@@ -252,15 +259,15 @@ export const sessionParts = (measure: ExerciseMeasure, s: Pick<ExerciseSession, 
   return s.sets.map((x, i) => ({ text: setText(measure, x, masked), best: i === at }))
 }
 
-/** "2,340 kg volume"; reps and time have no weight, so "48 reps in all", "6:40 in all". */
-export const sessionVolumeText = (measure: ExerciseMeasure, volume: number, masked: boolean): string =>
-  `${volumeText(measure, volume, masked)} ${measure === 'weight' ? 'volume' : 'in all'}`
+/** "2,340 kg volume"; reps and time have no weight, so "48 reps in all", "6:40 in all". "—" when no set counted. */
+export const sessionVolumeText = (measure: ExerciseMeasure, volume: number, best: ExerciseSet | null, masked: boolean): string =>
+  best ? `${volumeText(measure, volume, best, masked)} ${measure === 'weight' ? 'volume' : 'in all'}` : '—'
 
 /** A session row for VoiceOver: "Mon 28 Dec, 3 sets, best 50 kilograms for 8 reps, 2,340 kilograms volume". */
 export const sessionSpoken = (measure: ExerciseMeasure, s: ExerciseSession, masked: boolean, today: string): string => {
   const sets = `${s.sets.length} ${s.sets.length === 1 ? 'set' : 'sets'}`
   if (masked) return `${dayWithYear(s.day, today)}, ${sets}, amounts hidden`
-  const volume = measure === 'weight' ? `${volumeSpoken(measure, s.volume)} volume` : `${volumeSpoken(measure, s.volume)} in all`
+  const volume = !s.best ? NO_VOLUME_SPOKEN : measure === 'weight' ? `${volumeSpoken(measure, s.volume)} volume` : `${volumeSpoken(measure, s.volume)} in all`
   return `${dayWithYear(s.day, today)}, ${sets}, best ${bestSetSpoken(measure, s.best, false)}, ${volume}`
 }
 

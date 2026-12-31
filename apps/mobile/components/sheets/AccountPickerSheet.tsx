@@ -8,6 +8,7 @@ import PressableScale from "@/components/ui/PressableScale";
 import Button from "@/components/ui/Button";
 import { useFocusAfterDoneBar, useKeyboardDoneId } from "@/lib/keyboardDone";
 import { createAccount, groupAccounts, useAccounts } from "@/lib/accounts";
+import { showsAccountSearch } from "@/lib/accountGroups";
 import { useConnectivity } from "@/store/connectivity";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { toast } from "@/store/toast";
@@ -24,9 +25,6 @@ import { colors, radius, spacing, withAlpha } from "@/theme";
 import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
 import { errorText } from "@/lib/apiError";
 import FormError from "@/components/ui/FormError";
-
-/** Past this many rows, finding one by eye stops working and the list gets a search box. */
-const SEARCH_FROM = 8;
 
 const SNAP_POINTS = ["78%"];
 
@@ -89,7 +87,7 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
   // Searching is offered on the whole list, not per group, so a name found by typing can
   // come from anywhere. The threshold is measured before filtering — the box must not
   // disappear from under the term that is narrowing the list.
-  const searchable = accounts.length > SEARCH_FROM;
+  const searchable = showsAccountSearch(accounts.length);
   const term = search.trim().toLowerCase();
 
   const groups = useMemo(() => {
@@ -286,6 +284,8 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
             style={[styles.row, offline && styles.rowDim]}
             scaleTo={0.98}
             haptic={false}
+            accessibilityRole="button"
+            accessibilityLabel={offline ? "New person, needs a connection" : "New person"}
             onPress={() => {
               // The picker itself works fully offline (it's a cached list) — only
               // creating someone new needs the server.

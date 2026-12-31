@@ -84,7 +84,7 @@ test("privacy mode masks every nutrient figure; names and day counts stay", () =
   for (const s of masked) assert.doesNotMatch(s.replace(/\d+ of \d+ days|21 to 27/g, ""), /\d/, s);
   assert.equal(masked[0], `••${NB}g a day`);
   assert.match(masked[5], /^Protein, 21 to 27 Dec, Hidden, 3 of 7 days tracked$/);
-  const rows = a.weekNutrients({ nutrients: reply, food: { countedDays: 7 } as WeekReview["food"] }, true)!.rows;
+  const rows = a.weekNutrients({ nutrients: reply, from: week.from, week: { start: week.from, end: week.to } }, true, null)!.rows;
   for (const row of rows) {
     assert.doesNotMatch(`${row.value} ${row.target ?? ""}`, /\d/, row.value);
     assert.match(row.label, /Hidden/);
@@ -92,21 +92,32 @@ test("privacy mode masks every nutrient figure; names and day counts stay", () =
 });
 
 test("the weekly review's block: the nutrients with targets, or protein, carbs and fat, and nothing under 3 tracked days", () => {
-  const r = (n: NutrientDaysReply | undefined, counted = 7) => ({ nutrients: n, food: { countedDays: counted } as WeekReview["food"] });
-  const set = a.weekNutrients(r(reply), false)!;
+  const r = (n: NutrientDaysReply | undefined): Pick<WeekReview, "nutrients" | "from" | "week"> => ({ nutrients: n, from: week.from, week: { start: week.from, end: week.to } });
+  const set = a.weekNutrients(r(reply), false, null)!;
   assert.deepEqual(set.rows.map((x) => [x.name, x.value, x.line, x.target]), [
     ["Protein", `Average 70${NB}g a day`, "3 of 7 days tracked", `reach 120${NB}g`],
     ["Fibre", `Average 15${NB}g a day`, "3 of 7 days tracked", `reach 30${NB}g`],
   ]);
   assert.equal(set.enough, true);
   assert.doesNotMatch(JSON.stringify(set), /better|worse|more than|less than|↑|↓|▲|▼/);
-  const plain = a.weekNutrients(r({ ...reply, targets: {} }), false)!;
+  const plain = a.weekNutrients(r({ ...reply, targets: {} }), false, null)!;
   assert.deepEqual(plain.rows.map((x) => x.key), ["prot", "carb", "fat"]);
-  const thin = a.weekNutrients(r({ days: reply.days.slice(0, 3), targets: {} }), false)!;
+  const thin = a.weekNutrients(r({ days: reply.days.slice(0, 3), targets: {} }), false, null)!;
   assert.equal(thin.enough, false, "one tracked day");
   assert.equal(thin.rows[0].value, "Not enough tracked days");
   assert.equal(a.NOT_ENOUGH_WEEK, "Not enough tracked days this week");
-  assert.equal(a.weekNutrients(r(undefined), false), null, "a server before the block");
+  assert.equal(a.weekNutrients(r(undefined), false, null), null, "a server before the block");
+});
+
+test("SNW-105: the weekly review's days tracked count from the first day with history, as the page", () => {
+  // A full week (state `full`, from Monday 14 Dec) whose history starts on Friday 18 Dec through a
+  // restore: the server's food.countedDays is 7, the page rule gives 3.
+  const days = ["2026-12-18", "2026-12-19"].map((day) => ({ day, n: { prot: 50_000 }, miss: {}, meals: 2, untrackedMeals: 0 }));
+  const review = { from: "2026-12-14", week: { start: "2026-12-14", end: "2026-12-20" }, food: { countedDays: 7 }, nutrients: { days, targets: { prot: 90_000 } } } as unknown as WeekReview;
+  assert.equal(a.weekNutrients(review, false, "2026-12-18")!.rows[0].line, "2 of 3 days tracked");
+  assert.equal(a.countedDays({ from: "2026-12-14", to: "2026-12-20" }, "2026-12-18", days), 3, "the page's own count");
+  assert.equal(a.weekNutrients(review, false, "2026-11-02")!.rows[0].line, "2 of 7 days tracked", "older history: the whole week");
+  assert.equal(a.weekNutrients(review, false, null)!.rows[0].line, "2 of 7 days tracked", "no session: the week as the server counts it");
 });
 
 test("the PDF's nutrient figures are the nutrient page's for the same days", () => {

@@ -26,6 +26,8 @@ type Props = {
    *  zone's clock (the account's): a transaction's "When" (gaps row 58). Absent, they are the
    *  picker's own Dates, a day picked with `dayToPicker` / `pickerToDay` (lib/date). */
   zone?: string;
+  /** Shown but not changeable: no chevron, not a button (a closed trip's dates). */
+  readOnly?: boolean;
 };
 
 // Zone-less: the picker's Date means its local fields, what the user spun the wheels to. With
@@ -43,7 +45,7 @@ const withTime = (date: Date, time: Date): Date => {
   return merged;
 };
 
-const DateField = ({ label, value: valueIn, onChange: onChangeIn, minimumDate: minIn, maximumDate: maxIn, mode = "date", error, zone }: Props) => {
+const DateField = ({ label, value: valueIn, onChange: onChangeIn, minimumDate: minIn, maximumDate: maxIn, mode = "date", error, zone, readOnly = false }: Props) => {
   const toPicker = (d: Date) => (zone ? instantToPicker(d, zone) : d);
   const value = toPicker(valueIn);
   const minimumDate = minIn && toPicker(minIn);
@@ -92,7 +94,7 @@ const DateField = ({ label, value: valueIn, onChange: onChangeIn, minimumDate: m
 
   return (
     <>
-      <FieldRow label={label} value={display} icon="date" onPress={open} error={error} />
+      <FieldRow label={label} value={display} icon="date" onPress={readOnly ? undefined : open} error={error} />
 
       {Platform.OS === "android" && show && (
         <DateTimePicker

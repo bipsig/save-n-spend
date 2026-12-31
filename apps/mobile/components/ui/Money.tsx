@@ -20,6 +20,10 @@ type Props = {
   size?: FontSizeToken;
   color?: ColorToken;
   numberOfLines?: number;
+  /** Passed to the text: a one-line figure in a fixed slot shrinks rather than ending in "…". */
+  adjustsFontSizeToFit?: boolean;
+  minimumFontScale?: number;
+  maxFontSizeMultiplier?: number;
   /** Which edge the figure is pinned to. Only matters while masked, since the dots are
    * narrower than most figures. Tiles and heroes read left, hence the default. */
   align?: "left" | "right";
@@ -35,7 +39,10 @@ type Props = {
 //
 // Pressable only WHILE masked, so it doesn't steal the row it sits in: once revealed, taps
 // pass through to the row and open the detail sheet as usual.
-const Money = ({ value, sign, prefix = "", weight, size, color, numberOfLines, align = "left", peekable = true }: Props) => {
+const Money = ({
+  value, sign, prefix = "", weight, size, color, numberOfLines, adjustsFontSizeToFit, minimumFontScale, maxFontSizeMultiplier,
+  align = "left", peekable = true,
+}: Props) => {
   const masked = usePrivacyMask();
   const peek = useSettings((s) => s.peek);
 
@@ -45,7 +52,8 @@ const Money = ({ value, sign, prefix = "", weight, size, color, numberOfLines, a
 
   const text = (
     // A shown ₹0.00 is never red or green; masked, the colour stays as the caller set it.
-    <AppText weight={weight} size={size} color={masked ? color : zeroNeutral(value, color)} numberOfLines={numberOfLines}>
+    <AppText weight={weight} size={size} color={masked ? color : zeroNeutral(value, color)} numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={adjustsFontSizeToFit} minimumFontScale={minimumFontScale} maxFontSizeMultiplier={maxFontSizeMultiplier}>
       {label}
     </AppText>
   );
@@ -66,7 +74,7 @@ const Money = ({ value, sign, prefix = "", weight, size, color, numberOfLines, a
       hitSlop={8}
       style={align === "right" ? styles.pressRight : undefined}
       accessibilityRole="button"
-      accessibilityLabel="Amount hidden. Tap to show amounts for ten seconds."
+      accessibilityLabel="Hidden amount. Tap to show amounts for ten seconds."
     >
       {text}
     </Pressable>

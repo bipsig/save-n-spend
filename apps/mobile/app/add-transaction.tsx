@@ -862,7 +862,7 @@ const AddTransaction = () => {
                             accessibilityLabel={`${person?.name ?? "This person"}'s share`}
                           />
                         </View>
-                        <PressableScale style={styles.splitRemove} onPress={() => removeSplitRow(row.key)} scaleTo={0.9} accessibilityLabel={`Remove ${person?.name ?? "this person"} from the split`}>
+                        <PressableScale style={styles.splitRemove} onPress={() => removeSplitRow(row.key)} scaleTo={0.9} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Remove ${person?.name ?? "this person"} from the split`}>
                           <Icon name="close" size={16} color="inkDim" />
                         </PressableScale>
                       </View>
@@ -1047,7 +1047,7 @@ const AddTransaction = () => {
         ref={toAccountRef}
         selectedId={toAccountId}
         onPick={setToAccountId}
-        title={type === "invest" ? "Invest in" : undefined}
+        title={isRedeem ? "Redeem to" : type === "invest" ? "Invest in" : "Transfer to"}
         filterType={type === "invest" ? "investment" : undefined}
       />
       {/* One sheet shared by every split row — `activeSplitKey` says which row it's for. */}

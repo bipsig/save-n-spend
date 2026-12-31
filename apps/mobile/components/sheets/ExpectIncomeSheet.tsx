@@ -155,7 +155,7 @@ const ExpectIncomeSheet = forwardRef<BottomSheetModal, Props>(({ income, lastSee
         <FieldRow label="Into" value={account?.name} placeholder="No account picked" icon="wallet" onPress={() => accountRef.current?.present()} accessibilityHint="Picks the account it lands in" />
 
         <AppText size="xs" color="inkDim" style={styles.note}>
-          {`${shows.length ? `Shows on ${joinDays(shows)}. ` : ""}If it's a few days late it stays expected until it comes in. Income into a card or an investment shows on its day but doesn't move the balance. Stop expecting it any time from its day on the calendar.`}
+          {`${shows.length ? `Shows on ${joinDays(shows)}. ` : ""}If it's a few days late it stays expected until it comes in. Stop expecting it any time from its day on the calendar.`}
         </AppText>
       </AppSheet>
 
