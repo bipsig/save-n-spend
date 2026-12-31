@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import { isValidObjectId } from "mongoose";
 import { Request, Response, NextFunction } from "express";
+import Session from "../models/Session";
 import User from "../models/User";
 import { AppError } from "../utils/AppError";
 
@@ -15,10 +16,11 @@ export const AUTH_MESSAGES = {
 const unauthenticated = (message: string) => new AppError(401, message, { code: "unauthenticated" });
 
 /**
- * A valid token for a user that still exists and isn't closed. One primary-key read per
- * request: without it a token issued before the account was closed (or for a user that is
- * gone) kept working everywhere but /auth/me. A failed read is passed on as the error it is
- * (a 500), never as a 401, so a database hiccup can't sign anyone out.
+ * A valid token for a user that still exists and isn't closed, from a session that still
+ * exists. Two primary-key reads per request, run together: without the user read a token
+ * issued before the account was closed (or for a user that is gone) kept working everywhere
+ * but /auth/me. A failed read is passed on as the error it is (a 500), never as a 401, so a
+ * database hiccup can't sign anyone out.
  */
 export const protect = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers["authorization"];
@@ -43,15 +45,20 @@ export const protect = async (req: Request, _res: Response, next: NextFunction):
 
   // A token with no session is a 7-day one from before every sign-in started a session (gaps
   // row 255): refused, so the app signs in again.
-  if (!payload || !isValidObjectId(payload.userId) || !payload.sid) {
+  if (!payload || !isValidObjectId(payload.userId) || !payload.sid || !isValidObjectId(payload.sid)) {
     return next(unauthenticated(AUTH_MESSAGES.sessionEnded));
   }
 
   let user: { deactivatedAt?: Date | null; tokensValidAfter?: Date | null; tokenKept?: string | null; prefs?: Express.Request["prefs"] } | null;
+  let session: unknown;
   try {
     // prefs ride along so the handler's zone and preference reads cost no second lookup
-    // (utils/userZone).
-    user = await User.findById(payload.userId).select("deactivatedAt tokensValidAfter tokenKept prefs").lean();
+    // (utils/userZone). The session read runs beside it: a signed-out, replaced or pruned
+    // session ends its access tokens at once rather than at the end of their hour (gaps row 310).
+    [user, session] = await Promise.all([
+      User.findById(payload.userId).select("deactivatedAt tokensValidAfter tokenKept prefs").lean(),
+      Session.exists({ _id: payload.sid, userId: payload.userId }),
+    ]);
   }
   catch (err) {
     return next(err);
@@ -63,7 +70,7 @@ export const protect = async (req: Request, _res: Response, next: NextFunction):
   if (user.deactivatedAt) {
     return next(unauthenticated(AUTH_MESSAGES.closed));
   }
-  if (isRevoked(payload, user)) {
+  if (!session || isRevoked(payload, user)) {
     return next(unauthenticated(AUTH_MESSAGES.sessionEnded));
   }
 

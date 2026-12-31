@@ -324,8 +324,9 @@ sent is spent; send the newest one next time.
 
 ### POST /auth/logout
 
-No bearer token. Body `{ refreshToken }`. Ends that session. `200`, message
-`Signed out`, `data: null`, also when the token is unknown.
+No bearer token. Body `{ refreshToken }`. Ends that session, and its access
+tokens stop working at once (gaps row 310). `200`, message `Signed out`,
+`data: null`, also when the token is unknown.
 
 ### GET /auth/me
 
@@ -339,6 +340,7 @@ this one (`protect` in `middleware/authMiddleware.ts`):
 |---|---|
 | Token missing | `Please sign in again`. |
 | Token invalid, expired or signed with another secret, or a 7-day token with no session (from before gaps row 255; the 2.9.1 app then signs in again) | `Your session has ended. Please sign in again`. |
+| The token's session has ended: signed out, ended by a replayed refresh token, or the oldest past 10 (gaps row 310) | `Your session has ended. Please sign in again`. |
 | User no longer exists | `Please sign in again`. |
 | Account is deactivated | `This account was closed. Sign in to reopen it`. |
 

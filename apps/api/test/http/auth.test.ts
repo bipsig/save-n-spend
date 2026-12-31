@@ -269,6 +269,36 @@ test("logout ends the session; an unknown token is fine too", async () => {
     assert.equal((await call("POST", "/auth/logout", { refreshToken: "never-issued" })).status, 200);
 });
 
+test("a session that ends takes its access tokens with it at once: sign-out, the 10-session cap (gaps row 310)", async () => {
+    const v = await api.user("auth-out");
+    const gone = await signIn(v);
+    const kept = await signIn(v);
+    assert.equal((await call("GET", "/auth/me", undefined, gone.accessToken)).status, 200);
+    assert.equal((await call("POST", "/auth/logout", { refreshToken: gone.refreshToken })).status, 200);
+    for (const p of ["/auth/me", "/accounts"]) {
+        failed(await call("GET", p, undefined, gone.accessToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    }
+    assert.equal((await call("GET", "/accounts", undefined, kept.accessToken)).status, 200, "the user's other sessions go on");
+
+    for (let i = 0; i < 10; i++) await signIn(v);
+    failed(await call("GET", "/accounts", undefined, kept.accessToken), 401, "unauthenticated", { message: SESSION_ENDED });
+
+    // A sid that names no session, or isn't an id at all, is the same 401, never a 500.
+    const c = claims(kept.accessToken);
+    for (const sid of [new ObjectId().toHexString(), "not-an-id"]) {
+        const forged = jwt.sign({ userId: c.userId, name: c.name, email: c.email, loginTime: c.loginTime, sid }, process.env.JWT_SECRET!, { expiresIn: 60 });
+        failed(await call("GET", "/accounts", undefined, forged), 401, "unauthenticated", { message: SESSION_ENDED });
+    }
+});
+
+test("refresh: rotating keeps the session, so the access token from before the refresh still works for its hour", async () => {
+    const pair = await signIn(await api.user("auth-rot"));
+    const renewed = await refresh(pair.refreshToken);
+    assert.equal(renewed.status, 200, renewed.text);
+    assert.equal((await call("GET", "/accounts", undefined, pair.accessToken)).status, 200);
+    assert.equal((await call("GET", "/accounts", undefined, renewed.json.data.accessToken)).status, 200);
+});
+
 test("change password with a session token: this phone keeps its session, every other sign-in ends", async () => {
     const v = await api.user("auth-pw");
     const before = v.token;
