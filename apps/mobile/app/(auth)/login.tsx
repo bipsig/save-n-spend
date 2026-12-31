@@ -152,10 +152,12 @@ const Login = () => (
           end={{ x: 0.8, y: 1 }}
           style={styles.logomark}
         >
-          <AppText size="2xl" weight="black" color="surface">₹</AppText>
+          {/* Inside a fixed 64 pt mark, so it grows only a little, as avatar initials do. */}
+          <AppText size="2xl" weight="black" color="surface" maxFontSizeMultiplier={1.3}>₹</AppText>
         </LinearGradient>
-        <AppText size="2xl" weight="black">Save n Spend</AppText>
-        <AppText color="inkDim">Know where every rupee goes</AppText>
+        {/* Held at twice the size, as screen titles are, so "Spend" never breaks mid-word (SNS-291). */}
+        <AppText size="2xl" weight="black" maxFontSizeMultiplier={2} style={styles.title}>Save n Spend</AppText>
+        <AppText color="inkDim" maxFontSizeMultiplier={2} style={styles.title}>Know where every rupee goes</AppText>
       </View>
     }
   >
@@ -171,6 +173,9 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     paddingTop: spacing.xl,
     paddingBottom: spacing.lg,
+  },
+  title: {
+    textAlign: "center",
   },
   logomark: {
     width: 64,
