@@ -1047,7 +1047,7 @@ const AddTransaction = () => {
         ref={toAccountRef}
         selectedId={toAccountId}
         onPick={setToAccountId}
-        title={type === "invest" ? "Invest in" : undefined}
+        title={isRedeem ? "Redeem to" : type === "invest" ? "Invest in" : "Transfer to"}
         filterType={type === "invest" ? "investment" : undefined}
       />
       {/* One sheet shared by every split row — `activeSplitKey` says which row it's for. */}
