@@ -138,12 +138,12 @@ test("the PDF: the kind's word in the card line and the Target column, and a not
     nutrientTargetKinds: { prot: "reach", na: "limit" },
   };
   const cards = Object.fromEntries(pdf.nutrientFigures(report).map((f) => [f.label, f.sub]));
-  assert.match(cards["Protein a day"], / · reach 60 g$/);
-  assert.match(cards["Sodium a day"], / · limit 2,000 mg$/);
+  assert.match(cards["Protein a day"], / · reach 60\u00a0g$/);
+  assert.match(cards["Sodium a day"], / · limit 2,000\u00a0mg$/);
   const table = Object.fromEntries(pdf.nutrientTableRows(report).map((r) => [r[0], r[3]]));
-  assert.deepEqual([table.Protein, table.Sodium, table.Carbs], ["reach 60 g", "limit 2,000 mg", undefined]);
+  assert.deepEqual([table.Protein, table.Sodium, table.Carbs], [`reach 60${NB}g`, `limit 2,000${NB}mg`, undefined]);
   const old = { ...report, nutrientTargetKinds: undefined };
-  assert.equal(Object.fromEntries(pdf.nutrientTableRows(old).map((r) => [r[0], r[3]])).Sodium, "limit 2,000 mg", "an older server: the default");
+  assert.equal(Object.fromEntries(pdf.nutrientTableRows(old).map((r) => [r[0], r[3]])).Sodium, `limit 2,000${NB}mg`, "an older server: the default");
   assert.equal(pdf.PDF_TARGET_NOTE, "Target: your current daily goal. Reach is an amount to get to, limit one to stay at or under.");
 });
 

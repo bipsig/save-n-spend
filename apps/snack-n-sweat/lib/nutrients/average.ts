@@ -192,7 +192,7 @@ export const weekNutrients = (r: Pick<WeekReview, 'nutrients' | 'food'>, masked:
 // ── The PDF (design 10.3) ───────────────────────────────────────────────────
 
 /** A PDF figure, never masked: the file is the user's own. "62.4 g". */
-export const pdfAmount = (v: number, key: NutrientKey): string => `${nutrientAmount(v, NUTRIENT[key].digits)} ${NUTRIENT[key].unit}`
+export const pdfAmount = (v: number, key: NutrientKey): string => nutrientText(v, NUTRIENT[key], false)
 
 /** A day table cell: "42", "≥ 42" for partly tracked, "—" for not tracked or no meal. In grams. */
 export const pdfDayCell = (d: { n: Nutrients; miss: NutrientMiss } | null | undefined, key: NutrientKey): string => {

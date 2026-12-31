@@ -126,18 +126,18 @@ test("the PDF's nutrient figures are the nutrient page's for the same days", () 
   assert.deepEqual(cards.map((c) => c.label), ["Protein a day", "Carbs a day", "Fat a day", "Fibre a day"]);
   for (const [i, key] of (["prot", "carb", "fat", "fib"] as const).entries()) {
     const screen = a.nutrientAverage(reply.days, key, a.countedDays(week, null, reply.days))
-    assert.equal(cards[i].value, h.nutrientText(screen.value as number, NUTRIENT[key], false).replace(NB, " "), key);
+    assert.equal(cards[i].value, h.nutrientText(screen.value as number, NUTRIENT[key], false), key);
     assert.match(cards[i].sub, new RegExp(a.trackedLine(screen)), key);
   }
-  assert.equal(cards[0].sub, "estimate · 3 of 7 days tracked · reach 120 g");
-  assert.equal(cards[1].value, `${Math.round((200 + 210 + 190) / 3 * 10) / 10} g`);
+  assert.equal(cards[0].sub, `estimate · 3 of 7 days tracked · reach 120${NB}g`);
+  assert.equal(cards[1].value, `${Math.round((200 + 210 + 190) / 3 * 10) / 10}${NB}g`);
   // Protein, carbs and fat by day, newest first: "≥" for partly tracked, "—" for not tracked or no meal.
   assert.deepEqual(pdf.dayRows(report.days).map((r) => r.slice(6)), [
     ["—", "—", "—"], ["70", "190", "47"], ["—", "—", "—"], ["80", "210", "62.3"], ["—", "—", "—"], ["≥ 40", "≥ 150", "≥ 30"], ["60", "200", "50"],
   ]);
   // The Nutrients section lists every nutrient with a tracked day.
   assert.deepEqual(pdf.nutrientTableRows(report).map((r) => r[0]), ["Protein", "Carbs", "Fat", "Fibre"]);
-  assert.deepEqual(pdf.nutrientTableRows(report)[0], ["Protein", "70 g", "3 of 7", "reach 120 g"]);
+  assert.deepEqual(pdf.nutrientTableRows(report)[0], ["Protein", `70${NB}g`, "3 of 7", `reach 120${NB}g`]);
   const html = pdf.healthPdfHtml(report, { chart: false, meals: false, nutrients: true, name: "", timeZone: "Asia/Kolkata" });
   assert.match(html, /<h3>Nutrients<\/h3>/);
   assert.match(html, /Protein a day/);
@@ -227,4 +227,10 @@ test("Progress's chips: protein first, then the nutrients with a target, then th
   assert.equal(a.timesText(1), "once");
   assert.equal(a.timesText(14), "14 times");
   assert.equal(a.nutrientTopPath("prot", week), "/nutrients/top?key=prot&from=2026-12-21&to=2026-12-27");
+});
+
+test("a PDF amount keeps its number and unit together, so a card line never ends on 'reach 60' with 'g' below", () => {
+  assert.equal(a.pdfAmount(60_000, "prot"), `60${NB}g`);
+  assert.equal(a.pdfAmount(2_000_000, "na"), `2,000${NB}mg`);
+  assert.doesNotMatch(a.pdfAmount(62_400, "prot"), / /);
 });
