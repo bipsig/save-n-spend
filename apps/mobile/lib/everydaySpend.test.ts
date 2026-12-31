@@ -45,7 +45,7 @@ test("By category: Trips ranked by size in its own teal, the list adds to 100.0"
 
 test("By category: the top five then Others; Uncategorised closes the list, not the ring", () => {
   const s = e.categoryShares(OCT_SLICES, { total: 10_000, share: 0.1 })!;
-  assert.deepEqual(s.list.map((c) => c.name), ["Bills & Utilities", "Shopping", "Transportation", "Trips", "Food & Dining", "Others", "Uncategorised"]);
+  assert.deepEqual(s.list.map((c) => c.name), ["Bills & Utilities", "Shopping", "Transportation", "Trips", "Food & Dining", "Other", "Uncategorised"]);
   assert.equal(s.list[5].pct, 8.5);
   assert.equal(s.ring.some((c) => c.id === e.UNCATEGORISED_ID), false);
   assert.equal(e.categoryShares(OCT_SLICES, undefined), null);

@@ -237,7 +237,7 @@ const InsightsScreen = () => {
     const hourlyPattern = period === "day" ? buildHourlyPattern(hours) : null;
     const donutSlices = (shares ? shares.ring : cats).filter((c) => c.total > 0);
     const spendTotal = shares ? spend.current : cats.reduce((a, c) => a + c.total, 0);
-    // The tapped slice's own sub-categories, listed under the ring. "Others" is a fold of
+    // The tapped slice's own sub-categories, listed under the ring. "Other" is a fold of
     // several categories, so it has none.
     const openSlice = tip?.chart === "donut" ? donutSlices[tip.i] : undefined;
 
@@ -348,7 +348,7 @@ const InsightsScreen = () => {
           <Caps>{shares ? "By category · share of spending" : "By category"}</Caps>
           <View style={styles.catList}>
             {cats.map((c) => {
-              // "Others" is a fold of several categories and "Uncategorised" is none, so neither
+              // "Other" is a fold of several categories and "Uncategorised" is none, so neither
               // has one category to open.
               const openable = c.id !== OTHERS_ID && c.id !== UNCATEGORISED_ID;
               const body = (
