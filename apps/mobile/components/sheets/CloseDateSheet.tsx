@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
 import Button from "@/components/ui/Button";
@@ -29,6 +29,8 @@ type Props = {
 };
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+// From the first accessibility size up, the "Last expense day" note goes under the date.
+const STACK_FROM_SCALE = 1.35;
 
 // Picking the day a trip counts on: a month calendar limited to the trip's start..today, dots on
 // the days with trip expenses, and a line naming the amount and the month it lands in.
@@ -36,6 +38,7 @@ const CloseDateSheet = forwardRef<BottomSheetModal, Props>(({ tripName, amount, 
   usePrivacyMask();
   const innerRef = useRef<BottomSheetModal>(null);
   useImperativeHandle(ref, () => innerRef.current as BottomSheetModal);
+  const { fontScale } = useWindowDimensions();
   const [day, setDay] = useState(initial);
   const [month, setMonth] = useState(monthOfDay(initial));
   const [busy, setBusy] = useState(false);
@@ -63,6 +66,10 @@ const CloseDateSheet = forwardRef<BottomSheetModal, Props>(({ tripName, amount, 
     }
   };
 
+  const lastDay = isLastExpenseDay(day, expenseDays);
+  // At large text the note beside the date squeezed the date out of the row (SNS-296, AX5 on
+  // an SE), so it moves under the date.
+  const stacked = fontScale > STACK_FROM_SCALE;
   const moved = mode === "change" ? movesBetween(initial, day) : null;
   const canBack = monthOfDay(range.first) < month;
   const canForward = month < monthOfDay(range.today);
@@ -74,6 +81,9 @@ const CloseDateSheet = forwardRef<BottomSheetModal, Props>(({ tripName, amount, 
     <AppSheet
       ref={innerRef}
       onDismiss={reset}
+      // At the largest text the calendar is taller than the screen and sat out of reach below
+      // the footer (SNS-296 check on an SE).
+      scrollable
       footer={<SheetFooter error={error}><Button label={mode === "close" ? "Close trip" : "Save date"} loading={busy} onPress={confirm} /></SheetFooter>}
     >
       <AppText size="md" weight="black">{mode === "close" ? `Close ${tripName}` : "Change close date"}</AppText>
@@ -82,15 +92,16 @@ const CloseDateSheet = forwardRef<BottomSheetModal, Props>(({ tripName, amount, 
         <View style={styles.grow}>
           <AppText size="xs" color="inkDim">Close date</AppText>
           <AppText size="sm" weight="bold">{formatCalendar(day, "weekday")}</AppText>
+          {lastDay && stacked && <AppText size="xs" color="inkDim">Last expense day</AppText>}
         </View>
-        {isLastExpenseDay(day, expenseDays) && <AppText size="xs" color="inkDim">Last expense day</AppText>}
+        {lastDay && !stacked && <AppText size="xs" color="inkDim">Last expense day</AppText>}
       </View>
 
       <View style={styles.nav}>
         <Pressable onPress={() => setMonth(shiftMonth(month, -1))} disabled={!canBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="Previous month" accessibilityState={{ disabled: !canBack }} style={!canBack && styles.off}>
           <Icon name="chevronLeft" size={18} color="inkDim" />
         </Pressable>
-        <AppText size="sm" weight="bold">{monthTitle(month)}</AppText>
+        <AppText size="sm" weight="bold" maxFontSizeMultiplier={2}>{monthTitle(month)}</AppText>
         <Pressable onPress={() => setMonth(shiftMonth(month, 1))} disabled={!canForward} hitSlop={10} accessibilityRole="button" accessibilityLabel="Next month" accessibilityState={{ disabled: !canForward }} style={!canForward && styles.off}>
           <Icon name="chevronRight" size={18} color="inkDim" />
         </Pressable>
