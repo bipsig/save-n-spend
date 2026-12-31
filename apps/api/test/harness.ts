@@ -6,6 +6,7 @@ import type { Server } from "http";
 import path from "path";
 import { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
+import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import type { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import app from "../src/app";
@@ -104,7 +105,10 @@ export const startTestApi = async (): Promise<TestApi> => {
         assert.equal(reg.status, 201, `register: ${reg.status} ${reg.text.slice(0, 200)}`);
         const login = await send("POST", "/auth/login", { email, password: PASSWORD });
         assert.equal(login.status, 200, `login: ${login.status} ${login.text.slice(0, 200)}`);
-        token = login.json.data.accessToken;
+        // Re-signed to live a week: an access token's hour would run out under a test's frozen
+        // clock (readHelpers.setClock). The claims are the app's, its sid included.
+        const { exp: _exp, iat: _iat, ...claims } = jwt.decode(login.json.data.accessToken) as Record<string, unknown>;
+        token = jwt.sign(claims, process.env.JWT_SECRET!, { expiresIn: 7 * 24 * 60 * 60 });
         // The helper's own sign-in shouldn't use up the allowance a test may be measuring.
         resetLimits();
         let cats: { _id: string; kind: string; parent?: string | null }[] | undefined;

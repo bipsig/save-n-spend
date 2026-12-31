@@ -41,7 +41,9 @@ export const protect = async (req: Request, _res: Response, next: NextFunction):
     return next(unauthenticated(AUTH_MESSAGES.sessionEnded));
   }
 
-  if (!payload || !isValidObjectId(payload.userId)) {
+  // A token with no session is a 7-day one from before every sign-in started a session (gaps
+  // row 255): refused, so the app signs in again.
+  if (!payload || !isValidObjectId(payload.userId) || !payload.sid) {
     return next(unauthenticated(AUTH_MESSAGES.sessionEnded));
   }
 

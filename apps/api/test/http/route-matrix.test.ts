@@ -173,7 +173,6 @@ const SPECS: Record<string, Spec> = {
     "POST /api/v1/auth/change-password": { body: () => ({ currentPassword: PASSWORD, newPassword: "matrix-other-1" }) },
     "POST /api/v1/auth/refresh": { body: (c) => ({ refreshToken: c.refreshTokens.shift() ?? "spent" }) },
     "POST /api/v1/auth/logout": { body: () => ({ refreshToken: "not-one-of-ours" }) },
-    "POST /api/v1/auth/session": { body: () => ({}) },
 
     "GET /api/v1/users/me": {},
     "PATCH /api/v1/users/me": { body: () => ({ name: "Matrix renamed" }) },
