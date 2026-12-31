@@ -1,5 +1,6 @@
 import type { GrowthPoint, HoldingTrend, IAccount, ITransaction, LedgerEntry, MonthPoint } from "@save-n-spend/types";
 import { costBasis } from "@save-n-spend/types";
+import { MONTHS } from "./format/months";
 
 // The choices behind the Investments export sheet, kept free of UI so they can be tested.
 
@@ -25,6 +26,30 @@ export const holdingBasis = (
     else if ((t.type === "positiveAdjustment" || t.type === "negativeAdjustment") && t.account === account._id) updates.push({ at, amount: t.type === "positiveAdjustment" ? t.amount : -t.amount });
   }
   return costBasis({ startingBalance: account.startingBalance, balance: account.balance, flows, updates });
+};
+
+/** "Feb ’24" from a `YYYY-MM` month. */
+export const monthWithYear = (month: string): string => `${MONTHS[Number(month.slice(5, 7)) - 1]} ’${month.slice(2, 4)}`;
+
+/** A month's label as the axis or a tile shows it: past a year of months, "Sep" alone could be
+ *  any of several, so it carries its year (gaps rows 67, 324, 328). */
+export const monthLabel = (p: Pick<MonthPoint, "month" | "label">, months: number): string =>
+  months <= 12 || p.label.includes("’") ? p.label : monthWithYear(p.month);
+
+/**
+ * The month labels a PDF chart prints, as the Trends axis on screen picks them: every month up
+ * to six, otherwise four spread from the first to the last. The first starts at the plot's left
+ * edge and the last ends at its right one, so neither is cut off, and no label is added after
+ * the spread ones to run into them (gaps row 324).
+ */
+export const axisTicks = (points: Pick<MonthPoint, "month" | "label">[]): { k: number; text: string; anchor: "start" | "middle" | "end" }[] => {
+  const n = points.length;
+  const shown = n <= 6 ? points.map((_, k) => k) : Array.from(new Set([0, 1 / 3, 2 / 3, 1].map((f) => Math.round(f * (n - 1)))));
+  return shown.map((k) => ({
+    k,
+    text: monthLabel(points[k], n),
+    anchor: n > 1 && k === 0 ? "start" : n > 1 && k === n - 1 ? "end" : "middle",
+  }));
 };
 
 /** Invested as an SVG path, drawn as the Value chart on screen draws it: level through a month,

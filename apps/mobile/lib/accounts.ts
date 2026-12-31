@@ -3,9 +3,10 @@ import { useAccountStore } from "@/store/accounts";
 import { useSession } from "@/store/session";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { patch, post, type RequestOptions } from "@/lib/api";
-import { applyOrder, persistOrder } from "@/lib/reorder";
+import { applyOrder, persistOrder, wholeOrder } from "@/lib/reorder";
+import type { KeyHolder } from "@/lib/idempotency";
 import formatMoney from "@/lib/money";
-import type { AccountType, IAccount, InvestedHow } from "@save-n-spend/types";
+import type { AccountType, IAccount, ITransaction, InvestedHow } from "@save-n-spend/types";
 
 export { ACCOUNT_TYPE_LABEL, accountSubline } from "@/lib/accountLabels";
 export { ACCOUNT_GROUPS, groupAccounts, type AccountGroup } from "@/lib/accountGroups";
@@ -94,15 +95,27 @@ export const updateAccount = async (
 // the sum of its history instead of becoming a number someone typed over the top.
 //
 // Signed, because a credit card's balance is negative as it is used.
+//
+// `reason` says what the figure is (gaps row 169): "value" from Revalue, "correction" from the
+// edit sheet's balance field, so a fixed typo doesn't move a holding's "Last updated". Left
+// out, the server reads a holding's sync as a value, as every app up to 2.9.1 sent it.
+//
+// The key is signed here, from the body that is sent: Revalue and the edit sheet share one
+// holder per account, and a value and a correction of the same figure are two intents.
 export const syncAccountBalance = async (
   id: string,
   balance: number,
-  note?: string,
-  opts?: RequestOptions
+  note: string | undefined,
+  keys: KeyHolder,
+  reason?: AdjustmentReason,
 ): Promise<void> => {
-  await patch<IAccount>(`/accounts/${id}/balance`, note ? { balance, note } : { balance }, opts);
+  const path = `/accounts/${id}/balance`;
+  const body = { balance, ...(note ? { note } : {}), ...(reason ? { reason } : {}) };
+  await patch<IAccount>(path, body, { idempotencyKey: keys.keyFor("PATCH", path, body) });
   await useAccountStore.getState().load();
 };
+
+export type AdjustmentReason = NonNullable<ITransaction["adjustmentReason"]>;
 
 /**
  * Writes the user's account order as `ids` reads front to back. Must be every live account:
@@ -117,7 +130,7 @@ export const reorderAccounts = async (ids: string[]): Promise<void> => {
   useAccountStore.setState((s) => ({ list: applyOrder(s.list, ids) }));
 
   try {
-    await persistOrder("/accounts/reorder", ids);
+    await persistOrder("/accounts/reorder", wholeOrder(useAccountStore.getState().list, ids));
   } catch (error) {
     // On screen is now a claim the server never accepted, and more taps may have landed
     // since — so the state to return to is the server's, not this call's starting point.

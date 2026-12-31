@@ -223,7 +223,7 @@ pairs a **ratio** with an **absolute floor**, for reasons in
 | `category_spike` | A parent category is ≥ 40% above its 3-month average, delta ≥ ₹500 | "Transportation is ₹1,600 above its usual ₹4,000" |
 | `category_drop` | Same, downward — a win, not a warning | "Food & Dining is ₹3,400 below your average" |
 | `savings_rate_move` | Savings rate moved ≥ 5 percentage points versus last month | "Your savings rate went from 8.0% to 19.0%" |
-| `goal_pace` | At the trailing 3-month contribution rate, a goal misses its target date | "The laptop fund lands in March, two months after your June target" |
+| `goal_pace` | At the goal's saved-per-month-so-far rate (`goalPace`, as Goal watch and the health score read it), a goal misses its target date | "The laptop fund lands in March, two months after your June target" |
 | `health_focus` | `healthScore().focus` is present | Surfaces that pillar's existing `hint` verbatim |
 | `catch_all_heavy` | ≥ 30% of the month's expense, and ≥ ₹2,000 of it, sits in one catch-all category (Others, Misc, Uncategorised…) | "37.5% of this month's spending is in Others" (of everyday spending, from 2.8.4) |
 | `logging_streak` | Logged something on ≥ 3 days in a row; keyed by milestone (3, 7, 14, 30, 60, 90, 180, 365) so a dismissal holds across the days inside one bucket | "12 days in a row logging transactions" |

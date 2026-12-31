@@ -20,7 +20,17 @@ export type OutboxItem = {
    *  first send gives them one. */
   idempotencyKey?: string;
   errorCode?: ApiErrorCode | null;
+  /** The shape the item was written in (gaps row 178). Absent on items queued before 2.9.2:
+   *  version 0, the same fields as 1. */
+  v?: number;
 };
+
+/** Raise it, with a step in `migrate`, if a field is ever renamed or changes meaning; an added
+ *  field needs neither. The file stays a bare array so an older app can still read it. */
+export const OUTBOX_VERSION = 1;
+
+/** An item read from disk, in the shape this app sends. No version has needed a step yet. */
+export const migrate = (item: OutboxItem): OutboxItem => item;
 
 const fileFor = (userId: string): string => `${DIR}outbox.${userId}.json`;
 
@@ -40,7 +50,8 @@ export const readOutbox = async (userId: string): Promise<OutboxItem[]> => {
     const info = await FileSystem.getInfoAsync(file);
     if (!info.exists) return [];
     const raw = await FileSystem.readAsStringAsync(file, { encoding: FileSystem.EncodingType.UTF8 });
-    return JSON.parse(raw) as OutboxItem[];
+    const items = JSON.parse(raw) as unknown;
+    return Array.isArray(items) ? (items as OutboxItem[]).map(migrate) : [];
   }
   catch {
     return [];
@@ -50,7 +61,8 @@ export const readOutbox = async (userId: string): Promise<OutboxItem[]> => {
 export const writeOutbox = async (userId: string, items: OutboxItem[]): Promise<void> => {
   try {
     await ensureDir();
-    await FileSystem.writeAsStringAsync(fileFor(userId), JSON.stringify(items), { encoding: FileSystem.EncodingType.UTF8 });
+    const stamped = items.map((item) => (item.v === undefined ? { ...item, v: OUTBOX_VERSION } : item));
+    await FileSystem.writeAsStringAsync(fileFor(userId), JSON.stringify(stamped), { encoding: FileSystem.EncodingType.UTF8 });
   }
   catch {
     // A failed write here is the one failure this whole feature exists to prevent, but

@@ -22,7 +22,7 @@ mountSnw(app);
 app.use (cors({ exposedHeaders: ['X-Request-Id'] }));
 app.use (helmet());
 // A reference per request and one structured log line when it's answered — see
-// middleware/requestLogger. Replaces morgan's coloured one-liners.
+// middleware/requestLogger.
 app.use (requestLogger);
 // 1 MB everywhere but the two bodies that can be bigger: a restore (a lifetime of
 // transactions) and a trip import (a CSV of up to 2,000,000 characters). Those routes read

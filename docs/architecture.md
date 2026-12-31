@@ -189,10 +189,9 @@ by `errorHandler` also carries a fifth, `requestId` (see
 | `message` | string | Human-readable. On failure this is the text the app shows the user. |
 | `data` | any | The payload, or `null` on failure and for deletes. |
 
-Emit the envelope with a helper from `apps/api/src/utils/response.ts` —
-`ok`, `created`, `noContent`, `badRequest`, `unauthorized`, `forbidden`,
-`notFound`, `conflict`, `serverError` — rather than calling `res.json`
-yourself.
+Emit a success with a helper from `apps/api/src/utils/response.ts` — `ok`,
+`created`, `noContent` — rather than calling `res.json` yourself. A failure is
+thrown as an `AppError` (below), and the error handler writes its envelope.
 
 On the mobile side, `lib/api.ts` unwraps the envelope and returns `data`
 directly, so callers never see the wrapper:
