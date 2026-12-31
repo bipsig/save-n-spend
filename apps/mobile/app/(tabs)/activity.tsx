@@ -1,4 +1,4 @@
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -37,7 +37,7 @@ import { useOutbox, usePendingRows } from "@/store/outbox";
 import { useVisible } from "@/lib/undo";
 import { colors, radius, spacing, withAlpha } from "@/theme";
 import { signTone } from "@/lib/signTone";
-import { screenView } from "@/lib/screenStates";
+import { listView, stacksAction } from "@/lib/screenStates";
 import Money from "@/components/ui/Money";
 import type { ColorToken } from "@/theme";
 
@@ -344,14 +344,12 @@ const ActivityScreen = () => {
     return rows;
   }, [mergedTransactions, showMonths, zone, pendingByClientId]);
 
-  return (
-    <ScreenScaffold
-      title={screenTitles.activity}
-      scroll={false}
-      states={states}
-      actions={[{ kind: "export", label: "Export activity", onPress: () => exportRef.current?.present() }]}
-      floating={<Fab onPress={() => router.push("/add-transaction")} />}
-    >
+  // From AX1 the range, period and search scroll with the list: pinned, they left an SE about
+  // 200 pt for it.
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const view = listView({ hasData: states.hasData, error: feed.error, pendingCount: pendingTransactions.length });
+  const controls = (
+    <>
       <SegmentedControl segments={RANGES} value={range} onChange={changeRange} accessibilityLabel="Range" />
 
       {range !== "all" && (
@@ -387,8 +385,20 @@ const ActivityScreen = () => {
           )}
         </PressableScale>
       </View>
+    </>
+  );
 
-      {screenView({ hasData: states.hasData, error: feed.error }) === "error" ? (
+  return (
+    <ScreenScaffold
+      title={screenTitles.activity}
+      scroll={false}
+      states={states}
+      actions={[{ kind: "export", label: "Export activity", onPress: () => exportRef.current?.present() }]}
+      floating={<Fab onPress={() => router.push("/add-transaction")} />}
+    >
+      {(!large || view === "error") && controls}
+
+      {view === "error" ? (
         <ErrorState message={feed.error ?? undefined} onRetry={feed.refetch} />
       ) : (
         <FlatList
@@ -423,7 +433,8 @@ const ActivityScreen = () => {
           onEndReachedThreshold={0.4}
           refreshControl={refreshControl}
           ListHeaderComponent={
-            <>
+            <View style={styles.listHeader}>
+            {large && controls}
             <SummaryCard
               label={narrowed ? `${rangeLabel(range, offset)} · Filtered` : rangeLabel(range, offset)}
               income={summary.data?.income ?? 0}
@@ -431,10 +442,11 @@ const ActivityScreen = () => {
               savings={summary.data?.savings ?? 0}
               blank={!summary.data || activeType === "transfer"}
             />
-            </>
+            </View>
           }
           ListFooterComponent={
-            <ListEnd hasMore={feed.hasMore} loadingMore={feed.loadingMore} pagesLoaded={feed.pagesLoaded} failed={!!feed.error && feed.data !== null} onRetry={feed.loadMore} />
+            // Queued entries with no feed to merge into: they stay listed, the error goes under them.
+            view === "pendingAndError" ? <ErrorState message={feed.error ?? undefined} onRetry={feed.refetch} /> : <ListEnd hasMore={feed.hasMore} loadingMore={feed.loadingMore} pagesLoaded={feed.pagesLoaded} failed={!!feed.error && feed.data !== null} onRetry={feed.loadMore} />
           }
           ListEmptyComponent={
             !states.hasData ? (
@@ -498,6 +510,9 @@ const ActivityScreen = () => {
 const styles = StyleSheet.create({
   list: {
     flex: 1,
+  },
+  listHeader: {
+    gap: spacing.lg, // the scaffold's rhythm, which the controls had while pinned
   },
   content: {
     paddingBottom: 96, // clear the floating FAB so the last row stays tappable
