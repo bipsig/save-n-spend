@@ -322,7 +322,8 @@ export const ProfitChart = ({ points, growth, activeIndex, onScrub }: ProfitProp
             <Axis w={w} y={y} ticks={ticksOf(lo, hi, 3)} />
             <LastTag y={y(lastProfit)} text={signed(lastProfit)} color={colorOf(lastProfit)} />
             <View pointerEvents="none" style={{ position: "absolute", left: 0, top: topH + 2 }}>
-              <Caps size="sm">Monthly change</Caps>
+              {/* Placed in the 18 pt gap between the panes, so it grows only as the ticks do. */}
+              <Caps size="sm" numberOfLines={1} maxFontSizeMultiplier={TICK_SCALE}>Monthly change</Caps>
             </View>
             {open && <Tip
               w={w}

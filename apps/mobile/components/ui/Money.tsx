@@ -32,6 +32,12 @@ type Props = {
   peekable?: boolean;
 };
 
+// A hero figure (`xl`, `2xl`) is one line that shrinks to fit, held at 2x: at the largest text
+// "₹2,50,000.00" broke inside the number, three digits a line (gaps row 312). Callers can still
+// pass their own.
+const HERO: Partial<Record<FontSizeToken, true>> = { xl: true, "2xl": true };
+const HERO_MAX_SCALE = 2;
+
 // An amount that can be looked at. With privacy mode off this is just
 // `<AppText>{formatMoney(v)}</AppText>`. With it on, the masked figure is a tap target that
 // reveals EVERY amount for ten seconds — revealing one at a time would mean tapping across
@@ -45,6 +51,7 @@ const Money = ({
 }: Props) => {
   const masked = usePrivacyMask();
   const peek = useSettings((s) => s.peek);
+  const hero = !!size && !!HERO[size];
 
   // Not `formatMoney`: this component subscribes to the mask itself, and reading the store
   // twice could disagree mid-render.
@@ -52,8 +59,9 @@ const Money = ({
 
   const text = (
     // A shown ₹0.00 is never red or green; masked, the colour stays as the caller set it.
-    <AppText weight={weight} size={size} color={masked ? color : zeroNeutral(value, color)} numberOfLines={numberOfLines}
-      adjustsFontSizeToFit={adjustsFontSizeToFit} minimumFontScale={minimumFontScale} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+    <AppText weight={weight} size={size} color={masked ? color : zeroNeutral(value, color)} numberOfLines={numberOfLines ?? (hero ? 1 : undefined)}
+      adjustsFontSizeToFit={adjustsFontSizeToFit ?? hero} minimumFontScale={minimumFontScale ?? (hero ? 0.5 : undefined)}
+      maxFontSizeMultiplier={maxFontSizeMultiplier ?? (hero ? HERO_MAX_SCALE : undefined)}>
       {label}
     </AppText>
   );
