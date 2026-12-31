@@ -263,7 +263,9 @@ Creates a user and returns **the user document plus a session**: `accessToken`,
 | `password` | string | At least 8 characters. Hashed with bcrypt (`SALT_ROUNDS`, default 12). |
 | `timeZone` | string | Optional. IANA zone name from the device, e.g. `Asia/Kolkata`; seeds `prefs.timeZone`. Omitted falls back to the server default, `Asia/Kolkata`. A name the server cannot resolve is ignored, so the account starts on `Asia/Kolkata`; a non-text value is a `400`. Accepted only here — an existing account's zone changes through `PATCH /users/me`, so travelling can't re-cut a user's history. |
 
-Registration runs in one database transaction and does four things:
+Registration runs in one database transaction and does five things. If any
+step fails nothing is kept, so a retry with the same email signs up rather than
+being told the email is taken (gaps row 311):
 
 | Step | Result |
 |---|---|
@@ -271,6 +273,7 @@ Registration runs in one database transaction and does four things:
 | Creates a default account | Named `Cash`, type `cash`, `balance` and `startingBalance` both `0`, with the cash type's icon and colour (`payments`, `info`; 2.8.8 on, from the model's per-type defaults). |
 | Seeds the default categories | The tree in `apps/api/src/data/defaultCategories.ts`, parents first. Children inherit their parent's `kind`. |
 | Sets `prefs.defaultAccount` | Points at the new `Cash` account. |
+| Starts a session | The one whose tokens the reply carries. |
 
 **Response** — `201`, message `User registered`. `data` is the user, shaped
 like `IUser` in `packages/types`, plus `accessToken`, `refreshToken` and `expiresIn`. `password`, `resetToken`, `resetTokenExpiry`

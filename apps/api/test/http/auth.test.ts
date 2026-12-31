@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
+import Session from "../../src/models/Session";
 import { MESSAGES } from "../../src/utils/messages";
 import { PASSWORD, useTestApi, type Reply, type TestUser } from "../harness";
 import { failed, par } from "./moneyChecks";
@@ -90,6 +91,28 @@ test("a 7-day token from before gaps row 255 is a 401 everywhere, so the app sig
         failed(await call("GET", p, undefined, old), 401, "unauthenticated", { message: SESSION_ENDED });
     }
     failed(await call("POST", "/auth/session", {}, old), 404, "route_not_found");
+});
+
+test("sign-up: if its session can't be started, no account is left behind and a retry signs up (gaps row 311)", async (t) => {
+    const email = `auth-311-${randomBytes(3).toString("hex")}@example.test`;
+    const body = { name: "Retry Runner", email, password: PASSWORD, timeZone: "Asia/Kolkata" };
+    const create = Session.create.bind(Session) as (...a: unknown[]) => unknown;
+    let fail = true;
+    t.mock.method(Session, "create", (...a: unknown[]) => {
+        if (fail) { fail = false; return Promise.reject(new Error("session store unavailable")); }
+        return create(...a);
+    });
+
+    const first = await call("POST", "/auth/register", body);
+    api.resetLimits();
+    assert.equal(first.status, 500, first.text);
+    assert.equal(await api.ro.col("users").count({ email }), 0, "the failed sign-up left no account");
+
+    const again = await call("POST", "/auth/register", body);
+    api.resetLimits();
+    assert.equal(again.status, 201, again.text);
+    assert.equal((await sessionsOf({ id: again.json.data._id } as TestUser)).length, 1);
+    assert.equal((await call("GET", "/auth/me", undefined, again.json.data.accessToken)).status, 200);
 });
 
 test("sign-up with a time zone the server doesn't know falls back to the default zone (gaps row 224)", async () => {
