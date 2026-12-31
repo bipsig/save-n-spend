@@ -1,5 +1,6 @@
 import type { ITransaction, Paginated, ReviewPayload, ReviewPeriod } from "@save-n-spend/types";
 import { rangeBounds, rangeNavLabel } from "@/lib/dateRange";
+import { count } from "@/lib/format/count";
 import { useApiQuery } from "@/lib/query/useApiQuery";
 import { dayKey, useAppZone } from "@/lib/zone";
 import { useSession } from "@/store/session";
@@ -21,6 +22,11 @@ export const periodKey = (period: ReviewPeriod, offset: number): string | undefi
  *  banner compares against `useSeen`'s `lastReviewedPeriod`. */
 export const currentPeriodKey = (period: ReviewPeriod): string | undefined =>
   periodKey(period, -1);
+
+/** The bills card's line. "Due" is the bills that were due in the period, paid or not; "1 due"
+ *  read as still owed beside an on-time payment (gaps row 331). */
+export const billsLine = (paid: number, due: number): string =>
+  `${count(paid, "bill")} paid this period${due > 0 ? ` · ${due} ${due === 1 ? "was" : "were"} due` : ""}`;
 
 export type ReviewHistoryRow = { period: ReviewPeriod; offset: number; label: string };
 

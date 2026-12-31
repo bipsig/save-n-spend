@@ -11,7 +11,7 @@ fake("@/store/session", { useSession: Object.assign((pick: (s: State) => unknown
 const answers = new Map<string, unknown>();
 fake("@/lib/query/useApiQuery", { useApiQuery: (path: string | null) => ({ data: path ? answers.get(path) ?? null : null }) });
 
-const { listReviewMonths, listReviewWeeks, useHistoryStart } = require("./reviews") as typeof import("./reviews");
+const { billsLine, listReviewMonths, listReviewWeeks, useHistoryStart } = require("./reviews") as typeof import("./reviews");
 
 // Monday 16 Nov 2026 in India.
 const NOW = Date.parse("2026-11-15T19:00:00Z");
@@ -51,4 +51,10 @@ test("before the transactions read answers, the history starts at sign-up, not t
   answers.clear();
   delete session.user.createdAt;
   assert.equal(useHistoryStart(), null);
+});
+
+test("the bills card says how many were due, not how many are still owed (gaps row 331)", () => {
+  assert.equal(billsLine(1, 1), "1 bill paid this period · 1 was due");
+  assert.equal(billsLine(2, 3), "2 bills paid this period · 3 were due");
+  assert.equal(billsLine(1, 0), "1 bill paid this period");
 });

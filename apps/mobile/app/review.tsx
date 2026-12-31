@@ -16,7 +16,7 @@ import MaskedText from "@/components/ui/MaskedText";
 import Icon from "@/components/ui/Icon";
 import NotFoundState from "@/components/states/NotFoundState";
 import ScreenStates, { ListSkeleton } from "@/components/states/ScreenStates";
-import { useReview } from "@/lib/reviews";
+import { billsLine, useReview } from "@/lib/reviews";
 import { OTHER_ID, isTrips, reviewRows } from "@/lib/everydaySpend";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
 import { count } from "@/lib/format/count";
@@ -247,8 +247,7 @@ const ReviewScreen = () => {
                   <Caps header style={styles.groupLabel}>Bills</Caps>
                   <Card style={styles.card}>
                     <AppText size="sm" weight="semibold" color="inkSecondary">
-                      {count(review.bills.paidCount, "bill")} paid this period
-                      {review.bills.dueCount > 0 ? ` · ${review.bills.dueCount} due` : ""}
+                      {billsLine(review.bills.paidCount, review.bills.dueCount)}
                     </AppText>
                     {review.bills.late.map((bill, i) => (
                       <View key={`${bill.name}-${i}`} style={styles.hlRow}>
