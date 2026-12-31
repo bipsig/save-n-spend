@@ -7,10 +7,11 @@
 import type { NutrientKey } from '@snack-n-sweat/types'
 import type { HealthReport, ReportDay, ReportExercise, ReportMeal, ReportSize } from '@/lib/api/contract'
 import { addDays, dayCount } from './days'
-import { clockText, groupDigits, healthText, liftKg } from './format/health'
+import { groupDigits, healthText } from './format/health'
 import { ALWAYS_SHOWN, NUTRIENT, NUTRIENT_KEYS } from './nutrients/list'
 import { countedDays, nutrientAverage, pdfAmount, pdfDayCell, trackedLine, type DayFigures } from './nutrients/average'
 import { figureCard, figureRow, htmlEscape, pdfDocument, PDF_COLORS, table } from './pdfShell'
+import { bestSetText, volumeText } from './progress/exercises'
 import { movingAverage, weightScale } from './progress/weightTrend'
 import { SLOT_LABEL, timeIn } from './today'
 
@@ -264,22 +265,9 @@ const nutrientSection = (report: HealthReport, sinceDay: string | null): string 
 }
 
 // ── Exercises (SNW-120 16.3) ──
-// shortcut: these two say what batch 4's bestSetText and volumeText say unmasked (lib/progress/exercises.ts on snw-120-b4); call those once both are on main.
-
-/** "50 kg × 8", "25 reps", "1:15"; — when every set carried added weight. */
-const bestCell = (measure: ReportExercise['measure'], best: ReportExercise['best']): string => {
-  if (!best) return DASH
-  if (measure === 'weight') return `${liftKg(best.weightG ?? 0)} kg × ${groupDigits(best.reps ?? 0)}`
-  return measure === 'reps' ? `${groupDigits(best.reps ?? 0)} reps` : clockText(best.seconds ?? 0)
-}
-
-/** "2,335 kg" (rep·grams), "45 reps", "1:02:05". */
-const volumeCell = (measure: ReportExercise['measure'], volume: number): string =>
-  measure === 'weight' ? `${groupDigits(Math.round(volume / 1000))} kg` : measure === 'reps' ? `${groupDigits(volume)} reps` : clockText(volume)
-
 /** The Exercises table's rows, in the reply's order (most sessions first). */
 export const exerciseRows = (list: ReportExercise[]): string[][] =>
-  list.map((e) => [e.name, groupDigits(e.sessions), groupDigits(e.sets), bestCell(e.measure, e.best), volumeCell(e.measure, e.volume)])
+  list.map((e) => [e.name, groupDigits(e.sessions), groupDigits(e.sets), bestSetText(e.measure, e.best, false), volumeText(e.measure, e.volume, false)])
 
 /** Every meal, one heading per day, newest day first. */
 const mealList = (meals: ReportMeal[], timeZone: string): string => {
