@@ -37,6 +37,7 @@ import { zoneLabel } from "@/lib/timezones";
 import { NEEDS_CONNECTION, useOnlineGate } from "@/lib/onlineGate";
 import { zoneMatchesDevice } from "@/lib/zone";
 import { reloadSession } from "@/lib/sessionStores";
+import { restoreReplacesList } from "@/lib/restoreCopy";
 import { useSession } from "@/store/session";
 import { AUTO_LOCK_DELAYS, autoLockLabel, useSettings, type AutoLockSeconds } from "@/store/settings";
 import { APP_VERSION, useWhatsNewState } from "@/store/whatsNew";
@@ -624,7 +625,7 @@ const SettingsScreen = () => {
         title="Restore this backup?"
         body={
           picked
-            ? `This replaces every account, transaction, budget, bill, and goal currently in the app with the backup from ${formatFullDate(picked.exportedAt)} — ${count(picked.counts.transactions, "transaction")} across ${count(picked.counts.accounts, "account")}. This cannot be undone.`
+            ? `This replaces every ${restoreReplacesList()} currently in the app with the backup from ${formatFullDate(picked.exportedAt)} — ${count(picked.counts.transactions, "transaction")} across ${count(picked.counts.accounts, "account")}. This cannot be undone.`
             : ""
         }
         confirmLabel="Restore"
