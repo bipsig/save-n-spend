@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ScrollView, Share, StyleSheet, View } from "react-native";
+import { ScrollView, Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Redirect, router } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { ITriageFeedback, TriageFilter } from "@save-n-spend/types";
@@ -8,6 +8,7 @@ import { useScreenRefresh } from "@/components/shell/ScreenRefresh";
 import Card from "@/components/data/Card";
 import KindChip from "@/components/feedback/KindChip";
 import AppSheet from "@/components/sheets/AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import EmptyState from "@/components/states/EmptyState";
 import ScreenStates, { ListSkeleton } from "@/components/states/ScreenStates";
 import { AppText } from "@/components/ui/AppText";
@@ -22,6 +23,7 @@ import { errorText } from "@/lib/apiError";
 import { statusLook } from "@/lib/feedback";
 import { formatCalendar, formatInstant } from "@/lib/format/date";
 import { useOnlineGate } from "@/lib/onlineGate";
+import { stacksAction } from "@/lib/screenStates";
 import { nextPatch, triageMarkdown } from "@/lib/triageExport";
 import { fetchOpenReports, markFixed, useTriageList } from "@/lib/triageApi";
 import { appZone, calendarToday } from "@/lib/zone";
@@ -41,6 +43,10 @@ const Row = ({ report, first, selecting, selected, onPress }: { report: ITriageF
   const look = statusLook(report);
   const who = report.reporter?.name.split(" ")[0] ?? "Someone";
   const line = [who, formatInstant(report.createdAt, "day"), report.ticket ? `SNS-${report.ticket}` : null].filter(Boolean).join(" · ");
+  // At the accessibility sizes the status badge beside the text took the row's width and broke the
+  // title one letter per line (gaps row 333), so it goes under the title.
+  const stacked = stacksAction(useWindowDimensions().fontScale);
+  const badge = <Badge size="sm" tone={look.tone} label={look.label} />;
   return (
     <PressableScale
       onPress={onPress}
@@ -51,12 +57,13 @@ const Row = ({ report, first, selecting, selected, onPress }: { report: ITriageF
         {selecting && <Icon name={selected ? "checkCircle" : "circle"} size={20} color={selected ? "primary" : "inkDim"} />}
         <View style={styles.text}>
           <AppText size="sm" weight="bold" numberOfLines={2}>{report.title}</AppText>
+          {stacked && badge}
           <View style={styles.meta}>
             <KindChip kind={report.kind} />
             <AppText size="xs" color="inkDim" numberOfLines={1} style={styles.flex}>{line}</AppText>
           </View>
         </View>
-        <Badge size="sm" tone={look.tone} label={look.label} />
+        {!stacked && badge}
       </View>
     </PressableScale>
   );
@@ -176,10 +183,7 @@ const TriageList = () => {
         }
       >
         <View style={styles.sheet}>
-          <AppText size="md" weight="black">Mark fixed</AppText>
-          <AppText size="sm" color="inkDim">
-            Each reporter gets a notice that it&apos;s fixed in this version. Reports already answered are left alone.
-          </AppText>
+          <SheetHeader title="Mark fixed" subtitle="Each reporter gets a notice that it's fixed in this version. Reports already answered are left alone." />
           <Input label="Fixed in" value={version} onChangeText={setVersion} keyboardType="numbers-and-punctuation" autoCorrect={false} />
           <FormError message={markError} />
         </View>
