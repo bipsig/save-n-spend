@@ -29,9 +29,7 @@ import { useConnectivity } from "@/store/connectivity";
 import { useCategoryStore } from "@/store/categories";
 import { useAccountStore } from "@/store/accounts";
 import { reloadOnReconnect } from "@/lib/reconnectReload";
-import { useNotifications } from "@/store/notifications";
-import { useTitleSuggestionStore } from "@/store/titleSuggestions";
-import { useTripNameStore } from "@/store/tripNames";
+import { loadSessionStores, resetSessionStores } from "@/lib/sessionStores";
 import { useOutbox } from "@/store/outbox";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { useLastOpened } from "@/store/lastOpened";
@@ -177,13 +175,7 @@ const RootLayout = () => {
   // reinstall or an OS-reissued token gets picked up.
   useEffect(() => {
     if (status === "authed") {
-      // Un-awaited, so a cache-miss offline (rare after the first online session) is a
-      // handled rejection rather than one that reaches the console as unhandled — the
-      // cached copy, if any, already landed via lib/api.ts's own catch.
-      useCategoryStore.getState().load().catch(() => {});
-      useAccountStore.getState().load().catch(() => {});
-      useNotifications.getState().load();
-      useTitleSuggestionStore.getState().load().catch(() => {});
+      void loadSessionStores();
       void registerForPush();
       // Catches up on anything left queued from a prior session — an app killed mid-drain
       // just replays from here; the clientId dedupe on the server makes that safe.
@@ -197,11 +189,7 @@ const RootLayout = () => {
       }
     }
     else if (status === "guest") {
-      useCategoryStore.getState().reset();
-      useAccountStore.getState().reset();
-      useNotifications.getState().reset();
-      useTitleSuggestionStore.getState().reset();
-      useTripNameStore.getState().reset();
+      resetSessionStores();
       useSeen.getState().reset();
       // Financial data must not survive a sign-out or an account switch on this phone —
       // but the outbox FILE is deliberately untouched by this: see lib/outbox.ts.

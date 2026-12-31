@@ -36,8 +36,7 @@ import {
 import { zoneLabel } from "@/lib/timezones";
 import { NEEDS_CONNECTION, useOnlineGate } from "@/lib/onlineGate";
 import { zoneMatchesDevice } from "@/lib/zone";
-import { useAccountStore } from "@/store/accounts";
-import { useCategoryStore } from "@/store/categories";
+import { reloadSession } from "@/lib/sessionStores";
 import { useSession } from "@/store/session";
 import { AUTO_LOCK_DELAYS, autoLockLabel, useSettings, type AutoLockSeconds } from "@/store/settings";
 import { APP_VERSION, useWhatsNewState } from "@/store/whatsNew";
@@ -167,13 +166,13 @@ const SettingsScreen = () => {
     }
   };
 
-  // The restore's own write refreshes every query; only the two long-lived Zustand stores
-  // (accounts, categories) and the cached session user need an explicit refresh here.
+  // The restore's own write refreshes every query; the session's stores and saved copies
+  // still hold the data it replaced (gaps row 107).
   const handleRestore = async () => {
     if (!picked) return;
     const result = await restoreBackup(picked.payload);
     useSession.getState().setUser(result.user);
-    await Promise.all([useAccountStore.getState().load(), useCategoryStore.getState().load()]);
+    await reloadSession();
     setPicked(null);
     toast.success("Backup restored");
     router.replace("/(tabs)");
