@@ -76,6 +76,11 @@ export const dayToPicker = (value: string): Date =>
 export const pickerToDay = (picked: Date): string =>
   `${picked.getFullYear()}-${String(picked.getMonth() + 1).padStart(2, "0")}-${String(picked.getDate()).padStart(2, "0")}`;
 
+/** A picked day before today in the account's zone. New goal deadlines and new bill due dates
+ *  are refused with this on save rather than floored on the wheel: an iOS wheel spun from
+ *  December into January reads as this year's January and snaps back to a floor (SNS-246). */
+export const beforeToday = (picked: Date): boolean => pickerToDay(picked) < pickerToDay(startOfToday());
+
 /** Today in the account's zone, as a picker Date: the floor for "today or later" pickers and
  *  the default for a new day. When the zone can't be read (a phone once opened a new trip's
  *  pickers on 1970 with no wheel moving), the phone's own today, so a picker always opens on a
