@@ -46,6 +46,40 @@ export const freshAlerts = (known: ReadonlySet<string> | null, items: INotificat
  *  contribution (gaps row 86). */
 export const writeMayNotify = (path: string): boolean => /^\/(transactions|bills|goals)(\/|\?|$)/.test(path);
 
+/** How long after coming back to the app a tap waits for App Lock to decide whether it is due:
+ *  the gate puts the lock up from the same return, a render later. */
+export const LOCK_SETTLE_MS = 500;
+
+/**
+ * Whether a tapped notification may open its screen now (gaps row 270): only once the lock is
+ * known to be down, with the app in front and settled, so nothing opens under the lock. Returns
+ * how long to wait before asking again, or null to wait for the lock or the app to change.
+ */
+export const tapWait = (s: { locked: boolean | null; active: boolean; sinceActiveMs: number }): number | null => {
+  if (s.locked !== false || !s.active) return null;
+  return Math.max(0, LOCK_SETTLE_MS - s.sinceActiveMs);
+};
+
+/** The route's path as `usePathname` prints it, and its params. */
+const splitRoute = (route: string): { path: string; params: Record<string, string> } => {
+  const [path, query = ""] = route.split("?");
+  const params = Object.fromEntries(query.split("&").filter(Boolean).map((pair) => {
+    const [k, v = ""] = pair.split("=");
+    return [k, decodeURIComponent(v)];
+  }));
+  return { path: path.replace(/\/\([^/]+\)/g, "") || "/", params };
+};
+
+/**
+ * What a tap does from the screen on top (gaps row 276): a different screen is pushed; the same
+ * screen is given the tap's params, or left as it is, rather than stacked a second time.
+ */
+export const tapNavigation = (current: string, route: string): { kind: "push" } | { kind: "setParams"; params: Record<string, string> } | { kind: "stay" } => {
+  const { path, params } = splitRoute(route);
+  if (path !== current) return { kind: "push" };
+  return Object.keys(params).length ? { kind: "setParams", params } : { kind: "stay" };
+};
+
 /**
  * Where tapping a notification goes.
  *

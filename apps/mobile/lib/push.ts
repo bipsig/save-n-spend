@@ -2,11 +2,12 @@ import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import type { NotificationLink } from "@save-n-spend/types";
 import { patch } from "@/lib/api";
 import { fireServerAlert } from "@/lib/localNotifications";
-import { routeFor } from "@/lib/notifications";
+import { routeFor, tapNavigation, tapWait } from "@/lib/notifications";
+import { useAppLock } from "@/components/shell/AppLockGate";
 import { setFreshAlertHandler, useNotifications } from "@/store/notifications";
 import { useSession } from "@/store/session";
 import { colors } from "@/theme";
@@ -111,16 +112,50 @@ const linkOf = (data: unknown): NotificationLink | undefined => {
   return link?.screen ? link : undefined;
 };
 
+// A tap waits here until it may open its screen (lib/notifications tapWait): one at a time, the
+// latest tap winning.
+let heldRoute: string | null = null;
+let activeSince = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let currentPath = "/";
+
+const routeHeld = (): void => {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  if (!heldRoute) return;
+  const wait = tapWait({
+    locked: useAppLock.getState().locked,
+    active: AppState.currentState === "active",
+    sinceActiveMs: Date.now() - activeSince,
+  });
+  if (wait === null) return; // asked again when the lock or the app state changes
+  if (wait > 0) {
+    retryTimer = setTimeout(routeHeld, wait);
+    return;
+  }
+  const route = heldRoute;
+  heldRoute = null;
+  const step = tapNavigation(currentPath, route);
+  if (step.kind === "push") router.push(route as never);
+  else if (step.kind === "setParams") router.setParams(step.params);
+};
+
 const openFromLink = (data: unknown): void => {
   const route = routeFor(linkOf(data));
-  if (route) router.push(route);
+  if (!route) return;
+  heldRoute = route;
+  routeHeld();
 };
 
 /** Arrive, and be tapped. Mounted once at the root for the whole session — a per-screen
  *  listener would miss everything arriving while another screen is up. */
 export const useNotificationBridge = (enabled: boolean): void => {
+  const pathname = usePathname();
+  useEffect(() => { currentPath = pathname; }, [pathname]);
+
   useEffect(() => {
     if (!enabled) return;
+    const lockChanged = useAppLock.subscribe(routeHeld);
 
     // The banner is the OS's business; re-reading the feed is what keeps the bell's count
     // and the list agreeing with it.
@@ -142,7 +177,10 @@ export const useNotificationBridge = (enabled: boolean): void => {
     // No push lands on this build, so coming back to the app is when the bell catches up
     // with what the server wrote meanwhile (gaps row 86).
     const foreground = AppState.addEventListener("change", (state) => {
-      if (state === "active") void useNotifications.getState().load();
+      if (state !== "active") return;
+      activeSince = Date.now();
+      routeHeld();
+      void useNotifications.getState().load();
     });
 
     // A budget alert has no scheduled twin: its banner is the bell row itself (gaps row 87).
@@ -152,6 +190,9 @@ export const useNotificationBridge = (enabled: boolean): void => {
     });
 
     return () => {
+      lockChanged();
+      heldRoute = null;
+      if (retryTimer) clearTimeout(retryTimer);
       received.remove();
       tapped.remove();
       foreground.remove();
