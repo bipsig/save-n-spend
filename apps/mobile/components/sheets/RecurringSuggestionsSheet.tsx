@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { RecurringPattern } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
@@ -15,6 +15,7 @@ import type { ColorToken } from "@/theme";
 import { count } from "@/lib/format/count";
 import { spacing, colors } from "@/theme";
 import { useOnlineGate } from "@/lib/onlineGate";
+import { stacksAction } from "@/lib/screenStates";
 
 type Props = {
   suggestions: RecurringPattern[];
@@ -32,6 +33,9 @@ const SuggestionRow = ({ pattern, busy, onAdd, onDismiss }: {
 }) => {
   const category = useCategoryById(pattern.category);
   const dismissGate = useOnlineGate("Not recurring");
+  // From AX1 the amount goes under the name: beside it, it squeezed the name to a sliver.
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const amount = <Money value={pattern.amount} size="sm" weight="black" align={large ? "left" : "right"} />;
   return (
     <View style={styles.row}>
       <View style={styles.top}>
@@ -48,8 +52,9 @@ const SuggestionRow = ({ pattern, busy, onAdd, onDismiss }: {
           <AppText size="xs" color="inkDim" numberOfLines={1}>
             {pattern.looksLikeSip ? "Looks like a SIP · " : ""}Every month · seen {count(pattern.occurrences, "month")}
           </AppText>
+          {large && amount}
         </View>
-        <Money value={pattern.amount} size="sm" weight="black" align="right" />
+        {!large && amount}
       </View>
       <View style={styles.actions}>
         <View style={styles.action}>
