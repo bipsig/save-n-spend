@@ -450,6 +450,33 @@
           }
         },
         {
+          "name": "Set nutrient targets with kinds (Reach or Limit; SNW-113)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{snwBase}}/api/v1/nutrient-targets",
+              "host": [
+                "{{snwBase}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "nutrient-targets"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targets\": {\n    \"prot\": 120000,\n    \"na\": 2000000\n  },\n  \"kinds\": {\n    \"prot\": \"reach\",\n    \"na\": \"limit\"\n  }\n}"
+            }
+          }
+        },
+        {
           "name": "Delete account (closes it; signing in again reopens it)",
           "request": {
             "method": "DELETE",
