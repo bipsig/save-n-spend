@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { goBackOrHome } from "@/lib/navigation";
 import { LinearGradient } from "expo-linear-gradient";
@@ -28,6 +28,7 @@ import { useOnlineGate } from "@/lib/onlineGate";
 import { toast } from "@/store/toast";
 import { closeRange, defaultCloseDay, tripDayKey } from "@/lib/tripClose";
 import { dayKey, useAppZone } from "@/lib/zone";
+import { stacksAction } from "@/lib/screenStates";
 import { radius, spacing, colors, withAlpha, tripsColor } from "@/theme";
 
 /** Balances at or under this (paise) start on "Let go" — ₹50, as agreed. */
@@ -71,6 +72,7 @@ const TripWrapUpScreen = () => {
   const [choice, setChoice] = useState<Record<string, "keep" | "letGo">>({});
   const sheet = useRef<BottomSheetModal>(null);
   const zone = useAppZone();
+  const stacked = stacksAction(useWindowDimensions().fontScale);
 
   // Small balances start on "Let go"; the rest on "Keep".
   useEffect(() => {
@@ -135,8 +137,8 @@ const TripWrapUpScreen = () => {
         <>
           <Card style={styles.list}>
             {open.map((m) => (
-              <View key={m.account} style={styles.balanceRow}>
-                <AppText size="sm" style={styles.grow}>
+              <View key={m.account} style={[styles.balanceRow, stacked && styles.balanceRowStacked]}>
+                <AppText size="sm" style={stacked ? styles.full : styles.grow}>
                   {m.balance > 0 ? <><AppText size="sm" weight="bold">{m.name}</AppText> owes {formatMoney(m.balance)}</> : <>You owe <AppText size="sm" weight="bold">{m.name}</AppText> {formatMoney(-m.balance)}</>}
                 </AppText>
                 <Chip label="Keep" accessibilityLabel={`Keep ${m.name}'s balance`} selected={choice[m.account] !== "letGo"} onPress={() => setChoice((c) => ({ ...c, [m.account]: "keep" }))} />
@@ -185,6 +187,9 @@ const styles = StyleSheet.create({
   check: { width: 22, height: 22, borderRadius: 7, borderWidth: 2, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   balanceRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.surface2 },
+  // From the first accessibility size the sentence takes the row and the two chips go under it.
+  balanceRowStacked: { flexWrap: "wrap" },
+  full: { width: "100%" },
   summary: { borderRadius: 20, padding: spacing.md, gap: spacing.sm, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
   three: { flexDirection: "row", gap: spacing.sm },
 });
