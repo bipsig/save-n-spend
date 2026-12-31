@@ -289,9 +289,9 @@ describe("exercise_best (SNW-120 16.1)", () => {
         const mine = ex("m:archer0001", "{reps} Archer push-up", "reps", push.sessions.map((s) => [s.day, s.sets]));
         const cases: [ExerciseSessions, string, FigureKind, number, string][] = [
             [BENCH, "Heaviest bench press yet: {lift}", "lift", 52_500, "/progress?view=exercises&key=bench_press"],
-            [push, "Most push-ups in one set yet: {reps}", "reps", 33, "/progress?view=exercises&key=push_up"],
-            [plank, "Longest plank yet: {seconds}", "seconds", 174, "/progress?view=exercises&key=plank"],
-            [mine, "Most reps archer push-up in one set yet: {reps}", "reps", 33, "/progress?view=exercises&key=m%3Aarcher0001"],
+            [push, "Most reps of push-ups in one set yet: {reps}", "reps", 33, "/progress?view=exercises&key=push_up"],
+            [plank, "Longest plank session yet: {seconds}", "seconds", 174, "/progress?view=exercises&key=plank"],
+            [mine, "Most reps of reps archer push-up in one set yet: {reps}", "reps", 33, "/progress?view=exercises&key=m%3Aarcher0001"],
         ];
         for (const [e, title, kind, value, route] of cases) {
             const h = best(e)!;
@@ -301,6 +301,13 @@ describe("exercise_best (SNW-120 16.1)", () => {
             assert.deepEqual([h.body, h.route, h.action], [null, route, null]);
         }
         assert.equal(best(ex("x", "$& Curl", "weight", BENCH.sessions.map((s) => [s.day, s.sets])))?.title, "Heaviest $& curl yet: {lift}", "a name is put in as typed");
+    });
+
+    it("SNW-151: a time title says session, and a singular own name reads right", () => {
+        const tread = ex("treadmill", "Treadmill", "time", [["2026-11-01", { seconds: 900 }], ["2026-11-10", { seconds: 1200 }], ["2026-11-20", { seconds: 1500 }], [TODAY, { seconds: 1800 }]]);
+        assert.equal(best(tread)?.title, "Longest treadmill session yet: {seconds}");
+        const archer = ex("m:archer0002", "Archer push-up", "reps", [["2026-11-01", { reps: 8 }], ["2026-11-10", { reps: 9 }], ["2026-11-20", { reps: 10 }], [TODAY, { reps: 12 }]]);
+        assert.equal(best(archer)?.title, "Most reps of archer push-up in one set yet: {reps}");
     });
 
     it("says nothing about sets with added weight", () => {

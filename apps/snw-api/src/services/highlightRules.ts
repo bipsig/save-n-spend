@@ -66,8 +66,8 @@ export const COPY = {
     monthLogged: "You logged meals on {days} days in {month}",
     exerciseBest: {
         weight: "Heaviest {name} yet: {lift}",
-        reps: "Most {name} in one set yet: {reps}",
-        time: "Longest {name} yet: {seconds}",
+        reps: "Most reps of {name} in one set yet: {reps}",
+        time: "Longest {name} session yet: {seconds}",
     } as Record<ExerciseMeasure, string>,
 } as const;
 
