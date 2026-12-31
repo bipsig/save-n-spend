@@ -1,4 +1,5 @@
 import type { AnnualReturnStatus, InvestedHow } from "@save-n-spend/types";
+import { addMonthsInZone } from "../utils/timezone";
 
 // The yearly return on a holding: XIRR, the rate r at which
 //
@@ -66,12 +67,6 @@ export const xirr = (flows: Flow[]): number | null => {
 const monthsBetween = (from: Date, to: Date): number =>
     Math.max(1, (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth()));
 
-const addMonths = (d: Date, n: number): Date => {
-    const r = new Date(d);
-    r.setUTCMonth(r.getUTCMonth() + n);
-    return r;
-};
-
 export type HoldingFlowsInput = {
     /** The opening cost basis — what was already invested when tracking began. */
     startingBalance: number;
@@ -84,6 +79,8 @@ export type HoldingFlowsInput = {
     redemptions: Flow[];
     current: number;
     now: Date;
+    /** The account's zone: instalments fall on the same day of each month there. */
+    zone: string;
 };
 
 /** Every dated cash flow for one holding, from the investor's side. Null when the opening
@@ -99,7 +96,7 @@ export const holdingFlows = (h: HoldingFlowsInput): Flow[] | null => {
             const each = Math.floor(h.startingBalance / n);
             for (let k = 0; k < n; k++) {
                 const amount = k === n - 1 ? h.startingBalance - each * (n - 1) : each;
-                flows.push({ amount: -amount, at: addMonths(h.investedSince, k) });
+                flows.push({ amount: -amount, at: addMonthsInZone(h.investedSince, h.zone, k) });
             }
         }
         else {

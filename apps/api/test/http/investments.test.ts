@@ -65,7 +65,7 @@ const recordsOf = async (userId: string) => {
         const record: HoldingRecords = { id, name: a.name, icon: a.icon, color: a.color, startingBalance: a.startingBalance, balance: a.balance, createdAt: a.createdAt, flows, updates };
         const flowsIn = flows.filter((f) => f.amount > 0).map((f): Flow => ({ amount: f.amount, at: f.at }));
         const flowsOut = flows.filter((f) => f.amount < 0).map((f): Flow => ({ amount: -f.amount, at: f.at }));
-        const cash = holdingFlows({ startingBalance: a.startingBalance, investedSince: a.investedSince, investedHow: a.investedHow, createdAt: a.createdAt, contributions: flowsIn, redemptions: flowsOut, current: a.balance, now: new Date() });
+        const cash = holdingFlows({ startingBalance: a.startingBalance, investedSince: a.investedSince, investedHow: a.investedHow, createdAt: a.createdAt, contributions: flowsIn, redemptions: flowsOut, current: a.balance, now: new Date(), zone: ZONE });
         return { record, cash };
     });
 };
