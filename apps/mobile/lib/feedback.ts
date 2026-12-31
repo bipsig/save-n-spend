@@ -102,6 +102,11 @@ export const screenFromPath = (path: string | null | undefined): FeedbackScreen 
   return ROUTES.find(([re]) => re.test(p))?.[1] ?? null;
 };
 
+/** Which screen a new draft starts on: none for an idea, and Somewhere else for a crash on a
+ *  screen the picker doesn't name, so the crash's prefill still shows one (gaps row 275). */
+export const draftScreen = (kind: FeedbackKind, from: string | null | undefined, crashRef: string | null | undefined): FeedbackScreen | null =>
+  kind === "idea" ? null : screenFromPath(from) ?? (crashRef ? "elsewhere" : null);
+
 export type FeedbackForm = { kind: FeedbackKind; title: string; body: string };
 export type FormErrors = { title?: string; body?: string };
 
