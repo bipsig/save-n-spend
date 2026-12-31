@@ -16,7 +16,7 @@ export type NotifyInput = {
     body: string;
     /** Must be stable for the occasion — see Notification.dedupeKey. */
     dedupeKey: string;
-    link?: { screen: string; id?: string };
+    link?: { screen: string; id?: string; month?: string };
 };
 
 /** The little the notifier needs to know about a user — so a cron tick can pass a

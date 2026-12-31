@@ -197,8 +197,11 @@ const KIND_ORDER = { added: 0, in: 1, out: 1, update: 2 } as const;
 export const holdingLedger = (h: HoldingRecords): LedgerEntry[] => {
     const opening = h.balance - (h.startingBalance + sum(h.flows) + sum(h.updates));
     type Event = { at: Date; kind: LedgerEntry["kind"]; amount: number };
+    // Dated at the earliest record, as the trend starts there, so a transfer logged before the
+    // holding was added never sorts ahead of the value it was added at.
+    const addedAt = [...h.flows, ...h.updates].reduce((a, x) => (x.at.getTime() < a.getTime() ? x.at : a), h.createdAt);
     const events = ([
-        { at: h.createdAt, kind: "added", amount: 0 } as Event,
+        { at: addedAt, kind: "added", amount: 0 } as Event,
         ...h.flows.map((f): Event => ({ at: f.at, kind: f.amount >= 0 ? "in" : "out", amount: f.amount })),
         ...h.updates.map((u): Event => ({ at: u.at, kind: "update", amount: u.amount })),
     ] as Event[]).sort((a, b) => a.at.getTime() - b.at.getTime() || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);

@@ -5,7 +5,7 @@ import User from "../models/User";
 import { AppError } from "../utils/AppError";
 import { MESSAGES } from "../utils/messages";
 import { pageOf } from "../utils/paginate";
-import { feedbackReply, OPEN_STATUSES } from "./feedbackService";
+import { feedbackReply, OPEN_STATUSES, REPORT_NOUN as NOUN } from "./feedbackService";
 import { notifyUserId } from "./notificationService";
 
 // Triage: the one place that reads every user's reports. Only accounts on TRIAGE_USER_IDS reach
@@ -46,7 +46,6 @@ export const getTriage = async (id: string): Promise<ITriageFeedback | null> => 
     return doc ? (await withReporters([doc]))[0] : null;
 };
 
-const NOUN: Record<FeedbackKind, string> = { bug: "bug report", idea: "idea", other: "report" };
 
 /** What the reporter's phone shows. Never the report's own words. */
 /** What the reporter's phone shows, or null for nothing to tell. Never the report's own words.
@@ -114,14 +113,4 @@ export const markFixed = async (ids: string[], fixedIn: string, now = new Date()
     const docs = await Feedback.find({ _id: { $in: ids }, status: { $in: OPEN_STATUSES } }).lean<Lean[]>();
     for (const doc of docs) await save(applyTriage(doc, { status: "fixed", fixedIn }), now);
     return { updated: docs.length, skipped: new Set(ids).size - docs.length };
-};
-
-/** A new report: a push to each triage account. The words name the kind only. */
-export const tellTriage = async (report: { _id: unknown; kind: FeedbackKind }): Promise<void> => {
-    const ids = (process.env.TRIAGE_USER_IDS ?? "").split(",").map((s) => s.trim()).filter((s) => mongoose.isValidObjectId(s));
-    const title = `New ${NOUN[report.kind]}`;
-    await Promise.all(ids.map((id) => notifyUserId(id, {
-        type: "feedbackUpdate", title, body: "Open Triage to read it",
-        dedupeKey: `feedback:${report._id}:new`, link: { screen: "triage", id: String(report._id) },
-    })));
 };

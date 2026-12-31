@@ -99,7 +99,7 @@ export const checkBudgetAlerts = async (
                 ? `${formatAmount(spent)} spent against a ${limitText} limit.${rollUp}`
                 : `${formatAmount(budget.limit - spent)} left of your ${limitText} limit.${rollUp}`,
             dedupeKey: `budget:${String(budget._id)}:${month}:${exceeded ? "over" : "warn"}`,
-            link: { screen: "budget", id: String(budget._id) },
+            link: { screen: "budget", id: String(budget._id), month },
         });
     }
     catch (err) {

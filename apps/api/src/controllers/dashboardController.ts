@@ -12,7 +12,7 @@ import { startOfWeekInZone, addDaysInZone, addMonthsInZone, startOfMonthInZone, 
 import { monthOrdinal, wholeDays, AVERAGE_MONTHS } from "../services/highlightSnapshotMath";
 import { healthScore } from "../services/healthService";
 import { goalPace } from "../services/goalPace";
-import { flowTotals, loggingStreak, netWorth, spendByDay, spendDayKeys } from "../services/figures";
+import { flowTotals, loggingStreak, netWorth, soFar, spendByDay, spendDayKeys } from "../services/figures";
 import { netWorthTrend } from "../services/netWorthHistoryService";
 import { averageByDayOfMonth } from "../services/paceMath";
 import { netWorthAtBoundaries } from "../services/netWorthHistoryService";
@@ -40,9 +40,11 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
   // Shared with GET /budgets rather than cut here: the dashboard's "this month" and a
   // budget's month are the same month by definition, and two implementations drift.
   const { start, next, label } = monthRange(zone, month);
+  // Running windows stop at the end of today: an entry dated later counts from its own day.
+  const monthEnd = soFar(next, zone, now);
 
   const weekStart = startOfWeekInZone(now, zone);
-  const weekEnd = addDaysInZone(weekStart, zone, 7);
+  const weekEnd = soFar(addDaysInZone(weekStart, zone, 7), zone, now);
 
   // Sourced directly rather than through GET /highlights: that endpoint only surfaces
   // the streak when it clears the materiality-ranked, max-4 cap, so a real streak could
@@ -53,7 +55,7 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
 
   const [currentStreak, monthlySums, currentNetWorth, weekSums, biggestExpense, biggestEverydayExpense, sinceLastOpened, first] = await Promise.all([
     loggingStreak(userId, zone, now),
-    flowSums(rule, userId, start, next),
+    flowSums(rule, userId, start, monthEnd),
     netWorth(userId),
     // This week, not this month — a tighter feedback loop than the monthly figures
     // above, which barely move day to day.
@@ -61,7 +63,7 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
     // Symmetric with `monthlySums` above — same match, sorted and capped at one instead
     // of grouped, so the single expense that moved the month's number most can be named.
     Transaction.aggregate([
-      ...rowsFor(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: next } }),
+      ...rowsFor(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: monthEnd } }),
       { $sort: { amount: -1 } },
       { $limit: 1 },
       { $project: { title: 1, amount: 1, occurredAt: 1 } }
@@ -69,7 +71,7 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
     // The same, everyday spending only (D21): the 2.8.1 field above may name a trip share.
     // Under 2.8.6 a closed trip is an ordinary expense and may be the biggest.
     Transaction.aggregate([
-      ...rowsFor(rule, everydayMatch(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: next } })),
+      ...rowsFor(rule, everydayMatch(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: monthEnd } })),
       { $sort: { amount: -1 } },
       { $limit: 1 },
       { $project: { title: 1, amount: 1, occurredAt: 1 } }
@@ -95,8 +97,8 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
     const window = period === "month"
       ? { from: start, to: next, prevFrom: addMonthsInZone(start, zone, -1) }
       : period === "year"
-        ? { from: startOfYearInZone(now, zone), to: addYearsInZone(startOfYearInZone(now, zone), zone, 1), prevFrom: addYearsInZone(startOfYearInZone(now, zone), zone, -1) }
-        : { from: null, to: null, prevFrom: null };
+        ? { from: startOfYearInZone(now, zone), to: soFar(addYearsInZone(startOfYearInZone(now, zone), zone, 1), zone, now), prevFrom: addYearsInZone(startOfYearInZone(now, zone), zone, -1) }
+        : { from: null, to: addDaysInZone(startOfDayInZone(now, zone), zone, 1), prevFrom: null };
     const totals = period === "month" ? { income, expenses, tripExpenses } : await flowSums(rule, userId, window.from, window.to);
     // Nothing to compare with when the records start inside this period.
     const hasPrevious = window.from && window.prevFrom && firstAt && firstAt < window.from;
@@ -117,7 +119,7 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
   // A brand-new account with no transactions yet has no history to reconstruct — a
   // single "now" point, same as the service's own floor for a young one.
   const { points: trend, monthlyFlow } = first
-    ? await netWorthTrend(req.user!.userId, zone, now, currentNetWorth, first.occurredAt)
+    ? await netWorthTrend(req.user!.userId, zone, now, currentNetWorth, first.occurredAt, rule)
     : { points: [{ label, total: currentNetWorth }], monthlyFlow: [] };
 
   // This month's own totals close out the same series — the service only knows about
@@ -191,6 +193,7 @@ export const getDashboardInsights = async (req: Request, res: Response): Promise
   const now = new Date();
   const userId = new mongoose.Types.ObjectId(req.user!.userId);
   const { start, next } = monthRange(zone);
+  const soFarEnd = soFar(next, zone, now);
   const daysElapsed = partsInZone(now, zone).day;
 
   const [goals, expenseDays, weekdayRows, first] = await Promise.all([
@@ -198,9 +201,9 @@ export const getDashboardInsights = async (req: Request, res: Response): Promise
     // Also carries `total` per day — feeds both the no-spend-day count and the
     // pace-vs-average chart's current-month series below, one query for both. `everyday` is
     // the same sum without trip spending, for the `everyday` twins below.
-    spendByDay(userId, { start, end: next }, zone, rule),
+    spendByDay(userId, { start, end: soFarEnd }, zone, rule),
     Transaction.aggregate<DaySums<number>>([
-      ...rowsFor(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: next } }),
+      ...rowsFor(rule, { userId, type: "expense", occurredAt: { $gte: start, $lt: soFarEnd } }),
       { $group: { _id: { $dayOfWeek: { date: "$occurredAt", timezone: zone } }, total: { $sum: "$amount" }, everyday: { $sum: { $cond: [{ $gt: ["$tripId", null] }, 0, "$amount"] } } } }
     ]),
     Transaction.findOne({ userId }).sort({ occurredAt: 1 }).select("occurredAt").lean()

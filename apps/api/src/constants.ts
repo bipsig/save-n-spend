@@ -45,11 +45,9 @@ same<Same<(typeof BILL_FREQUENCIES)[number], BillFrequency>>(true);
 same<Same<(typeof CATEGORY_KINDS)[number], CategoryKind>>(true);
 same<Same<(typeof TRIP_STATUSES)[number], TripStatus>>(true);
 
-/** Sign-in (gaps row 249). A session's access token lives an
- *  hour and is renewed by its refresh token, which lives 30 days from its last use. A token
- *  without a session (the 2.9.0 app's) keeps the 7 days it always had. */
+/** Sign-in (gaps rows 249, 255). Every access token belongs to a session, lives an hour and is
+ *  renewed by its refresh token, which lives 30 days from its last use. */
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
-export const LEGACY_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const REFRESH_TOKEN_TTL_DAYS = 30;
 /** How long the token a refresh replaced is still taken, for a phone that never got the reply. */
 export const REFRESH_GRACE_SECONDS = 2 * 60;

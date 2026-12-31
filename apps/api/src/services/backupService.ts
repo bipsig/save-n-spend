@@ -10,12 +10,20 @@ import Trip from "../models/Trip";
 import TripExpense from "../models/TripExpense";
 import GoalContributionLog from "../models/GoalContributionLog";
 import ExpectedIncome from "../models/ExpectedIncome";
-import { BackupPayload } from "../schemas/backupSchema";
+import RecurringDismissal from "../models/RecurringDismissal";
+import type { BackupCollection } from "@save-n-spend/types";
+import { BACKUP_COLLECTIONS, KEPT_WHEN_ABSENT, type BackupPayload } from "../schemas/backupSchema";
 import { AppError } from "../utils/AppError";
 import { unresolvedReferences, type Reference, type Target } from "./backupReferences";
 
 const BACKUP_VERSION = 1;
 const FOREIGN_REFERENCE = "This backup refers to data that isn't yours";
+
+const MODELS: Record<BackupCollection, Model<any>> = {
+    accounts: Account, categories: Category, transactions: Transaction, budgets: Budget, bills: Bill, goals: Goal,
+    trips: Trip, tripExpenses: TripExpense, goalContributionLogs: GoalContributionLog, expectedIncomes: ExpectedIncome,
+    recurringDismissals: RecurringDismissal,
+};
 
 // Everything the user entered themselves, byte-for-byte. HighlightLog and Notification
 // are deliberately excluded — both are derived from this same data and regenerate on
@@ -26,18 +34,9 @@ const FOREIGN_REFERENCE = "This backup refers to data that isn't yours";
 export const exportAccountData = async (userId: string) => {
     const uid = new mongoose.Types.ObjectId(userId);
 
-    const [user, accounts, categories, transactions, budgets, bills, goals, trips, tripExpenses, goalContributionLogs, expectedIncomes] = await Promise.all([
+    const [user, ...lists] = await Promise.all([
         User.findById(uid).select("prefs").lean(),
-        Account.find({ userId: uid }).lean(),
-        Category.find({ userId: uid }).lean(),
-        Transaction.find({ userId: uid }).lean(),
-        Budget.find({ userId: uid }).lean(),
-        Bill.find({ userId: uid }).lean(),
-        Goal.find({ userId: uid }).lean(),
-        Trip.find({ userId: uid }).lean(),
-        TripExpense.find({ userId: uid }).lean(),
-        GoalContributionLog.find({ userId: uid }).lean(),
-        ExpectedIncome.find({ userId: uid }).lean(),
+        ...BACKUP_COLLECTIONS.map((name) => MODELS[name].find({ userId: uid }).lean()),
     ]);
 
     return {
@@ -49,20 +48,9 @@ export const exportAccountData = async (userId: string) => {
             notifications: user?.prefs.notifications,
             defaultAccount: user?.prefs.defaultAccount ?? null,
         },
-        accounts,
-        categories,
-        transactions,
-        budgets,
-        bills,
-        goals,
-        trips,
-        tripExpenses,
-        goalContributionLogs,
-        expectedIncomes,
+        ...(Object.fromEntries(BACKUP_COLLECTIONS.map((name, i) => [name, lists[i]])) as Record<BackupCollection, unknown[]>),
     };
 };
-
-type Collection = [string, Model<any>, Record<string, unknown>[]];
 
 const REFERENCED: Record<Target, Model<any>> = { accounts: Account, categories: Category, trips: Trip, tripExpenses: TripExpense, goals: Goal, transactions: Transaction };
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -107,30 +95,15 @@ export const restoreAccountData = async (
         });
     }
 
-    // Contribution logs are replaced only by a backup that carries them; an older one (made
-    // before they were exported) leaves the logs as they are.
-    const logs = payload.goalContributionLogs;
-    // The same for expected income (2.9.0): a backup without it leaves the user's as they are.
-    const incomes = payload.expectedIncomes;
-    const replaced = [Account, Category, Transaction, Budget, Bill, Goal, Trip, TripExpense, ...(logs ? [GoalContributionLog] : []), ...(incomes ? [ExpectedIncome] : [])] as Model<any>[];
+    // A collection the file leaves out is empty, except those an older file never carried
+    // (KEPT_WHEN_ABSENT), which stay as they are.
+    const collections = BACKUP_COLLECTIONS
+        .filter((name) => payload[name] !== undefined || !KEPT_WHEN_ABSENT.has(name))
+        .map((name) => [name, MODELS[name], payload[name] ?? []] as const);
     // One after another: MongoDB doesn't support parallel operations in one transaction.
-    for (const DocModel of replaced) {
+    for (const [, DocModel] of collections) {
         await DocModel.deleteMany({ userId: uid }, { session });
     }
-
-    const collections: Collection[] = [
-        ["accounts", Account, payload.accounts],
-        ["categories", Category, payload.categories],
-        ["transactions", Transaction, payload.transactions],
-        ["budgets", Budget, payload.budgets],
-        ["bills", Bill, payload.bills],
-        ["goals", Goal, payload.goals],
-        // Optional in the file: a backup made before trips existed restores with none.
-        ["trips", Trip, payload.trips ?? []],
-        ["tripExpenses", TripExpense, payload.tripExpenses ?? []],
-        ...(logs ? [["goalContributionLogs", GoalContributionLog, logs] as Collection] : []),
-        ...(incomes ? [["expectedIncomes", ExpectedIncome, incomes] as Collection] : []),
-    ];
 
     const counts: Record<string, number> = {};
     for (const [key, DocModel, docs] of collections) {
@@ -148,7 +121,7 @@ export const restoreAccountData = async (
         "prefs.defaultAccount": payload.preferences.defaultAccount
             ? new mongoose.Types.ObjectId(payload.preferences.defaultAccount)
             : null,
-    }, { session });
+    }, { session, runValidators: true });
 
     return counts;
 };

@@ -56,8 +56,9 @@ test("sign-up keeps its 2-character name rule and reads the fixed wording", asyn
     assert.equal(pw.message, "Password needs at least 8 characters");
     const email = await refuses(registerSchemas, { body: { name: "Sagnik", email: "nope", password: "longenough" } });
     assert.equal(email.message, "Enter a valid email");
-    const zone = await refuses(registerSchemas, { body: { name: "Sagnik", email: "s@example.test", password: "longenough", timeZone: "Mars/Base" } });
-    assert.equal(zone.message, "That time zone isn't recognised");
+    // An unknown zone is dropped (the default applies), not refused: gaps row 224.
+    const zone = await accepts(registerSchemas, { body: { name: "Sagnik", email: "s@example.test", password: "longenough", timeZone: "Mars/Base" } });
+    assert.equal(zone.body.timeZone, undefined);
     const extra = await refuses(registerSchemas, { body: { name: "Sagnik", email: "s@example.test", password: "longenough", admin: true } });
     assert.equal(extra.message, MESSAGES.unexpectedField);
 });
