@@ -38,6 +38,18 @@ export const AMOUNT_HIDDEN = "amount hidden";
 export const maskAmounts = (sentence: string, replacement: string = MASKED_MONEY): string =>
   splitAmounts(sentence).map((p) => (p.amount ? replacement : p.text)).join("");
 
+/** A server sentence as VoiceOver reads it while masked: each figure is "a hidden amount", its
+ *  sign a word, and an "a"/"an" already before it is dropped, so "against a ₹5,000 limit" reads
+ *  "against a hidden amount limit" (gaps row 201). */
+export const maskedSentenceLabel = (sentence: string): string => {
+  const parts = splitAmounts(sentence);
+  return parts.map((p, i) => {
+    if (!p.amount) return parts[i + 1]?.amount ? p.text.replace(/(^|\s)an?\s$/i, "$1") : p.text;
+    const sign = p.text[0] === "+" ? "plus " : p.text[0] === "-" || p.text[0] === "−" ? "minus " : "";
+    return `${sign}a hidden amount`;
+  }).join("");
+};
+
 const MASKED_FIGURE = new RegExp(`([+\\-−]?)${MASKED_MONEY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(" ", "[ \\u00A0]")}`, "g");
 
 /**

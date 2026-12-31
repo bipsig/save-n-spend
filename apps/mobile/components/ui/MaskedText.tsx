@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { Text } from "react-native";
 import { AppText } from "@/components/ui/AppText";
 import { haptics } from "@/lib/haptics";
-import { AMOUNT_HIDDEN, maskAmounts, splitAmounts } from "@/lib/maskAmounts";
+import { maskedSentenceLabel, splitAmounts } from "@/lib/maskAmounts";
 import { MASKED_MONEY, usePrivacyMask } from "@/lib/money";
 import { useSettings } from "@/store/settings";
 
@@ -16,7 +16,7 @@ type Props = Omit<ComponentProps<typeof AppText>, "children"> & {
 //
 // Only the hidden figures take a tap, each starting a peek like `Money` does, so the rest of the
 // sentence still passes taps to the row it sits in. VoiceOver reads the sentence with
-// "amount hidden" in each figure's place; the screen's eye is how it peeks.
+// "a hidden amount" in each figure's place; the screen's eye is how it peeks.
 const MaskedText = ({ children, accessibilityLabel, ...rest }: Props) => {
   const masked = usePrivacyMask();
   const peek = useSettings((s) => s.peek);
@@ -32,7 +32,7 @@ const MaskedText = ({ children, accessibilityLabel, ...rest }: Props) => {
   };
 
   return (
-    <AppText {...rest} accessibilityLabel={maskAmounts(children, AMOUNT_HIDDEN)}>
+    <AppText {...rest} accessibilityLabel={maskedSentenceLabel(children)}>
       {parts.map((p, i) => (p.amount
         ? <Text key={i} onPress={onPeek} suppressHighlighting>{UNBROKEN_MASK}</Text>
         : p.text))}
@@ -46,8 +46,8 @@ const UNBROKEN_MASK = MASKED_MONEY.replace(" ", "\u00A0");
 export default MaskedText;
 
 /** For an accessibility label built from server sentences: while masked, each figure reads
- *  "amount hidden". Subscribes to the mask, so a peek re-labels too. */
+ *  "a hidden amount". Subscribes to the mask, so a peek re-labels too. */
 export const useMaskedLabel = (): ((sentence: string) => string) => {
   const masked = usePrivacyMask();
-  return (sentence) => (masked ? maskAmounts(sentence, AMOUNT_HIDDEN) : sentence);
+  return (sentence) => (masked ? maskedSentenceLabel(sentence) : sentence);
 };

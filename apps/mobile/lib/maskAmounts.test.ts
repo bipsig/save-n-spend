@@ -6,7 +6,7 @@ import { fake } from "../test/node";
 
 fake("@/store/settings", { useSettings: { getState: () => ({ privacyMode: false, peeking: false }) } });
 
-const { AMOUNT_HIDDEN, maskAmounts, spoken, splitAmounts } = require("./maskAmounts") as typeof import("./maskAmounts");
+const { AMOUNT_HIDDEN, maskAmounts, maskedSentenceLabel, spoken, splitAmounts } = require("./maskAmounts") as typeof import("./maskAmounts");
 
 test("labels built from masked figures say amount hidden, sign kept as a word (gaps row 181)", () => {
   assert.equal(spoken(`HDFC Savings, ${M} available`), "HDFC Savings, amount hidden available");
@@ -110,4 +110,10 @@ test("splitting gives the sentence back unchanged", () => {
     { text: ".", amount: false },
   ]);
   assert.deepEqual(splitAmounts("₹1"), [{ text: "₹1", amount: true }]);
+});
+
+test("SNS-201: a masked server sentence says a hidden amount, with no doubled article", () => {
+  assert.equal(maskedSentenceLabel("You spent ₹4,200 against a ₹5,000 limit."), "You spent a hidden amount against a hidden amount limit.");
+  assert.equal(maskedSentenceLabel("Net worth is up +₹12,000, an ₹8L gain."), "Net worth is up plus a hidden amount, a hidden amount gain.");
+  assert.equal(maskedSentenceLabel("Saved 12% this month."), "Saved 12% this month.");
 });
