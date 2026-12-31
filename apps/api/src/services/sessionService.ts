@@ -60,10 +60,10 @@ export type RotateResult = { ok: true; tokens: AuthTokens } | { ok: false; repla
  * Swaps a refresh token for a new pair (design 5.3): the current token rotates in one write; the
  * token just replaced is still taken once within a couple of minutes, for a phone whose reply
  * was lost; any older token of the session, that one a second time, or one a restarted move
- * replaced (sessions moved from a 7-day token before gaps row 255) is a replay, which ends the session and every access token issued so far. Two
- * refreshes racing with the current token both get 200 (the second through the grace use) and
- * exactly one of the two pairs stays current; the other pair's refresh token is then a replay if
- * it is ever sent. A third racing refresh is a replay. The app sends one refresh at a time, so
+ * replaced (sessions moved from a 7-day token before gaps row 255) is a replay, which ends
+ * the session and every access token issued so far. Two refreshes racing with the current
+ * token both get 200 (the second through the grace use) and exactly one of the two pairs stays
+ * current; the other pair's refresh token is then a replay if it is ever sent. A third racing refresh is a replay. The app sends one refresh at a time, so
  * this only matters to a copy.
  *
  * shortcut: only the last RETIRED_TOKENS_KEPT retired tokens per session are remembered; an older

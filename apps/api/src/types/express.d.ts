@@ -8,7 +8,7 @@ declare global {
         name: string;
         email: string;
         loginTime: string;
-        /** The refresh session the token belongs to; absent on a 7-day token. */
+        /** The refresh session the token belongs to; protect refuses a token without one. */
         sid?: string;
       };
       /** The signed-in user's prefs as protect read them. Read through utils/userZone. */
