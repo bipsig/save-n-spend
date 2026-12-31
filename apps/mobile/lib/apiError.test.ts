@@ -2,8 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ApiError, OFFLINE_MESSAGE, UNREADABLE_MESSAGE, WAKING_MESSAGE,
-  errorFromResponse, errorText, offlineError, parseRetryAfter, readSuccessBody, splitIssues,
+  errorFromResponse, errorText, failedMessage, offlineError, parseRetryAfter, readSuccessBody, splitIssues,
 } from "./apiError";
+
+test("failedMessage: the headline stays, then why (gaps row 74)", () => {
+  assert.equal(failedMessage("Couldn't delete Tea — it's back", offlineError("AAAAAA")), "Couldn't delete Tea — it's back. You're offline");
+  assert.equal(
+    failedMessage("Couldn't save that setting. Try again.", errorFromResponse(409, JSON.stringify({ message: "Settle it first" }), {}, "BBBBBB")),
+    "Couldn't save that setting. Settle it first · Ref BBBBBB",
+  );
+  assert.equal(failedMessage("Couldn't read that file.", "not an error"), "Couldn't read that file.");
+  assert.equal(failedMessage("Couldn't read that file.", new Error("")), "Couldn't read that file.");
+});
 
 // Run from apps/api: node --require ts-node/register --test ../mobile/lib/apiError.test.ts
 

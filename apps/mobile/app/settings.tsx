@@ -109,7 +109,7 @@ const SettingsScreen = () => {
       await updatePrefs(patch);
     }
     catch (err) {
-      toast.fromError(err, "Couldn't save that setting. Try again.");
+      toast.failed("Couldn't save that setting. Try again.", err);
       throw err; // let an option sheet stay open and show the reason
     }
   };
@@ -148,7 +148,7 @@ const SettingsScreen = () => {
       await exportBackup();
     }
     catch (err) {
-      toast.fromError(err, "Couldn't create a backup. Try again.");
+      toast.failed("Couldn't create a backup. Try again.", err);
     }
     finally {
       setBackingUp(false);
@@ -163,7 +163,7 @@ const SettingsScreen = () => {
       restoreRef.current?.present();
     }
     catch (err) {
-      toast.fromError(err, "Couldn't read that file.");
+      toast.failed("Couldn't read that file.", err);
     }
   };
 

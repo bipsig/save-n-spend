@@ -8,6 +8,7 @@
 import { AccessibilityInfo } from 'react-native';
 import { create } from 'zustand';
 import { haptics } from '@/lib/haptics';
+import { failedMessage } from '@/lib/apiError';
 
 // `warning` is its own tone rather than a shade of `info`: "it saved, but you're
 // already over" is a different fact from "it saved", and the app has several of
@@ -91,6 +92,9 @@ export const toast = {
   /** Turns an unknown `catch` value into a message, so no call site repeats this. */
   fromError: (err: unknown, fallback: string) =>
     useToast.getState().show('error', err instanceof Error ? err.message : fallback),
+  /** What failed, then why: "Couldn't delete Tea — it's back. You're offline". */
+  failed: (headline: string, err: unknown) =>
+    useToast.getState().show('error', failedMessage(headline, err)),
   /** An announcement with exactly one thing to do about it — the undo grace window on a
    *  delete, so far the only user of this. Auto-dismisses like every other toast; tapping
    *  the action fires it and dismisses immediately rather than waiting out the timer. */

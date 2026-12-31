@@ -161,3 +161,17 @@ export const splitIssues = <F extends string>(
 /** The sentence to show for a caught value: its message, or `fallback` when it has none. */
 export const errorText = (err: unknown, fallback: string): string =>
   err instanceof Error && err.message ? err.message : fallback;
+
+/**
+ * A failure that keeps what failed in front (gaps row 74): "Couldn't delete Tea — it's back.
+ * You're offline". `headline` always shows; the caught error adds why. A headline's own "Try
+ * again." is dropped when a reason follows, since the reason says what to do.
+ */
+export const failedMessage = (headline: string, err: unknown): string => {
+  const why = err instanceof ApiError && err.status === 0
+    ? "You're offline"
+    : err instanceof Error ? err.message.trim() : "";
+  if (!why) return headline;
+  const lead = headline.replace(/\s*Try again\.?$/, "").replace(/[.!…]+$/, "");
+  return lead === why ? why : `${lead}. ${why}`;
+};

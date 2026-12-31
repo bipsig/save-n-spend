@@ -36,6 +36,7 @@ const launch = (opts: { answer?: (s: Sent) => Promise<unknown>; offline?: boolea
     toast: {
       success: show("success"), error: show("error"), info: show("info"), warning: show("warning"),
       fromError: (err: unknown, fallback: string) => toasts.push({ tone: "error", message: err instanceof Error ? err.message : fallback }),
+      failed: (headline: string, err: unknown) => toasts.push({ tone: "error", message: (require("./apiError") as typeof import("./apiError")).failedMessage(headline, err) }),
       action: (tone: string, message: string, action: Toast["action"]) => toasts.push({ tone, message, action }),
     },
   });
@@ -154,6 +155,7 @@ test("deleteWithUndo: a refused DELETE brings the record back and says so", asyn
   await settle();
   assert.equal(app.store.usePendingDeletes.getState().keys.has(t.key), false);
   assert.equal(app.events.length, 0);
+  assert.deepEqual(app.toasts.at(-1), { tone: "error", message: "Couldn't delete Goa 2026 — it's back. That trip is closed" });
 });
 
 const SAVED = { updatedAt: "2026-11-22T14:05:11.123Z" };

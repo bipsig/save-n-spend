@@ -32,7 +32,7 @@ const launch = (fs: ReturnType<typeof memoryFileSystem>, answers: Answer[] = [])
   fake("expo-file-system/legacy", fs.api);
   fake("@/store/session", { useSession: session });
   fake("@/store/connectivity", { useConnectivity: connectivity });
-  fake("@/store/toast", { toast: { fromError: (_err: unknown, text: string) => toasts.push(text) } });
+  fake("@/store/toast", { toast: { failed: (headline: string, err: unknown) => toasts.push((require("./apiError") as ApiErrors).failedMessage(headline, err)) } });
   fake("@/store/accounts", { useAccountStore: { getState: () => ({ load: async () => {} }) } });
   const api = {
     del: (path: string, opts?: { idempotencyKey?: string }) => { sent.push({ method: "DELETE", path, key: opts?.idempotencyKey }); return answer(); },
@@ -173,5 +173,5 @@ test("a refused replay brings the row back and says so", async () => {
   await settle();
   assert.deepEqual(onDisk(fs), []);
   assert.equal(next.store.usePendingDeletes.getState().keys.has(KEY), false);
-  assert.deepEqual(next.toasts, ["Couldn't delete Tea — it's back"]);
+  assert.deepEqual(next.toasts, ["Couldn't delete Tea — it's back. Settle it first · Ref AAAAAA"]);
 });
