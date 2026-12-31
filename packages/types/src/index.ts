@@ -1283,6 +1283,16 @@ export interface ApiErrorBody {
 export const NAME_MIN = 1
 export const NAME_MAX = 60
 
+/** Every collection a backup file carries, in the order restore writes them. The API's
+ *  backupSchema mirrors it. The first six are in every backup ever written; a file made before
+ *  the others existed leaves them out, and restore then leaves the user's own as they are,
+ *  except trips and trip expenses, which it clears. */
+export const BACKUP_COLLECTIONS = [
+  'accounts', 'categories', 'transactions', 'budgets', 'bills', 'goals',
+  'trips', 'tripExpenses', 'goalContributionLogs', 'expectedIncomes', 'recurringDismissals',
+] as const
+export type BackupCollection = (typeof BACKUP_COLLECTIONS)[number]
+
 // ---- Shared copy -----------------------------------------------------------------------------
 // The words of notifications, and `duePhrase`, live in notificationCopy.ts. The API ships a byte
 // for byte copy of that file (see its header), and a test there checks the two are the same.

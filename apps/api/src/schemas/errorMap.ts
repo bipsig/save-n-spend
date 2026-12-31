@@ -39,7 +39,7 @@ const LABELS: Record<string, string> = {
     "context.recentRefs": "Device details", "context.privacyMode": "Device details", "context.offline": "Device details", context: "Device details",
     version: "The backup file", exportedAt: "The backup file", preferences: "The backup file", currency: "The backup file",
     accounts: "The backup file", categories: "The backup file", transactions: "The backup file", budgets: "The backup file",
-    bills: "The backup file", goals: "The backup file", tripExpenses: "The backup file",
+    bills: "The backup file", goals: "The backup file", tripExpenses: "The backup file", goalContributionLogs: "The backup file", recurringDismissals: "The backup file",
     anchorDay: "Day of the month", patternKey: "Suggestion", oneOffs: "One-offs", expectedIncomes: "The backup file",
     returnBy: "Return by", warrantyUntil: "Warranty until", returnedOn: "Returned on", refund: "Refund", "refund.amount": "Refund", "refund.account": "The account it goes back to",
     withRefund: "The refund", cover: "Return and warranty reminders",

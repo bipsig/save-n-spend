@@ -141,3 +141,29 @@ test("restore refuses a backup whose time zone isn't one, and leaves the profile
     assert.equal((await u.send("PATCH", "/users/me", { prefs: { timeZone: "Europe/London" } })).status, 200);
     api.resetLimits();
 });
+
+test("backup carries recurring dismissals; a backup without them leaves the user's as they are (gaps row 140)", async () => {
+    api.resetLimits();
+    const u = await api.user("restore-dismissals");
+    assert.equal((await u.send("POST", "/recurring/dismiss", { key: "w2|1" })).status, 200);
+    const keys = async () => (await api.ro.col("recurringdismissals").find<{ key: string }>({ userId: new ObjectId(u.id) })).map((d) => d.key);
+    const backup = (await u.send("GET", "/backup")).json.data;
+    assert.deepEqual(backup.recurringDismissals.map((d: { key: string }) => d.key), ["w2|1"]);
+    assert.deepEqual(backup.goalContributionLogs, []);
+
+    const emptied = await u.send("POST", "/backup/restore", { ...backup, recurringDismissals: [], confirm: true });
+    assert.equal(emptied.status, 200, emptied.text);
+    assert.equal(emptied.json.data.counts.recurringDismissals, 0);
+    assert.deepEqual(await keys(), []);
+
+    const restored = await u.send("POST", "/backup/restore", { ...backup, confirm: true });
+    assert.equal(restored.json.data.counts.recurringDismissals, 1);
+    assert.deepEqual(await keys(), ["w2|1"]);
+
+    const { recurringDismissals: _gone, ...older } = backup;
+    const kept = await u.send("POST", "/backup/restore", { ...older, confirm: true });
+    assert.equal(kept.status, 200, kept.text);
+    assert.equal("recurringDismissals" in kept.json.data.counts, false);
+    assert.deepEqual(await keys(), ["w2|1"]);
+    api.resetLimits();
+});

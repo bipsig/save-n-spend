@@ -2,17 +2,14 @@ import * as DocumentPicker from "expo-document-picker";
 // SDK 54 ships a new file API by default; the classic string helpers we need
 // (writeAsStringAsync / readAsStringAsync / cacheDirectory) live under /legacy.
 import * as FileSystem from "expo-file-system/legacy";
-import type { IUser } from "@save-n-spend/types";
+import { BACKUP_COLLECTIONS, type BackupCollection, type IUser } from "@save-n-spend/types";
 import { get, post } from "@/lib/api";
 import { dayStamp, shareFile } from "@/lib/export";
 import { exportFileName } from "@/lib/exportFileName";
 
-// The six collections a backup carries — HighlightLog and Notification are excluded
-// server-side, since both regenerate from this same data rather than being entered by
-// the user. Used only to count what a picked file holds, for the confirm sheet's copy.
-const COLLECTIONS = ["accounts", "categories", "transactions", "budgets", "bills", "goals"] as const;
-
-export type BackupCounts = Record<(typeof COLLECTIONS)[number], number>;
+// What a picked file holds of each collection, for the confirm sheet's copy. One left out of
+// an older file counts 0.
+export type BackupCounts = Record<BackupCollection, number>;
 
 export type BackupPayload = Record<string, unknown>;
 
@@ -22,7 +19,9 @@ export type PickedBackup = {
   counts: BackupCounts;
 };
 
-export type RestoreResult = { counts: BackupCounts; user: IUser };
+// The server counts only what it replaced: a collection an older file left out and that
+// restore keeps is not in `counts`.
+export type RestoreResult = { counts: Partial<BackupCounts>; user: IUser };
 
 // Fetch the account's full backup and hand it to the OS share sheet as a JSON file —
 // the same write-then-share mechanism `lib/export.ts` uses for CSV/PDF. Never from the saved
@@ -60,7 +59,7 @@ export const pickBackupFile = async (): Promise<PickedBackup | null> => {
   }
 
   const counts = Object.fromEntries(
-    COLLECTIONS.map((key) => [key, Array.isArray(payload[key]) ? (payload[key] as unknown[]).length : 0])
+    BACKUP_COLLECTIONS.map((key) => [key, Array.isArray(payload[key]) ? (payload[key] as unknown[]).length : 0])
   ) as BackupCounts;
 
   return { payload, exportedAt: payload.exportedAt, counts };
