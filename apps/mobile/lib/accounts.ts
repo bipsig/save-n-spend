@@ -4,6 +4,7 @@ import { useSession } from "@/store/session";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { patch, post, type RequestOptions } from "@/lib/api";
 import { applyOrder, persistOrder, wholeOrder } from "@/lib/reorder";
+import type { KeyHolder } from "@/lib/idempotency";
 import formatMoney from "@/lib/money";
 import type { AccountType, IAccount, ITransaction, InvestedHow } from "@save-n-spend/types";
 
@@ -98,14 +99,19 @@ export const updateAccount = async (
 // `reason` says what the figure is (gaps row 169): "value" from Revalue, "correction" from the
 // edit sheet's balance field, so a fixed typo doesn't move a holding's "Last updated". Left
 // out, the server reads a holding's sync as a value, as every app up to 2.9.1 sent it.
+//
+// The key is signed here, from the body that is sent: Revalue and the edit sheet share one
+// holder per account, and a value and a correction of the same figure are two intents.
 export const syncAccountBalance = async (
   id: string,
   balance: number,
-  note?: string,
-  opts?: RequestOptions,
+  note: string | undefined,
+  keys: KeyHolder,
   reason?: AdjustmentReason,
 ): Promise<void> => {
-  await patch<IAccount>(`/accounts/${id}/balance`, { balance, ...(note ? { note } : {}), ...(reason ? { reason } : {}) }, opts);
+  const path = `/accounts/${id}/balance`;
+  const body = { balance, ...(note ? { note } : {}), ...(reason ? { reason } : {}) };
+  await patch<IAccount>(path, body, { idempotencyKey: keys.keyFor("PATCH", path, body) });
   await useAccountStore.getState().load();
 };
 
