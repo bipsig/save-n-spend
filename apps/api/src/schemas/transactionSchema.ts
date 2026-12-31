@@ -90,8 +90,9 @@ const filterFields = {
     // far more than any transaction title is worth searching for.
     search: z.string().trim().max(80).optional(),
     // Trip rows live in their own view: "exclude" is the everyday list, "only" the trips one.
-    // Unset means everything — what an export, a ledger, needs. "entries" (2.8.6) is everyday
-    // rows plus one row per closed trip on its close day, and none of a trip's own rows.
+    // "entries" (2.8.6, what the app's lists, totals and exports send) is everyday rows plus one
+    // row per closed trip on its close day, and none of a trip's own rows. Unset means every
+    // row, a trip's own included: what asking whether any row exists needs.
     trips: z.enum(["exclude", "only", "entries"]).optional(),
 };
 const bothDates = { message: "Pick both a start and an end date", path: ["endDate"] };
