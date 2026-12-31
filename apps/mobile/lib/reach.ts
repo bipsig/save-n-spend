@@ -11,6 +11,10 @@ export const REQUEST_TIMEOUT_MS = 30_000;
  *  30 s a slow link could give up on a restore the server goes on to commit. */
 export const UPLOAD_TIMEOUT_MS = 120_000;
 
+/** An Error with a DOMException's name: Hermes has no DOMException, and building one in the
+ *  timer threw instead of rejecting (gaps row 337). Callers read `.name`. */
+const named = (message: string, name: string): Error => Object.assign(new Error(message), { name });
+
 /** `fetch` plus its body as text, aborted after `timeoutMs` or when `signal` aborts. Rejects
  *  either way, like a request that never reached the server, even if the fetch itself ignores
  *  the abort. */
@@ -28,8 +32,8 @@ export const fetchText = async (
     abort.abort(reason);
     stop(reason);
   };
-  const timer = setTimeout(() => end(new DOMException("The request timed out.", "TimeoutError")), timeoutMs);
-  const follow = () => end(signal?.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+  const timer = setTimeout(() => end(named("The request timed out.", "TimeoutError")), timeoutMs);
+  const follow = () => end(signal?.reason ?? named("The operation was aborted.", "AbortError"));
   if (signal?.aborted) follow();
   else signal?.addEventListener("abort", follow);
   const work = (async () => {

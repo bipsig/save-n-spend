@@ -4,7 +4,7 @@ import type { ColorToken } from "@/theme";
 import { useCategoryStore } from "@/store/categories";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { patch, post, type RequestOptions } from "@/lib/api";
-import { applyOrder, persistOrder } from "@/lib/reorder";
+import { applyOrder, categorySetOrder, persistOrder } from "@/lib/reorder";
 import { labelFrom, type CategoryLabel } from "@/lib/categoryLabel";
 
 // Categories are DB entities (defaults + the user's own), fetched into the categories
@@ -150,7 +150,8 @@ export const reorderCategories = async (ids: string[]): Promise<void> => {
   useCategoryStore.setState((s) => ({ list: applyOrder(s.list, ids) }));
 
   try {
-    await persistOrder("/categories/reorder", ids);
+    const hidden = new Set([...usePendingDeletes.getState().keys].filter((k) => k.startsWith("category:")).map((k) => k.slice("category:".length)));
+    await persistOrder("/categories/reorder", categorySetOrder(useCategoryStore.getState().list, ids, hidden));
   } catch (error) {
     // The list on screen is now a claim the server never accepted. Refetch rather than undo:
     // more taps may have landed since, so the state to go back to is the server's, not the

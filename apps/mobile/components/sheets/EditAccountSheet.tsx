@@ -216,12 +216,9 @@ const EditAccountSheet = forwardRef<BottomSheetModal, Props>(({ account, default
         // sends anything that could move money. The server records the difference as an
         // adjustment; see `syncAccountBalance`.
         if (typeof target === "number") {
-          const path = `/accounts/${account._id}/balance`;
           const noteText = note.trim() || undefined;
           const idem = holderFor(`account:${account._id}:balance`);
-          await syncAccountBalance(account._id, target, noteText, {
-            idempotencyKey: idem.keyFor("PATCH", path, noteText ? { balance: target, note: noteText } : { balance: target }),
-          });
+          await syncAccountBalance(account._id, target, noteText, idem, "correction");
           idem.reset();
           correctedBalance = true;
         }

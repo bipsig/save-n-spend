@@ -82,9 +82,7 @@ const RevalueSheet = forwardRef<BottomSheetModal, Props>(({ holdings, onSaved },
       for (const change of changes) {
         // Per holding, and shared with the account sheet's balance sync: the same target.
         const idem = holderFor(`account:${change.id}:balance`);
-        await syncAccountBalance(change.id, change.paise, undefined, {
-          idempotencyKey: idem.keyFor("PATCH", `/accounts/${change.id}/balance`, { balance: change.paise }),
-        });
+        await syncAccountBalance(change.id, change.paise, undefined, idem, "value");
         idem.reset();
       }
       onSaved?.();

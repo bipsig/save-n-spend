@@ -8,7 +8,7 @@ import { formatPct } from "@/lib/format/pct";
 import { formatCalendar, formatInstant } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
 import {
-  bestWorst, investedStepPath, ledgerCsv, ledgerInPeriod, periodBounds, periodLabel, profitOf, slicePeriod,
+  axisTicks, bestWorst, investedStepPath, monthLabel, ledgerCsv, ledgerInPeriod, periodBounds, periodLabel, profitOf, slicePeriod,
   type Period, type SectionKey,
 } from "@/lib/investmentsReportMath";
 import { formatMoneyExact as formatMoney } from "@/lib/money";
@@ -49,12 +49,13 @@ const W = PDF_CHART.width, PAD_L = 8, PAD_R = 44;
 
 const xs = (n: number) => (k: number) => PAD_L + ((W - PAD_L - PAD_R) / n) * (k + 0.5);
 
-const axisLabels = (labels: string[], h: number, x: (k: number) => number) => {
-  const step = Math.ceil(labels.length / 8);
-  return labels
-    .map((l, k) => (k % step === 0 || k === labels.length - 1 ? `<text x="${x(k).toFixed(1)}" y="${h - 4}" text-anchor="middle" font-size="8" fill="${AXIS}">${htmlEscape(l)}</text>` : ""))
+const axisLabels = (points: Pick<MonthPoint, "month" | "label">[], h: number, x: (k: number) => number) =>
+  axisTicks(points)
+    .map(({ k, text, anchor }) => {
+      const at = anchor === "start" ? PAD_L : anchor === "end" ? W - PAD_R : x(k);
+      return `<text x="${at.toFixed(1)}" y="${h - 4}" text-anchor="${anchor}" font-size="8" fill="${AXIS}">${htmlEscape(text)}</text>`;
+    })
     .join("");
-};
 
 const valueSvg = (points: MonthPoint[]): string => {
   const h = 130, top = 8, bottom = 18;
@@ -69,7 +70,7 @@ const valueSvg = (points: MonthPoint[]): string => {
   }).join("");
   const value = `<polyline fill="none" stroke="${VIOLET}" stroke-width="2.4" stroke-linejoin="round" points="${points.map((p, k) => `${x(k).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")}"/>`;
   const invested = `<path fill="none" stroke="${TEAL}" stroke-width="1.5" d="${investedStepPath(points.map((p) => p.invested), x, y)}"/>`;
-  return `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}">${grid}${invested}${value}${axisLabels(points.map((p) => p.label), h, x)}</svg>`;
+  return `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}">${grid}${invested}${value}${axisLabels(points, h, x)}</svg>`;
 };
 
 const profitSvg = (points: MonthPoint[], growth: GrowthPoint[]): string => {
@@ -97,7 +98,7 @@ const profitSvg = (points: MonthPoint[], growth: GrowthPoint[]): string => {
     <polyline fill="none" stroke="${last >= 0 ? UP : DOWN}" stroke-width="2.4" stroke-linejoin="round" points="${profit.map((v, k) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>
     <text x="${W - PAD_R + 8}" y="${(y(last) + 3).toFixed(1)}" font-size="8" font-weight="700" fill="${last >= 0 ? UP : DOWN}">${htmlEscape(formatCompactExact(last, { sign: "always" }))}</text>
     <text x="${PAD_L}" y="${topH + gap - 4}" font-size="7" fill="${AXIS}" letter-spacing="1">MONTHLY CHANGE</text>
-    <line x1="0" x2="${W - PAD_R + 4}" y1="${bz.toFixed(1)}" y2="${bz.toFixed(1)}" stroke="${PDF_COLORS.zero}"/>${bars}${axisLabels(points.map((p) => p.label), h, x)}</svg>`;
+    <line x1="0" x2="${W - PAD_R + 4}" y1="${bz.toFixed(1)}" y2="${bz.toFixed(1)}" stroke="${PDF_COLORS.zero}"/>${bars}${axisLabels(points, h, x)}</svg>`;
 };
 
 // Sections.
@@ -126,7 +127,7 @@ const bestWorstCards = (s: Series): string => {
   const profit = profitOf(last);
   const { best, worst } = bestWorst(s.growth);
   const tile = (label: string, g: GrowthPoint | null) =>
-    kpiCard(label, g ? sgn(g.growth as number) : "—", g ? tone(g.growth as number) : "", g ? g.label : "");
+    kpiCard(label, g ? sgn(g.growth as number) : "—", g ? tone(g.growth as number) : "", g ? monthLabel(g, s.growth.length) : "");
   return kpiRow([kpiCard("Profit so far", sgn(profit), tone(profit)), tile("Best month", best), tile("Worst month", worst)]);
 };
 

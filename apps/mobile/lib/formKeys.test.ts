@@ -17,6 +17,12 @@ const KEYED_HELPERS = [
   "convertToInvestment", "createCategory",
 ];
 
+/** Helpers that take the key holder instead and sign the key from the body they send (gaps
+ *  row 169): the call passes a holder from `holderFor`. */
+const HOLDER_HELPERS = ["syncAccountBalance"];
+const keyed = (c: { callee: string; args: string }): boolean =>
+  /idempotencyKey/.test(c.args) || (HOLDER_HELPERS.includes(c.callee) && /\bidem\b|holderFor\(/.test(c.args));
+
 /** Raw `post(` calls that need no key: auth, reads sent as POST, and writes that are already
  *  idempotent on the server. */
 const UNKEYED_POSTS = ["/auth/", "/recurring/dismiss", "/notifications", "/backup/restore", "/import/preview", "/reopen"];
@@ -75,14 +81,14 @@ test("every create and money-moving write from a form passes an Idempotency-Key"
   // The sweep found the forms: if this drops, the scan broke rather than the forms got fixed.
   assert.ok(calls.length >= 24, `only ${calls.length} write calls found`);
   const missing = calls
-    .filter((c) => !/idempotencyKey/.test(c.args))
+    .filter((c) => !keyed(c))
     .map((c) => `${c.file}:${c.callee}`)
     .filter((id) => !(id in PENDING));
   assert.deepEqual(missing, []);
 });
 
 test("the forms named in the brief are all covered", () => {
-  const files = new Set(writeCalls().filter((c) => /idempotencyKey/.test(c.args)).map((c) => c.file));
+  const files = new Set(writeCalls().filter(keyed).map((c) => c.file));
   for (const f of [
     "app/add-transaction.tsx", "app/add-goal.tsx", "app/trip-wrapup.tsx", "app/trip-import.tsx", "app/bills.tsx",
     "components/sheets/MarkPaidSheet.tsx", "components/sheets/ContributeSheet.tsx", "components/sheets/EditBillSheet.tsx",

@@ -6,7 +6,7 @@ import { router, usePathname } from "expo-router";
 import type { NotificationLink } from "@save-n-spend/types";
 import { patch } from "@/lib/api";
 import { fireServerAlert } from "@/lib/localNotifications";
-import { routeFor, tapNavigation, tapWait } from "@/lib/notifications";
+import { ARRIVAL_RELOAD_MS, routeFor, tapNavigation, tapWait, trailing } from "@/lib/notifications";
 import { useAppLock } from "@/components/shell/AppLockGate";
 import { setFreshAlertHandler, useNotifications } from "@/store/notifications";
 import { useSession } from "@/store/session";
@@ -159,9 +159,9 @@ export const useNotificationBridge = (enabled: boolean): void => {
 
     // The banner is the OS's business; re-reading the feed is what keeps the bell's count
     // and the list agreeing with it.
-    const received = Notifications.addNotificationReceivedListener(() => {
-      void useNotifications.getState().load();
-    });
+    // Local notifications scheduled at sign-in arrive together: one read covers the burst.
+    const reload = trailing(() => void useNotifications.getState().load(), ARRIVAL_RELOAD_MS);
+    const received = Notifications.addNotificationReceivedListener(reload.call);
 
     const tapped = Notifications.addNotificationResponseReceivedListener((response) => {
       void useNotifications.getState().load();
@@ -194,6 +194,7 @@ export const useNotificationBridge = (enabled: boolean): void => {
       heldRoute = null;
       if (retryTimer) clearTimeout(retryTimer);
       received.remove();
+      reload.cancel();
       tapped.remove();
       foreground.remove();
       setFreshAlertHandler(null);

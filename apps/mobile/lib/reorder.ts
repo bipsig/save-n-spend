@@ -1,25 +1,6 @@
 import { patch } from "@/lib/api";
 
-/**
- * `list` with the members of `ids` rearranged into that order, everything else untouched.
- *
- * The slots the set occupies are refilled front to back rather than the set being lifted out
- * and reinserted: the category store is one flat list holding both kinds and both levels, and
- * only ever one sibling set is being reordered. Refilling in place leaves every other row —
- * another parent's children, the other kind — exactly where it was.
- */
-export const applyOrder = <T extends { _id: string }>(list: T[], ids: string[]): T[] => {
-  const moving = new Set(ids);
-  const inOrder = ids
-    .map((id) => list.find((item) => item._id === id))
-    .filter((item): item is T => item !== undefined);
-
-  // An id that isn't in the list would leave a hole. Nothing rather than a broken list.
-  if (inOrder.length !== list.filter((item) => moving.has(item._id)).length) return list;
-
-  let next = 0;
-  return list.map((item) => (moving.has(item._id) ? inOrder[next++] : item));
-};
+export { applyOrder, categorySetOrder, wholeOrder } from "@/lib/reorderSet";
 
 let queue: Promise<unknown> = Promise.resolve();
 

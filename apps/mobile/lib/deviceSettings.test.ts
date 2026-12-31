@@ -29,3 +29,15 @@ test("Diagnostics and every other setting are still set after a relaunch", async
   assert.deepEqual({ diagnostics, homePeriod, autoLockSeconds, privacyMode, appLock }, { diagnostics: true, homePeriod: "year", autoLockSeconds: 300, privacyMode: false, appLock: false });
   assert.equal("peeking" in (disk.get("sns.deviceSettings") as object), false);
 });
+
+test("settings are stored with their shape version, and a 2.9.1 blob with none still loads (gaps row 178)", async () => {
+  disk.set("sns.deviceSettings", { privacyMode: true, appLock: false, autoLockSeconds: 0, diagnostics: false, homePeriod: "all" });
+  const app = launch();
+  await app.getState().hydrate();
+  assert.equal(app.getState().privacyMode, true);
+  assert.equal(app.getState().homePeriod, "all");
+  assert.equal("v" in app.getState(), false);
+  app.getState().update({ appLock: true });
+  const { SETTINGS_VERSION } = require("../store/settings") as typeof import("../store/settings");
+  assert.deepEqual(disk.get("sns.deviceSettings"), { privacyMode: true, appLock: true, autoLockSeconds: 0, diagnostics: false, homePeriod: "all", v: SETTINGS_VERSION });
+});

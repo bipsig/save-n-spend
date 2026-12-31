@@ -9,7 +9,8 @@
 // Every method swallows its own errors. A cache failure must never fail the request it
 // was only ever meant to help.
 import * as FileSystem from "expo-file-system/legacy";
-import { EPOCH_FILE, RESPONSE_EPOCH, filesToClear, isKeptFile, needsClear, parseEpoch } from "@/lib/cacheEpoch";
+import Constants from "expo-constants";
+import { EPOCH_FILE, RESPONSE_EPOCH, appStamp, filesToClear, isKeptFile, needsClear, parseEpoch } from "@/lib/cacheEpoch";
 
 const DIR = `${FileSystem.documentDirectory}offline-cache/`;
 
@@ -53,7 +54,7 @@ const ensureDir = async (): Promise<void> => {
   }
 };
 
-// Once per install of an app whose cached shapes changed (see lib/cacheEpoch.ts): every read,
+// Once per install of a new build, or of an app whose cached shapes changed (see lib/cacheEpoch.ts): every read,
 // write and clear waits for it, so nothing cached by the previous app is read, and nothing this
 // one caches is deleted by it. A failure leaves the marker unwritten, so the next launch retries.
 let upgrade: Promise<void> | null = null;
@@ -62,7 +63,8 @@ const upgradeOnce = (): Promise<void> => (upgrade ??= (async () => {
     const marker = `${DIR}${EPOCH_FILE}`;
     const info = await FileSystem.getInfoAsync(marker);
     const raw = info.exists ? await FileSystem.readAsStringAsync(marker, { encoding: FileSystem.EncodingType.UTF8 }) : null;
-    if (!needsClear(parseEpoch(raw))) return;
+    const app = appStamp(Constants.expoConfig?.version, Constants.expoConfig?.ios?.buildNumber);
+    if (!needsClear(parseEpoch(raw), app)) return;
 
     await ensureDir();
     const names = await FileSystem.readDirectoryAsync(DIR);
@@ -79,7 +81,7 @@ const upgradeOnce = (): Promise<void> => (upgrade ??= (async () => {
       filesToClear(names, keep.filter((n): n is string => n !== null))
         .map((name) => FileSystem.deleteAsync(`${DIR}${name}`, { idempotent: true }))
     );
-    await FileSystem.writeAsStringAsync(marker, JSON.stringify({ epoch: RESPONSE_EPOCH }), { encoding: FileSystem.EncodingType.UTF8 });
+    await FileSystem.writeAsStringAsync(marker, JSON.stringify({ epoch: RESPONSE_EPOCH, app }), { encoding: FileSystem.EncodingType.UTF8 });
   }
   catch {
     // Retried on the next launch.
