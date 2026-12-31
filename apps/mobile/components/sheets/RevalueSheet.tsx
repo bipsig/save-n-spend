@@ -84,7 +84,7 @@ const RevalueSheet = forwardRef<BottomSheetModal, Props>(({ holdings, onSaved },
         const idem = holderFor(`account:${change.id}:balance`);
         await syncAccountBalance(change.id, change.paise, undefined, {
           idempotencyKey: idem.keyFor("PATCH", `/accounts/${change.id}/balance`, { balance: change.paise }),
-        });
+        }, "value");
         idem.reset();
       }
       onSaved?.();

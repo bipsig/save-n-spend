@@ -221,7 +221,7 @@ const EditAccountSheet = forwardRef<BottomSheetModal, Props>(({ account, default
           const idem = holderFor(`account:${account._id}:balance`);
           await syncAccountBalance(account._id, target, noteText, {
             idempotencyKey: idem.keyFor("PATCH", path, noteText ? { balance: target, note: noteText } : { balance: target }),
-          });
+          }, "correction");
           idem.reset();
           correctedBalance = true;
         }
