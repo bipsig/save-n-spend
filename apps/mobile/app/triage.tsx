@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
 import { ScrollView, Share, StyleSheet, View } from "react-native";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { ITriageFeedback, TriageFilter } from "@save-n-spend/types";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
+import { useScreenRefresh } from "@/components/shell/ScreenRefresh";
 import Card from "@/components/data/Card";
 import KindChip from "@/components/feedback/KindChip";
 import AppSheet from "@/components/sheets/AppSheet";
@@ -24,6 +25,7 @@ import { useOnlineGate } from "@/lib/onlineGate";
 import { nextPatch, triageMarkdown } from "@/lib/triageExport";
 import { fetchOpenReports, markFixed, useTriageList } from "@/lib/triageApi";
 import { appZone, calendarToday } from "@/lib/zone";
+import { useSession } from "@/store/session";
 import { toast } from "@/store/toast";
 import { APP_VERSION } from "@/store/whatsNew";
 import { colors, spacing } from "@/theme";
@@ -60,7 +62,7 @@ const Row = ({ report, first, selecting, selected, onPress }: { report: ITriageF
   );
 };
 
-const TriageScreen = () => {
+const TriageList = () => {
   const [filter, setFilter] = useState<TriageFilter>("open");
   const query = useTriageList(filter);
   const state = { ...query, hasData: query.data !== null };
@@ -72,6 +74,7 @@ const TriageScreen = () => {
   const [markError, setMarkError] = useState<string | null>(null);
   const fixRef = useRef<BottomSheetModal>(null);
   const gate = useOnlineGate(`Mark ${picked.length} fixed`);
+  const refreshControl = useScreenRefresh(query.refetch, query.refreshing);
 
   const copyOpen = async () => {
     try {
@@ -115,6 +118,8 @@ const TriageScreen = () => {
       back
       peek={false}
       states={state}
+      // Its own scroll, so the bulk button can sit under the list rather than after it (gaps row 273).
+      scroll={false}
       actions={[
         { kind: "edit", label: selecting ? "Stop selecting" : "Select reports to mark fixed", onPress: toggleSelect, selected: selecting },
         { kind: "export", label: "Copy open reports", onPress: () => void copyOpen() },
@@ -131,6 +136,7 @@ const TriageScreen = () => {
         ))}
       </ScrollView>
 
+      <ScrollView style={styles.flex} contentContainerStyle={styles.list} refreshControl={refreshControl} showsVerticalScrollIndicator={false}>
       <ScreenStates state={state} skeleton={<ListSkeleton rows={4} height={64} />}>
         {items.length === 0 ? (
           <EmptyState icon="inbox" title="Nothing here" subtitle={filter === "open" ? "Every report has an answer." : "No reports with this status."} />
@@ -141,14 +147,18 @@ const TriageScreen = () => {
             ))}
           </Card>
         )}
-        {selecting && (
+      </ScreenStates>
+      </ScrollView>
+
+      {selecting && (
+        <View style={styles.footer}>
           <Button
             label={picked.length ? `Mark ${picked.length} fixed` : "Pick the reports a release fixed"}
             disabled={!picked.length}
             onPress={() => fixRef.current?.present()}
           />
-        )}
-      </ScreenStates>
+        </View>
+      )}
 
       <AppSheet
         ref={fixRef}
@@ -185,6 +195,14 @@ const styles = StyleSheet.create({
   meta: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   flex: { flex: 1 },
   sheet: { gap: spacing.md, paddingBottom: spacing.lg },
+  list: { flexGrow: 1, gap: spacing.lg, paddingBottom: spacing.xl },
+  footer: { paddingBottom: spacing.sm },
 });
+
+// A deep link reaches this route for anyone; it is only for accounts that triage (gaps row 274).
+const TriageScreen = () => {
+  const canTriage = useSession((s) => s.user?.canTriage === true);
+  return canTriage ? <TriageList /> : <Redirect href="/" />;
+};
 
 export default TriageScreen;
