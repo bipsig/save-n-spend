@@ -301,7 +301,8 @@ has ended. Please sign in again`; a closed account gets `This account was closed
 Sign in to reopen it`.
 
 `POST /auth/register` and `POST /auth/login` are rate-limited by
-`middleware/rateLimiter.ts`, 10 per 15 minutes per IP and email; `POST
+`middleware/rateLimiter.ts`, 10 per 15 minutes per IP and email, and 30 per 15
+minutes per IP across emails; `POST
 /auth/change-password` has its own count, 10 per 15 minutes per account. `GET
 /backup` is capped at 10 an hour per account and a trip import (preview and
 commit together) at 60 per 15 minutes per account. Every limiter comes from one

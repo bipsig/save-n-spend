@@ -237,7 +237,9 @@ row 255 and answers `404` `route_not_found`.
 **Note**
 `/auth/register` and `/auth/login` share `authLimiter`: 10 requests per 15
 minutes per IP and email (the body's email, lower-cased; per IP alone when there
-is none). `/auth/change-password` has its own count, `changePasswordLimiter`: 10
+is none), and before it `authIpLimiter`: 30 per IP per 15 minutes across every
+email, which stops password spraying and sign-up floods from one address.
+`/auth/change-password` has its own count, `changePasswordLimiter`: 10
 per account per 15 minutes, after the token check. Over a limit, the response is
 `429` `rate_limited` with a `Retry-After` header and the message `Too many tries.
 Wait a few minutes and try again`.
