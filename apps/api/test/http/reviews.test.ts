@@ -294,3 +294,38 @@ test("a recurring bill paid late is due, late and on the timeline in its closed 
     assert.deepEqual(await read("2026-10-12T06:30:00Z", "period=month&offset=-1"),
         { periodLabel: "September 2026", bills: { paidCount: 0, dueCount: 1, late: [] }, late: [] }, "the month after");
 });
+
+test("a bill paid ahead, inside its reminder lead, reads paid in the period it's due too; one paid after its period doesn't (gaps row 330)", async () => {
+    const u = await api.user("reviews-bill-early");
+    const bank = await u.account("Bank", { startingBalance: 10_000_000 });
+    // Dates in the past: the harness's token lives a week from the real clock.
+    setClock("2025-12-20T06:30:00Z");
+    const bill = async (body: Record<string, unknown>) => {
+        const r = await u.send("POST", "/bills", { account: bank, reminderDays: 3, ...body });
+        assert.equal(r.status, 201, r.text);
+        return r.json.data._id as string;
+    };
+    const rent = await bill({ name: "Rent", amount: 2_500_000, dueDate: "2026-01-02", recurring: true, frequency: "monthly" });
+    const fee = await bill({ name: "Fee", amount: 10_000, dueDate: "2026-01-01", recurring: false });
+    const pay = async (id: string, at: string) => {
+        setClock(at);
+        const r = await u.send("POST", `/bills/${id}/pay`, { account: bank });
+        assert.equal(r.status, 200, r.text);
+    };
+    // Both paid on 30 December, for days in January.
+    await pay(rent, "2025-12-30T06:30:00Z");
+    await pay(fee, "2025-12-30T07:30:00Z");
+    // Rent's 2 February occurrence paid on 5 March, after February closed.
+    await pay(rent, "2026-03-05T06:30:00Z");
+
+    setClock("2026-04-15T06:30:00Z");
+    const month = async (offset: number) => {
+        const r = await u.send("GET", `/reviews?period=month&offset=${offset}`);
+        assert.equal(r.status, 200, r.text);
+        return r.json.data.bills;
+    };
+    assert.deepEqual(await month(-4), { paidCount: 2, dueCount: 0, late: [] }, "December: paid then, as before");
+    assert.deepEqual(await month(-3), { paidCount: 2, dueCount: 2, late: [] }, "January: what was due was paid, not 0 of 2");
+    assert.deepEqual(await month(-2), { paidCount: 0, dueCount: 1, late: [] }, "February: closed with Rent unpaid");
+    assert.deepEqual(await month(-1), { paidCount: 1, dueCount: 1, late: [{ name: "Rent", daysLate: 31 }] }, "March: paid late");
+});
