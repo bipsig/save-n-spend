@@ -5,12 +5,13 @@
 // Q9: a day counts in a nutrient's average only when every meal that day has it (in `n`, not in
 // `miss`). A day with a rough guess, an edited figure or a meal from before nutrients doesn't
 // count, and the average always says how many days did.
-import type { NutrientDay, NutrientKey, NutrientMiss, Nutrients, NutrientTopReply, WeekReview } from '@snack-n-sweat/types'
+import type { NutrientDay, NutrientKey, NutrientMiss, Nutrients, NutrientTopReply, TargetKind, TargetKinds, WeekReview } from '@snack-n-sweat/types'
 import { addDays, dayCount, dayMonth } from '@/lib/days'
 import { HIDDEN_LABEL, nutrientAmount, nutrientSpoken, nutrientText } from '@/lib/format/health'
 import { dayHeading } from '@/lib/today'
 import { rangeText } from '@/lib/weekReview'
-import { ALWAYS_SHOWN, midName, NUTRIENT, NUTRIENT_KEYS } from './list'
+import { ALWAYS_SHOWN, DEFAULT_KIND, isNutrientKey, midName, NUTRIENT, NUTRIENT_KEYS } from './list'
+import { kindOf } from './targets'
 
 /** A day's figures as GET /nutrients/days, the weekly review and the PDF report all carry them. */
 export type DayFigures = Pick<NutrientDay, 'day' | 'n' | 'miss'>
@@ -113,12 +114,30 @@ export const chartDayText = (d: ChartDay, key: NutrientKey, masked: boolean): st
 export const chartDayTitle = (d: Pick<ChartDay, 'day'>): string => dayHeading(d.day)
 
 /** What VoiceOver reads in place of the chart. */
-export const chartSummary = (key: NutrientKey, r: { from: string; to: string }, a: Average, target: number | undefined, masked: boolean): string => {
+export const chartSummary = (key: NutrientKey, r: { from: string; to: string }, a: Average, target: number | undefined, masked: boolean, kind: TargetKind = DEFAULT_KIND[key]): string => {
   const info = NUTRIENT[key]
   const head = `${info.name}, ${rangeWords(r.from, r.to)}`
   if (masked) return `${head}, ${HIDDEN_LABEL}, ${trackedLine(a)}`
   const avg = a.value === null ? 'no tracked days' : `average ${nutrientSpoken(a.value, info, false)} a day over ${trackedLine(a)}`
-  return `${head}, ${avg}${target === undefined ? '' : `, target ${nutrientSpoken(target, info, false)}`}`
+  return `${head}, ${avg}${target === undefined ? '' : `, ${kindTargetSpoken(kind)} ${nutrientSpoken(target, info, false)}`}`
+}
+
+/** VoiceOver's words before a target's number (SNW-113): "target to reach", "limit". */
+const kindTargetSpoken = (kind: TargetKind): string => (kind === 'reach' ? 'target to reach' : 'limit')
+
+/** The chip a Progress link asks for (`view=nutrients&key=fib`), or null. */
+export const linkedChip = (view: string | undefined, key: string | undefined): NutrientKey | null =>
+  view === 'nutrients' && isNutrientKey(key) ? key : null
+
+/** A link's ask, stamped so the same key asked again still moves the chip. */
+export type ChipAsk = { key: NutrientKey; at: number }
+
+/** The chip shown: the newer of the person's own tap and a link's ask, so a link lands on its
+ *  chip even with Nutrients already open (review S4), and a tap after it still moves it. Protein
+ *  when neither is set or among the chips. */
+export const chipOf = (keys: NutrientKey[], pick: ChipAsk | null, ask: ChipAsk | null): NutrientKey => {
+  const latest = pick && ask ? (ask.at >= pick.at ? ask : pick) : pick ?? ask
+  return latest && keys.includes(latest.key) ? latest.key : 'prot'
 }
 
 /** A label on the chart's target or average rule: "Target 120 g"; masked "Target •• g". */
@@ -150,19 +169,21 @@ export type WeekNutrientRow = { key: NutrientKey; name: string; enough: boolean;
 
 /** The nutrients with a target, or protein, carbs and fat when none is set, each averaged over
  *  the week's counted days. No comparison words and no arrows. Null from a server before it. */
-export const weekNutrients = (r: Pick<WeekReview, 'nutrients' | 'food'>, masked: boolean): { rows: WeekNutrientRow[]; enough: boolean } | null => {
+export const weekNutrients = (r: Pick<WeekReview, 'nutrients' | 'food'>, masked: boolean, sessionKinds?: TargetKinds): { rows: WeekNutrientRow[]; enough: boolean } | null => {
   if (!r.nutrients) return null
   const { days, targets } = r.nutrients
+  const kinds = r.nutrients.targetKinds ?? sessionKinds
   const set = NUTRIENT_KEYS.filter((k) => targets[k] !== undefined)
   const rows = (set.length ? set : [...ALWAYS_SHOWN]).map((key): WeekNutrientRow => {
     const info = NUTRIENT[key]
     const a = nutrientAverage(days, key, r.food.countedDays)
     const enough = a.tracked >= WEEK_MIN_TRACKED && a.value !== null
     const target = targets[key]
-    const targetWords = target === undefined ? null : `target ${nutrientText(target, info, masked)}`
+    const kind = kindOf(key, kinds)
+    const targetWords = target === undefined ? null : `${kind} ${nutrientText(target, info, masked)}`
     const value = enough ? `Average ${averageText(a, key, masked)}` : 'Not enough tracked days'
     const spokenValue = enough ? (masked ? HIDDEN_LABEL : `average ${nutrientSpoken(a.value as number, info, false)} a day`) : 'not enough tracked days'
-    const spokenTarget = target === undefined ? '' : `, target ${masked ? HIDDEN_LABEL : nutrientSpoken(target, info, false)}`
+    const spokenTarget = target === undefined ? '' : `, ${kindTargetSpoken(kind)} ${masked ? HIDDEN_LABEL : nutrientSpoken(target, info, false)}`
     return { key, name: info.name, enough, value, line: trackedLine(a), target: targetWords, label: `${info.name}, ${spokenValue}, ${trackedLine(a)}${spokenTarget}` }
   })
   return { rows, enough: rows.some((row) => row.enough) }

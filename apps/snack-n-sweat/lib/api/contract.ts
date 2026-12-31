@@ -1,4 +1,4 @@
-import type { ExerciseMeasure, ExerciseSet, NutrientMiss, Nutrients } from '@snack-n-sweat/types'
+import type { ExerciseMeasure, ExerciseSet, NutrientMiss, Nutrients, TargetKinds } from '@snack-n-sweat/types'
 
 // Wire shapes for the diagnostics routes (M3 batch 1). The rest of the contract is
 // @snack-n-sweat/types; snw-api declares the same shapes in schemas/diagnosticsSchema.ts.
@@ -166,6 +166,8 @@ export type HealthReport = {
   days: ReportDay[]
   /** SNW-67: the user's daily nutrient targets. Absent from a server before them. */
   nutrientTargets?: Nutrients
+  /** SNW-113: a kind for every key in `nutrientTargets`. Absent from a server before it. */
+  nutrientTargetKinds?: TargetKinds
   /** Only with `meals=1`. */
   meals?: ReportMeal[]
   /** Only with `exercises=1` (SNW-120): GET /exercises/stats's rows over the range, most sessions first. */

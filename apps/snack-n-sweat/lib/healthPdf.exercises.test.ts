@@ -50,8 +50,9 @@ const COMBOS: Record<string, Omit<PdfOptions, "timeZone">> = {
 };
 
 test("with the switch off the HTML is byte-for-byte what it was before the section, for the same report", () => {
-  // Hashes of healthPdfHtml at main e3f5045 (before batch 6), for the same report and options.
-  const before: Record<string, string> = { plain: "7af53ab05331ffb8", chart: "5d9919f2b79ec8ba", everything: "9436215149b80d95", mealsOnly: "f232fd95d7b2cc50" };
+  // Hashes of healthPdfHtml at main e3f5045 (before batch 6), for the same report and options, as
+  // SNW-113 batch 2 changed them: only the nutrient target cells ("reach 90 g") and PDF_TARGET_NOTE.
+  const before: Record<string, string> = { plain: "c17b9cd70184b9e0", chart: "cba16e43560cc9a2", everything: "8e2c0602c90b24a7", mealsOnly: "61f29cf478871246" };
   const now = (extra: Partial<PdfOptions>, r: HealthReport = report()) =>
     Object.fromEntries(Object.entries(COMBOS).map(([k, o]) => [k, sha(pdf.healthPdfHtml(r, { ...o, timeZone: "Asia/Kolkata", ...extra } as PdfOptions))]));
   assert.deepEqual(now({}), before, "the switch left out");

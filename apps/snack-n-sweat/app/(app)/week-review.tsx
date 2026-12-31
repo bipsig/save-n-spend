@@ -47,7 +47,7 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
   const dots = goalDots(r, masked)
   const unlogged = daysNotLogged(r)
   const weight = weightDetail(r, masked)
-  const nutrients = weekNutrients(r, masked)
+  const nutrients = weekNutrients(r, masked, useSession((s) => s.user?.nutrientTargetKinds))
   const lines = (...texts: (string | null)[]) => texts.filter(Boolean).join('. ')
   return (
     <>

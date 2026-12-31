@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
-import type { NutrientDaysReply, NutrientKey } from '@snack-n-sweat/types'
+import type { NutrientDaysReply, TargetKinds } from '@snack-n-sweat/types'
 import Card from '@/components/data/Card'
 import NutrientChart from '@/components/nutrients/NutrientChart'
 import { AppText } from '@/components/ui/AppText'
@@ -11,8 +11,11 @@ import Icon from '@/components/ui/Icon'
 import PressableScale from '@/components/ui/PressableScale'
 import SectionHeader from '@/components/ui/SectionHeader'
 import { HIDDEN_LABEL, nutrientSpoken } from '@/lib/format/health'
-import { averageText, chartDays, chartSummary, countedDays, nutrientAverage, PROGRESS_RANGE, progressKeys, seeLine, trackedLine } from '@/lib/nutrients/average'
+import {
+  averageText, chartDays, chartSummary, chipOf, countedDays, nutrientAverage, PROGRESS_RANGE, progressKeys, seeLine, trackedLine, type ChipAsk,
+} from '@/lib/nutrients/average'
 import { NUTRIENT } from '@/lib/nutrients/list'
+import { kindOf } from '@/lib/nutrients/targets'
 import { spacing } from '@/theme'
 
 type Props = {
@@ -27,14 +30,18 @@ type Props = {
   /** The touched day; Progress owns it, so a tap elsewhere or a new view closes it. */
   activeIndex: number | null
   onScrub: (i: number | null) => void
+  /** The chip a link asked for (a protein or fibre run note, SNW-113). */
+  asked: ChipAsk | null
+  /** The session's kinds, for a saved reply from before the update (review S5). */
+  sessionKinds: TargetKinds | undefined
 }
 
 // Progress → Nutrients (SNW-67 design 9.3, mockup trend.html): chips, protein first, then the
 // nutrients with a target, then the rest of Main; for the chosen one the last 30 days' average
 // ("of 30 days" says the range)
 // over the tracked days, with how many, and a small chart. "See …" opens the nutrient's page.
-export default function NutrientsView({ reply, range, sinceDay, loading, error, onRetry, masked, onPeek, activeIndex, onScrub }: Props) {
-  const [chosen, setChosen] = useState<NutrientKey>('prot')
+export default function NutrientsView({ reply, range, sinceDay, loading, error, onRetry, masked, onPeek, activeIndex, onScrub, asked, sessionKinds }: Props) {
+  const [pick, setPick] = useState<ChipAsk | null>(null)
   if (error && !reply) {
     return (
       <>
@@ -46,9 +53,10 @@ export default function NutrientsView({ reply, range, sinceDay, loading, error, 
   if (!reply) return loading ? <AppText size="sm" color="inkDim">Loading nutrients...</AppText> : null
 
   const keys = progressKeys(reply.targets)
-  const key = keys.includes(chosen) ? chosen : 'prot'
+  const key = chipOf(keys, pick, asked)
   const info = NUTRIENT[key]
   const target = reply.targets[key]
+  const kind = kindOf(key, reply.targetKinds ?? sessionKinds)
   const avg = nutrientAverage(reply.days, key, countedDays(range, sinceDay, reply.days))
   const spoken = avg.value === null ? 'no tracked days' : masked ? HIDDEN_LABEL : `${nutrientSpoken(avg.value, info, false)} a day`
   return (
@@ -65,7 +73,7 @@ export default function NutrientsView({ reply, range, sinceDay, loading, error, 
             accessibilityState={{ selected: k === key }}
             onPress={() => {
               onScrub(null)
-              setChosen(k)
+              setPick({ key: k, at: Date.now() })
             }}
           />
         ))}
@@ -86,7 +94,7 @@ export default function NutrientsView({ reply, range, sinceDay, loading, error, 
                 masked={masked}
                 activeIndex={activeIndex}
                 onScrub={onScrub}
-                summary={chartSummary(key, range, avg, target, masked)}
+                summary={chartSummary(key, range, avg, target, masked, kind)}
                 height={130}
                 legend={false}
               />

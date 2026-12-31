@@ -18,7 +18,7 @@ import {
   nutrientTopPath, rangeOf, rangeWords, timesText, topAmount, trackedLine, type NutrientRange,
 } from '@/lib/nutrients/average'
 import { isNutrientKey, midName, NUTRIENT } from '@/lib/nutrients/list'
-import { targetText } from '@/lib/nutrients/targets'
+import { kindOf, targetText, tileLabel, tileSub } from '@/lib/nutrients/targets'
 import { stacks } from '@/lib/nutrients/view'
 import { useApiQuery } from '@/lib/query/useApiQuery'
 import { useTodayReply } from '@/lib/query/useTodayReply'
@@ -60,6 +60,7 @@ export default function NutrientPage() {
   const info = NUTRIENT[key]
   const days = data?.days ?? []
   const target = data?.targets[key]
+  const kind = kindOf(key, data?.targetKinds ?? user?.nutrientTargetKinds)
   const avg = nutrientAverage(days, key, countedDays(r, sinceDay, days))
   const bars = chartDays(days, key, r)
   const avgSpoken = avg.value === null ? 'no tracked days' : masked ? HIDDEN_LABEL : `${nutrientSpoken(avg.value, info, false)} a day`
@@ -104,9 +105,9 @@ export default function NutrientPage() {
               <StatTile
                 label="Your target"
                 value={targetText(data.targets, key, masked)}
-                sub={target === undefined ? 'set one in Goals' : 'a day'}
+                sub={target === undefined ? 'set one in Goals' : tileSub(kind)}
                 onPress={target === undefined && !paused ? () => router.push('/nutrient-targets') : masked ? peek : undefined}
-                accessibilityLabel={target === undefined ? 'Your target, none set' : masked ? `Your target, ${HIDDEN_LABEL}` : `Your target, ${nutrientSpoken(target, info, false)} a day`}
+                accessibilityLabel={target === undefined ? 'Your target, none set' : tileLabel(key, target, kind, masked)}
               />
             </View>
             <Card style={styles.card}>
@@ -121,7 +122,7 @@ export default function NutrientPage() {
                       masked={masked}
                       activeIndex={active}
                       onScrub={setActive}
-                      summary={chartSummary(key, r, avg, target, masked)}
+                      summary={chartSummary(key, r, avg, target, masked, kind)}
                     />
                   )}
             </Card>

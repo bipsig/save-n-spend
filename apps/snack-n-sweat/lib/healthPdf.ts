@@ -9,6 +9,7 @@ import type { HealthReport, ReportDay, ReportExercise, ReportMeal, ReportSize } 
 import { addDays, dayCount } from './days'
 import { groupDigits, healthText } from './format/health'
 import { ALWAYS_SHOWN, NUTRIENT, NUTRIENT_KEYS } from './nutrients/list'
+import { kindOf } from './nutrients/targets'
 import { countedDays, nutrientAverage, pdfAmount, pdfDayCell, trackedLine, type DayFigures } from './nutrients/average'
 import { figureCard, figureRow, htmlEscape, pdfDocument, PDF_COLORS, table } from './pdfShell'
 import { bestSetText, volumeText } from './progress/exercises'
@@ -39,7 +40,7 @@ export const daysIn = (r: { from: string; to: string }): number => dayCount(r.fr
 export const PDF_SOURCES = 'Food figures: USDA FoodData Central and Snack n Sweat recipe estimates. Calories burned: 2024 Adult Compendium of Physical Activities. All figures are estimates.'
 /** The sources line with the Exercises section in, as the CSV's footer names the list. */
 export const PDF_SOURCES_WITH_EXERCISES = 'Food figures: USDA FoodData Central and Snack n Sweat recipe estimates. Calories burned: 2024 Adult Compendium of Physical Activities. Exercise list: Snack n Sweat\'s own. All figures are estimates.'
-export const PDF_TARGET_NOTE = 'Target: your current daily goal.'
+export const PDF_TARGET_NOTE = 'Target: your current daily goal. Reach is an amount to get to, limit one to stay at or under.'
 export const PDF_NUTRIENT_NOTE = 'Nutrients: a day counts in an average only when every meal that day has that nutrient. ≥ means at least: part of that day isn\'t tracked. — means not tracked or nothing logged.'
 
 // The page, in points, as expo-print lays it out on A4 (measured from the phone's PDFs): the day
@@ -197,6 +198,10 @@ export const nutrientDaysOf = (days: ReportDay[]): DayFigures[] =>
 export const nutrientCardKeys = (targets: HealthReport['nutrientTargets']): NutrientKey[] =>
   [...ALWAYS_SHOWN, ...NUTRIENT_KEYS.filter((k) => !ALWAYS_SHOWN.includes(k) && targets?.[k] !== undefined)]
 
+/** A target with its kind's word (SNW-113): "reach 60 g", "limit 2,000 mg". The word, not ≥,
+ *  which already means partly tracked. An older server's report has no kinds: the default. */
+const pdfTarget = (report: HealthReport, key: NutrientKey, target: number): string => `${kindOf(key, report.nutrientTargetKinds)} ${pdfAmount(target, key)}`
+
 /** "Protein a day": the average over the fully tracked days, "18 of 30 days tracked", and the target. */
 export const nutrientFigures = (report: HealthReport, sinceDay: string | null = null): Figure[] => {
   const days = nutrientDaysOf(report.days)
@@ -208,7 +213,7 @@ export const nutrientFigures = (report: HealthReport, sinceDay: string | null = 
     return {
       label: `${NUTRIENT[key].name} a day`,
       value: a.value === null ? DASH : pdfAmount(a.value, key),
-      sub: `estimate · ${trackedLine(a)}${target === undefined ? '' : ` · target ${pdfAmount(target, key)}`}`,
+      sub: `estimate · ${trackedLine(a)}${target === undefined ? '' : ` · ${pdfTarget(report, key, target)}`}`,
     }
   })
 }
@@ -222,7 +227,7 @@ export const nutrientTableRows = (report: HealthReport, sinceDay: string | null 
     const a = nutrientAverage(days, key, of)
     if (a.value === null) return []
     const target = targets[key]
-    return [[NUTRIENT[key].name, pdfAmount(a.value, key), `${a.tracked} of ${a.of}`, target === undefined ? DASH : pdfAmount(target, key)]]
+    return [[NUTRIENT[key].name, pdfAmount(a.value, key), `${a.tracked} of ${a.of}`, target === undefined ? DASH : pdfTarget(report, key, target)]]
   })
 }
 

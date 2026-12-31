@@ -68,7 +68,7 @@ test("the chart has a slot a day: tracked, partly tracked, not tracked or nothin
   ]);
   assert.deepEqual(days.map((d) => a.chartDayText(d, "prot", false)), [`60${NB}g`, `at least 40${NB}g`, "Not tracked", `80${NB}g`, "Nothing logged", `70${NB}g`, "Nothing logged"]);
   const avg = a.nutrientAverage(reply.days, "prot", 7);
-  assert.equal(a.chartSummary("prot", week, avg, 120_000, false), "Protein, 21 to 27 Dec, average 70 grams a day over 3 of 7 days tracked, target 120 grams");
+  assert.equal(a.chartSummary("prot", week, avg, 120_000, false), "Protein, 21 to 27 Dec, average 70 grams a day over 3 of 7 days tracked, target to reach 120 grams");
 });
 
 test("privacy mode masks every nutrient figure; names and day counts stay", () => {
@@ -95,8 +95,8 @@ test("the weekly review's block: the nutrients with targets, or protein, carbs a
   const r = (n: NutrientDaysReply | undefined, counted = 7) => ({ nutrients: n, food: { countedDays: counted } as WeekReview["food"] });
   const set = a.weekNutrients(r(reply), false)!;
   assert.deepEqual(set.rows.map((x) => [x.name, x.value, x.line, x.target]), [
-    ["Protein", `Average 70${NB}g a day`, "3 of 7 days tracked", `target 120${NB}g`],
-    ["Fibre", `Average 15${NB}g a day`, "3 of 7 days tracked", `target 30${NB}g`],
+    ["Protein", `Average 70${NB}g a day`, "3 of 7 days tracked", `reach 120${NB}g`],
+    ["Fibre", `Average 15${NB}g a day`, "3 of 7 days tracked", `reach 30${NB}g`],
   ]);
   assert.equal(set.enough, true);
   assert.doesNotMatch(JSON.stringify(set), /better|worse|more than|less than|↑|↓|▲|▼/);
@@ -129,7 +129,7 @@ test("the PDF's nutrient figures are the nutrient page's for the same days", () 
     assert.equal(cards[i].value, h.nutrientText(screen.value as number, NUTRIENT[key], false).replace(NB, " "), key);
     assert.match(cards[i].sub, new RegExp(a.trackedLine(screen)), key);
   }
-  assert.equal(cards[0].sub, "estimate · 3 of 7 days tracked · target 120 g");
+  assert.equal(cards[0].sub, "estimate · 3 of 7 days tracked · reach 120 g");
   assert.equal(cards[1].value, `${Math.round((200 + 210 + 190) / 3 * 10) / 10} g`);
   // Protein, carbs and fat by day, newest first: "≥" for partly tracked, "—" for not tracked or no meal.
   assert.deepEqual(pdf.dayRows(report.days).map((r) => r.slice(6)), [
@@ -137,7 +137,7 @@ test("the PDF's nutrient figures are the nutrient page's for the same days", () 
   ]);
   // The Nutrients section lists every nutrient with a tracked day.
   assert.deepEqual(pdf.nutrientTableRows(report).map((r) => r[0]), ["Protein", "Carbs", "Fat", "Fibre"]);
-  assert.deepEqual(pdf.nutrientTableRows(report)[0], ["Protein", "70 g", "3 of 7", "120 g"]);
+  assert.deepEqual(pdf.nutrientTableRows(report)[0], ["Protein", "70 g", "3 of 7", "reach 120 g"]);
   const html = pdf.healthPdfHtml(report, { chart: false, meals: false, nutrients: true, name: "", timeZone: "Asia/Kolkata" });
   assert.match(html, /<h3>Nutrients<\/h3>/);
   assert.match(html, /Protein a day/);

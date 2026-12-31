@@ -19,7 +19,7 @@ import StatTile from '@/components/ui/StatTile'
 import type { ExerciseStat, ListReply, MonthReply, NutrientDaysReply, WeightRange, WeightsReply } from '@snack-n-sweat/types'
 import { monthBounds, monthCells, monthPath, monthSummary, noSavedMonth, thisMonth, waitingMealDays } from '@/lib/calendar'
 import { formatHealth, HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
-import { nutrientDaysPath, PROGRESS_RANGE, rangeOf } from '@/lib/nutrients/average'
+import { linkedChip, nutrientDaysPath, PROGRESS_RANGE, rangeOf, type ChipAsk } from '@/lib/nutrients/average'
 import { hasExercisesView, progressViews, shownView, viewsAsChips } from '@/lib/progress/exercises'
 import { milestoneLine } from '@/lib/progress/milestones'
 import { FIRST_RANGE, rangeFor, RANGES, toTargetText, trendStats, weightsPath, weightSummary } from '@/lib/progress/weightTrend'
@@ -65,10 +65,14 @@ export default function Progress() {
   const viewChips = viewsAsChips(fontScale, width, views.length)
   // Days: the month calendar. A link can open a month (last month's highlight), within the bounds.
   const [month, setMonth] = useState(() => thisMonth(timeZone))
+  // Nutrients: a run note asks for its chip (SNW-113 Q10); kept here, since the params clear at once.
+  const [nutrientAsk, setNutrientAsk] = useState<ChipAsk | null>(null)
   useEffect(() => {
     if (asked === 'days' || asked === 'weight' || asked === 'nutrients' || asked === 'exercises') {
       useSettings.getState().setProgressView(asked)
       if (askedMonth && /^\d{4}-\d{2}$/.test(askedMonth) && askedMonth <= thisMonth(timeZone)) setMonth(askedMonth)
+      const chip = linkedChip(asked, askedKey)
+      if (chip) setNutrientAsk({ key: chip, at: Date.now() })
       router.setParams({ view: undefined, month: undefined, key: undefined })
       // SNW-120 10.1: `view=exercises&key=` opens that exercise's page over the list.
       if (asked === 'exercises' && askedKey) router.push({ pathname: '/exercise/[key]', params: { key: askedKey } })
@@ -184,6 +188,8 @@ export default function Progress() {
             onPeek={peek}
             activeIndex={active}
             onScrub={setActive}
+            asked={nutrientAsk}
+            sessionKinds={user?.nutrientTargetKinds}
           />
         )}
 
