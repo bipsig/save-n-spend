@@ -93,6 +93,8 @@ const ScreenScaffold = ({
             showsVerticalScrollIndicator={false}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
+            // Insets for the keyboard, so a box low on the screen can be scrolled up to (gaps row 316).
+            automaticallyAdjustKeyboardInsets
             refreshControl={refreshControl}
             {...(onEndReached && {
               scrollEventThrottle: 200,
