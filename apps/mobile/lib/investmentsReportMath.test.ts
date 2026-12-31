@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { GrowthPoint, MonthPoint } from "@save-n-spend/types";
 import {
   availableFys, bestWorst, estimatePages, fyLabel, fyOf, fyRange, ledgerCsv, ledgerInPeriod,
-  holdingBasis, matchPreset, periodBounds, presetSections, profitOf, sectionKeys, slicePeriod,
+  holdingBasis, holdingPageRows, investedStepPath, matchPreset, periodBounds, presetSections, profitOf, sectionKeys, slicePeriod,
 } from "./investmentsReportMath";
 
 const months = ["2026-09", "2026-10", "2026-11"];
@@ -102,9 +102,28 @@ describe("sections and presets", () => {
     assert.equal(matchPreset([], "all"), null);
   });
   it("estimates pages from what is switched on", () => {
-    assert.equal(estimatePages(sectionKeys("all"), 4, 6), 1 + 1 + 4 + 1);
-    assert.equal(estimatePages(["ledger"], 4, 60), 3);
-    assert.equal(estimatePages(["summary"], 4, 0), 1);
+    assert.equal(estimatePages(sectionKeys("all"), [6, 6, 6, 6], 6), 1 + 1 + 4 + 1);
+    assert.equal(estimatePages(["ledger"], [6, 6, 6, 6], 60), 3);
+    assert.equal(estimatePages(["summary"], [6, 6, 6, 6], 0), 1);
+  });
+  it("gives a holding with a long history more than one page (gaps row 282)", () => {
+    // Three years of months and a few updates: the month table alone fills more than a page.
+    assert.equal(estimatePages(["holdingPages"], [6, 41], 0), 1 + 2);
+    assert.equal(estimatePages(["holdingPages"], [16], 0), 1);
+    assert.equal(estimatePages(["holdingPages"], [17], 0), 2);
+  });
+  it("draws invested level through a month and straight up at a deposit (gaps row 245)", () => {
+    const d = investedStepPath([100, 100, 300], (k) => k * 10, (v) => 400 - v);
+    assert.equal(d, "M 0.0,300.0 H 10.0 V 300.0 H 20.0 V 100.0");
+    assert.ok(!/L /.test(d));
+  });
+  it("counts a holding page's month and update rows inside the period", () => {
+    const points = ["2026-08", ...months].map(pt);
+    const growth = points.map((p) => ({ month: p.month, label: p.label, growth: 0, opening: false }) as unknown as GrowthPoint);
+    const updates = [{ at: "2026-11-02", change: 1, value: 1 }, { at: "2026-08-03", change: 1, value: 1 }] as unknown as Parameters<typeof holdingPageRows>[0]["updates"];
+    const monthOf = (iso: string) => iso.slice(0, 7);
+    assert.equal(holdingPageRows({ points, growth, updates }, { kind: "all" }, monthOf), 4 + 2);
+    assert.equal(holdingPageRows({ points, growth, updates }, { kind: "fy", start: 2030 }, monthOf), 0);
   });
 });
 

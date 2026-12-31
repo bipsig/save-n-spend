@@ -8,7 +8,7 @@ import { formatPct } from "@/lib/format/pct";
 import { formatCalendar, formatInstant } from "@/lib/format/date";
 import { count } from "@/lib/format/count";
 import {
-  bestWorst, ledgerCsv, ledgerInPeriod, periodBounds, periodLabel, profitOf, slicePeriod,
+  bestWorst, investedStepPath, ledgerCsv, ledgerInPeriod, periodBounds, periodLabel, profitOf, slicePeriod,
   type Period, type SectionKey,
 } from "@/lib/investmentsReportMath";
 import { formatMoneyExact as formatMoney } from "@/lib/money";
@@ -67,9 +67,9 @@ const valueSvg = (points: MonthPoint[]): string => {
     const v = lo + ((hi - lo) * i) / 3;
     return `<line x1="0" x2="${W - PAD_R + 4}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${GRID}"/><text x="${W - PAD_R + 8}" y="${(y(v) + 3).toFixed(1)}" font-size="8" fill="${AXIS}">${htmlEscape(formatCompactExact(v))}</text>`;
   }).join("");
-  const line = (key: "value" | "invested", color: string, w: number) =>
-    `<polyline fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" points="${points.map((p, k) => `${x(k).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ")}"/>`;
-  return `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}">${grid}${line("invested", TEAL, 1.5)}${line("value", VIOLET, 2.4)}${axisLabels(points.map((p) => p.label), h, x)}</svg>`;
+  const value = `<polyline fill="none" stroke="${VIOLET}" stroke-width="2.4" stroke-linejoin="round" points="${points.map((p, k) => `${x(k).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")}"/>`;
+  const invested = `<path fill="none" stroke="${TEAL}" stroke-width="1.5" d="${investedStepPath(points.map((p) => p.invested), x, y)}"/>`;
+  return `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}">${grid}${invested}${value}${axisLabels(points.map((p) => p.label), h, x)}</svg>`;
 };
 
 const profitSvg = (points: MonthPoint[], growth: GrowthPoint[]): string => {

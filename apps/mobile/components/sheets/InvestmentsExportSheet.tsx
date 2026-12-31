@@ -10,7 +10,7 @@ import { AppText } from "@/components/ui/AppText";
 import type { ExportFormat } from "@/lib/export";
 import { exportInvestments, fetchInvestmentReport } from "@/lib/investmentsExport";
 import {
-  PRESETS, SECTIONS, availableFys, estimatePages, fyLabel, ledgerInPeriod, matchPreset,
+  PRESETS, SECTIONS, availableFys, estimatePages, fyLabel, holdingPageRows, ledgerInPeriod, matchPreset,
   periodBounds, periodLabel, presetSections, type Period, type PresetKey, type SectionKey,
 } from "@/lib/investmentsReportMath";
 import { appZone, monthKeyOf } from "@/lib/zone";
@@ -78,7 +78,11 @@ const InvestmentsExportSheet = forwardRef<InvestmentsExportHandle, Props>(({ hol
   }, [report, bounds, holdingId]);
 
   const preset = matchPreset(sections, scope);
-  const pages = estimatePages(sections, holding ? 1 : report?.trend.holdings.length ?? 0, ledgerRows);
+  const holdingRows = useMemo(
+    () => (report && !holding ? report.trend.holdings.map((t) => holdingPageRows(t, period, monthOf)) : []),
+    [report, holding, period],
+  );
+  const pages = estimatePages(sections, holdingRows, ledgerRows);
   const total = SECTIONS[scope].reduce((n, g) => n + g.items.length, 0);
 
   const flip = (key: SectionKey, on: boolean) =>

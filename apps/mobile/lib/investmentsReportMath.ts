@@ -1,4 +1,4 @@
-import type { GrowthPoint, IAccount, ITransaction, LedgerEntry, MonthPoint } from "@save-n-spend/types";
+import type { GrowthPoint, HoldingTrend, IAccount, ITransaction, LedgerEntry, MonthPoint } from "@save-n-spend/types";
 import { costBasis } from "@save-n-spend/types";
 
 // The choices behind the Investments export sheet, kept free of UI so they can be tested.
@@ -26,6 +26,12 @@ export const holdingBasis = (
   }
   return costBasis({ startingBalance: account.startingBalance, balance: account.balance, flows, updates });
 };
+
+/** Invested as an SVG path, drawn as the Value chart on screen draws it: level through a month,
+ *  then straight up or down where money went in or out, so it never seems to rise between
+ *  deposits (gaps row 245). `x` places a month, `y` an amount. */
+export const investedStepPath = (invested: number[], x: (k: number) => number, y: (v: number) => number): string =>
+  invested.map((v, k) => (k === 0 ? `M ${x(0).toFixed(1)},${y(v).toFixed(1)}` : `H ${x(k).toFixed(1)} V ${y(v).toFixed(1)}`)).join(" ");
 
 export type Scope = "all" | "holding";
 
@@ -88,13 +94,29 @@ export const matchPreset = (selected: SectionKey[], scope: Scope): PresetKey | n
   return PRESETS.find((p) => same(selected, presetSections(p.key, scope)))?.key ?? null;
 };
 
-/** A rough page count for the footer — close enough that a 20-page file is never a surprise. */
-export const estimatePages = (selected: SectionKey[], holdings: number, ledgerRows: number): number => {
+const ROWS_PER_PAGE = 28;
+// A holding page's name, figures and value chart take about this many table rows of the page.
+const HOLDING_HEAD_ROWS = 12;
+
+/** The table rows a holding's own page prints for the period: one per month and one per value
+ *  update, as `holdingPage` in lib/investmentsExport does. */
+export const holdingPageRows = (t: Pick<HoldingTrend, "points" | "growth" | "updates">, period: Period, monthOf: (iso: string) => string): number => {
+  const s = slicePeriod(t.points, t.growth, period);
+  if (!s) return 0;
+  const b = periodBounds(period, t.points.map((p) => p.month));
+  const updates = b ? t.updates.filter((u) => { const m = monthOf(u.at); return m >= b.from && m <= b.to; }).length : 0;
+  return s.points.length + updates;
+};
+
+/** A rough page count for the footer — close enough that a 20-page file is never a surprise.
+ *  `holdingRows` is `holdingPageRows` for each holding that gets a page: a long history runs
+ *  a holding past one page (gaps row 282). */
+export const estimatePages = (selected: SectionKey[], holdingRows: number[], ledgerRows: number): number => {
   const has = (k: SectionKey) => selected.includes(k);
   const front = SUMMARY_SET.some(has) || has("monthTable") ? 1 : 0;
   const table = has("holdingsTable") ? 1 : 0;
-  const per = has("holdingPages") ? holdings : 0;
-  const ledger = has("ledger") ? Math.max(1, Math.ceil(ledgerRows / 28)) : 0;
+  const per = has("holdingPages") ? holdingRows.reduce((n, rows) => n + Math.max(1, Math.ceil((HOLDING_HEAD_ROWS + rows) / ROWS_PER_PAGE)), 0) : 0;
+  const ledger = has("ledger") ? Math.max(1, Math.ceil(ledgerRows / ROWS_PER_PAGE)) : 0;
   return Math.max(1, front + table + per + ledger);
 };
 
