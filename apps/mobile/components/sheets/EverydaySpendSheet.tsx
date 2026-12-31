@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { CashFlowPayload } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Card from "@/components/data/Card";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
@@ -35,14 +36,12 @@ const EverydaySpendSheet = forwardRef<BottomSheetModal, Props>(({ data, countOne
 
   return (
     <AppSheet ref={ref} scrollable>
-      <View style={styles.head}>
-        <AppText size="md" weight="black">{`About ${formatMoney(data?.dailySpend ?? 0)} a day`}</AppText>
-        {e && e.from && today && (
-          <AppText size="xs" color="inkDim" style={styles.note}>
-            {`Your spending over the last ${count(e.days, "day")} (${formatCalendar(e.from, "day")} to ${formatCalendar(today, "day")}), on any account, taken off every day from tomorrow.`}
-          </AppText>
-        )}
-      </View>
+      <SheetHeader
+        title={`About ${formatMoney(data?.dailySpend ?? 0)} a day`}
+        subtitle={e && e.from && today
+          ? `Your spending over the last ${count(e.days, "day")} (${formatCalendar(e.from, "day")} to ${formatCalendar(today, "day")}), on any account, taken off every day from tomorrow.`
+          : undefined}
+      />
       {e && (
         <Card style={styles.card}>
           <View style={styles.row}>
@@ -89,7 +88,6 @@ const EverydaySpendSheet = forwardRef<BottomSheetModal, Props>(({ data, countOne
 EverydaySpendSheet.displayName = "EverydaySpendSheet";
 
 const styles = StyleSheet.create({
-  head: { gap: 3 },
   card: { gap: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   grow: { flex: 1, gap: 1 },

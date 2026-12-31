@@ -2,9 +2,8 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import ConfirmSheet from "./ConfirmSheet";
 import { AppText } from "@/components/ui/AppText";
-import Button from "@/components/ui/Button";
-import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import { reloadAfterInvestmentDelete, type DeleteInvestmentMode } from "@/lib/investments";
 import { deleteTarget, deletedMessage, deleteWithUndo } from "@/lib/undo";
@@ -12,7 +11,6 @@ import formatMoney, { usePrivacyMask } from "@/lib/money";
 import { count } from "@/lib/format/count";
 import Caps from "@/components/ui/Caps";
 import { colors, spacing } from "@/theme";
-import { useOnlineGate } from "@/lib/onlineGate";
 
 export type DeleteInvestmentSummary = {
   id: string;
@@ -57,8 +55,6 @@ const DeleteInvestmentSheet = forwardRef<BottomSheetModal, Props>(({ summary, on
   usePrivacyMask();
   const innerRef = useRef<BottomSheetModal>(null);
   useImperativeHandle(ref, () => innerRef.current as BottomSheetModal);
-  // Needs the server: offline the button says so before the tap.
-  const gate = useOnlineGate("");
   // Keep by default: it's the choice that never changes another account's balance.
   const [mode, setMode] = useState<DeleteInvestmentMode>("keep");
 
@@ -69,7 +65,6 @@ const DeleteInvestmentSheet = forwardRef<BottomSheetModal, Props>(({ summary, on
   const others = [...new Set([...moneyIn.from, ...moneyOut.to])];
 
   const run = () => {
-    innerRef.current?.dismiss();
     deleteWithUndo({
       ...deleteTarget.investment(summary.id, mode),
       label: summary.name,
@@ -86,29 +81,19 @@ const DeleteInvestmentSheet = forwardRef<BottomSheetModal, Props>(({ summary, on
   if (summary.sipBills.length) goes.push(`the SIP bill${summary.sipBills.length === 1 ? "" : "s"} ${names(summary.sipBills)}`);
 
   return (
-    <AppSheet
+    <ConfirmSheet
       ref={innerRef}
-      scrollable
+      icon="delete"
+      title={`Delete ${summary.name}?`}
+      body={goes.length
+        ? `It goes completely, with ${goes.join(", ")}. You can add it again from scratch.`
+        : "It goes completely. You can add it again from scratch."}
+      confirmLabel="Delete"
+      // Needs the server: offline the button says so before the tap.
+      needsConnection
       onDismiss={() => setMode("keep")}
-      footer={
-        <View style={styles.actions}>
-          <Button label={gate.label || "Delete"} accessibilityLabel={`Delete ${summary.name}`} hint={gate.hint} icon="delete" variant="danger" disabled={!gate.allowed} onPress={run} />
-          <Button label="Cancel" variant="ghost" onPress={() => innerRef.current?.dismiss()} />
-        </View>
-      }
+      onConfirm={run}
     >
-      <View style={styles.header}>
-        <Icon name="delete" size={22} container="square" containerSize={48} containerRadius={16} gradient="red" />
-        <View style={styles.headerText}>
-          <AppText size="md" weight="black" numberOfLines={2}>Delete {summary.name}?</AppText>
-          <AppText size="xs" color="inkDim" style={styles.lh}>
-            {goes.length
-              ? `It goes completely, with ${goes.join(", ")}. You can add it again from scratch.`
-              : "It goes completely. You can add it again from scratch."}
-          </AppText>
-        </View>
-      </View>
-
       {movedMoney && (
         <View style={styles.choices}>
           <Caps header>The money you moved</Caps>
@@ -129,16 +114,13 @@ const DeleteInvestmentSheet = forwardRef<BottomSheetModal, Props>(({ summary, on
           />
         </View>
       )}
-
-    </AppSheet>
+    </ConfirmSheet>
   );
 });
 
 DeleteInvestmentSheet.displayName = "DeleteInvestmentSheet";
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  headerText: { flex: 1, gap: 3 },
   lh: { lineHeight: 17 },
   choices: { gap: spacing.sm },
   choice: {
@@ -164,7 +146,6 @@ const styles = StyleSheet.create({
   },
   radioOn: { borderColor: colors.primary },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
-  actions: { gap: spacing.sm },
 });
 
 export default DeleteInvestmentSheet;

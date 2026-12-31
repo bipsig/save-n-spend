@@ -4,6 +4,7 @@ import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { ICategory } from "@save-n-spend/types";
 import { TRIPS_CATEGORY_ID } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import Chip from "@/components/ui/Chip";
@@ -130,13 +131,13 @@ const ActivityFiltersSheet = forwardRef<BottomSheetModal, Props>(({
       scrollable
       footer={<Button label={`Show ${count(resultCount, "result")}`} onPress={dismiss} />}
     >
-      <View style={styles.titleRow}>
-        <AppText size="md" weight="black">Filters</AppText>
-        {/* Not `disabled` when nothing's active — a no-op tap here costs nothing, and
-            hiding it would mean measuring "is anything set" twice, once for this and
-            once for the trigger button's own badge. */}
-        <Button label="Clear all" variant="ghost" size="sm" icon="close" onPress={clearAll} />
-      </View>
+      <SheetHeader
+        title="Filters"
+        // Not `disabled` when nothing's active — a no-op tap here costs nothing, and hiding it
+        // would mean measuring "is anything set" twice, once for this and once for the trigger
+        // button's own badge.
+        action={<Button label="Clear all" variant="ghost" size="sm" icon="close" onPress={clearAll} />}
+      />
 
       <GroupHeader icon="activity" tint="violet" label="Type" />
       <SegmentedControl segments={TYPES} value={activeType} onChange={onChangeType} accessibilityLabel="Type" />
@@ -229,12 +230,6 @@ const ActivityFiltersSheet = forwardRef<BottomSheetModal, Props>(({
 ActivityFiltersSheet.displayName = "ActivityFiltersSheet";
 
 const styles = StyleSheet.create({
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm,
-  },
   groupHead: {
     flexDirection: "row",
     alignItems: "center",

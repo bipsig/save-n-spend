@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { TripMemberBalance } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import AccountPickerSheet from "./AccountPickerSheet";
 import { AppText } from "@/components/ui/AppText";
 import AmountHeroInput from "@/components/ui/AmountHeroInput";
@@ -95,10 +96,10 @@ const SettleSheet = forwardRef<BottomSheetModal, Props>(({ tripId, member, onSav
       >
         {member && (
           <>
-            <AppText size="md" weight="black">{theyOwe ? `${member.name} pays you back` : `You pay ${member.name} back`}</AppText>
-            <AppText size="xs" color="inkDim">
-              {theyOwe ? `${member.name} owes you ${formatMoney(owed)} on this trip.` : `You owe ${member.name} ${formatMoney(owed)} on this trip.`} Paying part of it is fine.
-            </AppText>
+            <SheetHeader
+              title={theyOwe ? `${member.name} pays you back` : `You pay ${member.name} back`}
+              subtitle={`${theyOwe ? `${member.name} owes you ${formatMoney(owed)} on this trip.` : `You owe ${member.name} ${formatMoney(owed)} on this trip.`} Paying part of it is fine.`}
+            />
             <AmountHeroInput value={amount} onChangeText={setAmount} />
             <FieldError message={fieldError("amount")} />
             <FieldRow

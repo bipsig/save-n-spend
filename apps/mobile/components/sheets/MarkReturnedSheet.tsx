@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { ITransaction } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import SheetFooter from "./SheetFooter";
 import AccountPickerSheet from "./AccountPickerSheet";
 import { AppText } from "@/components/ui/AppText";
@@ -92,7 +93,7 @@ const MarkReturnedSheet = forwardRef<BottomSheetModal, Props>(({ transaction, pu
           </SheetFooter>
         }
       >
-        <AppText size="md" weight="black">{`Mark ${transaction?.title ?? "it"} returned`}</AppText>
+        <SheetHeader title={`Mark ${transaction?.title ?? "it"} returned`} />
         {form.day ? (
           <DateField
             label="Returned on"

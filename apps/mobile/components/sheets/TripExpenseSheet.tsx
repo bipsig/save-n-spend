@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { ITripExpense, TripMemberBalance } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import AccountPickerSheet from "./AccountPickerSheet";
 import CategoryPickerSheet from "./CategoryPickerSheet";
 import ConfirmSheet from "./ConfirmSheet";
@@ -213,7 +214,7 @@ const TripExpenseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, members,
         onDismiss={resetForm}
         footer={<SheetFooter error={error}><Button label={expense ? "Save changes" : "Add expense"} icon={gate.icon} hint={gate.hint} loading={busy} disabled={!gate.allowed} onPress={save} /></SheetFooter>}
       >
-        <AppText size="md" weight="black">{expense ? "Edit expense" : "Add expense"}</AppText>
+        <SheetHeader title={expense ? "Edit expense" : "Add expense"} />
 
         <AmountHeroInput value={amount} onChangeText={setAmount} />
         <FieldError message={fieldError("cost")} />

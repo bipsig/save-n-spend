@@ -181,7 +181,7 @@ const TripSheet = forwardRef<BottomSheetModal, Props>(({ trip, onSaved, onDelete
         }
       >
         <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.band}>
-          <AppText size="lg" weight="black" numberOfLines={1}>{emoji} {name.trim() || (trip ? "Edit trip" : "New trip")}</AppText>
+          <AppText size="md" weight="black" numberOfLines={1} maxFontSizeMultiplier={2} accessibilityRole="header">{emoji} {name.trim() || (trip ? "Edit trip" : "New trip")}</AppText>
         </LinearGradient>
 
         {closed && (

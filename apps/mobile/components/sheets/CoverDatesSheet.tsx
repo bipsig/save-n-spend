@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { ITransaction } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import SheetFooter from "./SheetFooter";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
@@ -73,10 +74,7 @@ const CoverDatesSheet = forwardRef<BottomSheetModal, Props>(({ transaction, purc
       onDismiss={reset}
       footer={<SheetFooter error={error}><Button label="Save dates" icon={gate.icon} hint={gate.hint} loading={busy} disabled={invalid || !gate.allowed} onPress={save} /></SheetFooter>}
     >
-      <View style={styles.head}>
-        <AppText size="md" weight="black">Return &amp; warranty</AppText>
-        {purchaseDay ? <AppText size="xs" color="inkDim">{`${transaction?.title ?? "Purchase"} · bought ${formatCalendar(purchaseDay, "weekday")}`}</AppText> : null}
-      </View>
+      <SheetHeader title="Return & warranty" subtitle={purchaseDay ? `${transaction?.title ?? "Purchase"} · bought ${formatCalendar(purchaseDay, "weekday")}` : undefined} />
       {purchaseDay ? <CoverDatesFields purchaseDay={purchaseDay} value={draft} onChange={setDraft} /> : null}
     </AppSheet>
   );

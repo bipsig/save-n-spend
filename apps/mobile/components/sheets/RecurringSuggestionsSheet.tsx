@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { RecurringPattern } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
@@ -78,15 +79,12 @@ const RecurringSuggestionsSheet = forwardRef<BottomSheetModal, Props>(({ suggest
 
   return (
     <AppSheet ref={innerRef} scrollable>
-      <View style={styles.header}>
-        <Icon name="repeat" size={22} container="square" containerSize={48} containerRadius={16} gradient="blue" />
-        <View style={styles.text}>
-          <AppText size="md" weight="black">Recurring payments</AppText>
-          <AppText size="xs" color="inkDim">
-            These showed up about once a month. Make them bills to get reminded and see them on your cash-flow calendar.
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader
+        icon="repeat"
+        tint="blue"
+        title="Recurring payments"
+        subtitle="These showed up about once a month. Make them bills to get reminded and see them on your cash-flow calendar."
+      />
 
       {suggestions.length === 0 ? (
         <AppText size="sm" color="inkDim">All caught up — nothing new to review.</AppText>
@@ -117,11 +115,6 @@ const RecurringSuggestionsSheet = forwardRef<BottomSheetModal, Props>(({ suggest
 RecurringSuggestionsSheet.displayName = "RecurringSuggestionsSheet";
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
   row: {
     gap: spacing.sm,
     padding: spacing.md,

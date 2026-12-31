@@ -2,13 +2,14 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Button from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
 import { AppText } from "@/components/ui/AppText";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
 import { formatCalendar } from "@/lib/format/date";
 import { inRange, isLastExpenseDay, monthGrid, monthOfDay, monthTitle, movesBetween, shiftMonth, type CloseRange } from "@/lib/tripClose";
-import { colors, spacing, withAlpha } from "@/theme";
+import { colors, radius, spacing, withAlpha } from "@/theme";
 import { errorText } from "@/lib/apiError";
 import { useFormError } from "@/lib/useFormError";
 import SheetFooter from "./SheetFooter";
@@ -86,7 +87,7 @@ const CloseDateSheet = forwardRef<BottomSheetModal, Props>(({ tripName, amount, 
       scrollable
       footer={<SheetFooter error={error}><Button label={mode === "close" ? "Close trip" : "Save date"} loading={busy} onPress={confirm} /></SheetFooter>}
     >
-      <AppText size="md" weight="black">{mode === "close" ? `Close ${tripName}` : "Change close date"}</AppText>
+      <SheetHeader title={mode === "close" ? `Close ${tripName}` : "Change close date"} />
       <View style={styles.field}>
         <Icon name="date" size={18} color="inkDim" />
         <View style={styles.grow}>
@@ -151,7 +152,7 @@ CloseDateSheet.displayName = "CloseDateSheet";
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   lh: { lineHeight: 17 },
-  field: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: colors.glassBorder },
+  field: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, borderRadius: radius.field, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: colors.glassBorder },
   nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   off: { opacity: 0.35 },
   grid: { gap: 4 },

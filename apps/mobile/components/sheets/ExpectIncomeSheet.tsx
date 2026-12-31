@@ -4,6 +4,7 @@ import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { CashFlowLastIncome, ExpectedIncome } from "@save-n-spend/types";
 import { NAME_MAX } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import SheetFooter from "./SheetFooter";
 import AccountPickerSheet from "./AccountPickerSheet";
 import DayOfMonthSheet from "./DayOfMonthSheet";
@@ -13,7 +14,6 @@ import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import Button from "@/components/ui/Button";
 import Caps from "@/components/ui/Caps";
 import FieldRow from "@/components/ui/FieldRow";
-import Icon from "@/components/ui/Icon";
 import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
 import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { useAccountById } from "@/lib/accounts";
@@ -26,7 +26,7 @@ import { errorText } from "@/lib/apiError";
 import { useFormError } from "@/lib/useFormError";
 import { haptics } from "@/lib/haptics";
 import { toast } from "@/store/toast";
-import { colors, spacing } from "@/theme";
+import { colors, radius, spacing } from "@/theme";
 
 type Props = {
   /** Editing this one; otherwise a new one, prefilled from `lastSeen` when given. */
@@ -123,11 +123,13 @@ const ExpectIncomeSheet = forwardRef<BottomSheetModal, Props>(({ income, lastSee
           </SheetFooter>
         }
       >
-        <View style={styles.identity}>
-          <Icon name="income" size={26} containerSize={52} container="square" gradient="green" />
-          <AppText size="md" weight="black">{income ? income.name : "Expect it every month"}</AppText>
-          {basedOn.length > 0 && <AppText size="xs" color="inkDim">{`Based on ${joinDays(basedOn)}`}</AppText>}
-        </View>
+        <SheetHeader
+          size="hero"
+          icon="income"
+          tint="green"
+          title={income ? income.name : "Expect it every month"}
+          subtitle={basedOn.length > 0 ? `Based on ${joinDays(basedOn)}` : undefined}
+        />
 
         <View style={styles.field}>
           <Caps>Name</Caps>
@@ -200,12 +202,11 @@ const ExpectIncomeSheet = forwardRef<BottomSheetModal, Props>(({ income, lastSee
 ExpectIncomeSheet.displayName = "ExpectIncomeSheet";
 
 const styles = StyleSheet.create({
-  identity: { alignItems: "center", gap: 6 },
   field: { gap: spacing.sm },
   input: {
     paddingHorizontal: 14,
     paddingVertical: 14,
-    borderRadius: 16,
+    borderRadius: radius.field,
     backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.fieldBorder,

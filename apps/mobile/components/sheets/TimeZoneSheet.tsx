@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "reac
 import { StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
@@ -116,18 +117,11 @@ const TimeZoneSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick }, re
     // into a scrolled shortlist otherwise leaves you looking at the middle of a list
     // that is now three entries long.
     <AppSheet ref={innerRef} onDismiss={reset} scrollable snapPoints={SNAP_POINTS} scrollResetKey={search.trim()} footer={error ? <SheetFooter error={error}>{null}</SheetFooter> : undefined}>
-      <View style={styles.identity}>
-        <Icon name="clock" size={24} containerSize={52} container="square" gradient="accent" />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">
-            Time zone
-          </AppText>
-          <AppText size="sm" color="inkDim">
-            Decides which day a transaction lands on, when a month starts and ends,
-            and the hour reminders arrive.
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader
+        icon="clock"
+        title="Time zone"
+        subtitle="Decides which day a transaction lands on, when a month starts and ends, and the hour reminders arrive."
+      />
 
       <View style={styles.searchBox}>
         <Icon name="search" size={18} color="gray500" />
@@ -175,15 +169,6 @@ const TimeZoneSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick }, re
 TimeZoneSheet.displayName = "TimeZoneSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",

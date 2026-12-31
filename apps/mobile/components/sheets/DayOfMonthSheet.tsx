@@ -2,8 +2,8 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
-import Icon from "@/components/ui/Icon";
 import { haptics } from "@/lib/haptics";
 import { colors, spacing } from "@/theme";
 import { errorText } from "@/lib/apiError";
@@ -55,15 +55,7 @@ const DayOfMonthSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick, ti
 
   return (
     <AppSheet ref={innerRef} onDismiss={reset}>
-      <View style={styles.identity}>
-        <Icon name="date" size={24} containerSize={52} container="square" gradient="accent" />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">{title}</AppText>
-          <AppText size="sm" color="inkDim">
-            {subtitle}
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader icon="date" title={title} subtitle={subtitle} />
 
       <View style={styles.grid}>
         {dayList(lastDay).map((day) => {
@@ -92,15 +84,6 @@ const DayOfMonthSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick, ti
 DayOfMonthSheet.displayName = "DayOfMonthSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type Compon
 import { StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
@@ -182,9 +183,7 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
       scrollable
       snapPoints={searchable ? SNAP_POINTS : undefined}
     >
-      <AppText size="md" weight="black">
-        {title}
-      </AppText>
+      <SheetHeader title={title} />
       {allowCreate && creating && (
         <View style={styles.createRow}>
           <BottomSheetTextInput
@@ -375,7 +374,7 @@ const styles = StyleSheet.create({
   },
   createInput: {
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: radius.field,
     borderColor: colors.fieldBorder,
     backgroundColor: "rgba(255,255,255,0.07)",
     paddingHorizontal: 16,

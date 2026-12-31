@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { IBill } from "@save-n-spend/types";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Caps from "@/components/ui/Caps";
 import AccountPickerSheet from "./AccountPickerSheet";
 import Button from "@/components/ui/Button";
@@ -114,22 +115,13 @@ const MarkPaidSheet = forwardRef<BottomSheetModal, Props>(({ bill, onChanged }, 
     }}>
       {bill && (
         <>
-          <View style={styles.identity}>
-            <Icon
-              name={isSip ? look.icon : ((category?.icon ?? "bills") as IconName)}
-              size={30}
-              container="square"
-              containerSize={64}
-              containerRadius={21}
-              gradient={isSip ? look.tint : ((category?.color ?? "accent") as ColorToken)}
-            />
-            <AppText size="md" weight="black">
-              {bill.name}
-            </AppText>
-            <AppText size="xs" color="inkDim">
-              {`${formatMoney(bill.amount)} · ${formatDueLabel(bill.dueDate, bill.status, bill.lastPaidAt).toLowerCase()}`}
-            </AppText>
-          </View>
+          <SheetHeader
+            size="hero"
+            icon={isSip ? look.icon : ((category?.icon ?? "bills") as IconName)}
+            tint={isSip ? look.tint : ((category?.color ?? "accent") as ColorToken)}
+            title={bill.name}
+            subtitle={`${formatMoney(bill.amount)} · ${formatDueLabel(bill.dueDate, bill.status, bill.lastPaidAt).toLowerCase()}`}
+          />
 
           <Caps>What happens</Caps>
 
@@ -198,10 +190,6 @@ const MarkPaidSheet = forwardRef<BottomSheetModal, Props>(({ bill, onChanged }, 
 MarkPaidSheet.displayName = "MarkPaidSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    alignItems: "center",
-    gap: spacing.sm,
-  },
   effects: {
     gap: spacing.md,
   },
