@@ -1,5 +1,6 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
+import Bill from "../../src/models/Bill";
 import { MESSAGES, styleProblems } from "../../src/utils/messages";
 import { useTestApi, type Reply, type Send } from "../harness";
 
@@ -75,9 +76,24 @@ test("bill pay ×2 at once on a bill three months behind: still one payment", as
     assert.equal(monthsBetween(b.dueDate, (await billById(b._id))!.dueDate), 1);
 });
 
-test("bill skip ×2 at once on an overdue bill: one period, not two", async () => {
+test("bill skip ×2 at once on an overdue bill: one period, not two", async (t) => {
     const b = await newBill("Skip race", -40, true);
+    // Two skips that don't overlap are two honest skips (the bill is still overdue after one),
+    // so hold each skip's write until both have read the bill: they always race.
+    const findOneAndUpdate = Bill.findOneAndUpdate.bind(Bill);
+    let arrived = 0;
+    let release!: () => void;
+    const bothRead = new Promise<void>((resolve) => { release = resolve; });
+    const timeout = setTimeout(release, 5_000);
+    t.mock.method(Bill, "findOneAndUpdate", async (...a: Parameters<typeof Bill.findOneAndUpdate>) => {
+        if (++arrived === 2) release();
+        await bothRead;
+        return findOneAndUpdate(...a);
+    });
     const r = await par(2, () => send("POST", `/bills/${b._id}/skip`));
+    clearTimeout(timeout);
+    t.mock.restoreAll();
+    assert.ok(arrived >= 2, "both skips reached the write");
     assert.deepEqual(sorted(r), [200, 409]);
     assert.equal(monthsBetween(b.dueDate, (await billById(b._id))!.dueDate), 1);
 });
