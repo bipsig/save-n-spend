@@ -5,8 +5,7 @@ import Caps from "@/components/ui/Caps";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import Toggle from "@/components/ui/Toggle";
 import { AppText } from "@/components/ui/AppText";
-import { RANGES, rangeNavLabel, type RangeKey } from "@/lib/dateRange";
-import { relativePeriod } from "@/lib/format/period";
+import { periodText, RANGES, type RangeKey } from "@/lib/dateRange";
 import { count } from "@/lib/format/count";
 import { exportTransactions, type ExportFilters, type ExportFormat } from "@/lib/export";
 import { exportInsightsWindow } from "@/lib/insightsExport";
@@ -34,10 +33,6 @@ const DESCRIPTORS: Record<"transactions" | "insights", ExportDescriptor> = {
   insights: { title: "Export insights", blurb: "Pick a span — we'll build the document and open your share sheet.", formats: ["pdf"] },
 };
 
-// The span inside a sentence: "this week" in lower case, but "September 2026" as written.
-const periodPhrase = (range: RangeKey, offset: number): string =>
-  relativePeriod(range, offset)?.toLowerCase() ?? rangeNavLabel(range, offset);
-
 // Transactions or insights over a chosen span, on the shared export sheet.
 const ExportSheet = forwardRef<ExportSheetHandle, Props>(({ kind = "transactions", defaultRange = "month", defaultOffset = 0, insightsData, insightsFromCache = false, filters = null }, ref) => {
   const insights = kind === "insights";
@@ -64,17 +59,19 @@ const ExportSheet = forwardRef<ExportSheetHandle, Props>(({ kind = "transactions
   };
 
   const build = async () => {
-    const what = periodPhrase(range, offset);
+    const what = periodText(range, offset, "name");
+    const when = periodText(range, offset, "phrase");
     if (insights) {
       const inView = range === defaultRange && offset === defaultOffset && !insightsFromCache ? insightsData : null;
       const res = await exportInsightsWindow(range as "day" | "week" | "month" | "year", offset, inView);
-      return { ...res, done: `Insights for ${what} exported as PDF`, empty: `No transactions in ${what} to export.` };
+      return { ...res, done: `Insights for ${what} ready to share as PDF`, empty: `No transactions ${when} to export.` };
     }
     const res = await exportTransactions(format, range, offset, applied);
     return {
       ...res,
-      done: `${count(res.count, "transaction")} exported as ${format.toUpperCase()}`,
-      empty: applied ? `Nothing matches the filter in ${what}.` : `No transactions in ${what} to export.`,
+      // Ready, not exported: the share sheet resolves the same whether a file was sent or not.
+      done: `${count(res.count, "transaction")} ready to share as ${format.toUpperCase()}`,
+      empty: applied ? `Nothing matches the filter ${when}.` : `No transactions ${when} to export.`,
     };
   };
 
@@ -83,7 +80,7 @@ const ExportSheet = forwardRef<ExportSheetHandle, Props>(({ kind = "transactions
       <View style={styles.section}>
         <Caps>Time span</Caps>
         <SegmentedControl segments={spans} value={range} onChange={pickRange} accessibilityLabel="Time span" />
-        <AppText size="xs" color="inkDim">{`Exporting ${periodPhrase(range, offset)}`}</AppText>
+        <AppText size="xs" color="inkDim">{`Exporting ${periodText(range, offset, "name")}`}</AppText>
       </View>
 
       {filters && (

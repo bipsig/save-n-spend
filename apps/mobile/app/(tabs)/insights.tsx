@@ -7,7 +7,7 @@ import ExportSheet from "@/components/sheets/ExportSheet";
 import type { ExportSheetHandle } from "@/components/sheets/ReportExportSheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import { screenTitles } from "@/data/menu";
-import { relativePeriod } from "@/lib/format/period";
+import { periodText } from "@/lib/dateRange";
 import GradientCard from "@/components/shell/GradientCard";
 import Card from "@/components/data/Card";
 import ShareBar from "@/components/data/ShareBar";
@@ -182,7 +182,7 @@ const InsightsScreen = () => {
         return (
           <EmptyState
             icon="insights"
-            title={`Nothing logged ${windowLabel(period, 0).toLowerCase()} yet`}
+            title={`Nothing logged ${periodText(period, 0, "name")} yet`}
             subtitle="Add a transaction and it shows up here."
             actionLabel="Add transaction"
             onAction={() => router.push("/add-transaction")}
@@ -195,10 +195,7 @@ const InsightsScreen = () => {
       return (
         <EmptyState
           icon="insights"
-          // A day takes no "in": "No activity yesterday", "No activity on 14 Nov".
-          title={period === "day"
-            ? `No activity ${relativePeriod(period, offset)?.toLowerCase() ?? `on ${windowLabel(period, offset)}`}`
-            : `No activity in ${relativePeriod(period, offset)?.toLowerCase() ?? windowLabel(period, offset)}`}
+          title={`No activity ${periodText(period, offset, "phrase")}`}
           subtitle="Nothing was recorded in this window."
         />
       );
@@ -511,7 +508,7 @@ const InsightsScreen = () => {
             <StatTile
               size="lg"
               style={styles.kpi}
-              label={`Projected ${windowLabel(period, 0)}`}
+              label={`Projected ${periodText(period, 0, "name")}`}
               amount={projection.total}
               change={(() => {
                 const d = delta(pctChange(projection.total, prevActualExpense), "down", vsLabel);

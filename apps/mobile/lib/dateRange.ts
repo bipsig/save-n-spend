@@ -101,6 +101,23 @@ export const rangeLabel = (key: RangeKey, offset = 0): string => {
   }
 };
 
+/** How a window is written where it is shown (gaps row 96):
+ *  - `title`: a heading or a control, `rangeNavLabel` ("This week", "September 2026").
+ *  - `name`: the same inside a sentence, its relative names lower case ("this week", "all time").
+ *  - `phrase`: after a noun, with the word a day or a span takes: "No transactions today",
+ *    "… this week", "… on 12 Nov", "… in September 2026", "… at all".
+ *  - `absolute`: dates only, for files, which are read after "this month" has moved on. */
+export type PeriodForm = "title" | "name" | "phrase" | "absolute";
+
+export const periodText = (key: RangeKey, offset: number, form: PeriodForm): string => {
+  if (form === "title") return rangeNavLabel(key, offset);
+  if (form === "absolute") return rangeLabel(key, offset);
+  const named = relativePeriod(key, offset);
+  if (form === "name") return named?.toLowerCase() ?? rangeNavLabel(key, offset);
+  if (key === "all") return "at all";
+  return named ? named.toLowerCase() : `${key === "day" ? "on" : "in"} ${rangeNavLabel(key, offset)}`;
+};
+
 // Friendly relative label for the period navigator, sentence case ("This month", "Last week",
 // "Yesterday", "July 2026", "26 Oct – 1 Nov").
 export const rangeNavLabel = (key: RangeKey, offset = 0): string => {
