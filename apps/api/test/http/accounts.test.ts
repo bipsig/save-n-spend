@@ -257,6 +257,21 @@ test("reorder: the whole list front to back; duplicates, foreign, archived and m
     await signedOut(api, "PATCH", "/accounts/reorder", { ids: [a] });
 });
 
+test("reorder: a list without every live account is 409 and moves nothing (gaps row 130)", async () => {
+    const u = await api.user("t3-acc-partial");
+    const cash = ((await u.send("GET", "/accounts")).json.data as { _id: string }[])[0]._id;
+    const [a, b] = [await u.account("A"), await u.account("B")];
+    failed(await u.send("PATCH", "/accounts/reorder", { ids: [b, a] }), 409, "conflict", { message: "Your accounts changed since this list loaded. Try again" });
+    assert.deepEqual([(await stored(cash)).order, (await stored(a)).order, (await stored(b)).order], [0, 1, 2]);
+
+    const r = await u.send("PATCH", "/accounts/reorder", { ids: [b, a, cash] });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual([(await stored(b)).order, (await stored(a)).order, (await stored(cash)).order], [0, 1, 2]);
+    // An archived account is not part of the list.
+    assert.equal((await u.send("DELETE", `/accounts/${a}`)).status, 200);
+    assert.equal((await u.send("PATCH", "/accounts/reorder", { ids: [cash, b] })).status, 200);
+});
+
 test("balance sync: the difference becomes one adjustment, up or down; a match writes nothing", async () => {
     const bank = await me.account("Sync bank", { startingBalance: 1_00_000 });
     const up = await me.send("PATCH", `/accounts/${bank}/balance`, { balance: 1_25_050 });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
+import Session from "../../src/models/Session";
 import { MESSAGES } from "../../src/utils/messages";
 import { PASSWORD, useTestApi, type Reply, type TestUser } from "../harness";
 import { failed, par } from "./moneyChecks";
@@ -90,6 +91,28 @@ test("a 7-day token from before gaps row 255 is a 401 everywhere, so the app sig
         failed(await call("GET", p, undefined, old), 401, "unauthenticated", { message: SESSION_ENDED });
     }
     failed(await call("POST", "/auth/session", {}, old), 404, "route_not_found");
+});
+
+test("sign-up: if its session can't be started, no account is left behind and a retry signs up (gaps row 311)", async (t) => {
+    const email = `auth-311-${randomBytes(3).toString("hex")}@example.test`;
+    const body = { name: "Retry Runner", email, password: PASSWORD, timeZone: "Asia/Kolkata" };
+    const create = Session.create.bind(Session) as (...a: unknown[]) => unknown;
+    let fail = true;
+    t.mock.method(Session, "create", (...a: unknown[]) => {
+        if (fail) { fail = false; return Promise.reject(new Error("session store unavailable")); }
+        return create(...a);
+    });
+
+    const first = await call("POST", "/auth/register", body);
+    api.resetLimits();
+    assert.equal(first.status, 500, first.text);
+    assert.equal(await api.ro.col("users").count({ email }), 0, "the failed sign-up left no account");
+
+    const again = await call("POST", "/auth/register", body);
+    api.resetLimits();
+    assert.equal(again.status, 201, again.text);
+    assert.equal((await sessionsOf({ id: again.json.data._id } as TestUser)).length, 1);
+    assert.equal((await call("GET", "/auth/me", undefined, again.json.data.accessToken)).status, 200);
 });
 
 test("sign-up with a time zone the server doesn't know falls back to the default zone (gaps row 224)", async () => {
@@ -244,6 +267,36 @@ test("logout ends the session; an unknown token is fine too", async () => {
     assert.equal(r.status, 200, r.text);
     failed(await refresh(pair.refreshToken), 401, "unauthenticated");
     assert.equal((await call("POST", "/auth/logout", { refreshToken: "never-issued" })).status, 200);
+});
+
+test("a session that ends takes its access tokens with it at once: sign-out, the 10-session cap (gaps row 310)", async () => {
+    const v = await api.user("auth-out");
+    const gone = await signIn(v);
+    const kept = await signIn(v);
+    assert.equal((await call("GET", "/auth/me", undefined, gone.accessToken)).status, 200);
+    assert.equal((await call("POST", "/auth/logout", { refreshToken: gone.refreshToken })).status, 200);
+    for (const p of ["/auth/me", "/accounts"]) {
+        failed(await call("GET", p, undefined, gone.accessToken), 401, "unauthenticated", { message: SESSION_ENDED });
+    }
+    assert.equal((await call("GET", "/accounts", undefined, kept.accessToken)).status, 200, "the user's other sessions go on");
+
+    for (let i = 0; i < 10; i++) await signIn(v);
+    failed(await call("GET", "/accounts", undefined, kept.accessToken), 401, "unauthenticated", { message: SESSION_ENDED });
+
+    // A sid that names no session, or isn't an id at all, is the same 401, never a 500.
+    const c = claims(kept.accessToken);
+    for (const sid of [new ObjectId().toHexString(), "not-an-id"]) {
+        const forged = jwt.sign({ userId: c.userId, name: c.name, email: c.email, loginTime: c.loginTime, sid }, process.env.JWT_SECRET!, { expiresIn: 60 });
+        failed(await call("GET", "/accounts", undefined, forged), 401, "unauthenticated", { message: SESSION_ENDED });
+    }
+});
+
+test("refresh: rotating keeps the session, so the access token from before the refresh still works for its hour", async () => {
+    const pair = await signIn(await api.user("auth-rot"));
+    const renewed = await refresh(pair.refreshToken);
+    assert.equal(renewed.status, 200, renewed.text);
+    assert.equal((await call("GET", "/accounts", undefined, pair.accessToken)).status, 200);
+    assert.equal((await call("GET", "/accounts", undefined, renewed.json.data.accessToken)).status, 200);
 });
 
 test("change password with a session token: this phone keeps its session, every other sign-in ends", async () => {

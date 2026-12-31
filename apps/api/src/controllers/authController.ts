@@ -91,7 +91,13 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
       // Transaction 4: Setting Default Account
       newUser.prefs.defaultAccount = newAccount._id;
-      return newUser.save({ session });
+      const saved = await newUser.save({ session });
+
+      // The session sign-in gives (gaps rows 132, 255), so a client can skip the second
+      // request. Inside the transaction (gaps row 311): a failure here leaves no account
+      // behind, so a retry isn't told the email is taken. The apps up to 2.9.1 ignore it and
+      // sign in from Welcome; the session they leave unused expires with the others.
+      return { user: saved, tokens: await startSession(saved, { session }) };
     });
   }
   catch (err) {
@@ -100,9 +106,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     throw err;
   }
 
-  // The user as before, plus the session sign-in gives (gaps rows 132, 255), so a client can
-  // skip the second request. The apps up to 2.9.1 ignore this body and sign in from Welcome.
-  reply.created(res, { ...toDTO(createdUser), ...(await startSession(createdUser)) }, 'User registered');
+  reply.created(res, { ...toDTO(createdUser.user), ...createdUser.tokens }, 'User registered');
 }
 
 export const login = async (req: Request, res: Response): Promise<void> => {
