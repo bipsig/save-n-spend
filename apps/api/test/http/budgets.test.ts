@@ -298,3 +298,13 @@ test("a budget on an income category is refused (SNS-144)", async () => {
     const income = await u.category("income");
     failed(await u.send("POST", "/budgets", { category: income, month: "2026-12", limit: 10_000 }), 400, "invalid_reference");
 });
+
+test("archiving a category drops its budget from this month on and keeps past months (SNS-143)", async () => {
+    setClock(DEC);
+    const u = await api.user("budgets-archived");
+    const cat = await newCategory(u, "Archived");
+    await create(u, { category: cat, month: "2026-11", limit: 500_000, repeat: true });
+    assert.equal((await u.send("DELETE", `/categories/${cat}`)).status, 200);
+    assert.deepEqual([(await list(u)).length, (await list(u, "2027-01")).length], [0, 0]);
+    assert.deepEqual(await limits(u, "2026-11"), [[500_000, "repeating", null]]);
+});
