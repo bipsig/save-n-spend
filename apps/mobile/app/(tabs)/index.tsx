@@ -18,6 +18,7 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import Fab from "@/components/ui/Fab";
 import TransactionRow from "@/components/rows/TransactionRow";
 import NetWorthSheet from "@/components/sheets/NetWorthSheet";
+import TransactionDetailSheet from "@/components/sheets/TransactionDetailSheet";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
 import { homeTiles, tileSize, tileTargets } from "@/lib/homeTiles";
 import { useTrips } from "@/lib/trips";
@@ -79,6 +80,13 @@ const HomeScreen = () => {
 
   const router = useRouter();
   const netWorthRef = useRef<BottomSheetModal>(null);
+  // A recent row opens its detail here, as on Activity, rather than sending the user to find it.
+  const detailRef = useRef<BottomSheetModal>(null);
+  const [activeTransaction, setActiveTransaction] = useState<ITransaction | null>(null);
+  const openTransaction = (transaction: ITransaction) => {
+    setActiveTransaction(transaction);
+    detailRef.current?.present();
+  };
 
   const userName = useSession((s) => s.user?.name);
   const userId = useSession((s) => s.user?._id);
@@ -576,7 +584,8 @@ const HomeScreen = () => {
               transaction={transaction}
               pending={pendingState.get(transaction._id) === false}
               failed={pendingState.get(transaction._id) === true}
-              onPress={() => router.push("/activity")}
+              // A queued row has no detail yet; Activity is where a failed one is fixed.
+              onPress={pendingState.has(transaction._id) ? () => router.push("/activity") : () => openTransaction(transaction)}
             />
           ))}
         </View>
@@ -628,6 +637,7 @@ const HomeScreen = () => {
       </ScreenStates>
 
       <NetWorthSheet ref={netWorthRef} netWorth={dashboardSummary?.netWorth ?? 0} trend={netWorthTrend} />
+      <TransactionDetailSheet ref={detailRef} transaction={activeTransaction} />
     </ScreenScaffold>
   );
 };
