@@ -65,7 +65,8 @@ const Avatar = ({ size = 'md', uri, initials, iconName, background = 'accentSoft
         />
       )}
       {initials ? (
-        <AppText weight="bold" size={size === 'lg' ? 'lg' : 'sm'} color={gradient ? 'surface' : textColor}>
+        // Inside a fixed circle: two letters at more than 1.3x no longer fit it.
+        <AppText weight="bold" size={size === 'lg' ? 'lg' : 'sm'} color={gradient ? 'surface' : textColor} maxFontSizeMultiplier={1.3} numberOfLines={1}>
           {initials.slice(0, 2).toUpperCase()}
         </AppText>
       ) : (
