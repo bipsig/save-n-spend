@@ -323,7 +323,7 @@ Themed text. Use this instead of React Native's `<Text>`.
 | `loading` | boolean | `false` |
 | `disabled` | boolean | — |
 | `hint` | string, a second line under the label (an online gate's "Needs a connection") | — |
-| `maxFontSizeMultiplier` | number, how far the label grows with the text size | `2` (`BUTTON_MAX_SCALE`; `HoldButton` holds there too) |
+| `maxFontSizeMultiplier` | number, how far the label grows with the text size | `1.6` (`BUTTON_MAX_SCALE`; `HoldButton` and the keyboard's Done hold there too). From the first accessibility size the side padding drops to `spacing.md`, so two buttons side by side keep whole words. |
 | `onPress` | `() => void` | — |
 
 `primary`, `success`, and `danger` render as gradients with a glow. `secondary`,
