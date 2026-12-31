@@ -37,6 +37,9 @@ type Slide = {
 // a small phone's slide and get cut (SNS-280, as Snack n Sweat b312987). Length is the slide's own
 // scroll's job.
 const SLIDE_MAX_SCALE = 2;
+// The badge and Skip share one row; at AX5 the badge pushed Skip off the screen. Snack n Sweat
+// holds its Skip at the same 1.6x.
+const BAR_MAX_SCALE = 1.6;
 
 const SLIDES: Slide[] = [
   {
@@ -118,13 +121,13 @@ const WelcomeScreen = () => {
         <View style={styles.topBar}>
           <View style={styles.badge}>
             <Icon name="check" size={13} color="success" />
-            <AppText size="xs" weight="semibold" color="success">
+            <AppText size="xs" weight="semibold" color="success" maxFontSizeMultiplier={BAR_MAX_SCALE}>
               Account created
             </AppText>
           </View>
           <PressableScale onPress={finish} scaleTo={0.95} hitSlop={8} accessibilityLabel="Skip the tour">
             <View style={styles.skip}>
-              <AppText size="xs" weight="semibold" color="inkDim">
+              <AppText size="xs" weight="semibold" color="inkDim" maxFontSizeMultiplier={BAR_MAX_SCALE}>
                 Skip
               </AppText>
             </View>
