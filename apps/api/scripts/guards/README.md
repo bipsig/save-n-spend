@@ -19,9 +19,11 @@ API's build never includes them).
 
 ## Notes
 
-- The golden recorder signs a 15-minute token for the given user with the dev `.env` secret
-  (same payload as `generateAccessToken`), keeps it in memory, and only sends GETs to the
-  loopback API it started. For `sagnik.rik.das@gmail.com` it skips `GET /highlights`, which saves
+- The golden recorder signs the given user in through `POST /auth/login` on the loopback API it
+  started, with the password in `GOLDEN_PASSWORD` or typed when asked (not echoed), keeps the
+  tokens in memory, sends only GETs, and signs out at the end. A token signed without a session
+  is refused since gaps row 255. The sign-in is a new session, so past 10 the user's oldest dev
+  session ends. For `sagnik.rik.das@gmail.com` it skips `GET /highlights`, which saves
   new highlights to the user's history. Every request still adds the API's own `RequestLog` row.
 - Throwaway users stay on dev (there is no API to erase a user). The invariant check lists
   `idem-audit@example.test` (corrupted on purpose by the audit) but never counts it.
