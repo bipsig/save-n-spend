@@ -178,6 +178,9 @@ export interface ITransaction {
   /** On a bill's payment, the bill and the due day (`YYYY-MM-DD`) it settled (gaps row 44). */
   billId?: string | null
   billDueDay?: string | null
+  /** On a balance sync, `'correction'` when a figure was fixed rather than revalued (row 169).
+   *  Absent reads as a value update on a holding, a correction anywhere else. */
+  adjustmentReason?: 'value' | 'correction' | null
 }
 
 /** One purchase on the Warranties & returns list (GET /cover). */

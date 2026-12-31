@@ -3,7 +3,7 @@
 // which hides every `getTime`/`toISOString` the date helpers do with it.
 import mongoose, { Document } from "mongoose";
 import { Schema } from "mongoose";
-import { PAYMENT_MODES, TRANSACTION_TYPES } from "../constants";
+import { ADJUSTMENT_REASONS, PAYMENT_MODES, TRANSACTION_TYPES } from "../constants";
 
 export interface ITransaction extends Document {
     userId: mongoose.Types.ObjectId;
@@ -42,6 +42,9 @@ export interface ITransaction extends Document {
      *  settled. Written by Pay only; absent on payments made before Pay wrote it (gaps row 44). */
     billId?: mongoose.Types.ObjectId | null;
     billDueDay?: string | null;
+    /** On a balance sync: `"correction"` when the user fixed a figure rather than gave a new
+     *  value. Absent reads as before: a value update on a holding, a correction elsewhere. */
+    adjustmentReason?: "value" | "correction" | null;
 };
 
 const TransactionSchema = new Schema<ITransaction>({
@@ -69,7 +72,8 @@ const TransactionSchema = new Schema<ITransaction>({
     refundId: { type: Schema.Types.ObjectId, ref: "Transaction" },
     refundOf: { type: Schema.Types.ObjectId, ref: "Transaction" },
     billId: { type: Schema.Types.ObjectId, ref: "Bill" },
-    billDueDay: { type: String }
+    billDueDay: { type: String },
+    adjustmentReason: { type: String, enum: [...ADJUSTMENT_REASONS] }
 }, { timestamps: true });
 
 TransactionSchema.index({ userId: 1, occurredAt: -1 });

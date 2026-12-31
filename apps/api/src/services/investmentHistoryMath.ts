@@ -33,8 +33,10 @@ export type HoldingRecords = {
     createdAt: Date;
     /** Money in (+) and out (−) of the holding, dated. */
     flows: { at: Date; amount: number }[];
-    /** Value updates, dated and signed: positive = it was worth more than the carried value. */
-    updates: { at: Date; amount: number }[];
+    /** Value updates, dated and signed: positive = it was worth more than the carried value.
+     *  `correction` marks a fixed figure: it moves the value, but the holding was not revalued
+     *  then, so it counts for neither `upd` nor `lastUpdatedAt` (gaps row 169). */
+    updates: { at: Date; amount: number; correction?: boolean }[];
 };
 
 export type { LedgerEntry, MonthPoint, GrowthPoint, UpdateEntry, HoldingTrend, PortfolioPoint, PortfolioGrowth, PortfolioTrend };
@@ -57,6 +59,7 @@ const sum = (xs: { amount: number }[]): number => xs.reduce((s, x) => s + x.amou
 export const holdingTrend = (h: HoldingRecords, zone: string, now: Date): HoldingTrend => {
     const flows = [...h.flows].sort((a, b) => a.at.getTime() - b.at.getTime());
     const updates = [...h.updates].sort((a, b) => a.at.getTime() - b.at.getTime());
+    const revalued = updates.filter((u) => !u.correction);
 
     // What today's balance has that the dated records don't explain: the opening gain.
     const { opening, steps } = basisSteps(h);
@@ -87,7 +90,7 @@ export const holdingTrend = (h: HoldingRecords, zone: string, now: Date): Holdin
             value: h.startingBalance + sum(before(flows)) + opening + sum(before(updates)),
             invested,
             realised,
-            upd: k === 0 || within(updates).length > 0,
+            upd: k === 0 || within(revalued).length > 0,
             contrib: sum(within(flows)),
             ...(last ? { partial: true } : {}),
         });
@@ -129,7 +132,7 @@ export const holdingTrend = (h: HoldingRecords, zone: string, now: Date): Holdin
         icon: h.icon,
         color: h.color,
         startedAt: earliest.toISOString(),
-        lastUpdatedAt: updates.length ? updates[updates.length - 1].at.toISOString() : null,
+        lastUpdatedAt: revalued.length ? revalued[revalued.length - 1].at.toISOString() : null,
         monthsSinceUpdate: points.length - 1 - lastUpdIndex,
         points,
         growth,

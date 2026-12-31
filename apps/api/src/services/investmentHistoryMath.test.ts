@@ -102,6 +102,23 @@ describe("holdingTrend", () => {
         assert.deepEqual(t.growth.slice(1, 4).map((g) => g.growth), [0, 0, 0]);
     });
 
+    it("moves the value with a correction, but neither updates the month nor the last updated date (gaps row 169)", () => {
+        const h: HoldingRecords = {
+            id: "c", name: "C", startingBalance: 1_000_000, balance: 1_120_000, createdAt: at("2026-01-10T10:00:00+05:30"),
+            flows: [],
+            updates: [
+                { at: at("2026-02-15T10:00:00+05:30"), amount: 150_000 },
+                { at: at("2026-03-20T10:00:00+05:30"), amount: -30_000, correction: true },
+            ],
+        };
+        const t = holdingTrend(h, IST, at("2026-04-20T12:00:00+05:30"));
+        assert.deepEqual(t.points.map((p) => [p.month, p.upd, p.value]), [
+            ["2026-01", true, 1_000_000], ["2026-02", true, 1_150_000], ["2026-03", false, 1_120_000], ["2026-04", false, 1_120_000],
+        ]);
+        assert.equal(t.lastUpdatedAt, "2026-02-15T04:30:00.000Z");
+        assert.equal(t.monthsSinceUpdate, 2);
+    });
+
     it("reads month boundaries in the user's zone", () => {
         // 31 Oct 19:00 UTC is already 1 Nov in India, still October in UTC.
         const h: HoldingRecords = {
