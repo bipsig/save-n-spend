@@ -103,7 +103,7 @@ const InvestmentsExportSheet = forwardRef<InvestmentsExportHandle, Props>(({ hol
   const build = async () => {
     const res = await exportInvestments(report!, { holdingId, period, sections: csv ? ["ledger"] : sections, format });
     const what = holding ? holding.name : csv ? "Investments ledger" : "Investments statement";
-    return { ...res, done: `${what} exported as ${format.toUpperCase()}`, empty: "There's nothing to export for that choice — try a wider period." };
+    return { ...res, done: `${what} ready to share as ${format.toUpperCase()}`, empty: "There's nothing to export for that choice — try a wider period." };
   };
 
   const chips: { key: string; label: string; period: Period }[] = [
