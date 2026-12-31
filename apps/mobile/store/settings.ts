@@ -41,6 +41,20 @@ const DEFAULTS: DeviceSettings = {
   homePeriod: "month",
 };
 
+/** The stored blob's shape (gaps row 178). Raise it, with a step in `migrateSettings`, if a key
+ *  is ever renamed or changes meaning; an added key needs neither, the defaults fill it. */
+export const SETTINGS_VERSION = 1;
+
+/** What is on disk: blobs from 2.9.1 and older have no `v` (version 0, the same keys as 1). */
+type StoredSettings = Partial<DeviceSettings> & { v?: number };
+
+/** A stored blob in the shape this app reads. No version has needed a step yet. */
+export const migrateSettings = (stored: StoredSettings | null): Partial<DeviceSettings> => {
+  if (!stored) return {};
+  const { v: _v, ...settings } = stored;
+  return settings;
+};
+
 /** How long a peek lasts — long enough to read a screenful, short enough that putting the
  *  phone down re-hides it without being asked. */
 export const PEEK_MS = 10_000;
@@ -71,8 +85,8 @@ export const useSettings = create<SettingsState>((set, get) => ({
   // Saved blob over the defaults, so adding a setting later doesn't invalidate what's
   // already stored.
   hydrate: async () => {
-    const stored = await readJson<Partial<DeviceSettings>>(STORAGE_KEY);
-    set({ ...DEFAULTS, ...stored, hydrated: true });
+    const stored = await readJson<StoredSettings>(STORAGE_KEY);
+    set({ ...DEFAULTS, ...migrateSettings(stored), hydrated: true });
   },
 
   // Optimistic: state moves first so a toggle flips under the finger. Every key of DEFAULTS
@@ -81,7 +95,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
     set(patch);
     const state = get();
     const blob = Object.fromEntries(Object.keys(DEFAULTS).map((key) => [key, state[key as keyof DeviceSettings]]));
-    void writeJson(STORAGE_KEY, blob);
+    void writeJson(STORAGE_KEY, { ...blob, v: SETTINGS_VERSION });
     // Switching privacy mode ON must not leave a peek running — it would mask nothing.
     if (patch.privacyMode !== undefined) get().hide();
   },
