@@ -79,17 +79,27 @@ const resetLimits = resetAllLimits;
  * Starts the app in this process on a free 127.0.0.1 port against a fresh database on the
  * in-memory replica set, with every index built. `stop()` drops the database.
  */
+const realNow = Date.now;
+
+/**
+ * Mongoose reads a connection as disconnected once its last heartbeat is two heartbeat periods
+ * old, and then buffers every call. It stamps the heartbeat with the global Date, which a test's
+ * frozen clock (readHelpers.setClock) has set months back, but compares with a Date it saved
+ * before any mock: a heartbeat landing while the clock is frozen in the past made every later
+ * call wait out the 10 s buffer and answer 500 (gaps rows 256, 277). Busy machines make that
+ * heartbeat likelier mid-test. Re-stamped here with the real clock, after Mongoose's own listener.
+ */
+export const keepHeartbeatOnRealClock = (conn: mongoose.Connection): void => {
+    conn.getClient().on("serverHeartbeatSucceeded", () => {
+        (conn as mongoose.Connection & { _lastHeartbeatAt: number | null })._lastHeartbeatAt = realNow();
+    });
+};
+
 export const startTestApi = async (): Promise<TestApi> => {
     const uri = await mongoUri();
     const dbName = `t-${process.pid}-${randomBytes(3).toString("hex")}`;
-    // A busy machine starves the one in-memory mongod: the driver misses a heartbeat, drops the
-    // primary for a few seconds, and Mongoose buffers every call meanwhile. Its default 10 s
-    // buffer then answered 500 mid-test (gaps rows 256, 277); a minute rides the gap out.
-    mongoose.set("bufferTimeoutMS", 60_000);
     await mongoose.connect(uri, { dbName, writeConcern: { w: "majority" } });
-    if (process.env.TEST_LOGS === "1") {
-        for (const e of ["disconnected", "reconnected"] as const) mongoose.connection.on(e, () => console.error(`[harness] mongoose ${e} at ${new Date().toISOString()}`));
-    }
+    keepHeartbeatOnRealClock(mongoose.connection);
     assert.equal(mongoose.connection.name, dbName);
     await Promise.all(mongoose.modelNames().map((n) => mongoose.model(n).init()));
 
