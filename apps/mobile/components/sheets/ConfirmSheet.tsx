@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import HoldButton from "@/components/ui/HoldButton";
 import Icon from "@/components/ui/Icon";
 import { haptics } from "@/lib/haptics";
+import { holdingLabelFor } from "@/lib/holdLabel";
 import { onlineGate, useOnlineGate } from "@/lib/onlineGate";
 import type { IconName } from "@/lib/icons";
 import { spacing } from "@/theme";
@@ -28,6 +29,10 @@ type Props = {
    * undone at all — see HoldButton.
    */
   hold?: boolean;
+  /** Shown while a hold is down. Defaults from `confirmLabel`'s verb ("Keep holding to restore…"). */
+  holdingLabel?: string;
+  /** The hold button's icon. Defaults to `icon`. */
+  confirmIcon?: IconName;
   /** The confirm writes and doesn't queue offline: dimmed, "Needs a connection", until online. */
   needsConnection?: boolean;
   /** Awaited; the sheet stays open on a rejection so the message can be read. */
@@ -38,7 +43,7 @@ type Props = {
 // destructive action in Settings routes through this rather than a bare Alert, so
 // they all state their consequence in the same voice and the same place.
 const ConfirmSheet = forwardRef<BottomSheetModal, Props>((
-  { icon, title, body, confirmLabel, cancelLabel = "Cancel", tone = "danger", hold = false, needsConnection = false, onConfirm },
+  { icon, title, body, confirmLabel, cancelLabel = "Cancel", tone = "danger", hold = false, holdingLabel, confirmIcon, needsConnection = false, onConfirm },
   ref
 ) => {
   const innerRef = useRef<BottomSheetModal>(null);
@@ -108,8 +113,8 @@ const ConfirmSheet = forwardRef<BottomSheetModal, Props>((
           <HoldButton
             label={gate.label}
             disabled={!gate.allowed}
-            holdingLabel="Keep holding to delete…"
-            icon="delete"
+            holdingLabel={holdingLabel ?? holdingLabelFor(confirmLabel)}
+            icon={confirmIcon ?? icon}
             loading={busy}
             onComplete={run}
             hint={gate.hint}
