@@ -848,14 +848,22 @@ export type HighlightRule =
   | 'workout_weeks'
   | 'repeat_meal'
   | 'month_logged'
-  | 'exercise_best';
+  | 'exercise_best'
+  | 'protein_run'
+  | 'fibre_run';
 
 /** How the phone fills a token: `days`, `weeks` and `times` never mask; the rest do. `lift`
  *  (grams), `reps` and `seconds` are a set's figures (SNW-120). */
 export type FigureKind = 'days' | 'weeks' | 'times' | 'count' | 'kcal' | 'weight' | 'glasses' | 'lift' | 'reps' | 'seconds';
 
 /** `key` is an exercise key, URI-encoded (an own key's `:` is `%3A`). */
-export type HighlightRoute = '/progress?view=days' | `/progress?view=days&month=${string}` | '/progress?view=weight' | `/progress?view=exercises&key=${string}`;
+export type HighlightRoute =
+  | '/progress?view=days'
+  | `/progress?view=days&month=${string}`
+  | '/progress?view=weight'
+  | `/progress?view=exercises&key=${string}`
+  | '/progress?view=nutrients&key=prot'
+  | '/progress?view=nutrients&key=fib';
 
 /**
  * A fact about the person's own entries. `title` and `body` carry `{token}`s, each filled on the

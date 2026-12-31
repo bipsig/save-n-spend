@@ -1,14 +1,14 @@
 // The highlight rules (SNW-68, small-features design 3.2). Each is a pure function from the
 // snapshot to one highlight or null, total over missing data, with no clock inside. A title is a
 // template: every figure travels in `figures` and is filled on the phone, so privacy mode masks
-// it; no template holds a digit. Facts about the person's own entries only: no rule looks at a
-// day over the target, and none advises.
+// it; no template holds a digit. Facts about the person's own entries only: no rule names a day
+// that missed the person's own target, and none advises.
 import { createHash } from "crypto";
-import type { ExerciseMeasure, FigureKind, Highlight, HighlightRule, HighlightsReply, MilestoneQuarter, WeightMilestones } from "@snack-n-sweat/types";
+import type { ExerciseMeasure, FigureKind, Highlight, HighlightRule, HighlightsReply, MilestoneQuarter, TargetKind, WeightMilestones } from "@snack-n-sweat/types";
 import { addDays, daysBetween } from "../utils/timezone";
 import {
-    bucketOf, daysLoggedIn, goalWeeks, loggingRuns, monthCounts, previousMonth, repeatedMeals, targetRun, waterRun,
-    type CountDay, type ExerciseBest, type MealDay, type RecentMeal, type WaterDay,
+    bucketOf, daysLoggedIn, goalWeeks, loggingRuns, monthCounts, nutrientRun, previousMonth, repeatedMeals, targetRun, waterRun,
+    type CountDay, type ExerciseBest, type MealDay, type NutrientDayAmount, type RecentMeal, type WaterDay,
 } from "./highlightSnapshotMath";
 
 export interface HighlightSnapshot {
@@ -27,6 +27,8 @@ export interface HighlightSnapshot {
     usual: { count: number; signatures: string[] };
     /** Records set in the last 7 days, newest first (`exerciseBests`). */
     exerciseBests: ExerciseBest[];
+    /** Protein and fibre, only when a target is set: today's number and kind, and the last 60 days with a meal. */
+    nutrients: { key: "prot" | "fib"; target: number; kind: TargetKind; days: NutrientDayAmount[] }[];
 }
 
 /** Every sentence a highlight can carry. `{name}` and `{month}` are words, put in by the server. */
@@ -42,6 +44,22 @@ export const COPY = {
     targetNote: "Counted against your current daily target.",
     waterRun: "Water goal reached {days} days in a row",
     workoutWeeks: "Workout goal met {weeks} weeks in a row",
+    proteinRun: {
+        reach: "Protein target reached {days} days in a row",
+        limit: "Within your protein limit {days} days in a row",
+    } as Record<TargetKind, string>,
+    proteinNote: {
+        reach: "Counted against your current protein target.",
+        limit: "Counted against your current protein limit.",
+    } as Record<TargetKind, string>,
+    fibreRun: {
+        reach: "Fibre target reached {days} days in a row",
+        limit: "Within your fibre limit {days} days in a row",
+    } as Record<TargetKind, string>,
+    fibreNote: {
+        reach: "Counted against your current fibre target.",
+        limit: "Counted against your current fibre limit.",
+    } as Record<TargetKind, string>,
     repeatMeal: "{name}, {times} times in two weeks",
     repeatNote: "Save it as a usual meal to add it in one tap.",
     repeatAction: "Save as a usual meal",
@@ -64,6 +82,8 @@ export const RANK: Record<HighlightRule, number> = {
     target_run: 60,
     water_run: 60,
     workout_weeks: 60,
+    protein_run: 60,
+    fibre_run: 60,
     repeat_meal: 40,
     month_logged: 20,
 };
@@ -173,10 +193,31 @@ const exerciseBest = (s: HighlightSnapshot): Fired | null => {
     });
 };
 
-// No protein or fibre run in v1 (SNW-113): "within" is at or under the target, which praises
-// the opposite for an amount to reach. They come back once a target says at least or at most.
+const NUTRIENT_RULE = {
+    prot: { ruleId: "protein_run", title: COPY.proteinRun, body: COPY.proteinNote },
+    fib: { ruleId: "fibre_run", title: COPY.fibreRun, body: COPY.fibreNote },
+} as const;
+
+/**
+ * SNW-113 3.2: days in a row meeting the person's own protein or fibre target, worded for its
+ * kind, which is in the key so a dismissal never hides the other kind's note after a flip. Both
+ * are sent, ordered as every rule is (rank, bigger bucket, then protein before fibre by key); the
+ * phone keeps at most one on Today (Sagnik's ruling on review S3).
+ */
+const nutrientRunOf = (key: "prot" | "fib") => (s: HighlightSnapshot): Fired | null => {
+    const n = s.nutrients.find((x) => x.key === key);
+    const run = n ? nutrientRun(n.days, s.today, n.target, n.kind) : null;
+    const bucket = run ? bucketOf(run.length, RUN_BUCKETS) : null;
+    if (!n || !run || bucket === null) return null;
+    const r = NUTRIENT_RULE[key];
+    return make(r.ruleId, `${r.ruleId}:${n.kind}:${run.start}:${bucket}`, bucket, r.title[n.kind], { days: figure("days", run.length) }, {
+        body: r.body[n.kind],
+        route: `/progress?view=nutrients&key=${key}`,
+    });
+};
+
 const RULES: ((s: HighlightSnapshot) => Fired | null)[] = [
-    weightMilestone, workoutsMonthBest, loggingBest, exerciseBest, dayTargetRun, waterGoalRun, workoutWeeks, repeatMeal, monthLogged,
+    weightMilestone, workoutsMonthBest, loggingBest, exerciseBest, dayTargetRun, waterGoalRun, workoutWeeks, nutrientRunOf("prot"), nutrientRunOf("fib"), repeatMeal, monthLogged,
 ];
 
 /** The account's first 7 days, or fewer than 5 days with a meal (design 3.6). */

@@ -1,18 +1,20 @@
 // The arithmetic behind the highlights (SNW-68, small-features design 3.5): rows read once per
 // request turned into facts (runs, months, weeks). Pure, on day keys already cut in the user's
 // zone when each entry was saved; no clock inside, `today` is handed in.
-import type { ExerciseMeasure, ExerciseSet } from "@snack-n-sweat/types";
+import type { ExerciseMeasure, ExerciseSet, TargetKind } from "@snack-n-sweat/types";
 import { addDays, dayKeyInZone, daysBetween, isoWeekday } from "../utils/timezone";
-import { withinTarget } from "./dayFacts";
+import { metNutrientTarget, withinTarget } from "./dayFacts";
 import { bestOf } from "./exerciseMath";
 
 export type MealDay = { day: string; meals: number; kcal: number };
+/** One day with a meal: a nutrient's known sum (undefined when no meal has it), and whether a meal lacks it. */
+export type NutrientDayAmount = { day: string; meals: number; amount: number | undefined; missing: boolean };
 export type CountDay = { day: string; count: number };
 export type WaterDay = { day: string; glasses: number };
 export type Run = { start: string; end: string; length: number };
 
 /** How far back each read goes (design 3.5). */
-export const WINDOW = { mealDays: 400, repeatDays: 14, waterDays: 60, workoutMonths: 13, exerciseDays: 7 } as const;
+export const WINDOW = { mealDays: 400, repeatDays: 14, waterDays: 60, nutrientDays: 60, workoutMonths: 13, exerciseDays: 7 } as const;
 
 /** The days the snapshot reads, cut in the account's zone at `now`. */
 export const windowsAt = (now: Date, zone: string) => {
@@ -24,6 +26,7 @@ export const windowsAt = (now: Date, zone: string) => {
         mealsFrom: addDays(today, 1 - WINDOW.mealDays),
         repeatFrom: addDays(today, 1 - WINDOW.repeatDays),
         waterFrom: addDays(today, 1 - WINDOW.waterDays),
+        nutrientsFrom: addDays(today, 1 - WINDOW.nutrientDays),
         workoutsFrom: back,
         exercisesFrom: addDays(today, 1 - WINDOW.exerciseDays),
     };
@@ -67,6 +70,14 @@ export const loggingRuns = (mealDays: MealDay[], today: string): { current: Run 
  *  no meal, or over the target, ends it. */
 export const targetRun = (mealDays: MealDay[], today: string, kcalTarget: number | null): Run | null =>
     runEnding(new Set(mealDays.filter((d) => withinTarget({ day: d.day, today, meals: d.meals, eatenKcal: d.kcal, kcalTarget }) === true).map((d) => d.day)), addDays(today, -1));
+
+/** Days in a row meeting a nutrient's target by `metNutrientTarget`. A Reach run ends today once
+ *  today is reached, else yesterday, as the water run; a Limit run ends yesterday, as the target
+ *  run. A day with no meal, or not known, ends it. */
+export const nutrientRun = (days: NutrientDayAmount[], today: string, target: number | null, kind: TargetKind): Run | null => {
+    const met = new Set(days.filter((d) => metNutrientTarget({ ...d, today, target, kind }) === true).map((d) => d.day));
+    return runEnding(met, kind === "reach" && met.has(today) ? today : addDays(today, -1));
+};
 
 /** Days in a row with the water goal reached, ending today, or yesterday while today's isn't. */
 export const waterRun = (waterDays: WaterDay[], today: string, goal: number | null): Run | null => {

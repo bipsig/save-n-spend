@@ -101,3 +101,67 @@ describe("GET /highlights", () => {
         assert.deepEqual([r.status, r.json.code], [403, "consent_update_required"]);
     });
 });
+
+describe("GET /highlights: protein and fibre runs (SNW-113)", () => {
+    const put = (u: TestUser, body: unknown) => u.send("PUT", "/nutrient-targets", body);
+    /** An own figure with 20 g protein and 8 g fibre a plate, so a meal's nutrients are fully known. */
+    const ownDal = async (u: TestUser) => {
+        const r = await u.send("PUT", "/my-foods/dal", { label: "Dal", unit: "plate", kcalPerUnit: 300, nutrientsPerUnit: { prot: 20_000, fib: 8_000 } });
+        assert.equal(r.status, 200, r.text);
+    };
+    const dal = (qty: number) => ({ name: "dal", foodId: "mine:dal", source: "mine", qty, unit: "plate", grams: 250 * qty, kcal: 300 * qty });
+    const eat = async (u: TestUser, day: string, items: unknown[]) => {
+        resetUserLimits(u.id);
+        const r = await u.send("POST", "/meals", { clientId: cid(), eatenAt: noonOf(day), slot: "lunch", parser: "picker", items });
+        assert.equal(r.status, 201, r.text);
+    };
+    const madeAgo = (u: TestUser, days: number) => madeDaysAgo(u.id, days);
+    const nutrientRuns = async (u: TestUser) => {
+        resetUserLimits(u.id);
+        const r = await u.send("GET", "/highlights");
+        assert.equal(r.status, 200, r.text);
+        return { warmingUp: r.json.data.warmingUp, runs: r.json.data.highlights.filter((h: { ruleId: string }) => h.ruleId === "protein_run" || h.ruleId === "fibre_run") };
+    };
+
+    it("counts the account's own days against its own targets and kinds, today included for Reach", async () => {
+        const today = dayKeyInZone(new Date(), "Asia/Kolkata");
+        const u = await api.user("kinds-hl");
+        const other = await api.user("kinds-hl-other");
+        await madeAgo(u, 30);
+        await madeAgo(other, 30);
+        await ownDal(u);
+        await ownDal(other);
+        // Five finished days and today with 3 plates (60 g protein, 24 g fibre).
+        for (let i = 5; i >= 0; i--) await eat(u, addDays(today, -i), [dal(3)]);
+        // The other account eats 1 plate on the same days and sets the same targets.
+        for (let i = 5; i >= 0; i--) await eat(other, addDays(today, -i), [dal(1)]);
+        await put(u, { targets: { prot: 60_000, fib: 30_000 }, kinds: { fib: "limit" } });
+        await put(other, { prot: 60_000, fib: 30_000 });
+
+        const mine = await nutrientRuns(u);
+        assert.equal(mine.warmingUp, false);
+        assert.deepEqual(mine.runs.map((h: { key: string }) => h.key), [`protein_run:reach:${addDays(today, -5)}:5`, `fibre_run:limit:${addDays(today, -5)}:5`], "both sent; protein first on a tie");
+        assert.deepEqual(mine.runs.map((h: { figures: { days: { value: number } } }) => h.figures.days.value), [6, 5], "Reach counts today; a Limit ends yesterday");
+        assert.equal(mine.runs[0].title, "Protein target reached {days} days in a row");
+        assert.equal(mine.runs[0].route, "/progress?view=nutrients&key=prot");
+        assert.equal(mine.runs[1].title, "Within your fibre limit {days} days in a row");
+
+        const theirs = await nutrientRuns(other);
+        assert.deepEqual(theirs.runs, [], "their 20 g and 8 g a day never reach their own Reach targets, whatever this account ate");
+
+        await put(u, { fib: 30_000 });
+        assert.deepEqual((await nutrientRuns(u)).runs.map((h: { key: string }) => h.key), [`fibre_run:limit:${addDays(today, -5)}:5`], "protein's target removed takes its run away; the plain map keeps fibre's Limit");
+        await put(u, { targets: { fib: 30_000 }, kinds: { fib: "reach" } });
+        assert.deepEqual((await nutrientRuns(u)).runs, [], "fibre flipped to Reach: 24 g never reaches 30 g");
+    });
+
+    it("warms up: a 3-day-old account gets no nutrient run", async () => {
+        const today = dayKeyInZone(new Date(), "Asia/Kolkata");
+        const u = await api.user("kinds-hl-new");
+        await madeAgo(u, 3);
+        await ownDal(u);
+        for (let i = 3; i >= 0; i--) await eat(u, addDays(today, -i), [dal(3)]);
+        await put(u, { prot: 60_000 });
+        assert.deepEqual(await nutrientRuns(u), { warmingUp: true, runs: [] });
+    });
+});

@@ -15,6 +15,11 @@ import { highlightsFrom, type HighlightSnapshot } from "./highlightRules";
 import { exerciseBests, windowsAt } from "./highlightSnapshotMath";
 import { historySince } from "./monthService";
 import { milestonesFrom } from "./weightMilestones";
+import { nutrientDays } from "./nutrientDayService";
+import { targetsDto } from "../utils/dto";
+
+/** The nutrients a run can be about (SNW-113 Q9). */
+const RUN_NUTRIENTS = ["prot", "fib"] as const;
 
 // GET /highlights (SNW-68): one snapshot per request from indexed reads on `{userId, day}`, then
 // the pure rules. Nothing is stored.
@@ -35,9 +40,11 @@ const milestonesOf = async (userId: Types.ObjectId, targetG: number | null, stor
 
 export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: Date = new Date()): Promise<HighlightSnapshot> => {
     const w = windowsAt(now, zone);
-    const user = await UserModel.findById(userId).select("goals targetStart createdAt").lean();
+    const user = await UserModel.findById(userId).select("goals targetStart createdAt nutrientTargets nutrientTargetKinds").lean();
     if (!user) throw AppError.notFound(notFound("account"));
-    const [since, mealDays, recent, workoutDays, waterDays, milestones, usual, exercises] = await Promise.all([
+    const { nutrientTargets: targets, nutrientTargetKinds: kinds } = targetsDto(user);
+    const runKeys = RUN_NUTRIENTS.filter((k) => targets[k] !== undefined);
+    const [since, mealDays, recent, workoutDays, waterDays, milestones, usual, exercises, nutrients] = await Promise.all([
         historySince(userId, user.createdAt, zone),
         MealModel.aggregate<{ _id: string; meals: number; kcal: number }>([
             { $match: { userId, day: { $gte: w.mealsFrom, $lte: w.today } } },
@@ -53,6 +60,7 @@ export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: D
         milestonesOf(userId, user.goals?.targetWeightG ?? null, user.targetStart ?? null),
         UsualMealModel.find({ userId }, { "items.name": 1, "items.qty": 1, "items.unit": 1 }).lean(),
         recentExerciseSessions(userId, w.exercisesFrom, w.today),
+        runKeys.length ? nutrientDays(userId, w.nutrientsFrom, w.today) : null,
     ]);
     return {
         today: w.today,
@@ -65,6 +73,12 @@ export const buildSnapshot = async (userId: Types.ObjectId, zone: string, now: D
         recentMeals: recent.map((m) => ({ id: String(m._id), signature: mealSignature(m.items), line: itemsLine(m.items), eatenAt: m.eatenAt.getTime() })),
         usual: { count: usual.length, signatures: usual.map((u) => mealSignature(u.items)) },
         exerciseBests: exerciseBests(exercises, w.exercisesFrom, w.today),
+        nutrients: runKeys.map((key) => ({
+            key,
+            target: targets[key]!,
+            kind: kinds[key]!,
+            days: (nutrients?.days ?? []).map((d) => ({ day: d.day, meals: d.meals, amount: d.n[key], missing: !!d.miss[key] })),
+        })),
     };
 };
 

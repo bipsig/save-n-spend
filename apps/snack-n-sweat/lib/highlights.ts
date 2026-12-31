@@ -91,6 +91,8 @@ const ICONS: Record<HighlightRule, { icon: IconName; tint: ChipTint }> = {
   target_run: { icon: 'burned', tint: 'amber' },
   water_run: { icon: 'water', tint: 'blue' },
   workout_weeks: { icon: 'workout', tint: 'green' },
+  protein_run: { icon: 'meal', tint: 'green' },
+  fibre_run: { icon: 'meal', tint: 'lime' },
   repeat_meal: { icon: 'meal', tint: 'orange' },
   month_logged: { icon: 'review', tint: 'violet' },
   exercise_best: { icon: 'workout', tint: 'blue' },

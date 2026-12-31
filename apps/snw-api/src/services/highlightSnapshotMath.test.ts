@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-    bucketOf, daysLoggedIn, goalWeeks, loggingRuns, monthCounts, previousMonth, repeatedMeals, runsOf, targetRun, waterRun, windowsAt, type MealDay,
+    bucketOf, daysLoggedIn, goalWeeks, loggingRuns, monthCounts, nutrientRun, previousMonth, repeatedMeals, runsOf, targetRun, waterRun, windowsAt, WINDOW,
+    type MealDay, type NutrientDayAmount,
 } from "./highlightSnapshotMath";
 import { addDays } from "../utils/timezone";
 
@@ -43,6 +44,35 @@ describe("highlight snapshot math", () => {
         assert.equal(waterRun(water, today, 8)?.length, 3);
         assert.equal(waterRun([...water.slice(0, 3), { day: today, glasses: 8 }], today, 8)?.length, 4);
         assert.equal(waterRun(water, today, null), null);
+    });
+
+    it("a Reach nutrient run ends today once reached, else yesterday; a Limit run ends yesterday (SNW-113)", () => {
+        const today = "2026-12-30";
+        /** `n` days ending `end`, each one meal with `amount` g of protein, fully known. */
+        const prot = (end: string, n: number, grams: number): NutrientDayAmount[] =>
+            Array.from({ length: n }, (_, i) => ({ day: addDays(end, i + 1 - n), meals: 1, amount: grams * 1000, missing: false }));
+        const todayAt = (grams: number, missing = false): NutrientDayAmount => ({ day: today, meals: 2, amount: grams * 1000, missing });
+
+        assert.deepEqual(nutrientRun([...prot("2026-12-29", 4, 70), todayAt(65)], today, 60_000, "reach"), { start: "2026-12-26", end: today, length: 5 }, "today reached counts");
+        assert.deepEqual(nutrientRun([...prot("2026-12-29", 4, 70), todayAt(20)], today, 60_000, "reach"), { start: "2026-12-26", end: "2026-12-29", length: 4 }, "today not yet reached: the run ends yesterday");
+        assert.equal(nutrientRun([...prot("2026-12-29", 4, 70), todayAt(70, true)], today, 60_000, "reach")?.length, 5, "partly known today, already over it");
+        assert.equal(nutrientRun(prot("2026-12-28", 4, 70), today, 60_000, "reach"), null, "no meal yesterday ends it");
+
+        assert.deepEqual(nutrientRun([...prot("2026-12-29", 4, 50), todayAt(10)], today, 60_000, "limit"), { start: "2026-12-26", end: "2026-12-29", length: 4 }, "today never counts for a Limit");
+        assert.equal(nutrientRun(prot("2026-12-29", 4, 70), today, 60_000, "limit"), null, "over a Limit isn't met");
+        assert.equal(nutrientRun(prot("2026-12-29", 4, 50), today, 60_000, "reach"), null, "under a Reach isn't met");
+
+        const unknown = prot("2026-12-29", 6, 70).map((d) => (d.day === "2026-12-27" ? { ...d, amount: 30_000, missing: true } : d));
+        assert.equal(nutrientRun(unknown, today, 60_000, "reach")?.length, 2, "a day not known breaks a run");
+        const limitUnknown = prot("2026-12-29", 6, 50).map((d) => (d.day === "2026-12-27" ? { ...d, missing: true } : d));
+        assert.equal(nutrientRun(limitUnknown, today, 60_000, "limit")?.length, 2);
+        assert.equal(nutrientRun(prot("2026-12-29", 6, 70), today, null, "reach"), null, "no target, no run");
+    });
+
+    it("reads 60 days of nutrients, cut in the account's zone", () => {
+        const w = windowsAt(new Date("2026-12-31T19:00:00Z"), "Asia/Kolkata");
+        assert.equal(WINDOW.nutrientDays, 60);
+        assert.equal(w.nutrientsFrom, "2026-11-03", "60 days ending 1 Jan, today included");
     });
 
     it("weeks are ISO weeks, ending last week", () => {
