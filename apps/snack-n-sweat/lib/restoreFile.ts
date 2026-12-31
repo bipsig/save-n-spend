@@ -79,3 +79,12 @@ export const resultRows = (reply: RestoreReply): { label: string; added: string;
   const extra = [reply.added.goals && 'Goals', reply.added.nutrientTargets && 'Nutrient targets'].filter((l): l is string => !!l)
   return [...rows, ...extra.map((label) => ({ label, added: 'Added', here: null }))]
 }
+
+/** The result sheet's line for own exercises skipped over a name already in use (SNW-127), or null. */
+export const clashLine = (reply: RestoreReply): string | null => {
+  const n = reply.nameClashes ?? 0
+  if (n <= 0) return null
+  return n === 1
+    ? 'Skipped 1 of your own exercises: you already have one with that name. Its workouts keep the name they were saved with.'
+    : `Skipped ${n.toLocaleString('en-IN')} of your own exercises: you already have ones with those names. Their workouts keep the names they were saved with.`
+}
