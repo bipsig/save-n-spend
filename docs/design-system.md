@@ -555,7 +555,10 @@ own. The title is `md` black and reads as a header to VoiceOver; the subtitle is
 
 Leave out `icon` and `lead` for a title with no chip. String titles and subtitles hold at 2x the
 text size; from the first accessibility size (`stacksAction`) a `row` header puts its chip above
-the text, so a long word never breaks inside itself.
+the text, so a long word never breaks inside itself. A title passed as a node holds there itself,
+with `SHEET_TITLE_MAX_SCALE` (Budget limit's `CategoryName` takes `lines={2}` and that cap). A
+sheet with more than a title and two buttons is `scrollable`, so at the largest text every field
+and button can still be reached.
 
 `ConfirmSheet` is built on it, and its `children` sit between the consequence and the buttons, for
 a confirm that asks one more thing (`DeleteInvestmentSheet`'s "the money you moved").
