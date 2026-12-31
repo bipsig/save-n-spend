@@ -77,6 +77,21 @@ test("compat: sign-up answers the user and a 7-day token, as before", async () =
     assert.equal(c.sid, undefined);
 });
 
+test("sign-up with a time zone the server doesn't know falls back to the default zone (gaps row 224)", async () => {
+    const zoneOf = async (email: string) => (await api.ro.col("users").find<{ prefs: { timeZone: string } }>({ email }))[0].prefs.timeZone;
+    const email = `auth-zone-${randomBytes(3).toString("hex")}@example.test`;
+    const r = await call("POST", "/auth/register", { name: "Zone Runner", email, password: PASSWORD, timeZone: "Mars/Olympus_Mons" });
+    api.resetLimits();
+    assert.equal(r.status, 201, r.text);
+    assert.equal(await zoneOf(email), "Asia/Kolkata");
+    const known = `auth-zone-${randomBytes(3).toString("hex")}@example.test`;
+    assert.equal((await call("POST", "/auth/register", { name: "Zone Runner", email: known, password: PASSWORD, timeZone: "Europe/London" })).status, 201);
+    api.resetLimits();
+    assert.equal(await zoneOf(known), "Europe/London");
+    failed(await call("POST", "/auth/register", { name: "Zone Runner", email: `x${known}`, password: PASSWORD, timeZone: 5 }), 400, "invalid_input", { path: "timeZone" });
+    api.resetLimits();
+});
+
 test("sign-in with session: both tokens, a 1-hour access token naming its session, the refresh token stored only as a hash", async () => {
     const pair = await signIn(u);
     const r = await call("POST", "/auth/login", { email: u.email, password: PASSWORD, session: true });
