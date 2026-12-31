@@ -33,47 +33,14 @@ export const accessFor = (user: Signer, sid: string, loginTime: Date): Pick<Auth
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
 });
 
-/**
- * A new session for a phone that just signed in. Past MAX_SESSIONS the oldest go. `movedFrom`
- * (POST /auth/session) is unique per user, so a second session for one 7-day token throws a
- * duplicate key before anything is evicted.
- */
-export const startSession = async (user: Signer, { session, movedFrom }: { session?: ClientSession; movedFrom?: string } = {}): Promise<AuthTokens> => {
+/** A new session for a phone that just signed in or up. Past MAX_SESSIONS the oldest go. */
+export const startSession = async (user: Signer, { session }: { session?: ClientSession } = {}): Promise<AuthTokens> => {
     const now = new Date();
     const { token, hash } = newRefreshToken();
-    const [created] = await Session.create([{ userId: user._id, tokenHash: hash, movedFrom: movedFrom ?? null, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) }], { session });
+    const [created] = await Session.create([{ userId: user._id, tokenHash: hash, createdAt: now, lastUsedAt: now, expiresAt: expiry(now) }], { session });
     const extra = await Session.find({ userId: user._id }, { _id: 1 }, { session }).sort({ createdAt: -1, _id: -1 }).skip(MAX_SESSIONS).lean();
     if (extra.length) await Session.deleteMany({ _id: { $in: extra.map((s) => s._id) } }, { session });
     return tokensFor(user, created._id, token, now);
-};
-
-/**
- * A repeated POST /auth/session whose earlier reply never reached the phone: gives the session
- * that move made a new token, in one write, if it was never refreshed. Null when there is none
- * or it was refreshed (the phone got that reply). The replaced token goes to `restartedHashes`:
- * the phone that lost the reply never sends it, so a refresh with it means a second holder of
- * the 7-day token (a copy, or the owner a copy displaced), and rotateSession ends the session.
- * Once RETIRED_TOKENS_KEPT tokens are kept, a repeat misses and gets the caller's 409, so a copy
- * can't push the owner's token out of the list. No phone loses that many replies in a row.
- */
-export const restartMove = async (user: Signer, movedFrom: string): Promise<AuthTokens | null> => {
-    const now = new Date();
-    const { token, hash } = newRefreshToken();
-    const restarted = await Session.findOneAndUpdate(
-        {
-            userId: user._id, movedFrom, rotatedAt: null, retiredHashes: { $size: 0 },
-            [`restartedHashes.${RETIRED_TOKENS_KEPT - 1}`]: { $exists: false },
-        },
-        // One stage, so "$tokenHash" reads the token being replaced, not the new one.
-        [{
-            $set: {
-                tokenHash: hash, lastUsedAt: now, expiresAt: expiry(now),
-                restartedHashes: { $concatArrays: [{ $ifNull: ["$restartedHashes", []] }, ["$tokenHash"]] },
-            },
-        }],
-        { new: true, projection: { _id: 1 } },
-    ).lean();
-    return restarted && tokensFor(user, restarted._id, token, now);
 };
 
 /**
@@ -93,15 +60,15 @@ export type RotateResult = { ok: true; tokens: AuthTokens } | { ok: false; repla
  * Swaps a refresh token for a new pair (design 5.3): the current token rotates in one write; the
  * token just replaced is still taken once within a couple of minutes, for a phone whose reply
  * was lost; any older token of the session, that one a second time, or one a restarted move
- * replaced is a replay, which ends the session and every access token issued so far. Two
- * refreshes racing with the current token both get 200 (the second through the grace use) and
- * exactly one of the two pairs stays current; the other pair's refresh token is then a replay if
- * it is ever sent. A third racing refresh is a replay. The app sends one refresh at a time, so
+ * replaced (sessions moved from a 7-day token before gaps row 255) is a replay, which ends
+ * the session and every access token issued so far. Two refreshes racing with the current
+ * token both get 200 (the second through the grace use) and exactly one of the two pairs stays
+ * current; the other pair's refresh token is then a replay if it is ever sent. A third racing refresh is a replay. The app sends one refresh at a time, so
  * this only matters to a copy.
  *
  * shortcut: only the last RETIRED_TOKENS_KEPT retired tokens per session are remembered; an older
  * one is "unknown" (401 without ending the session). Keep every hash if hourly refreshes make
- * that matter. Restarted tokens are never dropped: restartMove stops at RETIRED_TOKENS_KEPT.
+ * that matter. Restarted tokens are never dropped.
  */
 export const rotateSession = async (refreshToken: string): Promise<RotateResult> => {
     const now = new Date();

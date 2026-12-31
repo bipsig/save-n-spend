@@ -15,6 +15,16 @@ const oidOf = (userId: UserId) => new mongoose.Types.ObjectId(String(userId));
 /** A window; either end left open when null. */
 export type Window = { start: Date | null; end: Date | null };
 
+/**
+ * Where a "so far" figure stops: `end`, or the end of today in `zone` while the window is still
+ * running. An entry dated later than today counts from its own day on, as the charts have it
+ * (SNS-63 ruling), so a total and the chart under it agree.
+ */
+export const soFar = (end: Date, zone: string, now = new Date()): Date => {
+    const tomorrow = addDaysInZone(startOfDayInZone(now, zone), zone, 1);
+    return end < tomorrow ? end : tomorrow;
+};
+
 /** Income and spending in a window. `tripExpense` is the trip part of `expense` (under the
  *  2.8.6 rule, each closed trip on its close day); `count` is the rows behind both. */
 export type Flow = { income: number; expense: number; tripExpense: number; count: number };

@@ -105,21 +105,37 @@ test("Idempotency-Key: a double tap makes one report", async () => {
 });
 
 test("daily limit: 5 sent reports per user, then 429 with Retry-After; refused ones don't count, and it is per user", async () => {
-    api.resetLimits();
-    failed(await me.send("POST", "/feedback", bug("No")), 400, "invalid_input");
+    const u = await api.user("feedback-daily");
+    failed(await u.send("POST", "/feedback", bug("No")), 400, "invalid_input");
     for (let i = 0; i < 5; i += 1) {
-        const r = await me.send("POST", "/feedback", { kind: "idea", title: `Idea number ${i}` });
+        const r = await u.send("POST", "/feedback", { kind: "idea", title: `Idea number ${i}` });
         assert.equal(r.status, 201, `report ${i + 1}: ${r.text}`);
     }
-    const over = await me.send("POST", "/feedback", { kind: "idea", title: "One too many" });
+    const over = await u.send("POST", "/feedback", { kind: "idea", title: "One too many" });
     failed(over, 429, "rate_limited", { message: MESSAGES.rateLimitedFeedback });
-    assert.ok(Number(over.headers.get("retry-after")) > 60 * 60, over.headers.get("retry-after") ?? "no Retry-After");
+    assert.ok(Number(over.headers.get("retry-after")) > 23 * 60 * 60, over.headers.get("retry-after") ?? "no Retry-After");
     assert.equal((await other.send("POST", "/feedback", { kind: "idea", title: "Someone else" })).status, 201);
-    assert.equal((await me.send("GET", "/feedback")).status, 200, "reading isn't limited");
+    assert.equal((await u.send("GET", "/feedback")).status, 200, "reading isn't limited");
+});
+
+test("daily limit: counted from stored reports, so a restart forgets nothing; a report a day old no longer counts", async () => {
+    const u = await api.user("feedback-stored");
+    const now = Date.now();
+    const HOUR = 60 * 60 * 1000;
+    // As if sent before a deploy: the 5th newest is 23 hours old, and one more is past the day.
+    await api.db().collection("feedbacks").insertMany([1, 2, 3, 4, 23, 25].map((h, i) => ({
+        userId: new ObjectId(u.id), ref: `DAY${String.fromCharCode(65 + i)}Q7`, kind: "idea", title: `Earlier ${h}`, body: "", status: "fixed",
+        createdAt: new Date(now - h * HOUR), updatedAt: new Date(now),
+    })));
+    const over = await u.send("POST", "/feedback", { kind: "idea", title: "After the deploy" });
+    failed(over, 429, "rate_limited", { message: MESSAGES.rateLimitedFeedback });
+    const wait = Number(over.headers.get("retry-after"));
+    assert.ok(wait > 0.9 * HOUR / 1000 && wait <= HOUR / 1000, String(wait));
+    await api.db().collection("feedbacks").updateOne({ userId: new ObjectId(u.id), title: "Earlier 23" }, { $set: { createdAt: new Date(now - 24 * HOUR - 1000) } });
+    assert.equal((await u.send("POST", "/feedback", { kind: "idea", title: "After the deploy" })).status, 201);
 });
 
 test("daily limit: replays of a stored report don't use the allowance, and still get their 201 after the 5th send", async () => {
-    api.resetLimits();
     const u = await api.user("feedback-replays");
     const key = randomUUID();
     const first = await u.send("POST", "/feedback", { kind: "idea", title: "Sent once" }, keyed(key));
@@ -157,11 +173,12 @@ test("one line: device details and the sender's name can't carry line breaks (a 
 
 test("open cap: 50 waiting reports refuse the 51st with 409; closing one frees a place", async () => {
     const u = await api.user("feedback-cap");
-    // 50 at once can't go through the API (the daily limit is 5), so they are written directly.
+    // 50 at once can't go through the API (the daily limit is 5), so they are written directly,
+    // older than a day so the daily limit doesn't answer first.
     const now = Date.now();
     await api.db().collection("feedbacks").insertMany(Array.from({ length: 50 }, (_, i) => ({
         userId: new ObjectId(u.id), ref: `CAP${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}2`, kind: "idea",
-        title: `Waiting ${i}`, body: "", status: i % 2 ? "looking" : "received", createdAt: new Date(now - i * 1000), updatedAt: new Date(now),
+        title: `Waiting ${i}`, body: "", status: i % 2 ? "looking" : "received", createdAt: new Date(now - 2 * 86_400_000 - i * 1000), updatedAt: new Date(now),
     })));
     failed(await u.send("POST", "/feedback", { kind: "idea", title: "Fifty one" }), 409, "conflict", { message: MESSAGES.feedbackOpenCap });
     await api.db().collection("feedbacks").updateOne({ userId: new ObjectId(u.id), title: "Waiting 0" }, { $set: { status: "fixed", fixedIn: "2.9.1" } });
@@ -210,12 +227,43 @@ test("block list: a listed user's report is 403 with the neutral sentence and no
 });
 
 test("block list: unset or empty lists nobody", async () => {
+    const u = await api.user("feedback-unblocked");
     delete process.env[BLOCKED];
-    assert.equal((await me.send("POST", "/feedback", { kind: "idea", title: "Env unset" })).status, 201);
+    assert.equal((await u.send("POST", "/feedback", { kind: "idea", title: "Env unset" })).status, 201);
     process.env[BLOCKED] = "";
-    assert.equal((await me.send("POST", "/feedback", { kind: "idea", title: "Env empty" })).status, 201);
+    assert.equal((await u.send("POST", "/feedback", { kind: "idea", title: "Env empty" })).status, 201);
     process.env[BLOCKED] = " , ";
-    assert.equal((await me.send("POST", "/feedback", { kind: "idea", title: "Env commas" })).status, 201);
+    assert.equal((await u.send("POST", "/feedback", { kind: "idea", title: "Env commas" })).status, 201);
+});
+
+test("triage notice: a burst of reports is one unread notice with a count; once read, or later, the next one starts a new notice", async () => {
+    const triager = await api.user("feedback-triager");
+    const notices = () => api.ro.col("notifications").find<{ _id: ObjectId; title: string; body: string; link?: { screen: string; id?: string }; createdAt: Date }>({ userId: new ObjectId(triager.id), type: "feedbackUpdate" });
+    const senders = await Promise.all(["feedback-burst-1", "feedback-burst-2", "feedback-burst-3"].map((t) => api.user(t)));
+    process.env.TRIAGE_USER_IDS = triager.id;
+    try {
+        const first = (await senders[0].send("POST", "/feedback", bug("Burst one"))).json.data;
+        let rows = await notices();
+        assert.deepEqual(rows.map((n) => [n.title, n.body, n.link]), [["New bug report", "Open Triage to read it", { screen: "triage", id: first._id }]]);
+        for (const s of senders.slice(1)) assert.equal((await s.send("POST", "/feedback", { kind: "idea", title: "Burst idea" })).status, 201);
+        rows = await notices();
+        assert.deepEqual(rows.map((n) => [n.title, n.body, n.link]), [["3 new reports", "Open Triage to read them", { screen: "triage" }]]);
+
+        await api.db().collection("notifications").updateOne({ _id: rows[0]._id }, { $set: { readAt: new Date() } });
+        const after = (await senders[0].send("POST", "/feedback", { kind: "idea", title: "After reading" })).json.data;
+        rows = await notices();
+        assert.equal(rows.length, 2);
+        assert.deepEqual(rows.find((n) => n.link?.id === after._id)?.title, "New idea");
+
+        // An unread notice older than the window doesn't take new reports.
+        await api.db().collection("notifications").updateMany({ userId: new ObjectId(triager.id) }, { $set: { readAt: null, createdAt: new Date(Date.now() - 16 * 60_000) } });
+        const late = (await senders[1].send("POST", "/feedback", { kind: "other", title: "Much later" })).json.data;
+        rows = await notices();
+        assert.equal(rows.length, 3);
+        assert.equal(rows.find((n) => n.link?.id === late._id)?.title, "New report");
+    } finally {
+        delete process.env.TRIAGE_USER_IDS;
+    }
 });
 
 test("backup: reports are not in the file, and a restore leaves them alone", async () => {

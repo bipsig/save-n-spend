@@ -121,6 +121,7 @@ export const getInvestments = async (userId: string, zone: string, loaded?: Hold
             redemptions,
             current,
             now,
+            zone,
         });
         if (flows) portfolioFlows.push(...flows);
         else if (current > 0) portfolioComplete = false;

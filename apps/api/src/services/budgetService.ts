@@ -3,6 +3,8 @@ import Budget, { type IBudget } from "../models/Budget";
 import Category from "../models/Category";
 import Transaction from "../models/Transaction";
 import { monthRange } from "../utils/monthRange";
+import { monthLabelInZone } from "../utils/timezone";
+import { soFar } from "./figures";
 import { monthFilter, resolveBudgets, type BudgetKind } from "./budgetMath";
 
 // "What has been spent against each budget this month" — asked by the budgets screen,
@@ -34,10 +36,23 @@ export const budgetProgress = async (
 ): Promise<{ label: string; items: BudgetProgress[] }> => {
     const { start, next, label } = monthRange(zone, month);
 
-    const budgets = resolveBudgets(await Budget.find({ userId, ...monthFilter(label) }).sort({ createdAt: 1, _id: 1 }), label);
+    const resolved = resolveBudgets(await Budget.find({ userId, ...monthFilter(label) }).sort({ createdAt: 1, _id: 1 }), label);
 
     // Most users have no budgets, and the alert path runs on every expense — so the
     // aggregation and the category scan are worth skipping outright.
+    if (resolved.length === 0) {
+        return { label, items: [] };
+    }
+
+    const categories = await Category.find({ userId }, { parent: 1, isArchived: 1 });
+
+    // An archived category takes no more spending, so from the current month on its budget is
+    // dropped rather than left as a limit nobody can spend (and Safe to spend would count).
+    // Earlier months keep it as they were.
+    const archived = label >= monthLabelInZone(new Date(), zone)
+        ? new Set(categories.filter((c) => c.isArchived).map((c) => String(c._id)))
+        : new Set<string>();
+    const budgets = resolved.filter(({ row }) => !archived.has(String(row.category)));
     if (budgets.length === 0) {
         return { label, items: [] };
     }
@@ -52,7 +67,8 @@ export const budgetProgress = async (
                 // categories — a holiday shouldn't blow the Food budget. (It still counts in
                 // every total and the savings rate.) Matches a missing field too.
                 tripId: null,
-                occurredAt: { $gte: start, $lt: next }
+                // Spent so far: an entry dated later this month counts from its own day on.
+                occurredAt: { $gte: start, $lt: soFar(next, zone) }
             }
         },
         { $group: { _id: "$category", total: { $sum: "$amount" } } }
@@ -61,8 +77,6 @@ export const budgetProgress = async (
     const spentMap = new Map<string, number>(
         spentByCategory.map((row) => [String(row._id), row.total])
     );
-
-    const categories = await Category.find({ userId }, { parent: 1 });
 
     const childrenByParent = new Map<string, string[]>();
     for (const category of categories) {

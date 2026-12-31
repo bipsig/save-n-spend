@@ -57,6 +57,12 @@ test("GET /highlights generatedAt is a timestamp; the highlights themselves stil
     assert.deepEqual(compareSnapshots(at("t1", "A"), at("t2", "B")).map((d) => d.path), ["data.highlights.0.title"]);
 });
 
+test("Goal watch's projectedDate moves with the clock; the goal it names still counts", () => {
+    const at = (projectedDate: string, goalName: string) => snap({ "GET /dashboard/insights": ok({ forYou: { goalWatch: { goalName, projectedDate } } }) });
+    assert.deepEqual(compareSnapshots(at("t1", "Car"), at("t2", "Car")), []);
+    assert.deepEqual(compareSnapshots(at("t1", "Car"), at("t2", "Bike")).map((d) => d.path), ["data.forYou.goalWatch.goalName"]);
+});
+
 test("R2 page shape: an old page compares to a new one, items to docs and total to totalDocs; ties by _id", () => {
     const row = (id: string, at: string, amount = 1) => ({ _id: id, occurredAt: at, amount });
     const old = { docs: [row("b", "t2"), row("a", "t2"), row("c", "t1")], totalDocs: 3, limit: 20, page: 1, totalPages: 1, pagingCounter: 1, hasPrevPage: false, hasNextPage: false, prevPage: null, nextPage: null };

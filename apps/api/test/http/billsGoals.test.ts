@@ -249,3 +249,12 @@ test("recurring dismiss and cash flow", async () => {
     assert.equal((await send("GET", "/recurring")).status, 200);
     assert.equal((await send("GET", "/cash-flow")).status, 200);
 });
+
+test("GET /bills?status=paid lists a recurring bill paid this period (SNS-141)", async () => {
+    const rent = await newBill("Paid recurring", 2, true);
+    assert.equal((await send("POST", `/bills/${rent._id}/pay`, { account: bank })).status, 200);
+    const r = await send("GET", "/bills?status=paid");
+    assert.equal(r.status, 200);
+    assert.ok(r.json.data.some((b: { _id: string; status: string }) => b._id === rent._id && b.status === "paid"));
+    assert.ok(r.json.data.every((b: { status: string }) => b.status === "paid"));
+});
