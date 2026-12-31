@@ -294,8 +294,11 @@ Authorization: Bearer <token>
 ```
 
 `protect` verifies the token with `JWT_SECRET` and attaches the payload to
-`req.user`. A missing token yields `401 Token is missing`; an invalid or expired
-one yields `401 Invalid or expired token`.
+`req.user`. Every refusal is `401` with code `unauthenticated`: a missing token,
+or one whose user no longer exists, says `Please sign in again`; a token that is
+invalid, expired or revoked (signed before `tokensValidAfter`) says `Your session
+has ended. Please sign in again`; a closed account gets `This account was closed.
+Sign in to reopen it`.
 
 `POST /auth/register` and `POST /auth/login` are additionally rate-limited by
 `middleware/rateLimiter.ts`. `POST /feedback` has its own limit, keyed by account
