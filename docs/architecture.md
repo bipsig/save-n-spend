@@ -599,8 +599,10 @@ still hear about it on the morning it is actually due.
 started from `server.ts` after the database connects. Each pass reads the zones
 in use and loads only the live users it is already evening for, then runs them 8
 at a time, each user's steps in order. A pass that starts while the last one is
-still running is skipped (gaps row 137); the guard is per process, and the
-dedupe keys below cover a second instance:
+still running is skipped (gaps row 137), for at most 50 minutes from the last
+one's start (`PASS_HOLD_MS`), so a pass that hangs costs one hour's reminders,
+not every later one. The guard is per process, and the dedupe keys below cover
+a second instance:
 
 | Kind | Condition |
 |---|---|

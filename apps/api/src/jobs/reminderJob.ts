@@ -340,32 +340,42 @@ const usersDue = async (now: Date): Promise<ReminderUser[]> => {
         .lean() as Promise<ReminderUser[]>;
 };
 
-let ticking = false;
+/** How long a running pass keeps the next one out. Under the hourly tick, so a pass that hangs
+ *  (a push or a database read with no timeout) costs one hour's reminders, not every later one. */
+export const PASS_HOLD_MS = 50 * 60_000;
+
+/** The pass in flight, by the instant it ran for. */
+let running: { at: number } | null = null;
 
 /**
  * One pass over every live user it is evening for, notifications switched off included: that
  * switch silences push only, and the bell still gets the rows (gaps row 17). `now` is a
  * parameter so a script or test can drive this at an arbitrary instant — nothing inside reads
- * the clock. Users run REMINDER_BATCH at a time, and a pass that starts while one is still
- * running is skipped (gaps row 137): dedupe keys stop a double send, but two passes would
- * still double the reads.
+ * the clock. Users run REMINDER_BATCH at a time, and a pass that starts while one started less
+ * than PASS_HOLD_MS before is skipped (gaps row 137): dedupe keys stop a double send, but two
+ * passes would still double the reads.
  *
  * shortcut: the overlap guard is this process's own; a second API instance would run its own
  * pass, still deduped. Move it to a lease document in the database if the API ever runs twice.
  */
 export const runReminders = async (now: Date = new Date()): Promise<{ ran: boolean; users: number }> => {
-    if (ticking) {
+    if (running && now.getTime() - running.at < PASS_HOLD_MS) {
         log({ source: "job", route: "reminders", message: "skipped: the previous pass is still running" });
         return { ran: false, users: 0 };
     }
-    ticking = true;
+    if (running) {
+        log({ source: "job", route: "reminders", message: "the previous pass is still running after its hold; starting anyway" });
+    }
+    const mine = { at: now.getTime() };
+    running = mine;
     try {
         const users = await usersDue(now);
         await inBatches(users, REMINDER_BATCH, (user) => remindOne(user, now));
         return { ran: true, users: users.length };
     }
     finally {
-        ticking = false;
+        // A hung pass that finishes after a newer one started must not clear the newer one.
+        if (running === mine) running = null;
     }
 };
 
