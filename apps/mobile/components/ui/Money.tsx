@@ -74,7 +74,7 @@ const Money = ({
       hitSlop={8}
       style={align === "right" ? styles.pressRight : undefined}
       accessibilityRole="button"
-      accessibilityLabel="Amount hidden. Tap to show amounts for ten seconds."
+      accessibilityLabel="Hidden amount. Tap to show amounts for ten seconds."
     >
       {text}
     </Pressable>

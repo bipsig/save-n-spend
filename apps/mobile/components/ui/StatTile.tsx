@@ -7,6 +7,7 @@ import Caps from "./Caps";
 import { haptics } from "@/lib/haptics";
 import { MASKED_MONEY, formatMoneyExact, usePrivacyMask } from "@/lib/money";
 import { fitFontSize, statColumns, toRows } from "@/lib/fitText";
+import { AMOUNT_HIDDEN } from "@/lib/maskAmounts";
 import { zeroNeutral } from "@/lib/signTone";
 import { useSettings } from "@/store/settings";
 import { caps, spacing } from "@/theme";
@@ -114,7 +115,7 @@ const StatTile = (p: StatTileProps) => {
   );
 
   const a11yLabel = isMasked
-    ? `${label}, amount hidden`
+    ? `${label}, ${AMOUNT_HIDDEN}`
     : [label, figure, change?.text].filter(Boolean).join(", ");
   const boxStyle = [styles.box, surface === "card" && { paddingVertical: s.padV, paddingHorizontal: s.padH }];
 

@@ -40,7 +40,7 @@ const HighlightCard = ({ highlight, onDismiss, minHeight }: Props) => {
   };
 
   // Money already sits inside `body`/`title` as text the rules engine wrote; MaskedText hides
-  // its figures in privacy mode, and the label reads "amount hidden" in their place.
+  // its figures in privacy mode, and the label reads "a hidden amount" in their place.
   const say = useMaskedLabel();
   const label = `${SEVERITY_LABEL[highlight.severity]}: ${say(highlight.title)}. ${say(highlight.body)}`
     + (highlight.screen ? ` Opens ${SCREEN_LABEL[highlight.screen]}.` : "");
