@@ -103,7 +103,7 @@ const GoalsScreen = () => {
                 {formatPct(summary.percent)}
               </AppText>
             </View>
-            <AppText size="sm" color="surface" style={styles.heroSub}>
+            <AppText size="sm" color="surface" style={styles.heroSub} {...(large ? { numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 2 } : {})}>
               {`of ${formatMoney(summary.totalTarget)}`}
             </AppText>
             <ProgressBar value={summary.percent} color="surface" trackColor="primaryInk" />
