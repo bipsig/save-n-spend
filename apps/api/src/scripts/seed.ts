@@ -4,6 +4,7 @@
 // set of bills. Account balances are kept exact against the transactions, and
 // bills are dated so their derived status (paid / overdue / pending) renders.
 // Run:  npm run seed   (from apps/api)
+// Or:   npm run seed -- --erase-test-accounts   (only deletes @example.test accounts, dev only)
 //
 // Users:
 //   sagnik@email.com  / sagnik123   (Sagnik Das)     — rich, ~1 year
@@ -430,12 +431,46 @@ const seedBipasha = (): Promise<void> =>
         ],
     });
 
+export const DEV_DB = "save-n-spend-dev";
+
+/** Why this script must not run against `dbName`, or null when it may. Pure, for tests. */
+export const refusal = (nodeEnv: string | undefined, dbName: string, { devOnly = false } = {}): string | null => {
+    if (nodeEnv === "production" || /prod/i.test(dbName)) return "resolves to a production database";
+    if (devOnly && dbName !== DEV_DB) return `only runs on ${DEV_DB}, not ${dbName}`;
+    return null;
+};
+
+/** The made-up accounts tests and checks sign up with. */
+export const MADE_UP_EMAIL = /@example\.test$/i;
+
+/**
+ * `npm run seed -- --erase-test-accounts`: deletes every account whose email ends @example.test,
+ * and everything it owns, on the dev database only. Nothing else is touched.
+ */
+const eraseTestAccounts = async (): Promise<void> => {
+    await connectDB();
+    const db = mongoose.connection.db!;
+    const ids = (await User.find({ email: MADE_UP_EMAIL }).select("_id").lean()).map((u) => u._id);
+    console.log(`Erasing ${ids.length} made-up account(s)…`);
+    if (ids.length) {
+        for (const c of await db.collections()) {
+            if (c.collectionName !== "users") await c.deleteMany({ userId: { $in: ids } });
+        }
+        await User.deleteMany({ _id: { $in: ids }, email: MADE_UP_EMAIL });
+    }
+    await mongoose.disconnect();
+    console.log("Done. ✅");
+};
+
 const run = async (): Promise<void> => {
-    // Hard stop: this script wipes every collection. It must never touch prod.
-    if (process.env.NODE_ENV === "production" || resolveDbName().includes("prod")) {
-        console.error("Refusing to seed: resolves to a production database.");
+    const erase = process.argv.includes("--erase-test-accounts");
+    // Hard stop: this script deletes data. It must never touch prod; erasing runs on dev only.
+    const refused = refusal(process.env.NODE_ENV, resolveDbName(), { devOnly: erase });
+    if (refused) {
+        console.error(`Refusing to ${erase ? "erase" : "seed"}: ${refused}.`);
         process.exit(1);
     }
+    if (erase) return eraseTestAccounts();
 
     await connectDB();
 
@@ -458,8 +493,11 @@ const run = async (): Promise<void> => {
     console.log("Done. ✅");
 };
 
-run().catch(async (err) => {
-    console.error("Seed failed:", err);
-    await mongoose.disconnect();
-    process.exit(1);
-});
+// Only when run as a script, so a test can import the checks above.
+if (require.main === module) {
+    run().catch(async (err) => {
+        console.error("Seed failed:", err);
+        await mongoose.disconnect();
+        process.exit(1);
+    });
+}
