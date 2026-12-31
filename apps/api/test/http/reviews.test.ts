@@ -329,3 +329,27 @@ test("a bill paid ahead, inside its reminder lead, reads paid in the period it's
     assert.deepEqual(await month(-2), { paidCount: 0, dueCount: 1, late: [] }, "February: closed with Rent unpaid");
     assert.deepEqual(await month(-1), { paidCount: 1, dueCount: 1, late: [{ name: "Rent", daysLate: 31 }] }, "March: paid late");
 });
+
+test("a bill payment moved out of its month by an edit takes the bill's paid out of that month (gaps row 334)", async () => {
+    const u = await api.user("reviews-bill-moved");
+    const bank = await u.account("Bank", { startingBalance: 10_000_000 });
+    // Dates in the past: the harness's token lives a week from the real clock.
+    setClock("2026-02-10T06:30:00Z");
+    const created = await u.send("POST", "/bills", { name: "Club", amount: 80_000, dueDate: "2026-02-15", recurring: true, frequency: "monthly", account: bank });
+    assert.equal(created.status, 201, created.text);
+    setClock("2026-02-15T06:30:00Z");
+    assert.equal((await u.send("POST", `/bills/${created.json.data._id}/pay`, { account: bank })).status, 200);
+    const [payment] = await api.ro.col("transactions").find<{ _id: unknown }>({ userId: new ObjectId(u.id), billId: { $exists: true } });
+    // Paid on the 15th, then corrected to the day it really went: 3 March. lastPaidAt stays 15 Feb.
+    const moved = await u.send("PATCH", `/transactions/${String(payment._id)}`, { occurredAt: "2026-03-03T06:30:00.000Z" });
+    assert.equal(moved.status, 200, moved.text);
+
+    setClock("2026-04-15T06:30:00Z");
+    const month = async (offset: number) => {
+        const r = await u.send("GET", `/reviews?period=month&offset=${offset}`);
+        assert.equal(r.status, 200, r.text);
+        return r.json.data.bills;
+    };
+    assert.deepEqual(await month(-2), { paidCount: 0, dueCount: 1, late: [] }, "February: due on the 15th, not paid in February");
+    assert.deepEqual(await month(-1), { paidCount: 1, dueCount: 1, late: [{ name: "Club", daysLate: 16 }] }, "March: paid on the 3rd, 16 days late");
+});
