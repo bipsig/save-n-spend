@@ -7,6 +7,7 @@ import Transaction from "../models/Transaction";
 
 import mongoose from "mongoose";
 import { resolveZone } from "../utils/userZone";
+import { soFar } from "../services/figures";
 import { AppError } from "../utils/AppError";
 import { notFound } from "../utils/messages";
 import { rowsFor, tripRule } from "../services/tripEntries";
@@ -29,18 +30,20 @@ export const getInsights = async (req: Request, res: Response): Promise<void> =>
 
     const { currentStartDate, currentEndDate, previousStartDate, previousEndDate } = parsePeriod(period, offset, zone);
 
-    const counted = { userId: new mongoose.Types.ObjectId(req.user!.userId), type: { $in: ["expense", "income"] }, occurredAt: { $gte: currentStartDate, $lt: currentEndDate } };
+    // The running period's figures stop at the end of today, as its trend does (figures.soFar).
+    const until = soFar(currentEndDate, zone);
+    const counted = { userId: new mongoose.Types.ObjectId(req.user!.userId), type: { $in: ["expense", "income"] }, occurredAt: { $gte: currentStartDate, $lt: until } };
     const categories = await breakdownCategories(userId);
     const [trend, previousTrend, incomeVsExpense, { slices: byCategory, uncategorised }, { slices: previousByCategory }, byAccount, averageCurrent, averagePrevious, txnCount, entryCount] = await Promise.all([
         getTrend(currentStartDate, currentEndDate, period, zone, userId, { tripPart: true, rule }),
         // Not stopped early — that period is over. The client compares the two by bucket index,
         // which is what makes a 28-day February line up against a 31-day January.
         getTrend(previousStartDate, previousEndDate, period, zone, userId, { tripPart: true, rule }),
-        getIncomeVsExpense(currentStartDate, currentEndDate, period, zone, userId, rule),
-        categoryBreakdown(userId, currentStartDate, currentEndDate, rule, categories),
+        getIncomeVsExpense(currentStartDate, until, period, zone, userId, rule),
+        categoryBreakdown(userId, currentStartDate, until, rule, categories),
         categoryBreakdown(userId, previousStartDate, previousEndDate, rule, categories),
-        getAccountBreakDown(currentStartDate, currentEndDate, userId, rule),
-        getAverageSpend(currentStartDate, currentEndDate, zone, userId, rule),
+        getAccountBreakDown(currentStartDate, until, userId, rule),
+        getAverageSpend(currentStartDate, until, zone, userId, rule),
         getAverageSpend(previousStartDate, previousEndDate, zone, userId, rule),
         Transaction.countDocuments(counted),
         // One trip = one transaction: everyday rows plus the trips closed in the period.
@@ -106,7 +109,8 @@ export const getCategoryInsights = async (req: Request, res: Response): Promise<
         }
     ]);
 
-    const currentRows = await spendByCategory(currentStartDate, currentEndDate);
+    const until = soFar(currentEndDate, zone);
+    const currentRows = await spendByCategory(currentStartDate, until);
     const previousRows = await spendByCategory(previousStartDate, previousEndDate);
 
     const total = currentRows.reduce((sum, row) => sum + row.total, 0);
@@ -128,7 +132,7 @@ export const getCategoryInsights = async (req: Request, res: Response): Promise<
         ...rowsFor(tripRule(trips, zone), {
             userId: new mongoose.Types.ObjectId(req.user!.userId),
             type: "expense",
-            occurredAt: { $gte: currentStartDate, $lt: currentEndDate }
+            occurredAt: { $gte: currentStartDate, $lt: until }
         }),
         { $group: { _id: null, total: { $sum: "$amount" }, everyday: { $sum: { $cond: [{ $gt: ["$tripId", null] }, 0, "$amount"] } } } }
     ]);

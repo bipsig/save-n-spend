@@ -18,7 +18,7 @@ import {
     startOfYearInZone,
 } from "../utils/timezone";
 import { oneDecimalShares } from "./shareMath";
-import { spendRate } from "./figures";
+import { soFar, spendRate } from "./figures";
 import { rowsFor, TRIPS_CATEGORY, TRIPS_NAME, type TripRule } from "./tripEntries";
 
 // The figures behind GET /insights and the reviews, for a user id and a zone, so a review or the
@@ -425,7 +425,7 @@ export const getTrend = async (
             type: "expense",
             ...(categoryIds ? { category: { $in: categoryIds } } : {}),
             ...(categoryIds || (everyday && !rule?.entries) ? { tripId: null } : {}),
-            occurredAt: { $gte: startTime, $lt: endTime }
+            occurredAt: { $gte: startTime, $lt: soFar(endTime, zone) }
         }),
         {
             $group: {

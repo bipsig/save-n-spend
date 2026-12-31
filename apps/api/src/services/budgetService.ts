@@ -4,6 +4,7 @@ import Category from "../models/Category";
 import Transaction from "../models/Transaction";
 import { monthRange } from "../utils/monthRange";
 import { monthLabelInZone } from "../utils/timezone";
+import { soFar } from "./figures";
 import { monthFilter, resolveBudgets, type BudgetKind } from "./budgetMath";
 
 // "What has been spent against each budget this month" — asked by the budgets screen,
@@ -66,7 +67,8 @@ export const budgetProgress = async (
                 // categories — a holiday shouldn't blow the Food budget. (It still counts in
                 // every total and the savings rate.) Matches a missing field too.
                 tripId: null,
-                occurredAt: { $gte: start, $lt: next }
+                // Spent so far: an entry dated later this month counts from its own day on.
+                occurredAt: { $gte: start, $lt: soFar(next, zone) }
             }
         },
         { $group: { _id: "$category", total: { $sum: "$amount" } } }
