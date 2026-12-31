@@ -397,6 +397,11 @@ the server's local time. `apps/api/src/utils/monthRange.ts` builds
 `apps/mobile/lib/budgets.ts` derives its month keys from the same zone. See
 [Time zones](#time-zones).
 
+A running window's figures stop at the end of today in the account zone
+(`soFar` in `services/figures.ts`): an entry dated later counts from its own day,
+in totals as in charts. Home, Insights, category insights and budget progress all
+cut there.
+
 See [Add a period selector](mobile-patterns.md#add-a-period-selector) for the
 client-side pattern.
 
@@ -1103,7 +1108,9 @@ hold no runtime values the API imports**: a constant the API loaded from it woul
 compiled API. That is why the built-in Trips id `"trips"` is defined on the API side in
 `services/transactionFilter.ts` (`TRIPS_CATEGORY`, re-exported by `services/tripEntries.ts`;
 `TRIPS_SLICE_ID` in `controllers/insightsController.ts` is the same value), while the app reads
-`TRIPS_CATEGORY_ID` from the types package.
+`TRIPS_CATEGORY_ID` from the types package. `BACKUP_COLLECTIONS` (what a backup carries)
+is read by the app from the types package; the API mirrors it in `schemas/backupSchema.ts`
+with a `typeof` type, so the two can't drift.
 
 | Area | Types |
 |---|---|

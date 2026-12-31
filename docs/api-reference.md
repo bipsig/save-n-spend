@@ -257,7 +257,7 @@ sign in from Welcome.
 | `name` | string | At least 2 characters, trimmed. |
 | `email` | string | Valid email. Stored lowercased and trimmed. A duplicate is a `409` `duplicate`, `An account with this email already exists. Sign in instead`. |
 | `password` | string | At least 8 characters. Hashed with bcrypt (`SALT_ROUNDS`, default 12). |
-| `timeZone` | string | Optional. IANA zone name from the device, e.g. `Asia/Kolkata`; seeds `prefs.timeZone`. Omitted falls back to the server default, `Asia/Kolkata`. A name the server cannot resolve is a `400`, `That time zone isn't recognised`. Accepted only here — an existing account's zone changes through `PATCH /users/me`, so travelling can't re-cut a user's history. |
+| `timeZone` | string | Optional. IANA zone name from the device, e.g. `Asia/Kolkata`; seeds `prefs.timeZone`. Omitted falls back to the server default, `Asia/Kolkata`. A name the server cannot resolve is ignored, so the account starts on `Asia/Kolkata`; a non-text value is a `400`. Accepted only here — an existing account's zone changes through `PATCH /users/me`, so travelling can't re-cut a user's history. |
 
 Registration runs in one database transaction and does four things:
 
@@ -1217,15 +1217,16 @@ recurring suggestion.
 | `toAccount` | string | Required. A live `investment` account of the caller's, otherwise `400` `invalid_reference`, `The investment isn't one of your holdings any more. Pick another`. |
 
 Only caller-owned plain expenses are converted: ones with no `splitGroupId`, no
-`tripExpenseId`, and an `account` other than `toAccount`. **Anything else is
-skipped silently** — an unknown ID, a non-expense, a split member, a trip row,
-an already-converted row — rather than failing the batch. All conversions land
-in one database transaction.
+`tripExpenseId`, and an `account` other than `toAccount`. Anything else is
+skipped rather than failing the batch, and listed in `skipped`. All conversions
+land in one database transaction.
 
-**Response** — `200`, message `Transactions converted`, `data: { converted: <count> }`.
-Compare `converted` with the number of IDs sent to see whether any were skipped.
-Unlike the single form, the batch does not run the budget check, and it does
-not say which IDs were skipped.
+**Response** — `200`, message `Transactions converted`, `data: { converted: <count>,
+skipped: [{ id, reason }] }`. `reason` is `not_found` (unknown or not the
+caller's), `not_expense` (already converted included), `split`, `trip`,
+`returned`, `same_account`, `account_gone` or `changed` (edited while the batch
+ran). An id sent twice is converted once and listed once. Unlike the single
+form, the batch does not run the budget check.
 
 ## Budgets
 
@@ -1256,7 +1257,9 @@ limit in December.
 | `month` | `YYYY-MM` | The current month **in the caller's zone** | Which month's budgets to return. Must match `^\d{4}-(0[1-9]\|1[0-2])$`. |
 
 `data` is an array of `{ budget, spent, kind, usualLimit? }`. It is `[]` when nothing
-governs the month.
+governs the month. A budget on an archived category is left out from the current
+month on; earlier months still list it. In the current month, an expense dated
+after today is not in `spent` until its day.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1613,7 +1616,8 @@ plus `unread`.
 report's answer (link `{ screen: "feedback", id }`) or, for a triage account, a new report (link
 `{ screen: "triage", id }`); see [Triage](#triage).
 
-`link` is `{ screen, id? }` and is what the row opens when tapped. A
+`link` is `{ screen, id?, month? }` and is what the row opens when tapped (`month`,
+`YYYY-MM`, is on budget alerts: the month the spend belongs to). A
 notification with no `link` is informational and navigates nowhere. `pushedAt`
 is `null` when the notification stayed in-app (no push token, or the push failed).
 
@@ -1716,7 +1720,7 @@ read keeps its 2.8.5 meaning and body, so the 2.8.5 app is unaffected.
 | Read | With `trips=entries` |
 |---|---|
 | [`GET /transactions`](#get-transactions), [`/transactions/summary`](#get-transactionssummary) | Everyday rows plus one row per closed trip (see the list's trip row), paged on the server; the summary sums the same rows. |
-| [`GET /dashboard/summary`](#get-dashboardsummary) | Month and week totals, biggest expense, `sinceLastOpened` and the `period` figures. `flowTrend`'s earlier months stay on the 2.8.5 rule. |
+| [`GET /dashboard/summary`](#get-dashboardsummary) | Month and week totals, biggest expense, `sinceLastOpened` and the `period` figures. Every `flowTrend` entry follows the same rule. |
 | [`GET /dashboard/health`](#get-dashboardhealth) | Savings rate over the window; the buffer stays on everyday spending under both rules. |
 | [`GET /dashboard/insights`](#get-dashboardinsights) | `forYou` and `pace` hold each trip on its close day; `everyday` leaves trips out. |
 | [`GET /insights`](#get-insights) | Every total, trend and average; Trips is a ranked `byCategory` slice with a `share`; `byAccount` gets one Trips slice; adds `entryCount`. |
@@ -1935,7 +1939,9 @@ A positive `offset` is rejected with a 400. See
 
 ### GET /insights
 
-`data` is `InsightsSummary`. All figures exclude transfers and adjustments.
+`data` is `InsightsSummary`. All figures exclude transfers and adjustments. In the
+current period, entries dated after today are not counted until their day, in the
+totals as in the trend.
 
 | Field | Type | Description |
 |---|---|---|
@@ -3123,10 +3129,12 @@ type in `packages/types`).
 | `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals`, `trips`, `tripExpenses` | array | Every document of that kind owned by the caller, as stored (`.lean()`): `_id`, `userId`, timestamps and `__v` included. Archived accounts and categories are included. |
 | `goalContributionLogs` | array | From 2.8.0. Every contribution to the caller's goals (`_id`, `goalId`, `amount`, `createdAt`), as stored. |
 | `expectedIncomes` | array | From 2.9.0. The caller's expected incomes (Cash flow), as stored. |
+| `recurringDismissals` | array | After 2.9.1 (older files lack it). The recurring suggestions the caller dismissed, as stored. |
 
+The collections a backup carries are `BACKUP_COLLECTIONS` in `packages/types`.
 Excluded on purpose: the profile and credentials (`name`, `email`, `password`,
 reset and TOTP fields, `googleId`), `pushToken`, notifications, highlight
-history, recurring dismissals and request logs. The
+history and request logs. The
 derived ones regenerate after a restore; restoring a stale copy would not be
 real data.
 
@@ -3149,11 +3157,12 @@ Try again in an hour`, and it sends the standard `RateLimit-*` headers. The requ
 | `confirm` | `true` | Required, literal `true`. The server half of the destructive-action guard, alongside the app's hold-to-confirm. |
 | `version` | `1` | Required. |
 | `exportedAt` | string | Required. ISO datetime. |
-| `preferences` | object | Required: `currency` (`"INR"` only, 2.8.8 on; the app is INR-only and every backup says so), `timeZone` (string), `notifications` (object), optional `defaultAccount` (24-hex ID or `null`). Extra keys are kept. |
+| `preferences` | object | Required: `currency` (`"INR"` only, 2.8.8 on; the app is INR-only and every backup says so), `timeZone` (an IANA zone the server knows; otherwise `400` `invalid_input`, `That time zone isn't recognised`, and nothing is restored), `notifications` (object), optional `defaultAccount` (24-hex ID or `null`). Extra keys are kept. |
 | `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals` | array | Required. Each element is a loose object that must carry a 24-hex `_id`. |
 | `trips`, `tripExpenses` | array | Optional, so a backup from before trips still restores. |
 | `goalContributionLogs` | array | Optional. Present: it replaces the caller's logs. Absent (any backup made before 2.8.0): the caller's logs are left as they are. |
 | `expectedIncomes` | array | 2.9.0, optional. Present: it replaces the caller's expected incomes; each `account` must be in the file or name nothing. Absent (any older backup): they are left as they are. |
+| `recurringDismissals` | array | Optional. Present: it replaces the caller's dismissed suggestions. Absent (any older backup): they are left as they are. |
 
 Validation is deliberately loose per document; the Mongoose model schemas are
 the real validator once `insertMany` runs.
@@ -3163,8 +3172,9 @@ pre-restore state):
 
 1. Deletes every account, category, transaction, budget, bill, goal, trip and
    trip expense owned by the caller, and their goal contribution logs when the
-   file carries `goalContributionLogs`, and their expected incomes when it carries
-   `expectedIncomes`. It never merges.
+   file carries `goalContributionLogs`, their expected incomes when it carries
+   `expectedIncomes`, and their dismissed suggestions when it carries
+   `recurringDismissals`. It never merges.
 2. Inserts the backup's documents with their original `_id`s, so cross
    references (`Transaction.account`, `Budget.category`, …) need no remapping,
    and with `userId` rewritten to the caller's. This is what makes restoring an
@@ -3177,7 +3187,7 @@ Returns `200` (`Backup restored`) with `{ counts, user }`:
 
 | Field | Type | Description |
 |---|---|---|
-| `counts` | object | Documents inserted per kind: `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals`, `trips`, `tripExpenses`, `goalContributionLogs` and `expectedIncomes` when the file has them. |
+| `counts` | object | Documents inserted per kind: `accounts`, `categories`, `transactions`, `budgets`, `bills`, `goals`, `trips`, `tripExpenses`, `goalContributionLogs`, `expectedIncomes` and `recurringDismissals` when the file has them. |
 | `user` | object | The user document, read fresh after commit. The app swaps it into its session, because `appZone()` reads `prefs.timeZone` from it. Stripped like every user reply (see [POST /auth/register](#post-authregister)), `pushToken` included. |
 
 **Warning**
@@ -3397,7 +3407,7 @@ These are verified against the code and have **not** been fixed. They are listed
 
 1. **Fixed: validation errors from `zod/v4` schemas returned 500.** The error handler now recognises zod v3 and v4 by name; bad input on these routes is a `400` `invalid_input`.
 2. **`POST /auth/register` returns the user, not a token**, and `DELETE /users/me` returns `200` with a body, not `204`. The old reference said otherwise on both. `response.noContent` sends `200`.
-3. **Registration accepts a bad `timeZone` as a 400**, not a fallback to the server default as the old reference stated. Only an omitted `timeZone` falls back.
+3. **Fixed: registration falls back to the default zone for an unknown `timeZone`.** A zone the server doesn't recognise is ignored and the account starts on `Asia/Kolkata`; a non-text value is still `400` `invalid_input`.
 4. **Reorder endpoints do not enforce completeness.** Both reorder controllers' comments say the request must carry the whole list or set; the code checks only that each ID is live and owned, and not duplicated. Category reorder does not check that the IDs share a parent and kind.
 5. **Fixed in 2.8.0: `POST /transactions` checks `category`** (owner and `kind`) and that every `owedBy[].account` is a `person` account.
 6. **Fixed in 2.8.0: `PATCH /transactions/{id}` checks the edited row against its type's create rules**: no `toAccount` on an expense, no `category` or `title` on a transfer, `account` ≠ `toAccount`. `occurredAt` must be a readable date on both create and patch.
@@ -3405,7 +3415,7 @@ These are verified against the code and have **not** been fixed. They are listed
 8. **Fixed in 2.8.0: a closed account's token is refused everywhere.** `protect` reads the user on every request; a closed account is `401` on every signed-in route, not only `GET /auth/me`.
 9. **Archiving an account does not clear `prefs.defaultAccount`** in `archiveAccount`. The mobile app clears it with a separate `PATCH /users/me`.
 10. **Fixed in 2.8.0: `POST /accounts` refuses `investmentKind`, `currentValue`, `investedSince` and `investedHow` on any other `type`** (`400`, `… is only for investments`).
-11. **Bulk convert skips ineligible IDs silently** and returns only a count, so a caller cannot tell which IDs were skipped.
+11. **Fixed: bulk convert lists what it skipped.** The reply carries `skipped: [{ id, reason }]` beside `converted`.
 12. **`GET /transactions` cannot return adjustments.** `type` allows only `expense`, `income` and `transfer`. As decided (decision 2), exports keep Activity's rows and leave corrections out; from 2.9.0 the app's export no longer carries dead adjustment labels. A CSV or PDF still does not add up to account balances after a sync.
 13. **Fixed in 2.8.7: `PATCH /categories/reorder` names `ids` on a foreign or missing id**, as accounts' reorder does.
 
@@ -3491,16 +3501,17 @@ past `month`, the appended point is that month's but the history still ends now.
 `:104` upsert `HighlightLog` on every call, while the header comment and
 `docs/insights-engine.md` describe the engine as read-only by construction.
 
-**9. Budget creation is permissive.** `controllers/budgetController.ts:25` only
-checks the category exists and is not archived; an income category, or a child
-of a category that already has a budget, is accepted.
+**9. Fixed: a budget needs a live expense category.** `controllers/budgetController.ts`
+refuses an income or archived category (`400` `invalid_reference`). A child of a
+category that already has a budget is still accepted.
 
 **10. Fixed: goal `deadline: null` on create** is kept as `null`
 (`schemas/goalSchema.ts` uses `.nullable()` on create and update).
 
-**11. Restore leaves some collections alone.** `Notification`, `HighlightLog`,
-`RecurringDismissal`, and `GoalContributionLog` when the file has none, are not
-touched. (Fixed: the limiter now runs after `protect`, and its message says "in
+**11. Restore leaves some collections alone.** `Notification` and `HighlightLog`
+are not backed up and not touched. `goalContributionLogs`, `expectedIncomes` and
+`recurringDismissals` are backed up, and a file that leaves one out keeps the
+user's own. (Fixed: the limiter now runs after `protect`, and its message says "in
 an hour".)
 
 **12. Stale statements in the previous reference.** `/health` returned only
@@ -3519,9 +3530,10 @@ These are real behaviours found while documenting, not changes made.
 2. **Fixed in 2.8.0: import commit trusted mapped account ids.** Every mapped id
    must be one of the caller's live person accounts (`400` `invalid_reference`
    otherwise), checked before anything is written.
-3. **Identical file rows collapse.** Two rows with the same date, description,
-   cost, and category share one `key`. Commit keeps one of them (the key map is
-   built from rows), and preview treats both as imported once one is.
+3. **Fixed: identical file rows no longer collapse.** Identical rows (same date,
+   description, cost and category) are counted in file order: the first keeps the
+   plain `key`, the next ones get `|#2`, `|#3`. Each imports and reads as
+   imported on its own.
 4. **Fixed in 2.8.0: repeated commits with `"new"` created duplicate people.**
    A commit whose chosen rows are all imported already writes nothing, people
    included.
@@ -3540,21 +3552,24 @@ These are real behaviours found while documenting, not changes made.
    not the user's zone, unlike the rest of the API. A trip starting at 1am on 1
    January in India lands in the previous year. The `ITrip` comment says dates
    are "zone-local day starts", but nothing on the server normalises them.
-10. **Reopen does not undo let-gos**, and reopening an already active trip is a
-    silent no-op `200`.
+10. **By design: reopen keeps let-gos.** A let-go was the user's own choice, so
+    reopening only lifts the lock. Reopening an already active trip is a no-op
+    `200`, answered like the first reopen.
 11. **`PATCH /trips/{id}` and `DELETE /trips/{id}` are allowed on a closed trip**,
     though expenses and import are not. Settle and plan are also allowed, which
     appears intentional (documented in code).
 12. **Fixed: trip create and update drop `userId` and `__v`** like every reply
     (`utils/dto.ts`). They still return the stored document (with `updatedAt`,
     and `plan` on `PATCH`), while list and detail return the `ITrip` DTO.
-13. **A row with a non-positive cost fails the whole Splitwise file** with
-    `Line N couldn't be read`, since the parser rejects any `cost` of 0 or less.
+13. **Fixed: a zero-cost row no longer fails the whole Splitwise file.** Preview
+    skips it with the reason `It costs nothing`. A negative or unreadable cost
+    still answers `Line N couldn't be read`.
 14. **`settleUp` loads the person with `Account.findById(body.person)`**, with no
     `userId` filter. It is reached only after the member check, so it is not
     exploitable today, but it relies on that earlier check.
 15. **Trip expense categories are not checked for `isArchived`**, only for
     `kind: "expense"` and ownership.
-16. **Ledger `added` row ordering.** A transfer dated before the holding's
-    `createdAt` sorts before the `added` row, so the `added` entry's `valueAfter`
-    includes it rather than being the value originally typed.
+16. **Fixed: ledger `added` row ordering.** The `added` entry is dated at the
+    holding's earliest record (the day it was added, or an earlier transfer or
+    update), so it is always that holding's first entry and its `valueAfter` is
+    the value typed when adding.
