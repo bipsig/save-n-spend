@@ -118,15 +118,16 @@ test("the nutrient page tile and the chart's VoiceOver summary carry the kind", 
 test("the weekly review row: reach 60 g, limit 2,000 mg, from the reply's kinds or the session's", () => {
   const days: NutrientDay[] = ["2026-12-21", "2026-12-22", "2026-12-23"].map((day) => ({ day, n: { prot: g(52), na: g(1880) }, miss: {}, meals: 2, untrackedMeals: 0 }));
   const review = (targetKinds?: Record<string, "reach" | "limit">) => ({
-    food: { loggedDays: 3, countedDays: 7, avgKcal: 1800, days: [] },
+    from: "2026-12-21",
+    week: { start: "2026-12-21", end: "2026-12-27" },
     nutrients: { days, targets: { prot: g(60), na: g(2000) }, ...(targetKinds ? { targetKinds } : {}) },
-  }) as unknown as Pick<WeekReview, "nutrients" | "food">;
-  const rows = avg.weekNutrients(review({ prot: "reach", na: "limit" }), false)!.rows;
+  }) as unknown as Pick<WeekReview, "nutrients" | "from" | "week">;
+  const rows = avg.weekNutrients(review({ prot: "reach", na: "limit" }), false, null)!.rows;
   assert.deepEqual(rows.map((x) => x.target), [`reach 60${NB}g`, `limit 2,000${NB}mg`]);
   assert.match(rows[0].label, /, target to reach 60 grams$/);
   assert.match(rows[1].label, /, limit 2,000 milligrams$/);
-  assert.deepEqual(avg.weekNutrients(review(), false, { prot: "limit" })!.rows.map((x) => x.target), [`limit 60${NB}g`, `limit 2,000${NB}mg`], "a saved reply with no kinds reads the session's");
-  assert.deepEqual(avg.weekNutrients(review({ prot: "reach", na: "limit" }), true)!.rows.map((x) => x.target), [`reach ••${NB}g`, `limit ••${NB}mg`]);
+  assert.deepEqual(avg.weekNutrients(review(), false, null, { prot: "limit" })!.rows.map((x) => x.target), [`limit 60${NB}g`, `limit 2,000${NB}mg`], "a saved reply with no kinds reads the session's");
+  assert.deepEqual(avg.weekNutrients(review({ prot: "reach", na: "limit" }), true, null)!.rows.map((x) => x.target), [`reach ••${NB}g`, `limit ••${NB}mg`]);
 });
 
 test("the PDF: the kind's word in the card line and the Target column, and a note that names both", () => {

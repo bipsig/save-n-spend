@@ -10,7 +10,7 @@ import Button from '@/components/ui/Button'
 import Caps from '@/components/ui/Caps'
 import Icon from '@/components/ui/Icon'
 import PressableScale from '@/components/ui/PressableScale'
-import { addDays, todayIn } from '@/lib/days'
+import { addDays, firstDayOf, todayIn } from '@/lib/days'
 import { workoutName } from '@/lib/deletes'
 import { groupDigits, usePrivacyMask } from '@/lib/format/health'
 import type { IconName } from '@/lib/icons'
@@ -47,7 +47,8 @@ function Week({ r, masked, today, timeZone }: { r: WeekReview; masked: boolean; 
   const dots = goalDots(r, masked)
   const unlogged = daysNotLogged(r)
   const weight = weightDetail(r, masked)
-  const nutrients = weekNutrients(r, masked, useSession((s) => s.user?.nutrientTargetKinds))
+  const user = useSession((s) => s.user)
+  const nutrients = weekNutrients(r, masked, user ? firstDayOf(user, timeZone) : null, user?.nutrientTargetKinds)
   const lines = (...texts: (string | null)[]) => texts.filter(Boolean).join('. ')
   return (
     <>

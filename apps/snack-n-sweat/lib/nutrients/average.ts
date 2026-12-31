@@ -168,15 +168,17 @@ export const NOT_ENOUGH_WEEK = 'Not enough tracked days this week'
 export type WeekNutrientRow = { key: NutrientKey; name: string; enough: boolean; value: string; line: string; target: string | null; label: string }
 
 /** The nutrients with a target, or protein, carbs and fat when none is set, each averaged over
- *  the week's counted days. No comparison words and no arrows. Null from a server before it. */
-export const weekNutrients = (r: Pick<WeekReview, 'nutrients' | 'food'>, masked: boolean, sessionKinds?: TargetKinds): { rows: WeekNutrientRow[]; enough: boolean } | null => {
+ *  the week's days from the first day with history (`sinceDay`, as the page counts, SNW-105). No
+ *  comparison words and no arrows. Null from a server before it. */
+export const weekNutrients = (r: Pick<WeekReview, 'nutrients' | 'from' | 'week'>, masked: boolean, sinceDay: string | null, sessionKinds?: TargetKinds): { rows: WeekNutrientRow[]; enough: boolean } | null => {
   if (!r.nutrients) return null
   const { days, targets } = r.nutrients
   const kinds = r.nutrients.targetKinds ?? sessionKinds
+  const of = countedDays({ from: r.from, to: r.week.end }, sinceDay, days)
   const set = NUTRIENT_KEYS.filter((k) => targets[k] !== undefined)
   const rows = (set.length ? set : [...ALWAYS_SHOWN]).map((key): WeekNutrientRow => {
     const info = NUTRIENT[key]
-    const a = nutrientAverage(days, key, r.food.countedDays)
+    const a = nutrientAverage(days, key, of)
     const enough = a.tracked >= WEEK_MIN_TRACKED && a.value !== null
     const target = targets[key]
     const kind = kindOf(key, kinds)
