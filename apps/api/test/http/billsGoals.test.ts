@@ -1,4 +1,4 @@
-import test, { before } from "node:test";
+import test, { before, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import Bill from "../../src/models/Bill";
 import { MESSAGES, styleProblems } from "../../src/utils/messages";
@@ -47,6 +47,34 @@ const monthsBetween = (a: string, b: string) => {
     return (y.getUTCFullYear() - x.getUTCFullYear()) * 12 + y.getUTCMonth() - x.getUTCMonth();
 };
 
+/**
+ * Sends two bill writes at once, holding each one's guarded write (`Bill.findOneAndUpdate`)
+ * until both have reached it, so both have read the bill first. Two that don't overlap are two
+ * honest writes (an overdue bill is still overdue one period on), so without this the race
+ * only happens when the host is quiet. A transaction retry passes straight through, and after
+ * 5 s the hold lets go so a route that never reaches the write fails instead of hanging.
+ */
+const racing = async (t: TestContext, write: () => Promise<Reply>) => {
+    const findOneAndUpdate = Bill.findOneAndUpdate.bind(Bill);
+    let arrived = 0;
+    let release!: () => void;
+    const bothRead = new Promise<void>((resolve) => { release = resolve; });
+    const timeout = setTimeout(release, 5_000);
+    t.mock.method(Bill, "findOneAndUpdate", async (...a: Parameters<typeof Bill.findOneAndUpdate>) => {
+        if (++arrived === 2) release();
+        await bothRead;
+        return findOneAndUpdate(...a);
+    });
+    try {
+        const replies = await par(2, write);
+        assert.ok(arrived >= 2, "both requests reached the write");
+        return replies;
+    } finally {
+        clearTimeout(timeout);
+        t.mock.restoreAll();
+    }
+};
+
 before(async () => {
     await api.ready();
     const u = await api.user("w2-live");
@@ -67,10 +95,10 @@ test("bill pay ×3 at once: one payment, one debit, the rest 409", async () => {
     assert.equal(await balanceOf(bank), start - 200_000);
 });
 
-test("bill pay ×2 at once on a bill three months behind: still one payment", async () => {
+test("bill pay ×2 at once on a bill three months behind: still one payment", async (t) => {
     const b = await newBill("Behind race", -90, true);
     const start = await balanceOf(bank);
-    const r = await par(2, () => send("POST", `/bills/${b._id}/pay`, { account: bank }));
+    const r = await racing(t, () => send("POST", `/bills/${b._id}/pay`, { account: bank }));
     assert.deepEqual(sorted(r), [200, 409]);
     assert.equal(await balanceOf(bank), start - 200_000);
     assert.equal(monthsBetween(b.dueDate, (await billById(b._id))!.dueDate), 1);
@@ -78,22 +106,7 @@ test("bill pay ×2 at once on a bill three months behind: still one payment", as
 
 test("bill skip ×2 at once on an overdue bill: one period, not two", async (t) => {
     const b = await newBill("Skip race", -40, true);
-    // Two skips that don't overlap are two honest skips (the bill is still overdue after one),
-    // so hold each skip's write until both have read the bill: they always race.
-    const findOneAndUpdate = Bill.findOneAndUpdate.bind(Bill);
-    let arrived = 0;
-    let release!: () => void;
-    const bothRead = new Promise<void>((resolve) => { release = resolve; });
-    const timeout = setTimeout(release, 5_000);
-    t.mock.method(Bill, "findOneAndUpdate", async (...a: Parameters<typeof Bill.findOneAndUpdate>) => {
-        if (++arrived === 2) release();
-        await bothRead;
-        return findOneAndUpdate(...a);
-    });
-    const r = await par(2, () => send("POST", `/bills/${b._id}/skip`));
-    clearTimeout(timeout);
-    t.mock.restoreAll();
-    assert.ok(arrived >= 2, "both skips reached the write");
+    const r = await racing(t, () => send("POST", `/bills/${b._id}/skip`));
     assert.deepEqual(sorted(r), [200, 409]);
     assert.equal(monthsBetween(b.dueDate, (await billById(b._id))!.dueDate), 1);
 });
