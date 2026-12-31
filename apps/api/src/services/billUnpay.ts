@@ -4,6 +4,7 @@ import Transaction from "../models/Transaction";
 import { billDays, stepDueDay, withBillDays } from "./billService";
 
 type PaymentLeft = { occurredAt: Date; billDueDay?: string | null };
+type Unpaid = { lastPaidAt: Date | null; status?: "pending"; dueDay?: string; settledDue?: string | null };
 type BillRead = { recurring: boolean; status: "pending" | "paid"; dueDay: string; anchorDay: number; frequency?: "monthly" | "yearly"; settledDue?: string | null };
 
 /**
@@ -14,7 +15,7 @@ type BillRead = { recurring: boolean; status: "pending" | "paid"; dueDay: string
  * occurrence before it counts as settled only when a payment left names it: a skip leaves no
  * record. `lastPaidAt` is the latest payment left, or null. Pure.
  */
-export const unpaidFields = (bill: BillRead, deletedDueDay: string, left: PaymentLeft[]): Record<string, unknown> => {
+export const unpaidFields = (bill: BillRead, deletedDueDay: string, left: PaymentLeft[]): Unpaid => {
     const lastPaidAt = left.reduce<Date | null>((at, p) => (!at || p.occurredAt > at ? p.occurredAt : at), null);
     if (!bill.recurring) return left.length === 0 && bill.status === "paid" ? { status: "pending", lastPaidAt } : { lastPaidAt };
     const latest = bill.settledDue === deletedDueDay && bill.dueDay === stepDueDay(deletedDueDay, bill.anchorDay, bill.frequency);
@@ -36,6 +37,6 @@ export const unpayBill = async (
     if (!stored) return;
     const left = await Transaction.find({ userId, billId: payment.billId }).select("occurredAt billDueDay").session(session).lean();
     const { dueDay, ...set } = unpaidFields(withBillDays(stored, zone), payment.billDueDay, left);
-    const days = typeof dueDay === "string" ? billDays(dueDay, zone) : {};
+    const days = dueDay ? billDays(dueDay, zone) : {};
     await Bill.updateOne({ _id: stored._id, userId, dueDate: stored.dueDate }, { $set: { ...set, ...days } }, { session });
 };
