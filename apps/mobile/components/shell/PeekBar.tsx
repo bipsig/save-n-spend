@@ -11,6 +11,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { AppText } from "@/components/ui/AppText";
+import { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
 import { haptics } from "@/lib/haptics";
 import { PEEK_MS, useSettings } from "@/store/settings";
@@ -67,12 +68,12 @@ const PeekBar = () => {
             />
             <View style={styles.line}>
               <Icon name="eye" size={15} color="ink" />
-              <AppText size="xs" weight="semibold" style={styles.label}>
+              <AppText size="xs" weight="semibold" style={styles.label} maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
                 Amounts visible
               </AppText>
               {/* Spelled out rather than left to the draining line alone: the line
                   says "not for long", this says what to do about it. */}
-              <AppText size="xs" weight="bold" color="accent">
+              <AppText size="xs" weight="bold" color="accent" maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
                 Hide
               </AppText>
             </View>
