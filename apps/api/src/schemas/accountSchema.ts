@@ -1,5 +1,5 @@
 import { z } from "./z";
-import { calendarDay, money, name as nameField, objectId } from "./fields";
+import { calendarDay, idList, money, name as nameField, objectId } from "./fields";
 
 import { ACCOUNT_TYPES, INVESTED_HOW } from "../constants";
 
@@ -57,9 +57,7 @@ const updateAccountSchema = z.object({
 // `{ id, order }`: moving one row shifts everything after it, so a whole-list write is
 // both fewer requests and the only version that can't end up with two rows claiming the
 // same slot.
-const reorderSchema = z.object({
-    ids: z.array(objectId("An account in the list", "accounts")).min(1),
-}).strict();
+const reorderSchema = idList("An account in the list", "accounts");
 
 // Reconciling an account against what the bank actually says it holds.
 //

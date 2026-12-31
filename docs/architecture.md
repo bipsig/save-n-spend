@@ -292,13 +292,16 @@ collection `sessions`). Every other route is wrapped in `protect`
 Authorization: Bearer <token>
 ```
 
-`protect` verifies the token with `JWT_SECRET` and attaches the payload to
+`protect` verifies the token with `JWT_SECRET`, reads the user and the token's
+session together (two primary-key reads), and attaches the payload to
 `req.user`. Every refusal is `401` with code `unauthenticated`: a missing token,
 or one whose user no longer exists, says `Please sign in again`; a token that is
-invalid, expired, revoked (signed before `tokensValidAfter`) or names no session
-(a 7-day token from before gaps row 255) says `Your session
-has ended. Please sign in again`; a closed account gets `This account was closed.
-Sign in to reopen it`.
+invalid, expired, revoked (signed before `tokensValidAfter`), names no session
+(a 7-day token from before gaps row 255) or names a session that has ended
+(signed out, ended by a replayed refresh token, or the oldest past 10; gaps row
+310) says `Your session has ended. Please sign in again`; a closed account gets
+`This account was closed. Sign in to reopen it`. A refresh keeps the session, so
+the access token from before it still works for the rest of its hour.
 
 `POST /auth/register` and `POST /auth/login` are rate-limited by
 `middleware/rateLimiter.ts`, 10 per 15 minutes per IP and email, and 30 per 15
@@ -593,7 +596,13 @@ still hear about it on the morning it is actually due.
 | Goal contribution | `services/goalAlertService.ts` |
 
 **Cron-driven** — `apps/api/src/jobs/reminderJob.ts`, scheduled hourly and
-started from `server.ts` after the database connects:
+started from `server.ts` after the database connects. Each pass reads the zones
+in use and loads only the live users it is already evening for, then runs them 8
+at a time, each user's steps in order. A pass that starts while the last one is
+still running is skipped (gaps row 137), for at most 50 minutes from the last
+one's start (`PASS_HOLD_MS`), so a pass that hangs costs one hour's reminders,
+not every later one. The guard is per process, and the dedupe keys below cover
+a second instance:
 
 | Kind | Condition |
 |---|---|

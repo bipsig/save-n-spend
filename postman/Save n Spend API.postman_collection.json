@@ -247,7 +247,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
             "url": { "raw": "{{BASE_URL}}/auth/logout", "host": ["{{BASE_URL}}"], "path": ["auth", "logout"] },
-            "description": "No bearer token. Ends the session this refresh token belongs to. `200` `Signed out`, also for an unknown token."
+            "description": "No bearer token. Ends the session this refresh token belongs to; its access tokens stop working at once. `200` `Signed out`, also for an unknown token."
           },
           "response": []
         },
@@ -494,7 +494,7 @@
             ],
             "body": { "mode": "raw", "raw": "{\n  \"ids\": [\n    \"{{accountId}}\",\n    \"{{personId}}\",\n    \"{{investmentId}}\"\n  ]\n}" },
             "url": { "raw": "{{BASE_URL}}/accounts/reorder", "host": ["{{BASE_URL}}"], "path": ["accounts", "reorder"] },
-            "description": "Strict body: `ids` — the user's **whole** list of active account ids, in the order the user left it, front to back (a whole-list write, so two rows can never claim one slot). Every id must be the caller's own, non-archived, and listed once, otherwise `400`.\n\nResponds `{ reordered: <count> }`.\n\nDeclared above `PATCH /accounts/:id`, which would otherwise match `reorder` as an id."
+            "description": "Strict body: `ids` — the user's **whole** list of active account ids, in the order the user left it, front to back (a whole-list write, so two rows can never claim one slot). Every id must be the caller's own, non-archived, and listed once, otherwise `400`. A list that leaves out a live account is `409` `conflict` and moves nothing.\n\nResponds `{ reordered: <count> }`.\n\nDeclared above `PATCH /accounts/:id`, which would otherwise match `reorder` as an id."
           },
           "response": []
         },
@@ -618,7 +618,7 @@
             ],
             "body": { "mode": "raw", "raw": "{\n  \"ids\": [\n    \"{{categoryId}}\"\n  ]\n}" },
             "url": { "raw": "{{BASE_URL}}/categories/reorder", "host": ["{{BASE_URL}}"], "path": ["categories", "reorder"] },
-            "description": "Strict body: `ids` — one **sibling set** (the top-level categories, or the children of one parent) in the order the user left it, front to back. A whole-set write, so two rows can never claim one slot."
+            "description": "Strict body: `ids` — one **sibling set** (the top-level categories, or the children of one parent) in the order the user left it, front to back. A whole-set write, so two rows can never claim one slot. Ids from two sets are `400`; a set that leaves out one of its live categories is `409` `conflict` and moves nothing."
           },
           "response": []
         }

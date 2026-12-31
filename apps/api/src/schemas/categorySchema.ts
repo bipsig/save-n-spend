@@ -1,5 +1,5 @@
 import { z } from "./z";
-import { name, objectId } from "./fields";
+import { idList, name, objectId } from "./fields";
 import { CATEGORY_KINDS } from "../constants";
 
 const categoryName = name("Name");
@@ -38,7 +38,5 @@ export const categoryIdSchemas = { params: categoryId };
 // both fewer requests and the only version that can't end up with two rows claiming
 // the same slot.
 export const reorderCategoriesSchemas = {
-    body: z.object({
-        ids: z.array(objectId("A category in the list", "categories")).min(1),
-    }).strict(),
+    body: idList("A category in the list", "categories"),
 };

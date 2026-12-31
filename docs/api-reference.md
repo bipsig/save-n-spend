@@ -263,7 +263,9 @@ Creates a user and returns **the user document plus a session**: `accessToken`,
 | `password` | string | At least 8 characters. Hashed with bcrypt (`SALT_ROUNDS`, default 12). |
 | `timeZone` | string | Optional. IANA zone name from the device, e.g. `Asia/Kolkata`; seeds `prefs.timeZone`. Omitted falls back to the server default, `Asia/Kolkata`. A name the server cannot resolve is ignored, so the account starts on `Asia/Kolkata`; a non-text value is a `400`. Accepted only here — an existing account's zone changes through `PATCH /users/me`, so travelling can't re-cut a user's history. |
 
-Registration runs in one database transaction and does four things:
+Registration runs in one database transaction and does five things. If any
+step fails nothing is kept, so a retry with the same email signs up rather than
+being told the email is taken (gaps row 311):
 
 | Step | Result |
 |---|---|
@@ -271,6 +273,7 @@ Registration runs in one database transaction and does four things:
 | Creates a default account | Named `Cash`, type `cash`, `balance` and `startingBalance` both `0`, with the cash type's icon and colour (`payments`, `info`; 2.8.8 on, from the model's per-type defaults). |
 | Seeds the default categories | The tree in `apps/api/src/data/defaultCategories.ts`, parents first. Children inherit their parent's `kind`. |
 | Sets `prefs.defaultAccount` | Points at the new `Cash` account. |
+| Starts a session | The one whose tokens the reply carries. |
 
 **Response** — `201`, message `User registered`. `data` is the user, shaped
 like `IUser` in `packages/types`, plus `accessToken`, `refreshToken` and `expiresIn`. `password`, `resetToken`, `resetTokenExpiry`
@@ -321,8 +324,9 @@ sent is spent; send the newest one next time.
 
 ### POST /auth/logout
 
-No bearer token. Body `{ refreshToken }`. Ends that session. `200`, message
-`Signed out`, `data: null`, also when the token is unknown.
+No bearer token. Body `{ refreshToken }`. Ends that session, and its access
+tokens stop working at once (gaps row 310). `200`, message `Signed out`,
+`data: null`, also when the token is unknown.
 
 ### GET /auth/me
 
@@ -336,6 +340,7 @@ this one (`protect` in `middleware/authMiddleware.ts`):
 |---|---|
 | Token missing | `Please sign in again`. |
 | Token invalid, expired or signed with another secret, or a 7-day token with no session (from before gaps row 255; the 2.9.1 app then signs in again) | `Your session has ended. Please sign in again`. |
+| The token's session has ended: signed out, ended by a replayed refresh token, or the oldest past 10 (gaps row 310) | `Your session has ended. Please sign in again`. |
 | User no longer exists | `Please sign in again`. |
 | Account is deactivated | `This account was closed. Sign in to reopen it`. |
 
@@ -565,13 +570,12 @@ Writes the user's account order: each ID's position in `ids` becomes its
 | Success | `200`, message `Accounts reordered`, `data: { reordered: <count> }`. |
 | An ID appears twice (in any letter case) | `400` `invalid_input`, `An account is in the list twice`. |
 | An ID is malformed, missing, archived or another user's | `400` `invalid_reference`, `An account in the list isn't one of your accounts any more. Pick another`, issue path `ids.<n>` (or `ids`). |
+| The list leaves out a live account (gaps row 130) | `409` `conflict`, `Your accounts changed since this list loaded. Try again`. Nothing moves. |
 | `ids` is empty | `400` `invalid_input`. |
 
-**Note**
-The code comment says the request must carry every live account, so the result
-does not fall back to the `createdAt` tiebreak. The server does not enforce
-that: a partial list is accepted and leaves the omitted accounts on their old
-`order` numbers.
+The list must be every live account, once: a partial list would leave the
+accounts it omits on numbers that collide with the ones it sets. Accounts and
+categories share one implementation (`services/reorder.ts`).
 
 ### PATCH /accounts/{id}/balance
 
@@ -731,11 +735,12 @@ Writes the order of one sibling set: each ID's position in `ids` becomes its
 | An ID appears twice | `400` `invalid_input`, `The same category was listed twice`. |
 | An ID is malformed | `400` `invalid_reference`, `A category in the list isn't one of your categories any more. Pick another`, issue path `ids.<n>`. |
 | An ID is not a live category of the caller's | `400` `invalid_reference`, `A category in the list isn't one of your categories any more. Pick another`, issue path `ids` (since 2.8.7; accounts' reorder answers the same way). |
+| The IDs are from more than one sibling set (gaps row 130) | `400` `invalid_input`, `These categories aren't in one group`. |
+| The set leaves out one of its live categories (gaps row 130) | `409` `conflict`, `Your categories changed since this list loaded. Try again`. Nothing moves. |
 
-**Note**
-The server does not check that the IDs form one sibling set, or that they are
-the whole set. The client must send a set it has already grouped; an ID from
-another set is ranked against numbers it is never compared with.
+The set is the one the first category the server reads back belongs to (not
+necessarily the first ID sent): the top-level categories of its kind, or its
+parent's children. A list that mixes sets is a `400` whichever category decides.
 
 ### Sub-category roll-up
 
@@ -3397,7 +3402,7 @@ These are verified against the code and have **not** been fixed. They are listed
 1. **Fixed: validation errors from `zod/v4` schemas returned 500.** The error handler now recognises zod v3 and v4 by name; bad input on these routes is a `400` `invalid_input`.
 2. **`POST /auth/register` returns the user, not a token**, and `DELETE /users/me` returns `200` with a body, not `204`. The old reference said otherwise on both. `response.noContent` sends `200`.
 3. **Fixed: registration falls back to the default zone for an unknown `timeZone`.** A zone the server doesn't recognise is ignored and the account starts on `Asia/Kolkata`; a non-text value is still `400` `invalid_input`.
-4. **Reorder endpoints do not enforce completeness.** Both reorder controllers' comments say the request must carry the whole list or set; the code checks only that each ID is live and owned, and not duplicated. Category reorder does not check that the IDs share a parent and kind.
+4. **Fixed: reorder endpoints enforce completeness (gaps row 130).** A partial list is `409` `conflict`; category IDs from two sibling sets are `400`.
 5. **Fixed in 2.8.0: `POST /transactions` checks `category`** (owner and `kind`) and that every `owedBy[].account` is a `person` account.
 6. **Fixed in 2.8.0: `PATCH /transactions/{id}` checks the edited row against its type's create rules**: no `toAccount` on an expense, no `category` or `title` on a transfer, `account` ≠ `toAccount`. `occurredAt` must be a readable date on both create and patch.
 7. **Fixed: change-password has its own count.** Register and login share `authLimiter`, keyed by IP and email; change-password counts per account.
