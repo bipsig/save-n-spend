@@ -533,13 +533,12 @@ const InsightsScreen = () => {
     );
   };
 
-  const hasData = !!data && (data.entryCount ?? data.txnCount) > 0;
-
   return (
     <ScreenScaffold
       title={screenTitles.insights}
       states={state}
-      actions={[{ kind: "export", label: "Export insights", disabled: !hasData, onPress: () => exportRef.current?.present() }]}
+      // Never disabled: the sheet exports any window, and says so when the one picked is empty.
+      actions={[{ kind: "export", label: "Export insights", onPress: () => exportRef.current?.present() }]}
     >
       {/* Tapping anywhere that isn't a chart clears the open tooltip. Deliberately a
           plain Pressable, not PressableScale: this covers the whole page, so a squeeze
