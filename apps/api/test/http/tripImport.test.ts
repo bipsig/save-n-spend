@@ -158,3 +158,18 @@ test("identical rows are two rows: both import, and one in already doesn't hide 
     assert.equal(txns.filter((t) => t.clientId?.startsWith("sw:")).length, 2, "both settle-ups are in");
     assert.equal((await api.ro.col("tripexpenses").find({ tripId: new ObjectId(twins) })).length, 2);
 });
+
+test("a zero-cost row is skipped with a note, and the rest of the file still reads", async () => {
+    const r = await me.send("POST", "/trips", { name: "Freebies", startDate: new Date(Date.now() - 86_400_000).toISOString(), endDate: new Date().toISOString(), members: [asha, ravi], budget: null });
+    assert.equal(r.status, 201, r.text);
+    const free = r.json.data._id as string;
+    const csv = csvOf(PEOPLE, [`${day(0)},Welcome drink,Dining out,0.00,INR,0.00,0.00,0.00`, `${day(0)},Cab,Taxi,600.00,INR,-300.00,600.00,-300.00`]);
+    const pre = await me.send("POST", `/trips/${free}/import/preview`, { csv, mapping: mapping() });
+    assert.equal(pre.status, 200, pre.text);
+    const rows = pre.json.data.rows as (Row & { reason?: string })[];
+    assert.deepEqual(rows.map((x) => [x.status, x.reason]), [["skipped", "It costs nothing"], ["ready", undefined]]);
+
+    const commit = await me.send("POST", `/trips/${free}/import/commit`, { csv, mapping: mapping(), decisions: rows.map((x) => ({ key: x.key, action: "import", category: null, account: bank })) });
+    assert.equal(commit.status, 200, commit.text);
+    assert.equal(commit.json.data.added, 1);
+});

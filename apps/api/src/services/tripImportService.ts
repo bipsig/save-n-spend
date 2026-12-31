@@ -161,6 +161,7 @@ export const previewImport = async (userId: string, tripId: string, csv: string,
         if (importedKeys.has(key)) return { ...base, status: "alreadyIn" as const };
         switch (r.kind) {
             case "notYours": return { ...base, status: "skipped" as const, reason: "You're not in this one" };
+            case "zeroCost": return { ...base, status: "skipped" as const, reason: "It costs nothing" };
             case "othersPayment": return { ...base, status: "skipped" as const, reason: "A payment between others" };
             case "unclear": return { ...base, status: "skipped" as const, reason: "More than one person paid — add it by hand" };
             case "noEffect": return { ...base, status: "isThisYours" as const };

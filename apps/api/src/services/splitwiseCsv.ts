@@ -86,7 +86,7 @@ export const parseSplitwiseCsv = (text: string): SplitwiseTable => {
             continue;
         }
         const cost = toPaise(cells[3] ?? "0");
-        if (!/^\d{4}-\d{2}-\d{2}/.test((cells[0] ?? "").trim()) || !(cost > 0)) {
+        if (!/^\d{4}-\d{2}-\d{2}/.test((cells[0] ?? "").trim()) || !(cost >= 0)) {
             throw new SplitwiseFormatError(`Line ${i + 1} couldn't be read`);
         }
         rows.push({
@@ -116,7 +116,9 @@ export type RowKind =
     /** Moves nobody's balance — someone's own expense logged in the group. */
     | "noEffect"
     /** More than one payer, or anything else this can't read with confidence. */
-    | "unclear";
+    | "unclear"
+    /** A cost of 0: nothing to import. */
+    | "zeroCost";
 
 export type ClassifiedRow = SplitwiseRow & {
     kind: RowKind;
@@ -139,6 +141,8 @@ export const classifyRow = (row: SplitwiseRow, me: string): ClassifiedRow => {
     const others = Object.entries(row.effects).filter(([p]) => p !== me);
     const positives = Object.entries(row.effects).filter(([, v]) => v > EPS);
     const base = { ...row, myShare: 0, payer: null as string | null, shares: {} as Record<string, number> };
+
+    if (row.cost === 0) return { ...base, kind: "zeroCost" };
 
     if (row.category.toLowerCase() === "payment") {
         if (Math.abs(mine) <= EPS) return { ...base, kind: "othersPayment" };

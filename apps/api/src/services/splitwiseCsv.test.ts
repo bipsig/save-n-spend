@@ -35,6 +35,12 @@ describe("parseSplitwiseCsv", () => {
         const t = parseSplitwiseCsv('Date,Description,Category,Cost,Currency,A,B\n2026-01-01,"Dinner, drinks",General,100.00,INR,50.00,-50.00\n');
         assert.equal(t.rows[0].description, "Dinner, drinks");
     });
+
+    it("reads a zero-cost row as one to skip, and still refuses a negative cost", () => {
+        const t = parseSplitwiseCsv("Date,Description,Category,Cost,Currency,A,B\n2026-01-01,Freebie,General,0.00,INR,0.00,0.00\n2026-01-02,Lunch,General,100.00,INR,50.00,-50.00\n");
+        assert.deepEqual(t.rows.map((r) => [r.description, classifyRow(r, "A").kind]), [["Freebie", "zeroCost"], ["Lunch", "youPaid"]]);
+        assert.throws(() => parseSplitwiseCsv("Date,Description,Category,Cost,Currency,A,B\n2026-01-01,Odd,General,-5.00,INR,0.00,0.00\n"), /Line 2 couldn't be read/);
+    });
 });
 
 describe("classifyRow on the real file", () => {
