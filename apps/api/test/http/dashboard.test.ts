@@ -183,6 +183,22 @@ test("summary: a new account has one net-worth point and only this month's flow"
     assert.equal(young.currentStreak, 1);
 });
 
+test("summary: an entry dated later this month counts from its own day, this month, week and year alike (SNS-63)", async () => {
+    setClock(NOW);
+    const u = await api.user("dash-future");
+    const b = await u.account("Bank", { startingBalance: 1_000_000 });
+    await txn(u, "expense", 20_000, b, "2026-04-15T05:00:00Z", { title: "Lunch" });
+    // Tomorrow in Kolkata (from 18:30 UTC today), and later this month.
+    await txn(u, "expense", 50_000, b, "2026-04-15T18:30:00Z", { title: "Tomorrow" });
+    await txn(u, "expense", 90_000, b, "2026-04-25T06:30:00Z", { title: "Later" });
+    const d = (await u.send("GET", "/dashboard/summary")).json.data;
+    assert.deepEqual([d.expenses, d.weekExpense, d.biggestExpense?.title], [20_000, 20_000, "Lunch"]);
+    const year = (await u.send("GET", "/dashboard/summary?period=year")).json.data;
+    assert.equal(year.expenses, 20_000);
+    const all = (await u.send("GET", "/dashboard/summary?period=all")).json.data;
+    assert.equal(all.expenses, 20_000);
+});
+
 test("summary (D21): this week's and this month's trip shares, inside the 2.8.1 totals", async () => {
     setClock(NOW);
     const u = await api.user("dash-trip-week");
