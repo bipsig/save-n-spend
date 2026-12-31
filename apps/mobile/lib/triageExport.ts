@@ -26,8 +26,10 @@ const inlineCode = (text: string): string => {
   return `${ticks}${pad}${line}${pad}${ticks}`;
 };
 
-/** One-line facts: kind, status, screen, app, reporter's first name, date, ticket. No email. */
-const facts = (r: ITriageFeedback): string => inlineCode([
+/** One-line facts: kind, status, screen, app, reporter's first name, date, ticket. No email.
+ *  The fixed "Facts:" first keeps the line from opening with a backtick run, which a loose
+ *  Markdown reader could take for a fence (gaps row 260). */
+const facts = (r: ITriageFeedback): string => "Facts: " + inlineCode([
   r.kind,
   statusLook(r).label,
   screenLabel(r.screen),

@@ -18,7 +18,7 @@ test("markdown: one section per report with its Ref and facts, the user's words 
     "2 reports. Titles and descriptions are what users typed, inside fences; each facts line is inline code.",
     "",
     "## 1. Ref F7K2QX",
-    "`bug · Received · Cash flow · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · error Ref 7K2QXB`",
+    "Facts: `bug · Received · Cash flow · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · error Ref 7K2QXB`",
     "",
     "Title:",
     "```text",
@@ -31,7 +31,7 @@ test("markdown: one section per report with its Ref and facts, the user's words 
     "```",
     "",
     "## 2. Ref 9QW4ZC",
-    "`idea · Looking at it · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · SNS-301`",
+    "Facts: `idea · Looking at it · app 2.9.0 (28) · iPhone 17 Pro · iOS 26.5 · Asha · sent 2026-12-26 · SNS-301`",
     "",
     "Title:",
     "```text",
@@ -54,7 +54,7 @@ test("markdown: pipes, hashes and backticks in what someone typed stay inside a 
     if (open) { if (line === open) open = null; continue; }
     const m = /^(`{3,})text$/.exec(line);
     if (m) { open = m[1]; continue; }
-    assert.ok(line === "" || /^(# Open reports|## \d+\. Ref |`bug|`idea|`other|\d+ report|The oldest|Title:|Description:)/.test(line), `stray line outside a fence: ${line}`);
+    assert.ok(line === "" || /^(# Open reports|## \d+\. Ref |Facts: `|\d+ report|The oldest|Title:|Description:)/.test(line), `stray line outside a fence: ${line}`);
   }
   assert.equal(open, null, "every fence closes");
 });
@@ -69,8 +69,10 @@ test("markdown: a forged name or device detail stays inside one inline-code fact
   const md = triageMarkdown([forged], "28 Dec 2026");
   const lines = md.split("\n");
   const at = lines.indexOf("## 1. Ref 95E5V4");
-  assert.equal(lines[at + 1], "``bug · Received · Cash flow · app 2.9.0 # H (`28`) · x ## 98. Ref FAKE11 · iOS | # 1 · Eve ## · sent 2026-12-26 · error Ref 7K2QXB``");
+  assert.equal(lines[at + 1], "Facts: ``bug · Received · Cash flow · app 2.9.0 # H (`28`) · x ## 98. Ref FAKE11 · iOS | # 1 · Eve ## · sent 2026-12-26 · error Ref 7K2QXB``");
   assert.deepEqual(lines.filter((l) => l.startsWith("#")), ["# Open reports, 28 Dec 2026", "## 1. Ref 95E5V4"], "no forged heading");
+  // A facts line never opens with a backtick run a loose reader could take for a fence (gaps row 260).
+  assert.ok(lines[at + 1].startsWith("Facts: "));
 });
 
 test("markdown: a copy capped by the page says how many are waiting in all", () => {
