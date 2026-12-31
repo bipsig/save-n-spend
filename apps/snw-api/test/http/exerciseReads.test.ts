@@ -5,6 +5,11 @@ import { Types } from "mongoose";
 import { useTestApi, type TestUser } from "../harness";
 import { resetUserLimits } from "../../src/middleware/rateLimiter";
 import { addDays } from "../../src/utils/timezone";
+import { libraryExercise } from "../../src/data/exercises";
+import MyExerciseModel from "../../src/models/MyExercise";
+import WorkoutModel from "../../src/models/Workout";
+import { buildSessions, recentExerciseSessions, type Held } from "../../src/services/exerciseReads";
+import { exerciseBests } from "../../src/services/highlightSnapshotMath";
 
 const api = useTestApi();
 const oid = (id: string) => new Types.ObjectId(id);
@@ -217,5 +222,98 @@ describe("GET /exercises/:key/history", () => {
             assert.deepEqual([r.status, r.json.code], [404, "not_found"], bad);
         }
         assert.equal((await api.send("GET", "/exercises/push_up/history?from=2026-01-01&to=2026-12-31")).status, 401);
+    });
+});
+
+describe("the highlights' exercise read (SNW-165)", () => {
+    const TODAY = "2026-12-03";
+    const FROM = addDays(TODAY, -6);
+    /** What the read did before SNW-165: every session of the window's keys, read whole. */
+    const everySession = async (userId: Types.ObjectId) => {
+        const HOLDS = { "exercises.0": { $exists: true }, kind: { $in: ["gym", "yoga", "other"] } };
+        const recent = await WorkoutModel.find({ userId, ...HOLDS, day: { $gte: FROM, $lte: TODAY } }, { "exercises.key": 1 }).lean();
+        const keys = new Set(recent.flatMap((w) => (w.exercises ?? []).map((e) => e.key)));
+        const held = await WorkoutModel.find({ userId, ...HOLDS, "exercises.key": { $in: [...keys] }, day: { $lte: TODAY } }, { day: 1, at: 1, exercises: 1 }).sort({ day: -1, at: -1, _id: -1 }).lean<Held[]>();
+        const own = await MyExerciseModel.find({ userId }).lean();
+        return buildSessions(held.map((w) => ({ ...w, exercises: (w.exercises ?? []).filter((e) => keys.has(e.key)) })), new Map(own.map((e) => [e.key, e])));
+    };
+
+    it("finds the same records as reading every session, from a few grouped rows", async () => {
+        const u = await api.user("hl-read");
+        const other = await api.user("hl-read-other");
+        const own = "m:landdel001";
+        const lib = (key: string, sets: unknown[]) => { const e = libraryExercise(key)!; return { key, name: e.name, measure: e.measure, bodyweight: e.bodyweight, sets }; };
+        const kg = (k: number, reps = 8) => ({ reps, weightG: k * 1000 });
+        const raw = (who: string, day: string, hour: number, exercises: unknown[], kind = "gym") => ({
+            userId: oid(who), day, at: new Date(on(day, hour)), kind, sport: null, minutes: 40, effort: "moderate", note: null, clientId: cid(), exercises, createdAt: new Date(), updatedAt: new Date(),
+        });
+        await api.db().collection("snw_workouts").insertMany([
+            // Bench: a set with no weight counts as 0 kg, a session with no sets isn't one, deadlift beside it isn't read.
+            raw(u.id, "2026-10-25", 12, [lib("bench_press", [kg(45)]), lib("deadlift", [kg(120)])]),
+            raw(u.id, "2026-11-01", 12, [lib("bench_press", [{ reps: 12 }, kg(50)])]),
+            raw(u.id, "2026-11-12", 12, [lib("bench_press", [kg(47.5)])]),
+            raw(u.id, "2026-11-20", 12, [lib("bench_press", [])]),
+            raw(u.id, TODAY, 12, [lib("bench_press", [kg(52.5)])]),
+            raw(u.id, "2026-12-05", 12, [lib("bench_press", [kg(100)])]),
+            raw(other.id, "2026-11-02", 12, [lib("bench_press", [kg(150)])]),
+            // Push-ups: added weight, even a null one, is left out, so 40 and 35 aren't the best to beat.
+            raw(u.id, "2026-10-01", 12, [lib("push_up", [{ reps: 20 }])]),
+            raw(u.id, "2026-10-20", 12, [lib("push_up", [{ reps: 40, weightG: 10_000 }])]),
+            raw(u.id, "2026-11-01", 18, [lib("push_up", [{ reps: 25 }])]),
+            raw(u.id, "2026-11-10", 12, [lib("push_up", [{ reps: 35, weightG: null }])]),
+            raw(u.id, "2026-11-15", 12, [lib("push_up", [{ reps: 26 }])]),
+            raw(u.id, "2026-11-28", 6, [lib("push_up", [{ reps: 30 }])]),
+            raw(u.id, "2026-11-28", 14, [lib("push_up", [{ reps: 31 }])]),
+            // Plank on Yoga and Other too, the first earlier session exactly 21 days before the record.
+            raw(u.id, "2026-11-10", 12, [lib("plank", [{ seconds: 60 }])], "yoga"),
+            raw(u.id, "2026-11-17", 12, [lib("plank", [{ seconds: 75 }])], "other"),
+            raw(u.id, "2026-11-24", 12, [lib("plank", [{ seconds: 80 }, { seconds: 200, weightG: 5_000 }])]),
+            raw(u.id, "2026-12-01", 12, [lib("plank", [{ seconds: 90 }])]),
+            raw(u.id, "2026-12-02", 12, [lib("plank", [{ seconds: 85 }])]),
+            // Lat pulldown: a Walk's heavier sets aren't counted.
+            raw(u.id, "2026-09-30", 12, [lib("lat_pulldown", [kg(200)])], "walk"),
+            raw(u.id, "2026-10-01", 18, [lib("lat_pulldown", [kg(40)])]),
+            raw(u.id, "2026-10-10", 12, [lib("lat_pulldown", [kg(45)])]),
+            raw(u.id, "2026-10-20", 18, [lib("lat_pulldown", [kg(45)])]),
+            raw(u.id, "2026-11-30", 12, [lib("lat_pulldown", [kg(50)])]),
+            // Dips: a record on the window's first day is in the window, not among the earlier sessions.
+            raw(u.id, "2026-10-01", 6, [lib("dip", [{ reps: 10 }])]),
+            raw(u.id, "2026-10-10", 6, [lib("dip", [{ reps: 12 }])]),
+            raw(u.id, "2026-10-20", 6, [lib("dip", [{ reps: 11 }])]),
+            raw(u.id, FROM, 6, [lib("dip", [{ reps: 15 }])]),
+            // A deleted own exercise: its newest snapshot's measure; its old timed sessions don't count.
+            raw(u.id, "2026-09-01", 12, [{ key: own, name: "Wall hold", measure: "time", bodyweight: true, sets: [{ seconds: 500 }] }]),
+            raw(u.id, "2026-10-05", 12, [{ key: own, name: "Wall push", measure: "reps", bodyweight: true, sets: [{ reps: 10 }] }]),
+            raw(u.id, "2026-10-15", 12, [{ key: own, name: "Wall push", measure: "reps", bodyweight: true, sets: [{ reps: 12 }] }]),
+            raw(u.id, "2026-10-25", 18, [{ key: own, name: "Wall push", measure: "reps", bodyweight: true, sets: [{ reps: 11 }] }]),
+            raw(u.id, TODAY, 13, [{ key: own, name: "Wall pushes", measure: "reps", bodyweight: true, sets: [{ reps: 13 }] }]),
+        ]);
+
+        const read = await recentExerciseSessions(oid(u.id), FROM, TODAY);
+        const records = exerciseBests(read, FROM, TODAY);
+        assert.deepEqual(records, exerciseBests(await everySession(oid(u.id)), FROM, TODAY), "the same records as every session read whole");
+        assert.deepEqual(records.map((r) => [r.key, r.name, r.day, r.value]), [
+            [own, "Wall pushes", TODAY, 13],
+            ["bench_press", "Bench press", TODAY, 52_500],
+            ["plank", "Plank", "2026-12-01", 90],
+            ["lat_pulldown", "Lat pulldown", "2026-11-30", 50_000],
+            ["push_up", "Push-ups", "2026-11-28", 31],
+            ["dip", "Dips", FROM, 15],
+        ]);
+        assert.deepEqual(read.map((e) => [e.key, e.sessions.map((s) => s.day), e.earlier]), [
+            [own, [TODAY], { top: 12, count: 3, first: "2026-10-05" }],
+            ["bench_press", [TODAY], { top: 50_000, count: 3, first: "2026-10-25" }],
+            ["plank", ["2026-12-01", "2026-12-02"], { top: 80, count: 3, first: "2026-11-10" }],
+            ["lat_pulldown", ["2026-11-30"], { top: 45_000, count: 3, first: "2026-10-01" }],
+            ["push_up", ["2026-11-28", "2026-11-28"], { top: 26, count: 3, first: "2026-10-01" }],
+            ["dip", [FROM], { top: 12, count: 3, first: "2026-10-01" }],
+        ], "only the window's sessions come back whole");
+
+        // Nothing earlier: no summary, and no record below the floor.
+        const fresh = await api.user("hl-read-fresh");
+        await api.db().collection("snw_workouts").insertOne(raw(fresh.id, TODAY, 12, [lib("bench_press", [kg(60)])]));
+        const first = await recentExerciseSessions(oid(fresh.id), FROM, TODAY);
+        assert.deepEqual([first.length, first[0].earlier, exerciseBests(first, FROM, TODAY)], [1, undefined, []]);
+        assert.deepEqual(await recentExerciseSessions(oid(other.id), FROM, TODAY), [], "no exercise in the window: one read and nothing");
     });
 });

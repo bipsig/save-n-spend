@@ -72,7 +72,7 @@ export const weightSummary = (items: Entry[], range: WeightRange, masked: boolea
 const dayNumber = (day: string): number => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000
 
 /** Where each entry sits across the plot, by its day (a gap of a week looks like a week). */
-export const xPositions = (items: Entry[], left: number, width: number): number[] => {
+export const xPositions = (items: Pick<Entry, 'day'>[], left: number, width: number): number[] => {
   if (items.length === 1) return [left + width / 2]
   const first = dayNumber(items[0].day)
   const span = dayNumber(items[items.length - 1].day) - first || 1

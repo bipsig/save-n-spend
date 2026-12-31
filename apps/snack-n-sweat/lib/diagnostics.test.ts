@@ -26,6 +26,9 @@ test("labels in plain words", () => {
   assert.equal(d.labelOf(row({ method: "DELETE", route: "/meals/:id", status: 204 })), "Deleted a meal");
   assert.equal(d.labelOf(row({ method: "PUT", route: "/my-foods/:key" })), "Saved your figure");
   assert.equal(d.labelOf(row({ method: "POST", route: "/auth/login", status: 401 })), "Couldn't sign in");
+  assert.equal(d.labelOf(row({ route: "/exercises/:key/history" })), "Loaded an exercise's sessions", "SNW-120: not the exercise list");
+  assert.equal(d.labelOf(row({ route: "/exercises/stats", status: 0 })), "Couldn't load your exercises");
+  assert.equal(d.labelOf(row({ route: "/exercises" })), "Loaded the exercise list");
   assert.equal(d.labelOf(row({ source: "app", route: "/food", status: null })), "App error on Food");
   assert.equal(d.labelOf(row({ source: "app", route: "/crash-test", status: null })), "App error on crash test");
   assert.equal(d.labelOf(row({ source: "app", route: "/whats-new/[version]", status: null })), "App error on What's new");

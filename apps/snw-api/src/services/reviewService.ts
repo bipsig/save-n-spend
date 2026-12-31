@@ -25,7 +25,7 @@ export const buildWeek = async (userId: Types.ObjectId, zone: string, start: str
         nutrientDays(userId, start, end),
         WeightModel.findOne({ userId, day: { $lt: start, $gte: addDays(start, -PREVIOUS_WEIGH_IN_DAYS) } }, { day: 1, weightG: 1 }).sort({ day: -1 }).lean(),
         WeightModel.exists({ userId, day: { $lt: start } }),
-        WorkoutModel.find({ userId, day: { $gte: start, $lte: end } }, { day: 1, kind: 1, sport: 1, minutes: 1, effort: 1, kcalBurned: 1 }).sort({ day: 1, at: 1, _id: 1 }).lean(),
+        WorkoutModel.find({ userId, day: { $gte: start, $lte: end } }, { day: 1, kind: 1, sport: 1, minutes: 1, effort: 1, kcalBurned: 1, "exercises.key": 1 }).sort({ day: 1, at: 1, _id: 1 }).lean(),
     ]);
     if (!user) throw AppError.notFound(notFound("account"));
     const state = weekState(days, dayKeyInZone(user.createdAt, zone));
@@ -43,7 +43,7 @@ export const buildWeek = async (userId: Types.ObjectId, zone: string, start: str
             minutes: workouts.reduce((s, w) => s + w.minutes, 0),
             burnedKcal: estimated.length ? estimated.reduce((s, w) => s + (w.kcalBurned ?? 0), 0) : null,
             estimated: estimated.length,
-            items: workouts.map((w) => ({ day: w.day, kind: w.kind, sport: w.sport ?? null, minutes: w.minutes, effort: w.effort, kcalBurned: w.kcalBurned ?? null })),
+            items: workouts.map((w) => ({ day: w.day, kind: w.kind, sport: w.sport ?? null, minutes: w.minutes, effort: w.effort, kcalBurned: w.kcalBurned ?? null, exercises: w.exercises?.length ?? 0 })),
         },
         weight: weightChange(
             days.flatMap((d) => (d.weightG === null ? [] : [{ day: d.day, weightG: d.weightG }])),

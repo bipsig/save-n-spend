@@ -4,7 +4,8 @@ import { randomBytes } from "crypto";
 import { useTestApi } from "../harness";
 import { resetUserLimits } from "../../src/middleware/rateLimiter";
 import { csvCell } from "../../src/services/exportService";
-import { DEMO_EMAIL, runSeed, seedRefusal } from "../../src/scripts/seed";
+import { libraryExercise } from "../../src/data/exercises";
+import { DEMO_EMAIL, SEED_OWN, demoPlan, runSeed, seedRefusal } from "../../src/scripts/seed";
 
 const api = useTestApi();
 const cid = () => `x-${randomBytes(6).toString("hex")}`;
@@ -106,6 +107,51 @@ describe("seed", () => {
         assert.equal((await bystander.send("GET", "/me")).status, 200, "another user is untouched");
         const login = await api.send("POST", "/auth/login", { email: DEMO_EMAIL, password: "demo-pass-1234" });
         assert.equal(login.status, 200);
+        api.resetLimits();
+    });
+
+    it("plans three months of gym sessions with exercises from the list, the weights creeping up (SNW-120 19.5)", () => {
+        const today = "2026-12-31";
+        const gym = demoPlan(today).workouts.filter((w) => "exercises" in w && w.exercises.length > 0);
+        assert.ok(gym.length >= 36, `three a week for 13 weeks: ${gym.length}`);
+        const days = gym.map((w) => w.day).sort();
+        assert.equal(days[0], "2026-10-01");
+        assert.ok(days[days.length - 1] < today, "nothing on today itself");
+        for (const w of gym) {
+            if (!("exercises" in w)) continue;
+            for (const e of w.exercises) {
+                if (e.key === SEED_OWN.key) continue;
+                const lib = libraryExercise(e.key);
+                assert.ok(lib, e.key);
+                assert.deepEqual([e.name, e.measure, e.bodyweight], [lib.name, lib.measure, lib.bodyweight], "names and measures are the list's");
+            }
+        }
+        const bench = gym.flatMap((w) => ("exercises" in w ? w.exercises : []).filter((e) => e.key === "bench_press").map((e) => Math.max(...e.sets.map((s) => s.weightG ?? 0))));
+        assert.ok(bench[bench.length - 1] > bench[0], "the heaviest bench set goes up");
+        assert.ok(gym.some((w) => "exercises" in w && w.exercises.every((e) => e.bodyweight)), "a bodyweight-only session, for the calisthenics estimate");
+        assert.ok(gym.some((w) => "exercises" in w && w.exercises.some((e) => e.key === SEED_OWN.key)), "and an own exercise");
+    });
+
+    it("seeds another made-up account with --email, leaving demo alone, and refuses a real address", async () => {
+        const demo = await api.db().collection("snw_users").findOne({ email: DEMO_EMAIL });
+        const demoWorkouts = demo ? await api.db().collection("snw_workouts").countDocuments({ userId: demo._id }) : 0;
+        const lines: string[] = [];
+        assert.equal(await runSeed({ write: true, email: "someone@gmail.com", log: (s) => lines.push(s) }), null);
+        assert.equal(await api.db().collection("snw_users").countDocuments({ email: "someone@gmail.com" }), 0);
+        assert.match(lines.join("\n"), /only the demo account or a made-up @example\.test one/);
+        await runSeed({ write: true, email: "seed-check@example.test", log: () => undefined });
+        const user = await api.db().collection("snw_users").findOne({ email: "seed-check@example.test" });
+        assert.ok(user);
+        if (demo) assert.equal(await api.db().collection("snw_workouts").countDocuments({ userId: demo._id }), demoWorkouts, "demo untouched");
+        const login = await api.send("POST", "/auth/login", { email: "seed-check@example.test", password: "demo-pass-1234" });
+        assert.equal(login.status, 200);
+        const token = login.json.data.accessToken as string;
+        const stats = await api.send("GET", "/exercises/stats", undefined, { Authorization: `Bearer ${token}` });
+        assert.equal(stats.status, 200);
+        const keys = stats.json.data.items.map((s: { key: string }) => s.key).sort();
+        assert.deepEqual(keys, ["back_squat", "bench_press", "lat_pulldown", "m:seedarcher", "plank", "push_up"]);
+        const archer = stats.json.data.items.find((s: { key: string }) => s.key === SEED_OWN.key);
+        assert.equal(archer.name, "Archer push-up", "the own exercise is the account's");
         api.resetLimits();
     });
 });
