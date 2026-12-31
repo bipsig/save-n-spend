@@ -1,6 +1,7 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText } from "./AppText";
 import Caps from "./Caps";
+import { stacksAction } from "@/lib/screenStates";
 import FieldError from "./FieldError";
 import Icon from "./Icon";
 import PressableScale from "./PressableScale";
@@ -38,11 +39,14 @@ type Props = {
 // The "tap to pick" row (gaps row 47): leading icon, caps label over a bold value, chevron.
 // One style for every form; `DateField` is one of these.
 const FieldRow = ({ label, value, placeholder, valueText, icon, chip, onPress, chevron, dim = false, error, expanded, accessibilityLabel, accessibilityHint }: Props) => {
+  const large = stacksAction(useWindowDimensions().fontScale);
   const empty = value === undefined || value === null || value === "";
   const shown = empty ? (
     <AppText size="sm" weight="semibold" color="inkDim">{placeholder}</AppText>
   ) : typeof value === "string" ? (
-    <AppText size="sm" weight={dim ? "semibold" : "bold"} color={dim ? "inkDim" : "ink"} numberOfLines={1}>{value}</AppText>
+    // One line, except from the first accessibility size, where "HDFC Savings" was cut to
+    // "HDFC Sa…": there the value wraps, held at 2x like the caption.
+    <AppText size="sm" weight={dim ? "semibold" : "bold"} color={dim ? "inkDim" : "ink"} numberOfLines={large ? 3 : 1} maxFontSizeMultiplier={2}>{value}</AppText>
   ) : (
     value
   );
