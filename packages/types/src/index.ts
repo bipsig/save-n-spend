@@ -175,6 +175,9 @@ export interface ITransaction {
   /** 2.9.0: on a returned purchase, its refund; on a refund, the purchase. */
   refundId?: string | null
   refundOf?: string | null
+  /** On a bill's payment, the bill and the due day (`YYYY-MM-DD`) it settled (gaps row 44). */
+  billId?: string | null
+  billDueDay?: string | null
 }
 
 /** One purchase on the Warranties & returns list (GET /cover). */
@@ -1096,11 +1099,12 @@ export interface ReviewGoalContribution {
 }
 
 export interface ReviewBillSummary {
+  /** Bills with a payment in the period. */
   paidCount: number
-  /** Non-recurring only — a recurring bill's dueDate rolls forward on payment, so a past
-   *  occurrence isn't reconstructable from what's stored today. */
+  /** Bills due in the period. A recurring bill's past occurrence is known from the payment
+   *  that settled it (gaps row 44); payments older than that tag count only for one-offs. */
   dueCount: number
-  /** Non-recurring only, same reason. */
+  /** Paid after the day that occurrence was due; for a recurring bill, only tagged payments. */
   late: { name: string; daysLate: number }[]
 }
 

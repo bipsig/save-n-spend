@@ -38,6 +38,10 @@ export interface ITransaction extends Document {
     refundId?: mongoose.Types.ObjectId | null;
     /** On a refund: the purchase it refunds. */
     refundOf?: mongoose.Types.ObjectId | null;
+    /** On a bill's payment: the bill, and the due day (`YYYY-MM-DD`) of the occurrence it
+     *  settled. Written by Pay only; absent on payments made before Pay wrote it (gaps row 44). */
+    billId?: mongoose.Types.ObjectId | null;
+    billDueDay?: string | null;
 };
 
 const TransactionSchema = new Schema<ITransaction>({
@@ -63,7 +67,9 @@ const TransactionSchema = new Schema<ITransaction>({
     warrantyUntil: { type: String },
     returnedOn: { type: String },
     refundId: { type: Schema.Types.ObjectId, ref: "Transaction" },
-    refundOf: { type: Schema.Types.ObjectId, ref: "Transaction" }
+    refundOf: { type: Schema.Types.ObjectId, ref: "Transaction" },
+    billId: { type: Schema.Types.ObjectId, ref: "Bill" },
+    billDueDay: { type: String }
 }, { timestamps: true });
 
 TransactionSchema.index({ userId: 1, occurredAt: -1 });
@@ -74,6 +80,8 @@ TransactionSchema.index({ tripExpenseId: 1 }, { sparse: true });
 for (const field of ["returnBy", "warrantyUntil", "returnedOn"] as const) {
     TransactionSchema.index({ userId: 1, [field]: 1 }, { partialFilterExpression: { [field]: { $type: "string" } } });
 }
+// Review reads a period's bill payments (reviewService).
+TransactionSchema.index({ userId: 1, billId: 1, occurredAt: 1 }, { partialFilterExpression: { billId: { $type: "objectId" } } });
 // Partial (not sparse): only rows with a key are indexed, so the many ordinary transactions
 // with clientId:undefined can't collide on unique. A replay of a saved key throws E11000
 // inside the create's transaction; createTransaction answers it with the saved row (200).

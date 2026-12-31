@@ -52,7 +52,7 @@ export const exportAccountData = async (userId: string) => {
     };
 };
 
-const REFERENCED: Record<Target, Model<any>> = { accounts: Account, categories: Category, trips: Trip, tripExpenses: TripExpense, goals: Goal, transactions: Transaction };
+const REFERENCED: Record<Target, Model<any>> = { accounts: Account, categories: Category, trips: Trip, tripExpenses: TripExpense, goals: Goal, transactions: Transaction, bills: Bill };
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 // A reference that names nothing anywhere is left alone (older data has such rows, and they

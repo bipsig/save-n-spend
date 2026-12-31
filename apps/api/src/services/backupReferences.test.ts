@@ -53,6 +53,7 @@ describe("unresolvedReferences", () => {
         ["transactions.category", { transactions: [{ _id: id(10), account: BANK, category: OUTSIDE }] }, "categories"],
         ["transactions.tripId", { transactions: [{ _id: id(10), account: BANK, tripId: OUTSIDE }] }, "trips"],
         ["transactions.tripExpenseId", { transactions: [{ _id: id(10), account: BANK, tripExpenseId: OUTSIDE }] }, "tripExpenses"],
+        ["transactions.billId", { transactions: [{ _id: id(10), account: BANK, billId: OUTSIDE }] }, "bills"],
         ["bills.account", { bills: [{ _id: id(30), account: OUTSIDE }] }, "accounts"],
         ["bills.toInvestment", { bills: [{ _id: id(30), toInvestment: OUTSIDE }] }, "accounts"],
         ["bills.category", { bills: [{ _id: id(30), category: OUTSIDE }] }, "categories"],

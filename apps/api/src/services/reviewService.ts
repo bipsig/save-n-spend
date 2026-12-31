@@ -7,11 +7,12 @@ import Transaction from "../models/Transaction";
 import { categoryBreakdown, parsePeriod } from "./insightsService";
 import { buildTimeline } from "./reviewTimelineService";
 import { netWorthAtBoundaries } from "./netWorthHistoryService";
-import { daysLate, withBillDays } from "./billService";
+import { daysLate, stepDueDay, withBillDays } from "./billService";
 import { noSpendDays } from "./reviewMath";
 import { flowTotals, loggingStreak, netWorth as netWorthNow, spendByDay, spendDayKeys } from "./figures";
 import { wholeDays } from "./highlightSnapshotMath";
-import { addDaysInZone, dayKeyInZone, partsInZone } from "../utils/timezone";
+import { dayKeyInZone, partsInZone } from "../utils/timezone";
+import { dayStart } from "../utils/calendarDays";
 import { formatAmount, formatPercent } from "../utils/money";
 import type { ReviewPayload } from "@save-n-spend/types";
 import { everydayMatch, rowsFor, TRIPS_CATEGORY, type TripRule } from "./tripEntries";
@@ -55,6 +56,64 @@ const composeVerdict = (saved: number, previousSaved: number) => {
             ? `Up ${formatPercent(change)} from last time.`
             : `Down ${formatPercent(-change)} from last time.`;
     return { headline, detail };
+};
+
+/**
+ * Bills paid, due and paid late in a period (gaps row 44). A payment counts in the period it
+ * was made, through the bill and due day Pay tags it with, so a later payment can't take it
+ * out of a closed period. A bill with no tagged payment in the period still counts as paid
+ * when its `lastPaidAt` falls in it, which is how payments made before the tag read.
+ *
+ * Due: a one-off on the day it names; a recurring bill on each occurrence a payment settled,
+ * and on its current due day and every step after it (an unpaid occurrence stays due). A
+ * skipped occurrence has no record, so it isn't due.
+ */
+const billsInPeriod = async (oid: mongoose.Types.ObjectId, zone: string, start: Date, end: Date): Promise<ReviewPayload["bills"]> => {
+    const [firstDay, endDay] = [dayKeyInZone(start, zone), dayKeyInZone(end, zone)];
+    const inPeriod = (day: string) => day >= firstDay && day < endDay;
+    const [stored, payments] = await Promise.all([
+        Bill.find({ userId: oid }).select("name dueDate dueDay dueDayAt anchorDay lastPaidAt recurring frequency pausedAt").lean(),
+        Transaction.find({
+            userId: oid,
+            billId: { $type: "objectId" },
+            $or: [{ occurredAt: { $gte: start, $lt: end } }, { billDueDay: { $gte: firstDay, $lt: endDay } }],
+        }).select("billId billDueDay occurredAt").lean(),
+    ]);
+    const paidIn = new Map<string, { dueDay: string; at: Date }[]>();
+    const settledIn = new Set<string>();
+    for (const p of payments) {
+        if (!p.billDueDay) continue;
+        const id = String(p.billId);
+        if (p.occurredAt >= start && p.occurredAt < end) paidIn.set(id, [...(paidIn.get(id) ?? []), { dueDay: p.billDueDay, at: p.occurredAt }]);
+        if (inPeriod(p.billDueDay)) settledIn.add(id);
+    }
+
+    let paidCount = 0;
+    let dueCount = 0;
+    const late: { name: string; daysLate: number }[] = [];
+    for (const b of stored.map((bill) => withBillDays(bill, zone))) {
+        const id = String(b._id);
+        const tagged = paidIn.get(id);
+        const paidByDate = !!b.lastPaidAt && b.lastPaidAt >= start && b.lastPaidAt < end;
+        if (tagged || paidByDate) paidCount += 1;
+
+        const lateBy = tagged
+            ? Math.max(...tagged.map((p) => daysLate(dayStart(p.dueDay, zone), p.at, zone)))
+            : paidByDate && !b.recurring ? daysLate(b.dueDate, b.lastPaidAt as Date, zone) : 0;
+        if (lateBy > 0) late.push({ name: b.name, daysLate: lateBy });
+
+        if (!b.recurring) {
+            if (inPeriod(b.dueDay)) dueCount += 1;
+            continue;
+        }
+        let due = settledIn.has(id);
+        // Capped: a monthly bill a century overdue is 1,200 steps.
+        for (let k = 0, day = b.dueDay; !due && !b.pausedAt && day < endDay && k < 1200; day = stepDueDay(b.dueDay, b.anchorDay, b.frequency, ++k)) {
+            due = inPeriod(day);
+        }
+        if (due) dueCount += 1;
+    }
+    return { paidCount, dueCount, late };
 };
 
 export const buildReview = async (
@@ -132,20 +191,13 @@ export const buildReview = async (
         }
     }
 
-    const [contributionRows, paidBills, dueRows] = await Promise.all([
+    const [contributionRows, bills] = await Promise.all([
         GoalContributionLog.aggregate<{ _id: mongoose.Types.ObjectId; total: number }>([
             { $match: { userId: oid, createdAt: { $gte: start, $lt: end } } },
             { $group: { _id: "$goalId", total: { $sum: "$amount" } } },
         ]),
-        Bill.find({ userId: oid, lastPaidAt: { $gte: start, $lt: end } }).select("name dueDate dueDay dueDayAt lastPaidAt recurring").lean(),
-        // One-off bills due in the period, by the calendar day each names (`withBillDays`), so a
-        // due instant written in another zone can't put a month-edge bill in the next month.
-        // Read with two days' margin either side, which covers any zone's offset.
-        Bill.find({ userId: oid, recurring: { $ne: true }, dueDate: { $gte: addDaysInZone(start, zone, -2), $lt: addDaysInZone(end, zone, 2) } })
-            .select("dueDate dueDay dueDayAt anchorDay").lean(),
+        billsInPeriod(oid, zone, start, end),
     ]);
-    const [firstDay, endDay] = [dayKeyInZone(start, zone), dayKeyInZone(end, zone)];
-    const dueBills = dueRows.map((b) => withBillDays(b, zone).dueDay).filter((day) => day >= firstDay && day < endDay).length;
 
     const goalNames = contributionRows.length > 0
         ? new Map((await Goal.find({ _id: { $in: contributionRows.map((r) => r._id) } }).select("name").lean())
@@ -155,10 +207,6 @@ export const buildReview = async (
     const goals = contributionRows
         .map((r) => ({ goalId: String(r._id), name: goalNames.get(String(r._id)) ?? "Goal", contributed: r.total }))
         .sort((a, b) => b.contributed - a.contributed);
-
-    const late = paidBills.map((b) => withBillDays(b, zone))
-        .filter((b) => !b.recurring && b.lastPaidAt && daysLate(b.dueDate, b.lastPaidAt, zone) > 0)
-        .map((b) => ({ name: b.name, daysLate: daysLate(b.dueDate, b.lastPaidAt as Date, zone) }));
 
     // Investments this period — contributed (transfers in), portfolio change (net of the
     // value-updates), and the holding that gained most. Null when there are no investments.
@@ -212,7 +260,7 @@ export const buildReview = async (
         habits: { streakAtEnd, activeDays, totalDays, noSpendDays: noSpendDays(totalDays, spendDayKeys(spendDays).size) },
         netWorth,
         goals,
-        bills: { paidCount: paidBills.length, dueCount: dueBills, late },
+        bills,
         investments,
     };
 };

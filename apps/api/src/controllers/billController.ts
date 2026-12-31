@@ -228,6 +228,9 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
             throw AppError.conflict(ALREADY_PAID);
         }
 
+        // Tagged with the occurrence it settles, so Review can count it in its own period after
+        // `lastPaidAt` has moved on to a later payment (gaps row 44).
+        const paid = { billId: seen._id, billDueDay: read.dueDay };
         const [transaction] = await Transaction.create([
             investmentId
                 ? {
@@ -236,7 +239,8 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
                     amount: seen.amount,
                     account: account._id,
                     toAccount: investmentId,
-                    occurredAt: now
+                    occurredAt: now,
+                    ...paid
                 }
                 : {
                     userId,
@@ -245,7 +249,8 @@ export const markBillPaid = async (req: Request, res: Response): Promise<void> =
                     account: account._id,
                     category: seen.category,
                     title: seen.name,
-                    occurredAt: now
+                    occurredAt: now,
+                    ...paid
                 }
         ], { session });
 

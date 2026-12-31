@@ -1,5 +1,6 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { ObjectId } from "mongodb";
 import { useTestApi, type TestUser } from "../harness";
 import { failed, resetClock, setClock, txn, tripWithExpense } from "./readHelpers";
 
@@ -99,7 +100,8 @@ test("month: March's figures, habits, net worth, goals, bills and investments", 
         // 4,300,000 on 1 March; +890,500 over March (adjustments included).
         netWorth: { total: 5_190_500, previousTotal: 4_300_000 },
         goals: [{ goalId: d.goals[0].goalId, name: "Holiday", contributed: 50_000 }, { goalId: d.goals[1].goalId, name: "Bike", contributed: 20_000 }],
-        bills: { paidCount: 3, dueCount: 2, late: [{ name: "Water", daysLate: 3 }] },
+        // Water, Phone and Gym's 10 March occurrence, which its payment names (gaps row 44).
+        bills: { paidCount: 3, dueCount: 3, late: [{ name: "Water", daysLate: 3 }] },
         investments: { contributed: 100_000, portfolioChange: 25_000, biggestGainer: { name: "Index fund", amount: 30_000 } },
     });
 });
@@ -221,4 +223,45 @@ test("one-off bills are due in the month of the day they name, through a zone ch
     // API can leave them): 1 May's midnight in London is 30 April in Los Angeles.
     await api.db().collection("users").updateOne({ email: u.email }, { $set: { "prefs.timeZone": "America/Los_Angeles" } });
     assert.deepEqual(await due(), [1, 1], "in Los Angeles, read by the stored day");
+});
+
+test("a bill paid in July and again in August stays paid in July's review (gaps row 44)", async () => {
+    const u = await api.user("reviews-bill-periods");
+    const bank = await u.account("Bank", { startingBalance: 10_000_000 });
+    setClock("2026-06-20T06:30:00Z");
+    const bill = async (body: Record<string, unknown>) => {
+        const r = await u.send("POST", "/bills", { account: bank, ...body });
+        assert.equal(r.status, 201, r.text);
+        return r.json.data._id as string;
+    };
+    const rent = await bill({ name: "Rent", amount: 2_500_000, dueDate: "2026-07-05", recurring: true, frequency: "monthly" });
+    const fee = await bill({ name: "Fee", amount: 10_000, dueDate: "2026-07-10", recurring: false });
+    const pay = async (id: string, at: string) => {
+        setClock(at);
+        const r = await u.send("POST", `/bills/${id}/pay`, { account: bank });
+        assert.equal(r.status, 200, r.text);
+    };
+    await pay(rent, "2026-07-05T06:30:00Z");
+    await pay(fee, "2026-07-12T06:30:00Z");
+    await pay(rent, "2026-08-08T06:30:00Z");
+
+    const payments = await api.ro.col("transactions").find<{ billId: unknown; billDueDay: string }>({ userId: new ObjectId(u.id) });
+    assert.deepEqual(payments.map((t) => [String(t.billId), t.billDueDay]).sort(),
+        [[rent, "2026-07-05"], [rent, "2026-08-05"], [fee, "2026-07-10"]].sort());
+
+    setClock("2026-10-15T06:30:00Z");
+    const month = async (offset: number) => {
+        const r = await u.send("GET", `/reviews?period=month&offset=${offset}`);
+        assert.equal(r.status, 200, r.text);
+        return r.json.data.bills;
+    };
+    assert.deepEqual(await month(-3), { paidCount: 2, dueCount: 2, late: [{ name: "Fee", daysLate: 2 }] }, "July");
+    assert.deepEqual(await month(-2), { paidCount: 1, dueCount: 1, late: [{ name: "Rent", daysLate: 3 }] }, "August");
+    assert.deepEqual(await month(-1), { paidCount: 0, dueCount: 1, late: [] }, "September: Rent due on the 5th, unpaid");
+
+    // Payments made before Pay tagged them read as they always did: by `lastPaidAt`, with
+    // recurring bills in neither due nor late.
+    await api.db().collection("transactions").updateMany({ userId: new ObjectId(u.id) }, { $unset: { billId: 1, billDueDay: 1 } });
+    assert.deepEqual(await month(-3), { paidCount: 1, dueCount: 1, late: [{ name: "Fee", daysLate: 2 }] }, "July, untagged");
+    assert.deepEqual(await month(-2), { paidCount: 1, dueCount: 0, late: [] }, "August, untagged");
 });
