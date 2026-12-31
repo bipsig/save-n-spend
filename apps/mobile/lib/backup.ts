@@ -3,7 +3,8 @@ import * as DocumentPicker from "expo-document-picker";
 // (writeAsStringAsync / readAsStringAsync / cacheDirectory) live under /legacy.
 import * as FileSystem from "expo-file-system/legacy";
 import { BACKUP_COLLECTIONS, type BackupCollection, type IUser } from "@save-n-spend/types";
-import { get, post } from "@/lib/api";
+import { ApiError, get, post } from "@/lib/api";
+import { UPLOAD_TIMEOUT_MS } from "@/lib/reach";
 import { dayStamp, shareFile } from "@/lib/export";
 import { exportFileName } from "@/lib/exportFileName";
 
@@ -69,4 +70,30 @@ export const pickBackupFile = async (): Promise<PickedBackup | null> => {
 // contents go straight through the app's normal JSON request helper. `confirm: true` is
 // the server-side half of the destructive-action guard.
 export const restoreBackup = (payload: BackupPayload): Promise<RestoreResult> =>
-  post<RestoreResult>("/backup/restore", { ...payload, confirm: true });
+  post<RestoreResult>("/backup/restore", { ...payload, confirm: true }, { timeoutMs: UPLOAD_TIMEOUT_MS });
+
+/** What Settings says when a restore got no answer: the server may have committed it anyway. */
+export const RESTORE_UNKNOWN_MESSAGE =
+  "No answer from the server, so the restore may have gone through. Check your accounts before restoring again";
+
+/**
+ * Restores, then `reload`s the session with the restored user. With no answer at all the server
+ * may still have committed it, so the session is reloaded anyway (with no user) and the outcome
+ * is "unknown" rather than a failure. A refusal still rejects, and nothing is reloaded.
+ */
+export const restoreAndReload = async (
+  payload: BackupPayload,
+  reload: (user: IUser | null) => Promise<void>,
+): Promise<"restored" | "unknown"> => {
+  let result: RestoreResult;
+  try {
+    result = await restoreBackup(payload);
+  }
+  catch (err) {
+    if (!(err instanceof ApiError && err.status === 0)) throw err;
+    await reload(null);
+    return "unknown";
+  }
+  await reload(result.user);
+  return "restored";
+};

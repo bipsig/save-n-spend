@@ -4,8 +4,8 @@
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
-    "start": "expo start --port 8082",
-    "ios": "expo run:ios --port 8082",
+    "start": "NODE_OPTIONS=\"$NODE_OPTIONS --require $PWD/scripts/loopback.cjs\" expo start --port 8082",
+    "ios": "NODE_OPTIONS=\"$NODE_OPTIONS --require $PWD/scripts/loopback.cjs\" expo run:ios --port 8082",
     "ipa": "bash scripts/build-ipa.sh",
     "icons": "bash scripts/build-icons.sh",
     "test": "TS_NODE_TRANSPILE_ONLY=true TS_NODE_PROJECT=test/tsconfig.json node --require ts-node/register --test 'lib/**/*.test.ts' 'scripts/*.test.ts'",

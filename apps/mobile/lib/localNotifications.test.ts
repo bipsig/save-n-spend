@@ -317,3 +317,20 @@ test("a budget alert from the bell reaches the lock screen in its own words, tit
   assert.equal(last(w.scheduled, "local:alert:n3"), undefined, "the primary switch silences banners");
   await settle();
 });
+
+test("the plan never asks iOS to hold more than it keeps; digests and the soonest stay (gaps row 290)", () => {
+  relaunch();
+  const w = world();
+  const plan = new Map<string, { trigger: { date: Date } | null }>();
+  for (let i = 0; i < 80; i++) plan.set(`bill:${i}`, { trigger: { date: new Date(NOW + (80 - i) * 60_000) } });
+  plan.set("local:dailySummary", { trigger: { date: new Date(NOW + 10 * 86_400_000) } });
+  plan.set("bill:now", { trigger: null });
+  const capped = w.local.capPlan(plan);
+  assert.equal([...capped.values()].filter((p) => p.trigger !== null).length, w.local.PENDING_CAP);
+  assert.ok(w.local.PENDING_CAP <= 64);
+  assert.ok(capped.has("local:dailySummary"), "a digest is never cut");
+  assert.ok(capped.has("bill:now"), "a banner shown at once never waits in the queue");
+  assert.ok(capped.has("bill:79") && !capped.has("bill:0"), "the soonest reminders are kept");
+  const small = new Map([["bill:1", { trigger: { date: new Date(NOW) } }]]);
+  assert.equal(w.local.capPlan(small), small);
+});

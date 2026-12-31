@@ -4,6 +4,7 @@ import { get, getFetched, patch, post } from "@/lib/api";
 import { errorText } from "@/lib/apiError";
 import { freshAlerts, writeMayNotify } from "@/lib/notifications";
 import { onWrite } from "@/lib/query/invalidate";
+import { sessionGeneration } from "@/store/session";
 
 /** A page of the feed, plus the badge count over the whole collection. */
 type NotificationFeed = Paginated<INotification> & { unread: number };
@@ -56,8 +57,10 @@ export const useNotifications = create<NotificationState>((set, getState) => ({
     // focus and on every push, and flashing it empty each time would be worse than a
     // moment of slightly stale copy.
     set({ loading: getState().items.length === 0, error: null });
+    const started = sessionGeneration();
     try {
       const { data: feed, fetchedAt, fromCache } = await getFetched<NotificationFeed>(`/notifications?page=1&limit=${PAGE_SIZE}`);
+      if (started !== sessionGeneration()) return;
       if (!fromCache) {
         const fresh = freshAlerts(known, feed.items);
         known = new Set([...(known ?? []), ...feed.items.map((n) => n._id)]);
@@ -73,6 +76,7 @@ export const useNotifications = create<NotificationState>((set, getState) => ({
       });
     }
     catch (err) {
+      if (started !== sessionGeneration()) return;
       set({
         loading: false,
         error: errorText(err, "Couldn't load notifications"),
@@ -85,8 +89,10 @@ export const useNotifications = create<NotificationState>((set, getState) => ({
     if (!hasNextPage || loadingMore) return;
 
     set({ loadingMore: true });
+    const started = sessionGeneration();
     try {
       const feed = await get<NotificationFeed>(`/notifications?page=${page + 1}&limit=${PAGE_SIZE}`);
+      if (started !== sessionGeneration()) return;
       set((state) => ({
         // Appended by id rather than blindly concatenated: a notification arriving
         // between the two requests shifts every row down one, and the last row of the

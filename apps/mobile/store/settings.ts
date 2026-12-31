@@ -75,12 +75,13 @@ export const useSettings = create<SettingsState>((set, get) => ({
     set({ ...DEFAULTS, ...stored, hydrated: true });
   },
 
-  // Optimistic: state moves first so a toggle flips under the finger. The whole blob is
-  // written, keeping the stored shape identical to the state's.
+  // Optimistic: state moves first so a toggle flips under the finger. Every key of DEFAULTS
+  // is written, keeping the stored shape identical to the state's.
   update: (patch) => {
     set(patch);
-    const { privacyMode, appLock, autoLockSeconds, homePeriod } = get();
-    void writeJson(STORAGE_KEY, { privacyMode, appLock, autoLockSeconds, homePeriod });
+    const state = get();
+    const blob = Object.fromEntries(Object.keys(DEFAULTS).map((key) => [key, state[key as keyof DeviceSettings]]));
+    void writeJson(STORAGE_KEY, blob);
     // Switching privacy mode ON must not leave a peek running — it would mask nothing.
     if (patch.privacyMode !== undefined) get().hide();
   },

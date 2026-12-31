@@ -99,7 +99,7 @@ export const usePendingDeletes = create<PendingDeletesState>((set) => {
       const timer = setTimeout(() => {
         void commit({ idempotencyKey })
           .catch((err) => {
-            toast.fromError(err, `Couldn't delete ${label} — it's back`);
+            toast.failed(`Couldn't delete ${label} — it's back`, err);
           })
           // Off the disk either way: done, or refused and the row is back on screen.
           .finally(() => {
@@ -171,7 +171,7 @@ export const replayPendingDeletes = (userId: string): Promise<void> => {
         return { keys };
       });
       const { item, error } = result.refused[0];
-      toast.fromError(error, `Couldn't delete ${item.label} — it's back`);
+      toast.failed(`Couldn't delete ${item.label} — it's back`, error);
     }
     if (result.done.length > 0) void useAccountStore.getState().load().catch(() => {});
   })().finally(() => {

@@ -96,6 +96,32 @@ const deliver = (identifier: string, notice: Notice, data: Record<string, unknow
 type Planned = { notice: Notice; data: Record<string, unknown>; trigger: Trigger | null; sent?: { key: string; firesAt: number } };
 type Plan = Map<string, Planned>;
 
+/** iOS keeps at most 64 pending local notifications and silently drops the rest. A few are
+ *  left spare for the banners another path schedules. */
+export const PENDING_CAP = 60;
+
+const fireTimeOf = (trigger: Trigger | null): number => {
+  const date = (trigger as { date?: Date | number } | null)?.date;
+  return date instanceof Date ? date.getTime() : typeof date === "number" ? date : 0;
+};
+
+/**
+ * The plan cut to what iOS will keep (gaps row 290). The worst case is the five digests and
+ * nudges plus one reminder for every bill and goal inside its window, with no bound on either.
+ * Banners shown at once don't wait in the queue and are always kept; of the rest, the digests
+ * (`local:` ids) come first, then the soonest. A reminder cut here was never marked sent, so a
+ * later plan offers it again.
+ */
+export const capPlan = <P extends { trigger: unknown }>(plan: Map<string, P>, cap: number = PENDING_CAP): Map<string, P> => {
+  const timed = [...plan].filter(([, p]) => p.trigger !== null);
+  if (timed.length <= cap) return plan;
+  const kept = new Set(timed
+    .sort(([a, pa], [b, pb]) => Number(b.startsWith("local:")) - Number(a.startsWith("local:")) || fireTimeOf(pa.trigger as Trigger) - fireTimeOf(pb.trigger as Trigger))
+    .slice(0, cap)
+    .map(([id]) => id));
+  return new Map([...plan].filter(([id, p]) => p.trigger === null || kept.has(id)));
+};
+
 /** How long a person account's balance has to sit unchanged before the digest mentions it —
  *  long enough that it reads as "it's been a couple of weeks", not as nagging about a dinner
  *  split yesterday. */
@@ -555,7 +581,8 @@ export const planInputsKey = ({ notificationPrefs, zone, accounts }: RescheduleI
  * re-planned is cancelled, so a cancel that lands late can't take a banner just added (gaps
  * row 199).
  */
-const commit = async (plan: Plan): Promise<void> => {
+const commit = async (planned: Plan): Promise<void> => {
+  const plan = capPlan(planned);
   let queued: string[] | null = null;
   try {
     queued = (await Notifications.getAllScheduledNotificationsAsync()).map((r) => r.identifier);

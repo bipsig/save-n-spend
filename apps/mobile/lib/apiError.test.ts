@@ -2,8 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ApiError, OFFLINE_MESSAGE, UNREADABLE_MESSAGE, WAKING_MESSAGE,
-  errorFromResponse, errorText, offlineError, parseRetryAfter, readSuccessBody, splitIssues,
+  errorFromResponse, errorText, failedMessage, offlineError, parseRetryAfter, readSuccessBody, splitIssues,
 } from "./apiError";
+
+test("failedMessage: the headline stays, then why (gaps row 74)", () => {
+  assert.equal(failedMessage("Couldn't delete Tea — it's back", offlineError("AAAAAA")), "Couldn't delete Tea — it's back. You're offline");
+  assert.equal(
+    failedMessage("Couldn't save that setting. Try again.", errorFromResponse(409, JSON.stringify({ message: "Settle it first" }), {}, "BBBBBB")),
+    "Couldn't save that setting. Settle it first · Ref BBBBBB",
+  );
+  assert.equal(failedMessage("Couldn't read that file.", "not an error"), "Couldn't read that file.");
+  assert.equal(failedMessage("Couldn't read that file.", new Error("")), "Couldn't read that file.");
+});
 
 // Run from apps/api: node --require ts-node/register --test ../mobile/lib/apiError.test.ts
 
@@ -62,6 +72,22 @@ test("an empty, garbled or message-less body gets the plain fallback", () => {
     assert.equal(err.reason, UNREADABLE_MESSAGE, text);
     assert.equal(err.unreadable, true, text);
   }
+});
+
+test("a bare 4xx with no body says what its status means, still marked unreadable", () => {
+  for (const [status, reason] of [
+    [401, "You're signed out, so sign in again"],
+    [404, "That isn't there any more, so pull down to refresh"],
+    [413, "That's too large to send"],
+    [429, "Too many tries at once, so wait a moment and try again"],
+  ] as const) {
+    const err = errorFromResponse(status, "", {}, "CCCCCC");
+    assert.equal(err.reason, reason);
+    assert.equal(err.message, `${reason} · Ref CCCCCC`);
+    assert.equal(err.unreadable, true);
+  }
+  assert.equal(errorFromResponse(418, "", {}, null).reason, UNREADABLE_MESSAGE);
+  assert.equal(errorFromResponse(404, JSON.stringify({ message: "No such bill" }), {}, null).reason, "No such bill");
 });
 
 test("Retry-After in seconds or as a date", () => {

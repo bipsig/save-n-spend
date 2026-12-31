@@ -6,6 +6,8 @@ import { create } from 'zustand';
 import type { IUser } from '@save-n-spend/types';
 import * as secure from '@/lib/secure';
 import * as offlineCache from '@/lib/offlineCache';
+import { tokenOwner } from '@/lib/cacheOwner';
+import { clearFeedbackFor } from '@/store/feedback';
 
 // loading = still checking SecureStore on boot; authed = token verified via /me;
 // guest = no token (or signed out) → show the auth screens.
@@ -24,7 +26,17 @@ interface SessionState {
   signOut: () => Promise<void>;
 }
 
-export const useSession = create<SessionState>((set) => ({
+// Moves on whenever this phone's account ends, changes or is restored, so a load started for
+// one session can drop an answer that lands after it (gaps row 183).
+let generation = 0;
+
+/** Read at the start of a load; a different value when it lands means the session moved on. */
+export const sessionGeneration = (): number => generation;
+
+/** For a restore, which replaces the account's data under the same session. */
+export const nextSessionGeneration = (): number => ++generation;
+
+export const useSession = create<SessionState>((set, get) => ({
   status: 'loading',
   token: null,
   refreshToken: null,
@@ -49,15 +61,23 @@ export const useSession = create<SessionState>((set) => ({
     set(refreshToken ? { token, refreshToken } : { token });
   },
 
-  setUser: (user) => set({ user, status: 'authed' }),
+  setUser: (user) => {
+    if (get().user?._id !== user._id) generation++;
+    set({ user, status: 'authed' });
+  },
 
   // Wipe everything and drop back to the auth screens. Idempotent — safe for the
   // 401 interceptor to call repeatedly. The saved copies are gone before the login screen
   // shows (gaps row 179); they are keyed by user anyway, so a failed clear still can't show
   // them to the next account.
+  // The account's Report a problem draft goes too, on a refused refresh as much as on a tap
+  // (gaps row 272); before `/auth/me` has answered, the token names whose it is.
   signOut: async () => {
+    generation++;
+    const owner = get().user?._id ?? tokenOwner(get().token);
     await Promise.all([secure.clearToken(), secure.clearRefreshToken()]);
     await offlineCache.clearAll();
+    if (owner) await clearFeedbackFor(owner);
     set({ status: 'guest', token: null, refreshToken: null, user: null });
   },
 }));

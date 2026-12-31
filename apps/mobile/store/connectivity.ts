@@ -7,7 +7,7 @@
 // imports THIS to report reachability.
 import { AppState } from "react-native";
 import { create } from "zustand";
-import { HEALTH_URL } from "@/lib/apiBase";
+import { ping } from "@/lib/reach";
 import { readJson, writeJson } from "@/lib/deviceStore";
 
 const LAST_ONLINE_KEY = "sns.lastOnlineAt";
@@ -33,21 +33,6 @@ interface ConnectivityState {
 let recheckTimer: ReturnType<typeof setInterval> | null = null;
 let appStateSub: { remove: () => void } | null = null;
 
-const ping = async (): Promise<boolean> => {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), PING_TIMEOUT_MS);
-  try {
-    await fetch(HEALTH_URL, { method: "GET", signal: abort.signal });
-    return true;
-  }
-  catch {
-    return false; // timed out, DNS failure, no route — the same answer here
-  }
-  finally {
-    clearTimeout(timer);
-  }
-};
-
 export const useConnectivity = create<ConnectivityState>((set, get) => {
   const stopRecheck = () => {
     if (recheckTimer) {
@@ -61,7 +46,7 @@ export const useConnectivity = create<ConnectivityState>((set, get) => {
   };
 
   const recheckNow = async (): Promise<void> => {
-    if (await ping()) get().reportOnline();
+    if (await ping(PING_TIMEOUT_MS)) get().reportOnline();
   };
 
   const startRecheck = () => {

@@ -3,13 +3,15 @@ import type { ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { AppState } from "react-native";
+import { refreshUserIfStale } from "@/lib/profile";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { IUser } from "@save-n-spend/types";
 import { queryClient } from "@/lib/queryClient";
-import { ApiError, get, moveToSession } from "@/lib/api";
+import { ApiError, get } from "@/lib/api";
 import { registerForPush, useNotificationBridge } from "@/lib/push";
 import { clearLocalNotifications, planInputsKey, requestReschedule } from "@/lib/localNotifications";
 import { useAppZone } from "@/lib/zone";
@@ -19,7 +21,8 @@ import Toast from "@/components/shell/Toast";
 import { ServerWakingAnnouncer } from "@/components/ui/ServerWakingStrip";
 import WakeGate from "@/components/shell/WakeGate";
 import WhatsNewHost from "@/components/whatsNew/WhatsNewHost";
-import { ping, useWake } from "@/store/wake";
+import { useWake } from "@/store/wake";
+import { ping } from "@/lib/reach";
 import * as offlineCache from "@/lib/offlineCache";
 import { tokenOwner } from "@/lib/cacheOwner";
 import { useSession } from "@/store/session";
@@ -28,9 +31,7 @@ import { useConnectivity } from "@/store/connectivity";
 import { useCategoryStore } from "@/store/categories";
 import { useAccountStore } from "@/store/accounts";
 import { reloadOnReconnect } from "@/lib/reconnectReload";
-import { useNotifications } from "@/store/notifications";
-import { useTitleSuggestionStore } from "@/store/titleSuggestions";
-import { useTripNameStore } from "@/store/tripNames";
+import { loadSessionStores, resetSessionStores } from "@/lib/sessionStores";
 import { useOutbox } from "@/store/outbox";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { useLastOpened } from "@/store/lastOpened";
@@ -86,7 +87,6 @@ const RootLayout = () => {
       // Read fresh — the render-time closure would be stale after the await.
       const token = useSession.getState().token;
       if (!token) return; // no token → hydrate already set `guest`
-      void moveToSession(); // a 7-day sign-in from 2.9.0 or earlier gets a refresh token
 
       const cachedMe = await offlineCache.read<IUser>("/auth/me", tokenOwner(token));
 
@@ -176,13 +176,7 @@ const RootLayout = () => {
   // reinstall or an OS-reissued token gets picked up.
   useEffect(() => {
     if (status === "authed") {
-      // Un-awaited, so a cache-miss offline (rare after the first online session) is a
-      // handled rejection rather than one that reaches the console as unhandled — the
-      // cached copy, if any, already landed via lib/api.ts's own catch.
-      useCategoryStore.getState().load().catch(() => {});
-      useAccountStore.getState().load().catch(() => {});
-      useNotifications.getState().load();
-      useTitleSuggestionStore.getState().load().catch(() => {});
+      void loadSessionStores();
       void registerForPush();
       // Catches up on anything left queued from a prior session — an app killed mid-drain
       // just replays from here; the clientId dedupe on the server makes that safe.
@@ -196,11 +190,7 @@ const RootLayout = () => {
       }
     }
     else if (status === "guest") {
-      useCategoryStore.getState().reset();
-      useAccountStore.getState().reset();
-      useNotifications.getState().reset();
-      useTitleSuggestionStore.getState().reset();
-      useTripNameStore.getState().reset();
+      resetSessionStores();
       useSeen.getState().reset();
       // Financial data must not survive a sign-out or an account switch on this phone —
       // but the outbox FILE is deliberately untouched by this: see lib/outbox.ts.
@@ -212,6 +202,15 @@ const RootLayout = () => {
       // sign-out.
       void usePendingDeletes.getState().flushAll();
     }
+  }, [status]);
+
+  // The account as the server has it now, on coming back to the app (lib/profile).
+  useEffect(() => {
+    if (status !== "authed") return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshUserIfStale();
+    });
+    return () => sub.remove();
   }, [status]);
 
   // Reconnecting is what actually syncs a queue, not just what stops the banner saying so.
@@ -273,10 +272,14 @@ const RootLayout = () => {
                   contentStyle: { backgroundColor: colors.bg },
                 }}
                 // Each screen gets its own crash boundary, so a screen that throws is replaced
-                // in place and the stack keeps its history. "Go to Home" pops back to the tabs.
+                // in place and the stack keeps its history. "Go to Home" pops back to the tabs,
+                // then picks Home: the tabs come back on whichever tab was last open (gaps row 268).
                 screenLayout={({ children, navigation }) => (
                   <ScreenErrorBoundary onHome={() => {
-                    if (navigation.canGoBack()) (navigation as { popToTop?: () => void }).popToTop?.();
+                    if (navigation.canGoBack()) {
+                      (navigation as { popToTop?: () => void }).popToTop?.();
+                      router.navigate("/(tabs)");
+                    }
                     else router.replace("/(tabs)");
                   }}>
                     {children}
