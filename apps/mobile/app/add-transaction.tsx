@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
 import { goBackOrHome } from "@/lib/navigation";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
+import { stacksAction } from "@/lib/screenStates";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
@@ -51,6 +52,14 @@ import FieldRow from "@/components/ui/FieldRow";
 import CoverDatesFields, { emptyCover, type CoverDraft } from "@/components/ui/CoverDatesFields";
 import { dateProblem, followPurchase } from "@/lib/cover";
 import { dayKey } from "@/lib/zone";
+
+
+// The amount and the keypad are pinned with the middle of the form between them. At the largest
+// text they took the whole screen and left the title, category and account nowhere (gaps row
+// 315), so the figure and the digits hold near their size, as a calculator's do, and the keys
+// and the save button get shallower.
+const PAD_MAX_SCALE = 1.2;
+const SAVE_MAX_SCALE = 1.4;
 
 const schema = z.object({
   title: z.string(),
@@ -135,6 +144,7 @@ const SuggestionChip = ({
 );
 
 const AddTransaction = () => {
+  const large = stacksAction(useWindowDimensions().fontScale);
   usePrivacyMask(); // subscribe: a peek has to re-render the amounts computed below
   const { id, repeatId, settleAccount, draftFrom, mode, redeemFrom } = useLocalSearchParams<{ id?: string; repeatId?: string; settleAccount?: string; draftFrom?: string; mode?: string; redeemFrom?: string }>();
   const isEdit = !!id;
@@ -703,10 +713,10 @@ const AddTransaction = () => {
         {/* Amount hero — spec .heroamt: numpad digits stream straight in */}
         <View style={styles.heroAmt}>
           <View style={styles.heroRow}>
-            <AppText size="lg" weight="bold" color="inkDim" style={styles.heroCur}>
+            <AppText size="lg" weight="bold" color="inkDim" style={styles.heroCur} maxFontSizeMultiplier={PAD_MAX_SCALE}>
               ₹
             </AppText>
-            <AppText weight="black" style={styles.heroVal}>
+            <AppText weight="black" style={styles.heroVal} maxFontSizeMultiplier={PAD_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
               {formatAmountDisplay(amountRaw)}
             </AppText>
             <View style={styles.caret} />
@@ -1010,13 +1020,13 @@ const AddTransaction = () => {
             <Pressable
               key={key}
               onPress={() => pressKey(key)}
-              style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+              style={({ pressed }) => [styles.key, large && styles.keyLarge, pressed && styles.keyPressed]}
               accessibilityLabel={key === "back" ? "Delete digit" : key}
             >
               {key === "back" ? (
                 <Icon name="backspace" size={20} color="inkDim" />
               ) : (
-                <AppText size="lg" weight="bold" color={key === "." ? "inkDim" : "ink"}>
+                <AppText size="lg" weight="bold" color={key === "." ? "inkDim" : "ink"} maxFontSizeMultiplier={PAD_MAX_SCALE}>
                   {key === "." ? "·" : key}
                 </AppText>
               )}
@@ -1026,6 +1036,7 @@ const AddTransaction = () => {
 
         <Button
           onPress={handleSubmit(onSubmit)}
+          maxFontSizeMultiplier={SAVE_MAX_SCALE}
           loading={submitting}
           disabled={isEdit && !editGate.allowed}
           icon={isEdit ? editGate.icon : undefined}
@@ -1202,6 +1213,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.055)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.07)",
+  },
+  keyLarge: {
+    paddingVertical: spacing.sm,
   },
   keyPressed: {
     backgroundColor: "rgba(255,255,255,0.12)",
