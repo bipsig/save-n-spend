@@ -738,8 +738,9 @@ Writes the order of one sibling set: each ID's position in `ids` becomes its
 | The IDs are from more than one sibling set (gaps row 130) | `400` `invalid_input`, `These categories aren't in one group`. |
 | The set leaves out one of its live categories (gaps row 130) | `409` `conflict`, `Your categories changed since this list loaded. Try again`. Nothing moves. |
 
-The set is taken from the first ID: the top-level categories of its kind, or its
-parent's children.
+The set is the one the first category the server reads back belongs to (not
+necessarily the first ID sent): the top-level categories of its kind, or its
+parent's children. A list that mixes sets is a `400` whichever category decides.
 
 ### Sub-category roll-up
 
