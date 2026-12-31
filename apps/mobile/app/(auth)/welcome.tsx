@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Dimensions, StyleSheet, View } from "react-native";
+import { Dimensions, ScrollView, StyleSheet, View } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -32,6 +32,11 @@ type Slide = {
   title: string
   body: string
 };
+
+// A word can't break across lines, so past twice the size a slide's longest words are wider than
+// a small phone's slide and get cut (SNS-280, as Snack n Sweat b312987). Length is the slide's own
+// scroll's job.
+const SLIDE_MAX_SCALE = 2;
 
 const SLIDES: Slide[] = [
   {
@@ -138,8 +143,10 @@ const WelcomeScreen = () => {
           scrollEventThrottle={16}
           style={styles.pager}
         >
+          {/* Each slide scrolls on its own, so the largest text sizes read in full; at the usual
+              sizes it fits, stays centred and doesn't bounce. */}
           {SLIDES.map((slide) => (
-            <View key={slide.key} style={[styles.slide, { width: SCREEN_WIDTH }]}>
+            <ScrollView key={slide.key} style={{ width: SCREEN_WIDTH }} contentContainerStyle={styles.slide} alwaysBounceVertical={false}>
               <Icon
                 name={slide.icon}
                 size={44}
@@ -150,14 +157,14 @@ const WelcomeScreen = () => {
                 glow
               />
               <View style={styles.copy}>
-                <AppText size="xl" weight="black" style={styles.centered} accessibilityRole="header">
+                <AppText size="xl" weight="black" style={styles.centered} accessibilityRole="header" maxFontSizeMultiplier={SLIDE_MAX_SCALE}>
                   {slide.title}
                 </AppText>
-                <AppText size="sm" color="inkSecondary" style={styles.body}>
+                <AppText size="sm" color="inkSecondary" style={styles.body} maxFontSizeMultiplier={SLIDE_MAX_SCALE}>
                   {slide.body}
                 </AppText>
               </View>
-            </View>
+            </ScrollView>
           ))}
         </Animated.ScrollView>
 
@@ -179,7 +186,7 @@ const WelcomeScreen = () => {
 
           {isLast && (
             <Animated.View entering={FadeIn.duration(200)}>
-              <AppText size="xs" color="inkDim" style={styles.centered}>
+              <AppText size="xs" color="inkDim" style={styles.centered} maxFontSizeMultiplier={SLIDE_MAX_SCALE}>
                 You&apos;ll find a short setup checklist waiting on your dashboard.
               </AppText>
             </Animated.View>
@@ -223,10 +230,12 @@ const styles = StyleSheet.create({
   // Padding lives on the slide, not the pager: the pager has to be exactly one screen
   // wide for `pagingEnabled` to land on a slide boundary.
   slide: {
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     gap: spacing["2xl"],
     paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
   },
   copy: {
     gap: spacing.md,
