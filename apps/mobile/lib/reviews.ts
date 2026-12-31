@@ -46,7 +46,9 @@ export const listReviewWeeks = (firstDay: string | null = null): ReviewHistoryRo
 
 /** The account's first day, `YYYY-MM-DD` in its zone: the day it was made, or its oldest
  *  transaction when that is earlier (a restored backup, an entry dated back), as investment
- *  history starts at a holding's earliest record. Null until both are known. */
+ *  history starts at a holding's earliest record. Until the transactions read answers (slow,
+ *  or offline with no saved copy) it is the sign-up day alone, so a new account never lists
+ *  twelve empty periods (gaps row 285). Null only when neither is known. */
 export const useHistoryStart = (): string | null => {
   const createdAt = useSession((s) => s.user?.createdAt ?? null);
   const zone = useAppZone();
@@ -54,9 +56,7 @@ export const useHistoryStart = (): string | null => {
   const head = useApiQuery<Paginated<ITransaction>>("/transactions?limit=1");
   const total = head.data?.total ?? 0;
   const tail = useApiQuery<Paginated<ITransaction>>(total > 1 ? `/transactions?limit=1&page=${total}` : null);
-  if (!head.data) return null;
-  const oldest = total === 0 ? null : total === 1 ? head.data.items[0] : tail.data?.items[0];
-  if (total > 1 && !oldest) return null;
+  const oldest = !head.data || total === 0 ? null : total === 1 ? head.data.items[0] : tail.data?.items[0];
   const days = [createdAt, oldest?.occurredAt].filter((d): d is string => !!d).map((d) => dayKey(new Date(d), zone));
   return days.length ? days.sort()[0] : null;
 };

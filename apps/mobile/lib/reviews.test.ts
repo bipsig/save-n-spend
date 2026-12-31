@@ -4,11 +4,14 @@ import { fake } from "../test/node";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/reviews.test.ts
 
-const session = { user: { prefs: { timeZone: "Asia/Kolkata" } } };
-fake("@/store/session", { useSession: Object.assign(() => null, { getState: () => session }) });
-fake("@/lib/query/useApiQuery", { useApiQuery: () => ({ data: null }) });
+type State = { user: { prefs: { timeZone: string }; createdAt?: string } };
+const session: State = { user: { prefs: { timeZone: "Asia/Kolkata" } } };
+fake("@/store/session", { useSession: Object.assign((pick: (s: State) => unknown) => pick(session), { getState: () => session }) });
+// What each read has answered so far, by path; a missing path has not answered.
+const answers = new Map<string, unknown>();
+fake("@/lib/query/useApiQuery", { useApiQuery: (path: string | null) => ({ data: path ? answers.get(path) ?? null : null }) });
 
-const { listReviewMonths, listReviewWeeks } = require("./reviews") as typeof import("./reviews");
+const { listReviewMonths, listReviewWeeks, useHistoryStart } = require("./reviews") as typeof import("./reviews");
 
 // Monday 16 Nov 2026 in India.
 const NOW = Date.parse("2026-11-15T19:00:00Z");
@@ -32,4 +35,20 @@ test("the history stops at the account's first period (gaps row 285)", () => {
   assert.deepEqual(listReviewMonths("2026-11-02"), []);
   // A long history still lists only twelve.
   assert.equal(listReviewMonths("2020-01-01").length, 12);
+});
+
+test("before the transactions read answers, the history starts at sign-up, not twelve periods back (gaps row 285)", () => {
+  answers.clear();
+  session.user.createdAt = "2026-09-20T06:00:00Z";
+  assert.equal(useHistoryStart(), "2026-09-20");
+  assert.deepEqual(listReviewMonths(useHistoryStart()).map((r) => r.offset), [-1, -2]);
+  // Once it answers, an older transaction (a restored backup) moves the start back.
+  answers.set("/transactions?limit=1", { items: [{ occurredAt: "2026-11-10T06:00:00Z" }], total: 2 });
+  assert.equal(useHistoryStart(), "2026-09-20");
+  answers.set("/transactions?limit=1&page=2", { items: [{ occurredAt: "2026-05-02T06:00:00Z" }], total: 2 });
+  assert.equal(useHistoryStart(), "2026-05-02");
+  // No sign-up day and nothing read yet: unknown, so all twelve.
+  answers.clear();
+  delete session.user.createdAt;
+  assert.equal(useHistoryStart(), null);
 });
