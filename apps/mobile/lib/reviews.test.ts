@@ -53,8 +53,12 @@ test("before the transactions read answers, the history starts at sign-up, not t
   assert.equal(useHistoryStart(), null);
 });
 
-test("the bills card says how many were due, not how many are still owed (gaps row 331)", () => {
-  assert.equal(billsLine(1, 1), "1 bill paid this period · 1 was due");
-  assert.equal(billsLine(2, 3), "2 bills paid this period · 3 were due");
+test("the bills card says how many were due and how many paid, true for a bill paid ahead (gaps rows 331, 330)", () => {
+  // An on-time recurring bill, and January's two bills paid on 30 December.
+  assert.equal(billsLine(1, 1), "1 bill due this period · 1 paid");
+  assert.equal(billsLine(2, 2), "2 bills due this period · 2 paid");
+  // December, holding one bill paid ahead for January as well as its own.
+  assert.equal(billsLine(3, 2), "2 bills due this period · 3 paid");
+  assert.equal(billsLine(0, 2), "2 bills due this period · 0 paid");
   assert.equal(billsLine(1, 0), "1 bill paid this period");
 });

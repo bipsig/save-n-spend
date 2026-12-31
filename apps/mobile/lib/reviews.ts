@@ -23,10 +23,14 @@ export const periodKey = (period: ReviewPeriod, offset: number): string | undefi
 export const currentPeriodKey = (period: ReviewPeriod): string | undefined =>
   periodKey(period, -1);
 
-/** The bills card's line. "Due" is the bills that were due in the period, paid or not; "1 due"
- *  read as still owed beside an on-time payment (gaps row 331). */
+/**
+ * The bills card's line (gaps row 331). Due leads: "1 due" after "1 paid" read as still owed.
+ * Paid is not "paid this period" once anything is due, since a bill paid ahead counts in the
+ * period it is due as well (gaps row 330). Nor "1 of 1 due paid": paid also holds bills paid
+ * in the period for an occurrence due later, so the server's two counts can't be matched.
+ */
 export const billsLine = (paid: number, due: number): string =>
-  `${count(paid, "bill")} paid this period${due > 0 ? ` · ${due} ${due === 1 ? "was" : "were"} due` : ""}`;
+  due > 0 ? `${count(due, "bill")} due this period · ${paid} paid` : `${count(paid, "bill")} paid this period`;
 
 export type ReviewHistoryRow = { period: ReviewPeriod; offset: number; label: string };
 
