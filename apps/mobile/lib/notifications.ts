@@ -52,6 +52,28 @@ export const freshAlerts = (known: ReadonlySet<string> | null, items: INotificat
  *  contribution (gaps row 86). */
 export const writeMayNotify = (path: string): boolean => /^\/(transactions|bills|goals)(\/|\?|$)/.test(path);
 
+/** How long a burst of arriving notifications waits before the feed is read once (gaps row 314). */
+export const ARRIVAL_RELOAD_MS = 400;
+
+/** `fn` run once, `ms` after the last call of a burst; `cancel` drops a pending run. */
+export const trailing = (fn: () => void, ms: number): { call: () => void; cancel: () => void } => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const cancel = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    call: () => {
+      cancel();
+      timer = setTimeout(() => {
+        timer = null;
+        fn();
+      }, ms);
+    },
+    cancel,
+  };
+};
+
 /** How long after coming back to the app a tap waits for App Lock to decide whether it is due:
  *  the gate puts the lock up from the same return, a render later. */
 export const LOCK_SETTLE_MS = 500;
