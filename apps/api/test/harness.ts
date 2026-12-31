@@ -6,10 +6,11 @@ import type { Server } from "http";
 import path from "path";
 import { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
+import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import type { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import app from "../src/app";
-import { authLimiter, feedbackStore, refreshLimiter, restoreLimiter } from "../src/middleware/rateLimiter";
+import { resetAllLimits } from "../src/middleware/rateLimiter";
 import { client, type Reply, type Send } from "../scripts/guards/lib";
 import { checkUser, type Problem, type UserData } from "../scripts/invariants/rules";
 import { URI_ENV, isLoopbackUri, startReplSet } from "./mongo";
@@ -53,7 +54,7 @@ export type TestApi = {
     assertInvariants: () => Promise<void>;
     /** The same app in a child process, on this database (for a test that kills the server). */
     child: (env?: Record<string, string>) => Promise<{ base: string; stop: () => Promise<void>; exited: Promise<number | null> }>;
-    /** Forgets every rate-limit hit so far (sign-in, refresh, restore and reports). */
+    /** Forgets every rate-limit hit so far (every limiter in middleware/rateLimiter). */
     resetLimits: () => void;
     stop: () => Promise<void>;
 };
@@ -72,20 +73,33 @@ const mongoUri = async (): Promise<string> => {
     return uri;
 };
 
-const LOOPBACK_KEYS = ["127.0.0.1", "::ffff:127.0.0.1", "::1"];
-const resetLimits = () => {
-    for (const key of LOOPBACK_KEYS) { void authLimiter.resetKey(key); void refreshLimiter.resetKey(key); void restoreLimiter.resetKey(key); }
-    void feedbackStore.resetAll();
-};
+const resetLimits = resetAllLimits;
 
 /**
  * Starts the app in this process on a free 127.0.0.1 port against a fresh database on the
  * in-memory replica set, with every index built. `stop()` drops the database.
  */
+const realNow = Date.now;
+
+/**
+ * Mongoose reads a connection as disconnected once its last heartbeat is two heartbeat periods
+ * old, and then buffers every call. It stamps the heartbeat with the global Date, which a test's
+ * frozen clock (readHelpers.setClock) has set months back, but compares with a Date it saved
+ * before any mock: a heartbeat landing while the clock is frozen in the past made every later
+ * call wait out the 10 s buffer and answer 500 (gaps rows 256, 277). Busy machines make that
+ * heartbeat likelier mid-test. Re-stamped here with the real clock, after Mongoose's own listener.
+ */
+export const keepHeartbeatOnRealClock = (conn: mongoose.Connection): void => {
+    conn.getClient().on("serverHeartbeatSucceeded", () => {
+        (conn as mongoose.Connection & { _lastHeartbeatAt: number | null })._lastHeartbeatAt = realNow();
+    });
+};
+
 export const startTestApi = async (): Promise<TestApi> => {
     const uri = await mongoUri();
     const dbName = `t-${process.pid}-${randomBytes(3).toString("hex")}`;
     await mongoose.connect(uri, { dbName, writeConcern: { w: "majority" } });
+    keepHeartbeatOnRealClock(mongoose.connection);
     assert.equal(mongoose.connection.name, dbName);
     await Promise.all(mongoose.modelNames().map((n) => mongoose.model(n).init()));
 
@@ -108,7 +122,10 @@ export const startTestApi = async (): Promise<TestApi> => {
         assert.equal(reg.status, 201, `register: ${reg.status} ${reg.text.slice(0, 200)}`);
         const login = await send("POST", "/auth/login", { email, password: PASSWORD });
         assert.equal(login.status, 200, `login: ${login.status} ${login.text.slice(0, 200)}`);
-        token = login.json.data.accessToken;
+        // Re-signed to live a week: an access token's hour would run out under a test's frozen
+        // clock (readHelpers.setClock). The claims are the app's, its sid included.
+        const { exp: _exp, iat: _iat, ...claims } = jwt.decode(login.json.data.accessToken) as Record<string, unknown>;
+        token = jwt.sign(claims, process.env.JWT_SECRET!, { expiresIn: 7 * 24 * 60 * 60 });
         // The helper's own sign-in shouldn't use up the allowance a test may be measuring.
         resetLimits();
         let cats: { _id: string; kind: string; parent?: string | null }[] | undefined;

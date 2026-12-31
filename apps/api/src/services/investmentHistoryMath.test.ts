@@ -255,4 +255,14 @@ describe("holdingLedger", () => {
         const h: HoldingRecords = { id: "s", name: "S", startingBalance: 100_000, balance: 110_000, createdAt: t, flows: [], updates: [{ at: t, amount: 10_000 }] };
         assert.deepEqual(holdingLedger(h).map((e) => e.kind), ["added", "update"]);
     });
+
+    it("puts the add first, at the typed value, when a transfer is dated before it", () => {
+        const h: HoldingRecords = {
+            id: "e", name: "E", startingBalance: 100_000, balance: 150_000, createdAt: at("2026-09-10T10:00:00+05:30"),
+            flows: [{ at: at("2026-09-01T10:00:00+05:30"), amount: 50_000 }], updates: [],
+        };
+        const l = holdingLedger(h);
+        assert.deepEqual(l.map((e) => [e.kind, e.amount, e.valueAfter]), [["added", 100_000, 100_000], ["in", 50_000, 150_000]]);
+        assert.equal(l[0].at, at("2026-09-01T10:00:00+05:30").toISOString());
+    });
 });

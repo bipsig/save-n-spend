@@ -22,6 +22,9 @@ export const objectId = (label: string, things?: string) =>
     z.string({ error: (issue) => (issue.input === undefined ? `${label} is required` : invalidReference(label, things)) })
         .refine((v) => OBJECT_ID.test(v), { message: invalidReference(label, things), params: { code: "invalid_reference" } });
 
+/** A reorder body: one list of ids, front to back (services/reorder). */
+export const idList = (label: string, things: string) => z.object({ ids: z.array(objectId(label, things)).min(1) }).strict();
+
 /** Paise, signed (a credit card's balance is negative). Whole numbers only. */
 export const money = z.number().int();
 /** Paise, more than zero. */

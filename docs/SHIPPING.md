@@ -110,6 +110,11 @@ with Node 24.
   then check `/health` again. Or revert the commit and push (ask first). The phones keep
   working against the older API only if the installed build needs nothing new from it; if it
   does, roll the app back too.
+  Wording can then differ between the phone and the bell for as long as the rollback lasts.
+  With the API back on 2.8.1, the phone's own digest banners still say "plus ₹X on trips"
+  (2.8.1 already sends `tripExpenses`), while the bell row the 2.8.1 server writes says
+  "Spent ₹X" with trips inside it. Both figures are right; only the sentence differs. It goes
+  away once the API is forward again, and needs no fix.
 - **App:** delete it and install the previous `savenspend-<version>.ipa` through SideStore, as
   below. Data lives in the database, so nothing on the phone is lost beyond what the offline
   queue still held.

@@ -20,7 +20,7 @@ import Badge from "@/components/ui/Badge";
 import Caps from "@/components/ui/Caps";
 import IconButton from "@/components/ui/IconButton";
 import { useAccounts, useDefaultAccount } from "@/lib/accounts";
-import { exportBackup, pickBackupFile, restoreBackup, type PickedBackup } from "@/lib/backup";
+import { RESTORE_UNKNOWN_MESSAGE, exportBackup, pickBackupFile, restoreAndReload, type PickedBackup } from "@/lib/backup";
 import { useCategories } from "@/lib/categories";
 import { formatFullDate } from "@/lib/date";
 import { count } from "@/lib/format/count";
@@ -36,8 +36,8 @@ import {
 import { zoneLabel } from "@/lib/timezones";
 import { NEEDS_CONNECTION, useOnlineGate } from "@/lib/onlineGate";
 import { zoneMatchesDevice } from "@/lib/zone";
-import { useAccountStore } from "@/store/accounts";
-import { useCategoryStore } from "@/store/categories";
+import { reloadSession } from "@/lib/sessionStores";
+import { restoreReplacesList } from "@/lib/restoreCopy";
 import { useSession } from "@/store/session";
 import { AUTO_LOCK_DELAYS, autoLockLabel, useSettings, type AutoLockSeconds } from "@/store/settings";
 import { APP_VERSION, useWhatsNewState } from "@/store/whatsNew";
@@ -109,7 +109,7 @@ const SettingsScreen = () => {
       await updatePrefs(patch);
     }
     catch (err) {
-      toast.fromError(err, "Couldn't save that setting. Try again.");
+      toast.failed("Couldn't save that setting. Try again.", err);
       throw err; // let an option sheet stay open and show the reason
     }
   };
@@ -146,9 +146,10 @@ const SettingsScreen = () => {
     setBackingUp(true);
     try {
       await exportBackup();
+      toast.success("Backup ready to share");
     }
     catch (err) {
-      toast.fromError(err, "Couldn't create a backup. Try again.");
+      toast.failed("Couldn't create a backup. Try again.", err);
     }
     finally {
       setBackingUp(false);
@@ -163,19 +164,22 @@ const SettingsScreen = () => {
       restoreRef.current?.present();
     }
     catch (err) {
-      toast.fromError(err, "Couldn't read that file.");
+      toast.failed("Couldn't read that file.", err);
     }
   };
 
-  // The restore's own write refreshes every query; only the two long-lived Zustand stores
-  // (accounts, categories) and the cached session user need an explicit refresh here.
+  // The restore's own write refreshes every query; the session's stores and saved copies
+  // still hold the data it replaced (gaps row 107), also when no answer came back, since the
+  // server may have committed it.
   const handleRestore = async () => {
     if (!picked) return;
-    const result = await restoreBackup(picked.payload);
-    useSession.getState().setUser(result.user);
-    await Promise.all([useAccountStore.getState().load(), useCategoryStore.getState().load()]);
+    const outcome = await restoreAndReload(picked.payload, async (user) => {
+      if (user) useSession.getState().setUser(user);
+      await reloadSession();
+    });
     setPicked(null);
-    toast.success("Backup restored");
+    if (outcome === "restored") toast.success("Backup restored");
+    else toast.warning(RESTORE_UNKNOWN_MESSAGE);
     router.replace("/(tabs)");
   };
 
@@ -624,7 +628,7 @@ const SettingsScreen = () => {
         title="Restore this backup?"
         body={
           picked
-            ? `This replaces every account, transaction, budget, bill, and goal currently in the app with the backup from ${formatFullDate(picked.exportedAt)} — ${count(picked.counts.transactions, "transaction")} across ${count(picked.counts.accounts, "account")}. This cannot be undone.`
+            ? `This replaces every ${restoreReplacesList()} currently in the app with the backup from ${formatFullDate(picked.exportedAt)} — ${count(picked.counts.transactions, "transaction")} across ${count(picked.counts.accounts, "account")}. This cannot be undone.`
             : ""
         }
         confirmLabel="Restore"

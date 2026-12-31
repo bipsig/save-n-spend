@@ -34,6 +34,9 @@ const RETURNED_ROW = conflict("This purchase is marked returned", "Mark it not r
 
 const missing = () => AppError.notFound(notFound("transaction"));
 
+/** An id bulk convert left alone, and why. */
+type BulkConvertSkip = { id: string; reason: "not_found" | "not_expense" | "split" | "trip" | "returned" | "same_account" | "account_gone" | "changed" };
+
 /** Return by and Warranty until against the purchase day (design 4): 400 on the first problem. */
 const requireCoverDates = (purchaseDay: string, dates: { returnBy?: string | null; warrantyUntil?: string | null }): void => {
     const [problem] = coverProblems(purchaseDay, dates);
@@ -440,39 +443,52 @@ export const bulkConvertToInvestment = async (req: Request, res: Response): Prom
     const { transactionIds, toAccount } = (req.valid as Valid<typeof bulkConvertToInvestmentRequest>).body;
     const userId = req.user!.userId;
 
-    const converted = await inTransaction(async (session) => {
+    const result = await inTransaction(async (session) => {
         const investment = await Account.findOne({ _id: toAccount, userId, type: "investment", isArchived: false }).session(session);
         if (!investment) throw AppError.invalidReference("toAccount", "The investment", "holdings");
 
-        const found = await Transaction.find({
-            _id: { $in: transactionIds },
-            userId,
-            type: "expense",
-            splitGroupId: null,
-            tripExpenseId: null,
-            returnedOn: null,
-            account: { $ne: investment._id },
-        }).session(session);
+        const ids = [...new Set(transactionIds.map((id) => id.toLowerCase()))];
+        const found = new Map((await Transaction.find({ _id: { $in: ids }, userId }).session(session)).map((t) => [String(t._id), t]));
         // A row whose account no longer exists (older data) is skipped too: there is no source
         // balance to move it out of.
-        const live = new Set((await Account.find({ _id: { $in: found.map((t) => t.account) }, userId }).select("_id").session(session).lean()).map((a) => String(a._id)));
+        const live = new Set((await Account.find({ _id: { $in: [...found.values()].map((t) => t.account) }, userId }).select("_id").session(session).lean()).map((a) => String(a._id)));
+        const skipReason = (row: ITransaction | undefined): BulkConvertSkip["reason"] | null => {
+            if (!row) return "not_found";
+            if (row.type !== "expense") return "not_expense";
+            if (row.splitGroupId) return "split";
+            if (row.tripExpenseId) return "trip";
+            if (row.returnedOn) return "returned";
+            if (String(row.account) === String(investment._id)) return "same_account";
+            if (!live.has(String(row.account))) return "account_gone";
+            return null;
+        };
 
-        let count = 0;
-        for (const row of found.filter((t) => live.has(String(t.account)))) {
+        let converted = 0;
+        const skipped: BulkConvertSkip[] = [];
+        for (const id of ids) {
+            const row = found.get(id);
+            const reason = skipReason(row);
+            if (reason) {
+                skipped.push({ id, reason });
+                continue;
+            }
             const claimed = await Transaction.findOneAndUpdate(
-                { _id: row._id, userId, type: "expense", ...unchangedSince(row) },
+                { _id: row!._id, userId, type: "expense", ...unchangedSince(row!) },
                 { $set: { type: "transfer", toAccount: investment._id, category: null } },
                 { session, new: true },
             );
-            if (!claimed) continue;
-            await applyEffects(row, "revert", session);
+            if (!claimed) {
+                skipped.push({ id, reason: "changed" });
+                continue;
+            }
+            await applyEffects(row!, "revert", session);
             await applyEffects(claimed, "add", session);
-            count += 1;
+            converted += 1;
         }
-        return count;
+        return { converted, skipped };
     });
 
-    reply.ok(res, { converted }, "Transactions converted");
+    reply.ok(res, result, "Transactions converted");
 }
 
 export const deleteTransaction = async (req: Request, res: Response) : Promise<void> => {

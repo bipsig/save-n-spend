@@ -21,7 +21,7 @@ export interface INotificationDoc extends Document {
     type: NotificationType;
     title: string;
     body: string;
-    link?: { screen: string; id?: string };
+    link?: { screen: string; id?: string; month?: string };
     /**
      * What makes a notification fire exactly once. Composed by the caller out of the thing it
      * is about and the occasion — "bill:<id>:due:2026-09-12", "budget:<id>:2026-09:over" — so
@@ -44,7 +44,7 @@ const NotificationSchema = new Schema<INotificationDoc>({
     title: { type: String, required: true },
     body: { type: String, required: true },
     link: {
-        type: new Schema({ screen: { type: String, required: true }, id: { type: String } }, { _id: false }),
+        type: new Schema({ screen: { type: String, required: true }, id: { type: String }, month: { type: String } }, { _id: false }),
         required: false,
     },
     dedupeKey: { type: String, required: true },

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IAccount } from "@save-n-spend/types";
-import { groupAccounts } from "./accountGroups";
+import { groupAccounts, showsAccountSearch } from "./accountGroups";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/accountGroups.test.ts
 
@@ -27,4 +27,10 @@ test("a group of only settled people keeps its heading while folded; empty group
   const groups = groupAccounts([acc("Kabir", "person")], { fold: true });
   assert.deepEqual(groups.map((g) => [g.label, g.rows.length, g.settled]), [["People", 0, 1]]);
   assert.deepEqual(groupAccounts([]), []);
+});
+
+test("SNS-266: the account picker offers search from 8 accounts, not 9", () => {
+  assert.equal(showsAccountSearch(7), false);
+  assert.equal(showsAccountSearch(8), true);
+  assert.equal(showsAccountSearch(20), true);
 });

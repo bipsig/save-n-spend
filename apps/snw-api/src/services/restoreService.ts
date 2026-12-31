@@ -34,7 +34,8 @@ import { kindsFor, nutrientMap } from "../utils/dto";
 // file; then everything goes in one transaction, or nothing does. Nothing from the file is logged.
 
 type Counts = Record<(typeof RESTORED)[number], number>;
-export type RestoreResult = { added: Counts & { goals: boolean; nutrientTargets: boolean }; skipped: Counts };
+/** `nameClashes`: the file's own exercises not made because the account uses the name under another key (SNW-127). */
+export type RestoreResult = { added: Counts & { goals: boolean; nutrientTargets: boolean }; skipped: Counts; nameClashes: number };
 
 const zero = (): Counts => ({ meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0, myExercises: 0, routines: 0 });
 
@@ -238,6 +239,16 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
         return exercises;
     });
     const taken = new Map(accountOwn.map((e) => [e.nameKey, e.key]));
+    // SNW-127: a new own exercise whose name the account already uses under another key is skipped,
+    // not refused. The workouts and routines that hold it keep its key and the name they were saved with.
+    let nameClashes = 0;
+    for (const [key, e] of newOwn) {
+        const holder = taken.get(normalizeName(e.name));
+        if (holder !== undefined && holder !== key) {
+            newOwn.delete(key);
+            nameClashes++;
+        }
+    }
     for (const p of newNameProblems(newOwn, taken)) exerciseIssues.push({ path: ownPath.get(p.key)!, message: p.message });
     if (exerciseIssues.length) throw new AppError(400, invalidEntries(exerciseIssues.length), { code: "invalid_input", issues: exerciseIssues.slice(0, 20) });
     if (accountOwn.length + newOwn.size > CAPS.myExercises) throw refuse(RESTORE_MESSAGES.capped(`You can keep up to ${CAPS.myExercises} of your own exercises`), "limit_reached");
@@ -318,5 +329,6 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
     return {
         added: { meals: addMeals.length, workouts: addWorkouts.length, weights: addWeights.length, water: addWater.length, usualMeals: addUsuals.length, myFoods: addFoods.length, myExercises: newOwn.size, routines: addRoutines.length, goals: !!goals, nutrientTargets: !!targets },
         skipped,
+        nameClashes,
     };
 };

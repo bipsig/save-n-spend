@@ -13,6 +13,7 @@
     { "key": "HOST", "value": "http://localhost:7019", "type": "string" },
     { "key": "BASE_URL", "value": "{{HOST}}/api/v1", "type": "string" },
     { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" },
     { "key": "accountId", "value": "", "type": "string" },
     { "key": "categoryId", "value": "", "type": "string" },
     { "key": "transactionId", "value": "", "type": "string" },
@@ -71,7 +72,7 @@
               "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"test@email.com\",\n  \"password\": \"test1234\"\n}"
             },
             "url": { "raw": "{{BASE_URL}}/auth/register", "host": ["{{BASE_URL}}"], "path": ["auth", "register"] },
-            "description": "Body: `name` (min 2 chars), `email`, `password` (min 8 chars).\n\nAtomic register-seeding inside a Mongo transaction: creates the user → a starter **Cash** account → copies the default category set (per-user copies) → sets `prefs.defaultAccount` to the Cash account. All-or-nothing.\n\n2.8.8 on: `data` is the user plus `accessToken` (the same JWT sign-in gives), so a client can skip the login request. Apps up to 2.8.8 ignore it and sign in from Welcome."
+            "description": "Body: `name` (min 2 chars), `email`, `password` (min 8 chars).\n\nAtomic register-seeding inside a Mongo transaction: creates the user → a starter **Cash** account → copies the default category set (per-user copies) → sets `prefs.defaultAccount` to the Cash account. All-or-nothing.\n\n`data` is the user plus a session, `accessToken`, `refreshToken` and `expiresIn`, as sign-in gives (gaps row 255), so a client can skip the login request. Apps up to 2.9.1 ignore it and sign in from Welcome."
           },
           "response": [
             {
@@ -106,6 +107,7 @@
                   "const json = pm.response.json();",
                   "if (pm.response.code === 200 && json?.data?.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', json.data.refreshToken);",
                   "  console.log('accessToken saved — all requests are now authenticated.');",
                   "} else {",
                   "  console.warn('Login failed — accessToken NOT updated.');",
@@ -123,7 +125,7 @@
               "raw": "{\n  \"email\": \"sagnik@email.com\",\n  \"password\": \"sagnik123\"\n}"
             },
             "url": { "raw": "{{BASE_URL}}/auth/login", "host": ["{{BASE_URL}}"], "path": ["auth", "login"] },
-            "description": "Seed test user 1. On 200, the test script stores `data.accessToken` into the `accessToken` collection variable — every protected request inherits it via the collection-level Bearer auth. Token expiry: 7 days."
+            "description": "Seed test user 1. On 200, the test script stores `data.accessToken` into the `accessToken` collection variable — every protected request inherits it via the collection-level Bearer auth. Every sign-in starts a session (gaps row 255): the access token lives 1 hour, and the script also stores `data.refreshToken`; run **Auth → Refresh** to renew both."
           },
           "response": [
             {
@@ -158,6 +160,7 @@
                   "const json = pm.response.json();",
                   "if (pm.response.code === 200 && json?.data?.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', json.data.refreshToken);",
                   "  console.log('accessToken saved (Bipasha).');",
                   "} else {",
                   "  console.warn('Login failed — accessToken NOT updated.');",
@@ -209,6 +212,46 @@
           ]
         },
         {
+          "name": "Refresh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The refresh token rotates: keep the new pair.",
+                  "const json = pm.response.json();",
+                  "if (pm.response.code === 200 && json?.data?.refreshToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', json.data.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/auth/refresh", "host": ["{{BASE_URL}}"], "path": ["auth", "refresh"] },
+            "description": "No bearer token. Swaps the refresh token for a new pair `{ accessToken, refreshToken, expiresIn }`; the one sent is spent. An older token of the session is a replay: `401`, the session ends and every access token of the user stops working. Rate limited with logout, 60 per IP per 15 minutes."
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": { "raw": "{{BASE_URL}}/auth/logout", "host": ["{{BASE_URL}}"], "path": ["auth", "logout"] },
+            "description": "No bearer token. Ends the session this refresh token belongs to; its access tokens stop working at once. `200` `Signed out`, also for an unknown token."
+          },
+          "response": []
+        },
+        {
           "name": "Change password",
           "request": {
             "method": "POST",
@@ -217,7 +260,7 @@
             ],
             "body": { "mode": "raw", "raw": "{\n  \"currentPassword\": \"sagnik123\",\n  \"newPassword\": \"sagnik456\"\n}" },
             "url": { "raw": "{{BASE_URL}}/auth/change-password", "host": ["{{BASE_URL}}"], "path": ["auth", "change-password"] },
-            "description": "Body: `currentPassword` (any non-empty string) and `newPassword` (min 8 chars). Strict-by-schema, but the check is against the current password rather than the token alone, so a picked-up unlocked phone cannot rotate it.\n\nRate limited with the same 10-per-15-minutes limiter as login and register.\n\nThis changes the seeded user's password: change it back afterwards, or the **Login (Sagnik)** request will stop working."
+            "description": "Body: `currentPassword` (any non-empty string) and `newPassword` (min 8 chars). Strict-by-schema, but the check is against the current password rather than the token alone, so a picked-up unlocked phone cannot rotate it.\n\nRate limited per account, 10 per 15 minutes, its own count apart from login and register.\n\nThis changes the seeded user's password: change it back afterwards, or the **Login (Sagnik)** request will stop working."
           },
           "response": []
         }
@@ -451,7 +494,7 @@
             ],
             "body": { "mode": "raw", "raw": "{\n  \"ids\": [\n    \"{{accountId}}\",\n    \"{{personId}}\",\n    \"{{investmentId}}\"\n  ]\n}" },
             "url": { "raw": "{{BASE_URL}}/accounts/reorder", "host": ["{{BASE_URL}}"], "path": ["accounts", "reorder"] },
-            "description": "Strict body: `ids` — the user's **whole** list of active account ids, in the order the user left it, front to back (a whole-list write, so two rows can never claim one slot). Every id must be the caller's own, non-archived, and listed once, otherwise `400`.\n\nResponds `{ reordered: <count> }`.\n\nDeclared above `PATCH /accounts/:id`, which would otherwise match `reorder` as an id."
+            "description": "Strict body: `ids` — the user's **whole** list of active account ids, in the order the user left it, front to back (a whole-list write, so two rows can never claim one slot). Every id must be the caller's own, non-archived, and listed once, otherwise `400`. A list that leaves out a live account is `409` `conflict` and moves nothing.\n\nResponds `{ reordered: <count> }`.\n\nDeclared above `PATCH /accounts/:id`, which would otherwise match `reorder` as an id."
           },
           "response": []
         },
@@ -575,7 +618,7 @@
             ],
             "body": { "mode": "raw", "raw": "{\n  \"ids\": [\n    \"{{categoryId}}\"\n  ]\n}" },
             "url": { "raw": "{{BASE_URL}}/categories/reorder", "host": ["{{BASE_URL}}"], "path": ["categories", "reorder"] },
-            "description": "Strict body: `ids` — one **sibling set** (the top-level categories, or the children of one parent) in the order the user left it, front to back. A whole-set write, so two rows can never claim one slot."
+            "description": "Strict body: `ids` — one **sibling set** (the top-level categories, or the children of one parent) in the order the user left it, front to back. A whole-set write, so two rows can never claim one slot. Ids from two sets are `400`; a set that leaves out one of its live categories is `409` `conflict` and moves nothing."
           },
           "response": []
         }

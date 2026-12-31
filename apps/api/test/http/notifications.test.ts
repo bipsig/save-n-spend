@@ -71,12 +71,12 @@ test("budget alerts: 80% then over, once each, pushed with the unread badge; a p
     assert.equal(rows.length, 1);
     assert.deepEqual({ type: rows[0].type, title: rows[0].title, body: rows[0].body, dedupeKey: rows[0].dedupeKey, link: rows[0].link }, {
         type: "budgetWarning", title: "Food & Dining is at 85.0%", body: "₹150.00 left of your ₹1,000.00 limit. Includes Groceries.",
-        dedupeKey: `budget:${id}:2026-04:warn`, link: { screen: "budget", id },
+        dedupeKey: `budget:${id}:2026-04:warn`, link: { screen: "budget", id, month: "2026-04" },
     });
     assert.ok(rows[0].pushedAt instanceof Date, "pushedAt not set");
     assert.deepEqual(pushesTo(token), [{
         to: token, title: "Food & Dining is at 85.0%", body: "₹150.00 left of your ₹1,000.00 limit. Includes Groceries.",
-        data: { link: { screen: "budget", id } }, badge: 1, sound: "default", priority: "high", channelId: "default",
+        data: { link: { screen: "budget", id, month: "2026-04" } }, badge: 1, sound: "default", priority: "high", channelId: "default",
     }]);
 
     // Still a warning: the same key, so nothing new.
@@ -121,6 +121,18 @@ test("budget alerts: a sub-category's own limit; its own switch off, nothing; no
     assert.equal((await u.send("PATCH", "/users/me", { prefs: { notifications: { budgetAlerts: true, enabled: false } } })).status, 200);
     await spend(u, 1_000, electronics, NOW, b);
     assert.deepEqual((await stored(u)).map((r) => [r.title, r.pushedAt]), [["Clothing is at 90.0%", null], ["Electronics is over budget", null]]);
+});
+
+test("budget alerts: a receipt from last month, typed up this month, links to last month's budget (gaps row 174)", async () => {
+    setClock(NOW);
+    const u = await api.user("notify-late");
+    const b = await u.account("Bank", { startingBalance: 1_000_000 });
+    const clothing = ((await u.send("GET", "/categories")).json.data as { _id: string; name: string }[]).find((c) => c.name === "Clothing")!._id;
+    const march = await u.send("POST", "/budgets", { category: clothing, month: "2026-03", limit: 10_000 });
+    assert.equal(march.status, 201, march.text);
+    await spend(u, 9_000, clothing, "2026-03-20T05:00:00Z", b);
+    const [row] = await stored(u);
+    assert.deepEqual(row.link, { screen: "budget", id: march.json.data._id, month: "2026-03" });
 });
 
 test("budget alerts: the warning's percentage is floored to a tenth, so it never reads 100.0% short of the limit", async () => {

@@ -18,7 +18,7 @@ import {
     startOfYearInZone,
 } from "../utils/timezone";
 import { oneDecimalShares } from "./shareMath";
-import { spendRate } from "./figures";
+import { soFar, spendRate } from "./figures";
 import { rowsFor, TRIPS_CATEGORY, TRIPS_NAME, type TripRule } from "./tripEntries";
 
 // The figures behind GET /insights and the reviews, for a user id and a zone, so a review or the
@@ -116,13 +116,20 @@ export type CategoryBreakdown = {
  * Archived categories are included in the name lookup on purpose: spend filed under one before
  * it was archived still needs something to be called.
  */
-export const categoryBreakdown = async (userId: string | mongoose.Types.ObjectId, startTime: Date, endTime: Date, rule?: TripRule): Promise<CategoryBreakdown> => {
+/** The user's categories, archived ones included, as the breakdown names and rolls them up. */
+export const breakdownCategories = (userId: string | mongoose.Types.ObjectId) =>
+    Category.find({ userId: new mongoose.Types.ObjectId(String(userId)) }).select("_id name parent").lean();
+
+/** `categories` is `breakdownCategories`, passed in when one request builds several breakdowns. */
+export const categoryBreakdown = async (
+    userId: string | mongoose.Types.ObjectId,
+    startTime: Date,
+    endTime: Date,
+    rule?: TripRule,
+    categories?: Awaited<ReturnType<typeof breakdownCategories>>,
+): Promise<CategoryBreakdown> => {
     const uid = new mongoose.Types.ObjectId(String(userId));
-    const categories = await Category.find({
-        userId: uid
-    })
-        .select("_id name parent")
-        .lean();
+    categories ??= await breakdownCategories(uid);
 
     const byId = new Map(categories.map((c) => [c._id.toString(), c]));
     const nameOf = (id: string) => byId.get(id)?.name ?? "Uncategorised";
@@ -418,7 +425,7 @@ export const getTrend = async (
             type: "expense",
             ...(categoryIds ? { category: { $in: categoryIds } } : {}),
             ...(categoryIds || (everyday && !rule?.entries) ? { tripId: null } : {}),
-            occurredAt: { $gte: startTime, $lt: endTime }
+            occurredAt: { $gte: startTime, $lt: soFar(endTime, zone) }
         }),
         {
             $group: {

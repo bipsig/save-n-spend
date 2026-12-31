@@ -633,6 +633,8 @@ export interface NotificationLink {
   // the server never writes this value; see rescheduleLocalNotifications.
   screen: 'bills' | 'budget' | 'goals' | 'insights' | 'accounts' | 'investments' | 'transaction' | 'feedback' | 'triage'
   id?: string
+  /** "2026-09": the month a budget alert is about, which can be before the month it was sent. */
+  month?: string
 }
 
 export interface INotification {
@@ -1280,6 +1282,16 @@ export interface ApiErrorBody {
  *  2.7.x app sends one-letter names for people, bills, goals and trips. */
 export const NAME_MIN = 1
 export const NAME_MAX = 60
+
+/** Every collection a backup file carries, in the order restore writes them. The API's
+ *  backupSchema mirrors it. The first six are in every backup ever written; a file made before
+ *  the others existed leaves them out, and restore then leaves the user's own as they are,
+ *  except trips and trip expenses, which it clears. */
+export const BACKUP_COLLECTIONS = [
+  'accounts', 'categories', 'transactions', 'budgets', 'bills', 'goals',
+  'trips', 'tripExpenses', 'goalContributionLogs', 'expectedIncomes', 'recurringDismissals',
+] as const
+export type BackupCollection = (typeof BACKUP_COLLECTIONS)[number]
 
 // ---- Shared copy -----------------------------------------------------------------------------
 // The words of notifications, and `duePhrase`, live in notificationCopy.ts. The API ships a byte

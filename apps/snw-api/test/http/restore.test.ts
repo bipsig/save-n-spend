@@ -58,6 +58,7 @@ describe("restore", () => {
         assert.deepEqual(r.json.data, {
             added: { meals: 2, workouts: 1, weights: 1, water: 2, usualMeals: 1, myFoods: 1, myExercises: 0, routines: 0, goals: true, nutrientTargets: false },
             skipped: { meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0, myExercises: 0, routines: 0 },
+            nameClashes: 0,
         });
         assert.equal(r.json.message, "Restore done");
         const day = (await to.send("GET", "/day?date=2026-12-20")).json.data;

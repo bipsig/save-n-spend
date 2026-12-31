@@ -12,7 +12,7 @@ import type { RestoreReply } from '@/lib/api/contract'
 import { messageOf } from '@/lib/api/error'
 import { haptics } from '@/lib/haptics'
 import { restoreFile, type PickedFile } from '@/lib/restore'
-import { exportedLine, fileSummary, resultRows } from '@/lib/restoreFile'
+import { clashLine, exportedLine, fileSummary, resultRows } from '@/lib/restoreFile'
 import { useConnectivity } from '@/store/connectivity'
 import { useSession } from '@/store/session'
 import { colors, spacing } from '@/theme'
@@ -104,6 +104,7 @@ export default function RestoreSheet({ picked, onClose }: Props) {
               </View>
             ))}
           </Card>
+          {!!clashLine(done) && <AppText size="sm">{clashLine(done)}</AppText>}
           <AppText size="xs" color="inkDim">Running it again with the same file adds nothing.</AppText>
         </>
       )}

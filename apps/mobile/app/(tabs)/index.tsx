@@ -18,6 +18,7 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import Fab from "@/components/ui/Fab";
 import TransactionRow from "@/components/rows/TransactionRow";
 import NetWorthSheet from "@/components/sheets/NetWorthSheet";
+import TransactionDetailSheet from "@/components/sheets/TransactionDetailSheet";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
 import { homeTiles, tileSize, tileTargets } from "@/lib/homeTiles";
 import { useTrips } from "@/lib/trips";
@@ -79,6 +80,13 @@ const HomeScreen = () => {
 
   const router = useRouter();
   const netWorthRef = useRef<BottomSheetModal>(null);
+  // A recent row opens its detail here, as on Activity, rather than sending the user to find it.
+  const detailRef = useRef<BottomSheetModal>(null);
+  const [activeTransaction, setActiveTransaction] = useState<ITransaction | null>(null);
+  const openTransaction = (transaction: ITransaction) => {
+    setActiveTransaction(transaction);
+    detailRef.current?.present();
+  };
 
   const userName = useSession((s) => s.user?.name);
   const userId = useSession((s) => s.user?._id);
@@ -133,7 +141,8 @@ const HomeScreen = () => {
   const dashboardInsights = dashboardInsightsQuery.data;
 
   // Open trips count nowhere until closed; Home shows each one's running share on its own.
-  const openTrips = useVisible("trip", useTrips().data?.trips ?? []).filter((t) => t.status === "active");
+  const tripsQuery = useTrips();
+  const openTrips = useVisible("trip", tripsQuery.data?.trips ?? []).filter((t) => t.status === "active");
 
   // Queued transactions waiting on this phone — a stable selector (the raw items array),
   // mapped to displayable rows in a memo rather than in the selector itself, so this
@@ -169,8 +178,8 @@ const HomeScreen = () => {
     refetch: () => Promise.all([highlightsQuery.refetch(), dashboardInsightsQuery.refetch()]),
   };
 
-  // Pull-to-refresh reloads every card, plus accounts: every balance-moving write already
-  // reloads that store, but a pull asks for the truth right now.
+  // Pull-to-refresh reloads every card (open trips included, gaps row 306), plus accounts:
+  // every balance-moving write already reloads that store, but a pull asks for the truth now.
   const handleRefresh = () => Promise.all([
     summaryQuery.refetch(),
     cashFlowQuery.refetch(),
@@ -182,6 +191,7 @@ const HomeScreen = () => {
     insightsQuery.refetch(),
     highlightsQuery.refetch(),
     dashboardInsightsQuery.refetch(),
+    tripsQuery.refetch(),
     useAccountStore.getState().load().catch(() => {}),
   ]);
 
@@ -252,9 +262,14 @@ const HomeScreen = () => {
     : null;
 
   // Marked "seen" the moment it's shown, not only if tapped — a celebration that
-  // reappears every reload because it was never acknowledged would stop feeling rare.
+  // reappears every reload because it was never acknowledged would stop feeling rare. Held
+  // for the rest of this session, because marking it is what makes the next render compute
+  // null (gaps row 283).
+  const [shownMilestone, setShownMilestone] = useState<number | null>(null);
   useEffect(() => {
-    if (netWorthMilestone !== null) updateSeen({ netWorthMilestoneSeen: netWorthMilestone });
+    if (netWorthMilestone === null) return;
+    setShownMilestone(netWorthMilestone);
+    updateSeen({ netWorthMilestoneSeen: netWorthMilestone });
   }, [netWorthMilestone, updateSeen]);
 
   // The period that just closed, week and month independently — a new month is also a
@@ -270,9 +285,12 @@ const HomeScreen = () => {
         ? { period: "week" as const, key: closedWeekKey }
         : null;
 
-  // Same "seen the moment it's shown" convention as the net-worth milestone above.
+  // Same "seen the moment it's shown" convention, and held the same way, as the net-worth
+  // milestone above.
+  const [shownReview, setShownReview] = useState<typeof reviewBanner>(null);
   useEffect(() => {
     if (reviewBanner) {
+      setShownReview(reviewBanner);
       updateSeen({ lastReviewedPeriod: { ...lastReviewedPeriod, [reviewBanner.period]: reviewBanner.key } });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -291,6 +309,11 @@ const HomeScreen = () => {
     ? { noSpendDays: dashboardInsights.forYou.noSpendDays, weekdayHeatmap: dashboardInsights.forYou.weekdayHeatmap, pace: dashboardInsights.pace }
     : null;
   const averages = insights ? { current: insights.avgDailySpendCurrent, previous: insights.avgDailySpendPrevious } : null;
+
+  // The summary on hand is another period's while the switch's new one loads (lib/dashboard):
+  // the four tiles wait, at their own height, rather than show it under the new label.
+  const tilesStale = !!dashboardSummary?.period && dashboardSummary.period !== homePeriod;
+  const [tilesHeight, setTilesHeight] = useState<number | null>(null);
 
   const zone = appZone();
   const tiles = dashboardSummary
@@ -424,8 +447,12 @@ const HomeScreen = () => {
             size="sm"
             accessibilityLabel="Period for the four figures"
           />
-          <AppText size="xs" color="inkDim">{tiles.scope}</AppText>
+          <AppText size="xs" color="inkDim">{tilesStale ? " " : tiles.scope}</AppText>
         </View>
+        {tilesStale ? (
+          <SkeletonState height={tilesHeight ?? 280} borderRadius={radius.md} />
+        ) : (
+        <View style={styles.grid} onLayout={(e) => setTilesHeight(e.nativeEvent.layout.height)}>
         <View style={styles.gridRow}>
           <SummaryCard
             icon="income"
@@ -482,21 +509,23 @@ const HomeScreen = () => {
             destination="your net worth"
           />
         </View>
+        </View>
+        )}
       </View>
 
       {openTrips.map((trip) => <OpenTripCard key={trip._id} trip={trip} />)}
 
-      {netWorthMilestone !== null && (
+      {shownMilestone !== null && (
         <NetWorthMilestoneBanner
-          milestone={netWorthMilestone}
+          milestone={shownMilestone}
           onPress={() => netWorthRef.current?.present()}
         />
       )}
 
-      {reviewBanner && (
+      {shownReview && (
         <ReviewReadyBanner
-          label={rangeNavLabel(reviewBanner.period, -1).toLowerCase()}
-          onPress={() => router.push({ pathname: "/review", params: { period: reviewBanner.period, offset: "-1" } })}
+          label={rangeNavLabel(shownReview.period, -1).toLowerCase()}
+          onPress={() => router.push({ pathname: "/review", params: { period: shownReview.period, offset: "-1" } })}
         />
       )}
 
@@ -576,7 +605,8 @@ const HomeScreen = () => {
               transaction={transaction}
               pending={pendingState.get(transaction._id) === false}
               failed={pendingState.get(transaction._id) === true}
-              onPress={() => router.push("/activity")}
+              // A queued row has no detail yet; Activity is where a failed one is fixed.
+              onPress={pendingState.has(transaction._id) ? () => router.push("/activity") : () => openTransaction(transaction)}
             />
           ))}
         </View>
@@ -628,6 +658,7 @@ const HomeScreen = () => {
       </ScreenStates>
 
       <NetWorthSheet ref={netWorthRef} netWorth={dashboardSummary?.netWorth ?? 0} trend={netWorthTrend} />
+      <TransactionDetailSheet ref={detailRef} transaction={activeTransaction} />
     </ScreenScaffold>
   );
 };

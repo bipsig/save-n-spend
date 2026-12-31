@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RESTORE_REFUSALS, checkRestoreText, exportedLine, fileSummary, resultRows } from "./restoreFile";
+import { RESTORE_REFUSALS, checkRestoreText, clashLine, exportedLine, fileSummary, resultRows } from "./restoreFile";
 
 const file = (over: Record<string, unknown> = {}) => JSON.stringify({
   app: "snack-n-sweat", version: 1, exportedAt: "2026-12-28T18:40:00.000Z", user: {},
@@ -55,4 +55,16 @@ test("the result sheet shows each kind the file held, and the goals when they we
     { label: "Water", added: "0 added", here: "120 days already here" },
     { label: "Goals", added: "Added", here: null },
   ]);
+});
+
+test("SNW-127: the result sheet says how many own exercises were skipped over a name already in use", () => {
+  const reply = (nameClashes?: number) => ({
+    added: { meals: 0, workouts: 3, weights: 0, water: 0, usualMeals: 0, myFoods: 0, goals: false },
+    skipped: { meals: 0, workouts: 0, weights: 0, water: 0, usualMeals: 0, myFoods: 0 },
+    ...(nameClashes === undefined ? {} : { nameClashes }),
+  });
+  assert.equal(clashLine(reply(1)), "Skipped 1 of your own exercises: you already have one with that name. Its workouts keep the name they were saved with.");
+  assert.equal(clashLine(reply(3)), "Skipped 3 of your own exercises: you already have ones with those names. Their workouts keep the names they were saved with.");
+  assert.equal(clashLine(reply(0)), null);
+  assert.equal(clashLine(reply()), null, "a server before SNW-127");
 });

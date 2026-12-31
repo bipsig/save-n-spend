@@ -14,6 +14,8 @@ import { queryClient } from "@/lib/queryClient";
 import { apiKey, messageOf, refetchIfStale, screenRefetch, statusOf, wireQueries } from "@/lib/query/core";
 import { useConnectivity } from "@/store/connectivity";
 import { useSession } from "@/store/session";
+import { useAppZone } from "@/lib/zone";
+import { windowOf } from "@/lib/offlineSlot";
 
 wireQueries(queryClient, onServerAwake, useSession, useConnectivity);
 
@@ -47,7 +49,9 @@ type Meta = { keep?: string };
 const useKey = (path: string | null) => {
   const status = useSession((s) => s.status);
   const userId = useSession((s) => s.user?._id ?? null);
-  return { key: apiKey(userId, path ?? ""), authed: status === "authed" };
+  const zone = useAppZone();
+  const window = path ? windowOf(path, new Date(), zone) : null;
+  return { key: apiKey(userId, path ?? "", window), authed: status === "authed" };
 };
 
 /** On a refocus, refetches what has gone stale. Outside a navigator (a sheet's portal) there

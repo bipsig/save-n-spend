@@ -272,7 +272,7 @@ const nutrientSection = (report: HealthReport, sinceDay: string | null): string 
 // ── Exercises (SNW-120 16.3) ──
 /** The Exercises table's rows, in the reply's order (most sessions first). */
 export const exerciseRows = (list: ReportExercise[]): string[][] =>
-  list.map((e) => [e.name, groupDigits(e.sessions), groupDigits(e.sets), bestSetText(e.measure, e.best, false), volumeText(e.measure, e.volume, false)])
+  list.map((e) => [e.name, groupDigits(e.sessions), groupDigits(e.sets), bestSetText(e.measure, e.best, false), volumeText(e.measure, e.volume, e.best, false)])
 
 /** Every meal, one heading per day, newest day first. */
 const mealList = (meals: ReportMeal[], timeZone: string): string => {

@@ -292,3 +292,35 @@ test("index migration: rows from before 2.9.0 get repeat false, the new index is
     // And the new index still refuses a true duplicate.
     await assert.rejects(budgets.insertOne({ userId: uid, category: cat, month: "2026-11", limit: 1, repeat: true }), /E11000/);
 });
+
+test("a budget on an income category is refused (SNS-144)", async () => {
+    const u = await api.user("budgets-income");
+    const income = await u.category("income");
+    failed(await u.send("POST", "/budgets", { category: income, month: "2026-12", limit: 10_000 }), 400, "invalid_reference");
+});
+
+test("archiving a category drops its budget from this month on and keeps past months (SNS-143)", async () => {
+    setClock(DEC);
+    const u = await api.user("budgets-archived");
+    const cat = await newCategory(u, "Archived");
+    await create(u, { category: cat, month: "2026-11", limit: 500_000, repeat: true });
+    assert.equal((await u.send("DELETE", `/categories/${cat}`)).status, 200);
+    assert.deepEqual([(await list(u)).length, (await list(u, "2027-01")).length], [0, 0]);
+    assert.deepEqual(await limits(u, "2026-11"), [[500_000, "repeating", null]]);
+});
+
+test("a budget's spent counts an entry dated later this month only from its own day (SNS-63)", async () => {
+    resetClock();
+    // Signed up on the real clock, so its token outlives the frozen dates below.
+    const u = await api.user("budgets-future");
+    setClock(DEC);
+    const cat = await newCategory(u, "Future");
+    const bank = await u.account("Bank", { startingBalance: 1_000_000 });
+    await create(u, { category: cat, month: "2026-12", limit: 500_000 });
+    for (const [amount, occurredAt] of [[1_000, "2026-12-01T06:30:00Z"], [7_000, "2026-12-20T06:30:00Z"]] as const) {
+        assert.equal((await u.send("POST", "/transactions", { type: "expense", amount, account: bank, category: cat, title: "Spend", occurredAt })).status, 201);
+    }
+    assert.deepEqual((await list(u)).map((i) => i.spent), [1_000]);
+    setClock("2026-12-20T06:30:00Z");
+    assert.deepEqual((await list(u, "2026-12")).map((i) => i.spent), [8_000]);
+});

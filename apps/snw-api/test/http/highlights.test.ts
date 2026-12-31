@@ -80,7 +80,7 @@ describe("GET /highlights", () => {
         const records = r.json.data.highlights.filter((h: { ruleId: string }) => h.ruleId === "exercise_best");
         assert.equal(records.length, 1, "two records this week, one note");
         assert.deepEqual(records[0], {
-            ruleId: "exercise_best", key: "exercise_best:push_up:25", rank: 70, title: "Most push-ups in one set yet: {reps}", body: null,
+            ruleId: "exercise_best", key: "exercise_best:push_up:25", rank: 70, title: "Most reps of push-ups in one set yet: {reps}", body: null,
             figures: { reps: { kind: "reps", value: 25 } }, route: "/progress?view=exercises&key=push_up", action: null,
         });
     });

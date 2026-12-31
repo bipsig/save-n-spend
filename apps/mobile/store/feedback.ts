@@ -28,9 +28,29 @@ export type DraftSlot = "plain" | "linked";
 export const sameLink = (d: FeedbackDraft, p: { crashRef?: string; followsUp?: string }): boolean =>
   d.crashRef === (p.crashRef ?? null) && d.followsUp === (p.followsUp ?? null);
 
-type Saved = { draft: FeedbackDraft | null; linked: FeedbackDraft | null; seen: SeenMap };
+/** Which link a prefilled draft belongs to: its crash Ref and the report it follows up. */
+export const linkKey = (p: { crashRef?: string | null; followsUp?: string | null }): string =>
+  `${p.crashRef ?? ""}|${p.followsUp ?? ""}`;
 
-const SLOT_FIELD = { plain: "draft", linked: "linked" } as const;
+/** Linked drafts kept, newest last: one per crash or report, so a second prefilled open never
+ *  replaces an unsent one (gaps row 260 F2). */
+const LINKED_KEPT = 5;
+
+type Linked = Record<string, FeedbackDraft>;
+type Saved = { draft: FeedbackDraft | null; linked: Linked; seen: SeenMap };
+
+const withLinked = (linked: Linked, draft: FeedbackDraft): Linked => {
+  const key = linkKey(draft);
+  const rest = Object.entries(linked).filter(([k]) => k !== key);
+  return Object.fromEntries([...rest, [key, draft]].slice(-LINKED_KEPT));
+};
+
+/** A file from before 2.9.x held one linked draft, not a map. */
+const linkedOf = (raw: unknown): Linked => {
+  if (!raw || typeof raw !== "object") return {};
+  if ("kind" in raw) return { [linkKey(raw as FeedbackDraft)]: raw as FeedbackDraft };
+  return raw as Linked;
+};
 
 const fileFor = (userId: string) => `${FileSystem.documentDirectory}feedback-${userId}.json`;
 const WRITE_DELAY_MS = 400;
@@ -53,7 +73,8 @@ type FeedbackState = Saved & {
   hydrated: boolean;
   hydrate: (userId: string) => Promise<void>;
   saveDraft: (draft: FeedbackDraft, slot?: DraftSlot) => void;
-  clearDraft: (slot?: DraftSlot) => void;
+  /** For the linked slot, `link` names which draft is done with. */
+  clearDraft: (slot?: DraftSlot, link?: { crashRef?: string | null; followsUp?: string | null }) => void;
   markSeen: (id: string, stamp: string) => void;
 };
 
@@ -63,15 +84,15 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
   userId: null,
   hydrated: false,
   draft: null,
-  linked: null,
+  linked: {},
   seen: {},
 
   hydrate: async (userId) => {
     if (get().userId === userId && get().hydrated) return;
-    let saved: Saved = { draft: null, linked: null, seen: {} };
+    let saved: Saved = { draft: null, linked: {}, seen: {} };
     try {
       const parsed = JSON.parse(await FileSystem.readAsStringAsync(fileFor(userId))) as Partial<Saved>;
-      saved = { draft: parsed.draft ?? null, linked: parsed.linked ?? null, seen: parsed.seen ?? {} };
+      saved = { draft: parsed.draft ?? null, linked: linkedOf(parsed.linked), seen: parsed.seen ?? {} };
     }
     catch {
       // No file yet.
@@ -80,13 +101,14 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
   },
 
   saveDraft: (draft, slot = "plain") => {
-    set({ [SLOT_FIELD[slot]]: draft });
+    set(slot === "linked" ? { linked: withLinked(get().linked, draft) } : { draft });
     const { userId } = get();
     if (userId) write(userId, savedOf(get()));
   },
 
-  clearDraft: (slot = "plain") => {
-    set({ [SLOT_FIELD[slot]]: null });
+  clearDraft: (slot = "plain", link = {}) => {
+    const gone = linkKey(link);
+    set(slot === "linked" ? { linked: Object.fromEntries(Object.entries(get().linked).filter(([k]) => k !== gone)) } : { draft: null });
     const { userId } = get();
     if (userId) write(userId, savedOf(get()), true);
   },
@@ -103,6 +125,6 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
 export const clearFeedbackFor = async (userId: string): Promise<void> => {
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
-  useFeedbackStore.setState({ userId: null, hydrated: false, draft: null, linked: null, seen: {} });
+  useFeedbackStore.setState({ userId: null, hydrated: false, draft: null, linked: {}, seen: {} });
   await FileSystem.deleteAsync(fileFor(userId), { idempotent: true }).catch(() => {});
 };

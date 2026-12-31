@@ -334,13 +334,33 @@ describe("export, restore and erase with exercises", () => {
         assert.deepEqual(rc.json.issues.map((i: { path: string }) => i.path), ["workouts.0.exercises.0.measure", "workouts.0.exercises.1.measure", "workouts.1.exercises.0.key"]);
         assert.equal(await api.db().collection("snw_workouts").countDocuments({ userId: oid(c.id) }), 0);
         assert.equal(await api.db().collection("snw_myexercises").countDocuments({ userId: oid(c.id) }), 0);
+    });
 
-        // An own exercise whose name the account already uses under another key.
+    it("SNW-127: an own exercise whose name the account uses under another key is skipped, and its workouts keep their saved names", async () => {
+        const { u, key } = await filled("ex-clash-src");
+        const file = (await exportOf(u)).json;
+        const own = async (who: TestUser) => (await who.send("GET", "/my-exercises")).json.data.items.map((e: { key: string; name: string }) => [e.key, e.name]);
+        const towel = async (who: TestUser) => (await who.send("GET", "/workouts?from=2026-12-20&to=2026-12-20")).json.data.items[0]
+            .exercises.filter((e: { key: string }) => e.key.startsWith("m:")).map((e: { key: string; name: string; measure: string; sets: unknown[] }) => [e.key, e.name, e.measure, e.sets.length]);
+
         const d = await api.user("ex-clash-to");
-        await d.send("PUT", `/my-exercises/${ownKey()}`, { name: "towel rows", measure: "reps", bodyweight: true });
+        const mine = ownKey();
+        await d.send("PUT", `/my-exercises/${mine}`, { name: "towel rows", measure: "reps", bodyweight: true });
         const rd = await d.send("POST", "/restore", file);
-        assert.deepEqual([rd.status, rd.json.issues[0].path], [400, "myExercises.0"]);
+        assert.equal(rd.status, 200, rd.text);
+        assert.deepEqual([rd.json.data.added.workouts, rd.json.data.added.myExercises, rd.json.data.skipped.myExercises, rd.json.data.nameClashes], [3, 0, 0, 1]);
+        assert.deepEqual(await own(d), [[mine, "towel rows"]], "the account's own exercise stays as it is, and no second one is made");
+        assert.deepEqual(await towel(d), [[key, "Towel rows", "reps", 2]], "the workout keeps the file's key and the name it was saved with");
+
+        // The same when the file has no own list and the workout's snapshot would make it.
+        const s = await api.user("ex-clash-snap");
+        await s.send("PUT", `/my-exercises/${ownKey()}`, { name: "Towel Rows", measure: "reps", bodyweight: true });
+        const rs = await s.send("POST", "/restore", { ...file, myExercises: [] });
+        assert.equal(rs.status, 200, rs.text);
+        assert.deepEqual([rs.json.data.added.workouts, rs.json.data.added.myExercises, rs.json.data.nameClashes], [3, 0, 1]);
+        assert.deepEqual(await towel(s), [[key, "Towel rows", "reps", 2]]);
         resetUserLimits(d.id);
+        resetUserLimits(s.id);
     });
 
     it("restore keeps the name each past workout was saved with after a rename, kept or deleted (SNW-134)", async () => {

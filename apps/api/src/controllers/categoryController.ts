@@ -8,6 +8,7 @@ import { toDTO, toDTOs } from "../utils/dto";
 import * as reply from "../utils/response";
 import { Request, Response } from "express"
 import { TRIPS_NAME } from "../services/tripEntries";
+import { reorder } from "../services/reorder";
 import { ifMatch, requireUnchanged } from "../utils/precondition";
 
 /** The rule scripts/buildCategoryIndex.ts builds its unique index on: one live category per
@@ -162,41 +163,18 @@ export const updateCategory = async (req: Request, res: Response): Promise<void>
 }
 
 /**
- * Writes one sibling set's order — the top-level categories of a kind, or one parent's
- * children. Nothing here reads `parent` or `kind`: the client sends a set it already has
- * grouped, and `order` is only ever compared inside such a set, so a stray id from another
- * set would rank itself against numbers it is never compared with.
- *
- * Every id must resolve to one of the user's live categories, and the request must carry the
- * whole set. A partial list would leave the rows it omits on numbers that collide with the
- * ones it sets, and the result would depend on the createdAt tiebreak rather than on what the
- * user just did.
+ * Writes one sibling set's order: the top-level categories of a kind, or one parent's
+ * children. `order` is only ever compared inside such a set, so the ids must be one whole set.
  */
 export const reorderCategories = async (req: Request, res: Response): Promise<void> => {
     const { body: { ids } } = req.valid as Valid<typeof reorderCategoriesSchemas>;
-
-    if (new Set(ids).size !== ids.length) {
-        throw AppError.badRequest("The same category was listed twice");
-    }
-
-    const owned = await Category.countDocuments({
-        _id: { $in: ids },
-        userId: req.user?.userId,
-        isArchived: false
+    const reordered = await reorder<{ parent?: unknown; kind: string }>(Category, req.user?.userId, ids, {
+        twice: "The same category was listed twice",
+        notMine: ["A category in the list", "categories"],
+        notWhole: "Your categories changed since this list loaded. Try again",
+        sets: { scope: (row) => ({ parent: row.parent ?? null, kind: row.kind }), fields: "parent kind", notOneList: "These categories aren't in one group" },
     });
-
-    if (owned !== ids.length) {
-        throw AppError.invalidReference("ids", "A category in the list", "categories");
-    }
-
-    await Category.bulkWrite(ids.map((id, index) => ({
-        updateOne: {
-            filter: { _id: id, userId: req.user?.userId },
-            update: { $set: { order: index } }
-        }
-    })));
-
-    reply.ok(res, { reordered: ids.length }, "Categories reordered");
+    reply.ok(res, { reordered }, "Categories reordered");
 }
 
 export const archiveCategory = async (req: Request, res: Response): Promise<void> => {

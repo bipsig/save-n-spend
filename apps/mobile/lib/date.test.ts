@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fake } from "../test/node";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/date.test.ts
@@ -120,4 +122,36 @@ test("range labels for the summary card and the navigator", () => {
 test("isRangeKey accepts only the five keys", () => {
   for (const key of ["day", "week", "month", "year", "all"]) assert.equal(range.isRangeKey(key), true);
   for (const value of ["Day", "", "quarter", 1, null, undefined]) assert.equal(range.isRangeKey(value), false);
+});
+
+test("SNS-246: a zone that can't be read opens pickers on the phone's today, not 1970", () => {
+  const warn = mock.method(console, "warn", () => {});
+  session.user.prefs.timeZone = "Not/AZone";
+  const picked = date.startOfToday();
+  const now = new Date(NOW);
+  assert.deepEqual([picked.getFullYear(), picked.getMonth(), picked.getDate()], [now.getFullYear(), now.getMonth(), now.getDate()]);
+  assert.equal(warn.mock.callCount(), 1);
+  warn.mock.restore();
+});
+
+test("SNS-246: a readable zone still opens on the account's today", () => {
+  const picked = date.startOfToday();
+  assert.deepEqual([picked.getFullYear(), picked.getMonth() + 1, picked.getDate()], [2026, 11, 16]);
+});
+
+test("SNS-246: a day before the account's today is refused on save; today and January are not", () => {
+  mock.timers.setTime(Date.parse("2026-12-31T06:00:00Z"));
+  assert.equal(date.beforeToday(new Date(2026, 11, 30)), true);
+  assert.equal(date.beforeToday(new Date(2026, 11, 31)), false);
+  assert.equal(date.beforeToday(new Date(2027, 0, 1)), false);
+  // The wheel's own wrap: January of this year is in the past, and is refused rather than snapped.
+  assert.equal(date.beforeToday(new Date(2026, 0, 31)), true);
+});
+
+test("SNS-246: no new-entry date wheel is floored at today, so December spins into January", () => {
+  const files = ["../app/add-goal.tsx", "../components/sheets/EditBillSheet.tsx", "../components/sheets/TripSheet.tsx"];
+  for (const file of files) {
+    const src = readFileSync(join(__dirname, file), "utf8");
+    assert.doesNotMatch(src, /minimumDate=\{[^}]*startOfToday\(\)/, file);
+  }
 });

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SplitwiseFormatError, categoryHint, classifyRow, netBalance, parseSplitwiseCsv, rowKey } from "./splitwiseCsv";
+import { SplitwiseFormatError, categoryHint, classifyRow, netBalance, parseSplitwiseCsv, rowKey, rowKeys } from "./splitwiseCsv";
 
 // A real group export (a Kerala trip), names swapped for placeholders.
 const CSV = readFileSync(join(__dirname, "__fixtures__", "splitwise-trip.csv"), "utf8");
@@ -34,6 +34,12 @@ describe("parseSplitwiseCsv", () => {
     it("keeps a quoted description with a comma in it as one field", () => {
         const t = parseSplitwiseCsv('Date,Description,Category,Cost,Currency,A,B\n2026-01-01,"Dinner, drinks",General,100.00,INR,50.00,-50.00\n');
         assert.equal(t.rows[0].description, "Dinner, drinks");
+    });
+
+    it("reads a zero-cost row as one to skip, and still refuses a negative cost", () => {
+        const t = parseSplitwiseCsv("Date,Description,Category,Cost,Currency,A,B\n2026-01-01,Freebie,General,0.00,INR,0.00,0.00\n2026-01-02,Lunch,General,100.00,INR,50.00,-50.00\n");
+        assert.deepEqual(t.rows.map((r) => [r.description, classifyRow(r, "A").kind]), [["Freebie", "zeroCost"], ["Lunch", "youPaid"]]);
+        assert.throws(() => parseSplitwiseCsv("Date,Description,Category,Cost,Currency,A,B\n2026-01-01,Odd,General,-5.00,INR,0.00,0.00\n"), /Line 2 couldn't be read/);
     });
 });
 
@@ -77,6 +83,8 @@ describe("rowKey and categoryHint", () => {
     it("fingerprints a row stably", () => {
         const [r] = parseSplitwiseCsv(CSV).rows;
         assert.equal(rowKey(r), rowKey({ ...r }));
+        // Identical rows are counted; the first keeps the plain key earlier imports stored.
+        assert.deepEqual(rowKeys([r, { ...r }, { ...r }]), [rowKey(r), `${rowKey(r)}|#2`, `${rowKey(r)}|#3`]);
     });
 
     it("guesses from the description over Splitwise's 'General'", () => {

@@ -2,17 +2,15 @@ import * as DocumentPicker from "expo-document-picker";
 // SDK 54 ships a new file API by default; the classic string helpers we need
 // (writeAsStringAsync / readAsStringAsync / cacheDirectory) live under /legacy.
 import * as FileSystem from "expo-file-system/legacy";
-import type { IUser } from "@save-n-spend/types";
-import { get, post } from "@/lib/api";
+import { BACKUP_COLLECTIONS, type BackupCollection, type IUser } from "@save-n-spend/types";
+import { ApiError, get, post } from "@/lib/api";
+import { UPLOAD_TIMEOUT_MS } from "@/lib/reach";
 import { dayStamp, shareFile } from "@/lib/export";
 import { exportFileName } from "@/lib/exportFileName";
 
-// The six collections a backup carries — HighlightLog and Notification are excluded
-// server-side, since both regenerate from this same data rather than being entered by
-// the user. Used only to count what a picked file holds, for the confirm sheet's copy.
-const COLLECTIONS = ["accounts", "categories", "transactions", "budgets", "bills", "goals"] as const;
-
-export type BackupCounts = Record<(typeof COLLECTIONS)[number], number>;
+// What a picked file holds of each collection, for the confirm sheet's copy. One left out of
+// an older file counts 0.
+export type BackupCounts = Record<BackupCollection, number>;
 
 export type BackupPayload = Record<string, unknown>;
 
@@ -22,7 +20,9 @@ export type PickedBackup = {
   counts: BackupCounts;
 };
 
-export type RestoreResult = { counts: BackupCounts; user: IUser };
+// The server counts only what it replaced: a collection an older file left out and that
+// restore keeps is not in `counts`.
+export type RestoreResult = { counts: Partial<BackupCounts>; user: IUser };
 
 // Fetch the account's full backup and hand it to the OS share sheet as a JSON file —
 // the same write-then-share mechanism `lib/export.ts` uses for CSV/PDF. Never from the saved
@@ -60,7 +60,7 @@ export const pickBackupFile = async (): Promise<PickedBackup | null> => {
   }
 
   const counts = Object.fromEntries(
-    COLLECTIONS.map((key) => [key, Array.isArray(payload[key]) ? (payload[key] as unknown[]).length : 0])
+    BACKUP_COLLECTIONS.map((key) => [key, Array.isArray(payload[key]) ? (payload[key] as unknown[]).length : 0])
   ) as BackupCounts;
 
   return { payload, exportedAt: payload.exportedAt, counts };
@@ -70,4 +70,30 @@ export const pickBackupFile = async (): Promise<PickedBackup | null> => {
 // contents go straight through the app's normal JSON request helper. `confirm: true` is
 // the server-side half of the destructive-action guard.
 export const restoreBackup = (payload: BackupPayload): Promise<RestoreResult> =>
-  post<RestoreResult>("/backup/restore", { ...payload, confirm: true });
+  post<RestoreResult>("/backup/restore", { ...payload, confirm: true }, { timeoutMs: UPLOAD_TIMEOUT_MS });
+
+/** What Settings says when a restore got no answer: the server may have committed it anyway. */
+export const RESTORE_UNKNOWN_MESSAGE =
+  "No answer from the server, so the restore may have gone through. Check your accounts before restoring again";
+
+/**
+ * Restores, then `reload`s the session with the restored user. With no answer at all the server
+ * may still have committed it, so the session is reloaded anyway (with no user) and the outcome
+ * is "unknown" rather than a failure. A refusal still rejects, and nothing is reloaded.
+ */
+export const restoreAndReload = async (
+  payload: BackupPayload,
+  reload: (user: IUser | null) => Promise<void>,
+): Promise<"restored" | "unknown"> => {
+  let result: RestoreResult;
+  try {
+    result = await restoreBackup(payload);
+  }
+  catch (err) {
+    if (!(err instanceof ApiError && err.status === 0)) throw err;
+    await reload(null);
+    return "unknown";
+  }
+  await reload(result.user);
+  return "restored";
+};

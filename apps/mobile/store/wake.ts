@@ -4,10 +4,10 @@
 // says the lights are on.
 //
 // A store, not a hook, because two consumers must agree: the boot sequence in app/_layout and
-// WakeGate. Only the URL is borrowed from `lib/api`, never its request path, so this cannot
+// WakeGate. Its ping comes from `lib/reach`, never `lib/api`'s request path, so this cannot
 // join an import cycle with the session store it exists to protect.
 import { create } from 'zustand';
-import { HEALTH_URL } from '@/lib/api';
+import { ping } from '@/lib/reach';
 
 /**
  * `probing`  — first attempt in flight, behind the splash. LAUNCH-ONLY: nothing paints during
@@ -45,25 +45,6 @@ interface WakeState {
     /** Give up waiting and render the app anyway. The escape hatch — see WakeGate. */
     proceedAnyway: () => void;
 }
-
-/** One `GET /health`, with a hard timeout. ANY status counts — the question is "is a process
- *  listening", not "is it healthy". Exported for the boot flow's own quick reachability
- *  check on a cached-session launch, which skips this store's full waking sequence. */
-export const ping = async (timeoutMs: number): Promise<boolean> => {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), timeoutMs);
-
-    try {
-        await fetch(HEALTH_URL, { method: 'GET', signal: abort.signal });
-        return true;
-    }
-    catch {
-        return false; // timed out, DNS failure, no route — the same answer here
-    }
-    finally {
-        clearTimeout(timer);
-    }
-};
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 

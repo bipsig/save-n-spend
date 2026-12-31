@@ -25,7 +25,7 @@ import { chipTintFor } from "@/theme/gradients";
 import { haptics } from "@/lib/haptics";
 import { updateBill } from "@/lib/bills";
 import { amountTextSchema, paiseToAmountText, parseMoney } from "@/lib/money";
-import { dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
+import { beforeToday, dayToPicker, pickerToDay, startOfToday } from "@/lib/date";
 import { post } from "@/lib/api";
 import { splitIssues } from "@/lib/apiError";
 import { holderFor } from "@/lib/idempotency";
@@ -164,6 +164,10 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
   const investment = useAccountById(watch("toInvestment"));
 
   const onSubmit = async (data: FormValues) => {
+    if (!editing && beforeToday(data.dueDate)) {
+      setFieldError("dueDate", { message: "Pick today or a later day." });
+      return;
+    }
     const recurring = data.frequency !== "once";
     const name = data.name.trim();
     const body = {
@@ -281,8 +285,9 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
         <FieldError message={errors.amount?.message} />
       </View>
 
-      {/* No floor while editing: an existing bill's due date is often already past,
-          and a picker that refuses to show it can't be corrected. */}
+      {/* No floor on the wheel: an existing bill's due date is often already past, and on a new
+          bill a floor snaps a December-to-January spin back (SNS-246). A new bill's past day is
+          refused on save instead. */}
       <Controller
         control={control}
         name="dueDate"
@@ -291,10 +296,10 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
             label={editing ? "Next due" : "First due"}
             value={value}
             onChange={onChange}
-            minimumDate={editing ? undefined : startOfToday()}
           />
         )}
       />
+      <FieldError message={errors.dueDate?.message} />
 
       <View style={styles.field}>
         <Caps>Repeats</Caps>

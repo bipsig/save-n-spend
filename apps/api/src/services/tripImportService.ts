@@ -7,7 +7,7 @@ import TripExpense from "../models/TripExpense";
 import User from "../models/User";
 import { inTransaction } from "../utils/inTransaction";
 import { instantInZone } from "../utils/timezone";
-import { SplitwiseFormatError, categoryHint, classifyRow, netBalance, parseSplitwiseCsv, rowKey, type ClassifiedRow } from "./splitwiseCsv";
+import { SplitwiseFormatError, categoryHint, classifyRow, netBalance, parseSplitwiseCsv, rowKeys, type ClassifiedRow } from "./splitwiseCsv";
 import { checkExpense, claimTrip, insertInBulk, invalidInput, loadKnownRefs, loadTrip, replaceExpense, requireOpen, settlementRow, type At } from "./tripService";
 import { isReroute, memberBalances, simplifyMayMatter, type LedgerRow, type TripExpenseIn } from "./tripLedger";
 import { requireLiveAccounts } from "./transactionService";
@@ -149,8 +149,9 @@ export const previewImport = async (userId: string, tripId: string, csv: string,
     const used = new Set<string>();
 
     const classified = table.rows.map((r) => classifyRow(r, me));
-    const rows: ReviewRow[] = classified.map((r: ClassifiedRow) => {
-        const key = rowKey(r);
+    const keys = rowKeys(table.rows);
+    const rows: ReviewRow[] = classified.map((r: ClassifiedRow, i) => {
+        const key = keys[i];
         const base = {
             key, line: r.line, date: r.date, title: r.description, splitwiseCategory: r.category, cost: r.cost,
             myShare: r.myShare,
@@ -160,6 +161,7 @@ export const previewImport = async (userId: string, tripId: string, csv: string,
         if (importedKeys.has(key)) return { ...base, status: "alreadyIn" as const };
         switch (r.kind) {
             case "notYours": return { ...base, status: "skipped" as const, reason: "You're not in this one" };
+            case "zeroCost": return { ...base, status: "skipped" as const, reason: "It costs nothing" };
             case "othersPayment": return { ...base, status: "skipped" as const, reason: "A payment between others" };
             case "unclear": return { ...base, status: "skipped" as const, reason: "More than one person paid — add it by hand" };
             case "noEffect": return { ...base, status: "isThisYours" as const };
@@ -188,7 +190,7 @@ export const previewImport = async (userId: string, tripId: string, csv: string,
         }
     });
 
-    const counted = classified.filter((r) => !importedKeys.has(rowKey(r)));
+    const counted = classified.filter((_, i) => !importedKeys.has(keys[i]));
     const fileBalance = table.totals?.[me] ?? null;
     const balance = netBalance(classified, me);
     return {
@@ -240,7 +242,8 @@ export const commitImport = async (
     const table = readFile(csv);
     const me = Object.entries(mapping).find(([, v]) => v === "me")?.[0];
     if (!me) throw invalidInput("mapping", PICK_ME);
-    const byKey = new Map(table.rows.map((r) => [rowKey(r), classifyRow(r, me)]));
+    const keys = rowKeys(table.rows);
+    const byKey = new Map(table.rows.map((r, i) => [keys[i], classifyRow(r, me)]));
     const sharesOf = (r: ClassifiedRow) => Object.entries(r.shares).filter(([, v]) => v > 0);
 
     return inTransaction(async (session) => {
@@ -290,8 +293,8 @@ export const commitImport = async (
         }
 
         let added = 0; let applied = 0; let settled = 0;
-        // Two identical settle-up rows share a key (gaps row 191); the second would meet the
-        // first's clientId on the index and fail the whole import, so it is left out.
+        // A settle-up key sent twice in `decisions` would meet its own clientId on the index and
+        // fail the whole import, so the repeat is left out.
         const settledKeys = new Set<string>();
         // Checked row by row against references read once, then written together at the end,
         // so a big file is a few round trips rather than several per row (R1's F1).

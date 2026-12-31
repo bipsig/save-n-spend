@@ -258,7 +258,8 @@ const CashFlowScreen = () => {
               >
                 <Icon name="chevronLeft" size={22} color={monthIndex === 0 ? "inkDim" : "ink"} />
               </PressableScale>
-              <AppText size="md" weight="black">{monthTitle(month)}</AppText>
+              {/* Held at 2x: at AX5 "December" broke inside the word between the arrows (SNS-296). */}
+              <AppText size="md" weight="black" maxFontSizeMultiplier={2}>{monthTitle(month)}</AppText>
               <PressableScale
                 onPress={() => goToMonth(Math.min(months.length - 1, monthIndex + 1))}
                 disabled={monthIndex >= months.length - 1}

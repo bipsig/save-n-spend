@@ -7,13 +7,28 @@ export type BudgetSummary = IBudgetSummary;
 
 // Each month is its own key, so stepping months shows the skeleton (or that month's saved
 // figures), never the previous month's rows under the new month's heading.
+/** This month is always asked as plain /budgets, the way Home and More ask it, so the Budget
+ *  screen and Home share one answer and one saved copy (gaps row 294). */
+export const budgetsPath = (month: string | undefined, thisMonth: string): string =>
+  month && month !== thisMonth ? `/budgets?month=${month}` : "/budgets";
+
 export const useBudgets = (month?: string) => {
-  const { data, ...rest } = useApiQuery<BudgetSummary[]>(`/budgets${month ? `?month=${month}` : ""}`, { errorMessage: "Failed to load budgets" });
+  const { data, ...rest } = useApiQuery<BudgetSummary[]>(budgetsPath(month, currentMonth()), { errorMessage: "Failed to load budgets" });
   // `data` stays null until the first answer, so a screen can tell "loading" from "none".
   return { items: data ?? [], data, ...rest };
 };
 
 export const currentMonth = (): string => monthKey(0);
+
+/** The Budget screen's offset for a `YYYY-MM` month (0 = `thisMonth`), or null for a month
+ *  that isn't one or hasn't happened yet. */
+export const offsetOfMonth = (month: string | undefined, thisMonth: string): number | null => {
+  const m = /^(\d{4})-(\d{2})$/.exec(month ?? "");
+  const t = /^(\d{4})-(\d{2})$/.exec(thisMonth);
+  if (!m || !t) return null;
+  const offset = (Number(m[1]) - Number(t[1])) * 12 + (Number(m[2]) - Number(t[2]));
+  return offset <= 0 ? offset : null;
+};
 
 // The `YYYY-MM` key of the month `offset` months from the current one (0 = this
 // month, -1 = last), anchored on today in the user's zone — the same month the

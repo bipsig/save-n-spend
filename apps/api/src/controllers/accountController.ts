@@ -13,6 +13,7 @@ import { ifMatch, requireUnchanged } from "../utils/precondition";
 import { resolveZone } from "../utils/userZone";
 import { startDayFields } from "../utils/calendarDays";
 import { withStartDays } from "../services/storedDays";
+import { reorder } from "../services/reorder";
 import type { IAccount } from "../models/Account";
 
 /** Accounts as replied, a holding's start as every reader reads it (services/storedDays). */
@@ -66,37 +67,15 @@ export const createAccount = async (req: Request, res: Response): Promise<void> 
     reply.created(res, await accountReply(req, savedAccount), "Account created");
 }
 
-/**
- * Writes the user's whole account list in the order given. The request must carry every live
- * account: a partial list would leave the ones it omits on numbers that collide with the ones
- * it sets, and the result would fall to the createdAt tiebreak rather than to what the user
- * just did.
- */
+/** Writes the user's whole account list in the order given: every live account, once. */
 export const reorderAccounts = async (req: Request, res: Response): Promise<void> => {
     const { ids } = (req.valid as Valid<typeof reorderAccountsRequest>).body;
-
-    if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length) {
-        throw AppError.badRequest("An account is in the list twice");
-    }
-
-    const owned = await Account.countDocuments({
-        _id: { $in: ids },
-        userId: req.user?.userId,
-        isArchived: false
+    const reordered = await reorder(Account, req.user?.userId, ids, {
+        twice: "An account is in the list twice",
+        notMine: ["An account in the list", "accounts"],
+        notWhole: "Your accounts changed since this list loaded. Try again",
     });
-
-    if (owned !== ids.length) {
-        throw AppError.invalidReference("ids", "An account in the list", "accounts");
-    }
-
-    await Account.bulkWrite(ids.map((id, index) => ({
-        updateOne: {
-            filter: { _id: id, userId: req.user?.userId },
-            update: { $set: { order: index } }
-        }
-    })));
-
-    reply.ok(res, { reordered: ids.length }, "Accounts reordered");
+    reply.ok(res, { reordered }, "Accounts reordered");
 }
 
 export const getAccount = async (req: Request, res: Response): Promise<void> => {

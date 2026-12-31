@@ -1,11 +1,10 @@
 import type { ChangePasswordReply, IUser, IUserPrefs, INotificationPrefs, RefreshBody } from "@save-n-spend/types";
-import { del, patch, post } from "@/lib/api";
+import { del, getFetched, patch, post } from "@/lib/api";
 import { deviceZone } from "@/lib/zone";
 import { useSession } from "@/store/session";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { detachPush } from "@/lib/push";
 import { clearPerUser } from "@/lib/perUser";
-import { clearFeedbackFor } from "@/store/feedback";
 
 // The account-level half of Settings. Every write returns the whole updated user,
 // which goes straight back into the session store — so a preference changed here
@@ -30,8 +29,65 @@ const applyUser = (user: IUser): IUser => {
 export const updateProfile = async (body: ProfilePatch): Promise<IUser> =>
   applyUser(await patch<IUser>("/users/me", body));
 
-export const updatePrefs = async (prefs: PrefsPatch): Promise<IUser> =>
-  applyUser(await patch<IUser>("/users/me", { prefs }));
+/** `user` with `prefs` laid over its preferences, notification switches merged one by one. */
+export const withPrefs = (user: IUser, prefs: PrefsPatch): IUser => ({
+  ...user,
+  prefs: {
+    ...user.prefs,
+    ...prefs,
+    notifications: { ...user.prefs?.notifications, ...prefs.notifications },
+  } as IUserPrefs,
+});
+
+/** The values `prefs` is about to replace, so a refused save can put back only those and not
+ *  undo another switch flipped meanwhile. */
+const previousOf = (user: IUser, prefs: PrefsPatch): PrefsPatch => {
+  const back: PrefsPatch = {};
+  if ("defaultAccount" in prefs) back.defaultAccount = (user.prefs?.defaultAccount as string | null | undefined) ?? null;
+  if ("timeZone" in prefs) back.timeZone = user.prefs?.timeZone;
+  if (prefs.notifications) {
+    const before = user.prefs?.notifications as Partial<INotificationPrefs> | undefined;
+    back.notifications = Object.fromEntries(Object.keys(prefs.notifications).map((k) => [k, before?.[k as keyof INotificationPrefs]]));
+  }
+  return back;
+};
+
+/** Shown at once, so a switch flips under the finger even while a cold server wakes; put back
+ *  if the server refuses or never answers (gaps row 109). */
+export const updatePrefs = async (prefs: PrefsPatch): Promise<IUser> => {
+  const before = useSession.getState().user;
+  if (before) useSession.getState().setUser(withPrefs(before, prefs));
+  try {
+    return applyUser(await patch<IUser>("/users/me", { prefs }));
+  }
+  catch (err) {
+    const now = useSession.getState().user;
+    if (before && now && now._id === before._id) useSession.getState().setUser(withPrefs(now, previousOf(before, prefs)));
+    throw err;
+  }
+};
+
+/** How old the account read may get before coming back to the app reads it again. */
+export const USER_STALE_MS = 60_000;
+let userReadAt = 0;
+
+/**
+ * Reads the account again on coming back to the app, so a zone or a name changed on another
+ * phone reaches this one without a relaunch (gaps row 295). A saved copy is ignored: it can be
+ * older than what this phone just saved.
+ */
+export const refreshUserIfStale = async (now: number = Date.now()): Promise<void> => {
+  const before = useSession.getState().user;
+  if (!before || now - userReadAt < USER_STALE_MS) return;
+  userReadAt = now;
+  try {
+    const { data: me, fromCache } = await getFetched<IUser>("/auth/me");
+    if (!fromCache && useSession.getState().user?._id === before._id) useSession.getState().setUser(me);
+  }
+  catch {
+    // Offline or refused: the session keeps what it has, and a refusal already signed out.
+  }
+};
 
 // Since 2.8.6 a password change ends every other login and answers with a fresh token for
 // this phone, kept like a sign-in's; its refresh token stays. An older API answers null; the
@@ -64,7 +120,6 @@ export const logOut = async ({ deleteAccount = false }: { deleteAccount?: boolea
   // What this phone kept as seen for the account (gaps row 185) goes with it.
   const userId = useSession.getState().user?._id;
   if (userId) await clearPerUser(userId).catch(() => {});
-  if (userId) await clearFeedbackFor(userId);
   await useSession.getState().signOut();
 };
 

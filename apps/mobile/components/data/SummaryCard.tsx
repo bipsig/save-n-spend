@@ -1,7 +1,7 @@
 import { IconName } from "@/lib/icons"
 import { ColorToken, spacing } from "@/theme"
 import Card from "@/components/data/Card"
-import { StyleSheet, View } from "react-native"
+import { StyleSheet, View, useWindowDimensions } from "react-native"
 import Icon from "../ui/Icon"
 import { AppText } from "../ui/AppText"
 import Money from "../ui/Money"
@@ -40,6 +40,11 @@ type Props = {
   destination?: string
 }
 
+// Tile text grows with the system text size up to twice its size, as screen titles do.
+const MAX_SCALE = 2
+// One line of xs (13 pt) at the default size.
+const CAPTION_LINE = 17
+
 const SummaryCard = ({
   icon,
   iconColor = "primary",
@@ -55,6 +60,7 @@ const SummaryCard = ({
 }: Props) => {
   const masked = usePrivacyMask(); // also subscribes: the label below reads formatMoney() directly
   const peek = useSettings((s) => s.peek)
+  const scale = Math.min(Math.max(useWindowDimensions().fontScale, 1), MAX_SCALE)
 
   const accessibilityLabel = `${label}: ${formatMoney(amount)}${caption ? `, ${caption}` : ""}`
     + (onPress && destination ? `. Opens ${destination}.` : "");
@@ -77,6 +83,9 @@ const SummaryCard = ({
           weight="semibold"
           color="inkDim"
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+          maxFontSizeMultiplier={MAX_SCALE}
           style={styles.label}
         >
           {label}
@@ -85,7 +94,18 @@ const SummaryCard = ({
       {/* One line, ellipsised rather than wrapped. A flex item is never squeezed below the
           width of its own content, so a long figure would push its tile wider than the one
           beside it — which is how two tiles in a row stopped being the same size. */}
-      <Money value={amount} weight="black" size={size} color={amountColor} numberOfLines={1} peekable={!onPress} />
+      {/* At large text the figure shrinks to fit rather than ending in "₹…" (SNS-207). */}
+      <Money
+        value={amount}
+        weight="black"
+        size={size}
+        color={amountColor}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+        maxFontSizeMultiplier={MAX_SCALE}
+        peekable={!onPress}
+      />
       {/* Exactly one line high whether or not there is a caption, hence the fixed height
           and not a minimum: an empty Text has no line box, so a reserved minimum still came
           out shorter than a captioned tile beside it. */}
@@ -94,7 +114,12 @@ const SummaryCard = ({
         size="xs"
         color={captionColor}
         numberOfLines={1}
-        style={styles.caption}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+        maxFontSizeMultiplier={MAX_SCALE}
+        // The line grows with the text size; a fixed 17 pt cut the caption in half at AX5.
+        // iOS scales lineHeight with the text itself; the box height has to be scaled here.
+        style={[styles.caption, { height: CAPTION_LINE * scale }]}
       >
         {caption ?? ""}
       </AppText>
@@ -142,10 +167,9 @@ const styles = StyleSheet.create({
   label: {
     flex: 1, // shrinks and ellipsises instead of pushing the tile wider
   },
-  // One line of xs (13pt), text or not.
+  // One line of xs (13pt), text or not: CAPTION_LINE high, times the text scale.
   caption: {
-    height: 17,
-    lineHeight: 17,
+    lineHeight: CAPTION_LINE,
   },
   container: {
     flexDirection: "row",

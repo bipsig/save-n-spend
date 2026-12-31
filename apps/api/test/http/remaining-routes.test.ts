@@ -55,6 +55,31 @@ test("PATCH /categories/reorder: a missing or foreign id is invalid_reference na
     failed(bad, 400, "invalid_reference", { path: "ids.0" });
 });
 
+test("PATCH /categories/reorder: one whole sibling set only; two sets are 400, a part of one is 409 (gaps row 130)", async () => {
+    const u = await api.user("rest-reorder");
+    type Cat = { _id: string; kind: string; parent?: string | null; order: number };
+    const all = (await u.send("GET", "/categories")).json.data as Cat[];
+    const tops = all.filter((c) => c.kind === "expense" && !c.parent).map((c) => c._id);
+    const parent = all.find((c) => all.some((k) => String(k.parent) === c._id))!._id;
+    const kids = all.filter((c) => String(c.parent) === parent).map((c) => c._id);
+    const incomeTop = all.find((c) => c.kind === "income" && !c.parent)!._id;
+    assert.ok(tops.length >= 3 && kids.length >= 2, "sign-up seeds sets big enough to test");
+    const orders = async () => (await api.ro.col("categories").find<Cat>({ userId: new ObjectId(u.id) })).map((c) => `${c._id}:${c.order}`).sort();
+    const before = await orders();
+
+    failed(await u.send("PATCH", "/categories/reorder", { ids: [...tops, incomeTop] }), 400, "invalid_input", { message: "These categories aren't in one group" });
+    failed(await u.send("PATCH", "/categories/reorder", { ids: [...kids, tops[0]] }), 400, "invalid_input", { message: "These categories aren't in one group" });
+    failed(await u.send("PATCH", "/categories/reorder", { ids: tops.slice(1) }), 409, "conflict", { message: "Your categories changed since this list loaded. Try again" });
+    assert.deepEqual(await orders(), before, "nothing moved");
+
+    const r = await u.send("PATCH", "/categories/reorder", { ids: [...kids].reverse() });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.data, { reordered: kids.length });
+    const after = (await u.send("GET", "/categories")).json.data as Cat[];
+    assert.deepEqual(after.filter((c) => String(c.parent) === parent).map((c) => c._id), [...kids].reverse());
+    assert.equal((await u.send("PATCH", "/categories/reorder", { ids: [...tops].reverse() })).status, 200);
+});
+
 test("GET /users/me: the profile, the same as /auth/me, with no internal fields", async () => {
     assert.equal((await me.send("PATCH", "/users/me", { pushToken: "ExponentPushToken[rest-me]", prefs: { notifications: { weeklySummary: true } } })).status, 200);
     const r = await me.send("GET", "/users/me");
@@ -74,13 +99,13 @@ test("change-password: the new password signs in, the old one doesn't; every oth
     const elsewhere = (await api.send("POST", "/auth/login", { email: me.email, password: PASSWORD })).json.data.accessToken as string;
     const r = await me.send("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "a-new-pass-5678" });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual([r.json.success, r.json.message, Object.keys(r.json.data)], [true, "Password changed", ["accessToken"]]);
+    assert.deepEqual([r.json.success, r.json.message, Object.keys(r.json.data)], [true, "Password changed", ["accessToken", "expiresIn"]]);
     const after = await storedPassword(me);
     assert.notEqual(after, before);
     assert.match(after, /^\$2[aby]\$/, "stored as a bcrypt hash");
 
     failed(await api.send("GET", "/users/me", undefined, { token: elsewhere }), 401, "unauthenticated", { message: "Your session has ended. Please sign in again" });
-    // The phone that changed it: its old token (what 2.8.5 keeps using) and the fresh one both work.
+    // The phone that changed it: its old token and the fresh one both work.
     assert.equal((await me.send("GET", "/users/me")).status, 200, "the token that made the change");
     assert.equal((await api.send("GET", "/users/me", undefined, { token: r.json.data.accessToken })).status, 200);
 
@@ -127,5 +152,43 @@ test("restore's limit (gaps row 139): anonymous requests don't spend it; the six
     failed(limited, 429, "rate_limited", { message: "Too many restores. Try again in an hour" });
     const wait = Number(limited.headers.get("Retry-After"));
     assert.ok(wait > 3_500 && wait <= 3_600, `Retry-After ${wait}`);
+    api.resetLimits();
+});
+
+test("restore refuses a backup whose time zone isn't one, and leaves the profile as it was (gaps row 125)", async () => {
+    api.resetLimits();
+    const u = await api.user("restore-zone");
+    const backup = (await u.send("GET", "/backup")).json.data;
+    const bad = { ...backup, preferences: { ...backup.preferences, timeZone: "Mars/Olympus_Mons" }, confirm: true };
+    failed(await u.send("POST", "/backup/restore", bad), 400, "invalid_input", { path: "preferences.timeZone", message: "That time zone isn't recognised" });
+    const [stored] = await api.ro.col("users").find<{ prefs: { timeZone: string } }>({ _id: new ObjectId(u.id) });
+    assert.equal(stored.prefs.timeZone, backup.preferences.timeZone);
+    assert.equal((await u.send("PATCH", "/users/me", { prefs: { timeZone: "Europe/London" } })).status, 200);
+    api.resetLimits();
+});
+
+test("backup carries recurring dismissals; a backup without them leaves the user's as they are (gaps row 140)", async () => {
+    api.resetLimits();
+    const u = await api.user("restore-dismissals");
+    assert.equal((await u.send("POST", "/recurring/dismiss", { key: "w2|1" })).status, 200);
+    const keys = async () => (await api.ro.col("recurringdismissals").find<{ key: string }>({ userId: new ObjectId(u.id) })).map((d) => d.key);
+    const backup = (await u.send("GET", "/backup")).json.data;
+    assert.deepEqual(backup.recurringDismissals.map((d: { key: string }) => d.key), ["w2|1"]);
+    assert.deepEqual(backup.goalContributionLogs, []);
+
+    const emptied = await u.send("POST", "/backup/restore", { ...backup, recurringDismissals: [], confirm: true });
+    assert.equal(emptied.status, 200, emptied.text);
+    assert.equal(emptied.json.data.counts.recurringDismissals, 0);
+    assert.deepEqual(await keys(), []);
+
+    const restored = await u.send("POST", "/backup/restore", { ...backup, confirm: true });
+    assert.equal(restored.json.data.counts.recurringDismissals, 1);
+    assert.deepEqual(await keys(), ["w2|1"]);
+
+    const { recurringDismissals: _gone, ...older } = backup;
+    const kept = await u.send("POST", "/backup/restore", { ...older, confirm: true });
+    assert.equal(kept.status, 200, kept.text);
+    assert.equal("recurringDismissals" in kept.json.data.counts, false);
+    assert.deepEqual(await keys(), ["w2|1"]);
     api.resetLimits();
 });

@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
@@ -22,8 +23,10 @@ import {
   useBudgets,
   budgetTotals,
   budgetExcludedCategoryIds,
+  currentMonth,
   monthKey,
   monthTitle,
+  offsetOfMonth,
   type BudgetSummary,
 } from "@/lib/budgets";
 import { rangeNavLabel } from "@/lib/dateRange";
@@ -93,7 +96,16 @@ const BudgetScreen = () => {
   usePrivacyMask(); // subscribe: a peek has to re-render the amounts computed below
   // Same windowing convention as Insights and Activity: 0 = this month, negative
   // = past, never positive — there is nothing to show in a month yet to happen.
-  const [offset, setOffset] = useState(0);
+  // A budget alert names the month its spend belongs to (gaps row 174): a September receipt
+  // entered in October opens September. Cleared once read, so coming back doesn't jump again.
+  const { month: linkedMonth } = useLocalSearchParams<{ month?: string }>();
+  const [offset, setOffset] = useState(() => offsetOfMonth(linkedMonth, currentMonth()) ?? 0);
+  useEffect(() => {
+    if (!linkedMonth) return;
+    const linked = offsetOfMonth(linkedMonth, currentMonth());
+    if (linked !== null) setOffset(linked);
+    router.setParams({ month: undefined });
+  }, [linkedMonth]);
   const month = monthKey(offset);
 
   const budgets = useBudgets(month);

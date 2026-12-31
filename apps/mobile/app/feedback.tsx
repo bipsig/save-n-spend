@@ -30,7 +30,7 @@ import { goBackOrHome } from "@/lib/navigation";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { appZone, deviceZone } from "@/lib/zone";
 import { useConnectivity } from "@/store/connectivity";
-import { sameLink, useFeedbackStore, type DraftSlot, type FeedbackDraft } from "@/store/feedback";
+import { linkKey, useFeedbackStore, type DraftSlot, type FeedbackDraft } from "@/store/feedback";
 import { useRequestLog } from "@/store/requestLog";
 import { useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
@@ -76,7 +76,7 @@ const FeedbackScreenView = () => {
   const [draft, setDraft] = useState<FeedbackDraft | null>(null);
   useEffect(() => {
     if (!hydrated || draft) return;
-    const saved = prefilled ? (savedLinked && sameLink(savedLinked, params) ? savedLinked : null) : savedPlain;
+    const saved = prefilled ? savedLinked[linkKey(params)] ?? null : savedPlain;
     setDraft(saved ?? draftFrom(params));
   }, [hydrated, draft, prefilled, savedPlain, savedLinked, params]);
 
@@ -164,7 +164,7 @@ const FeedbackScreenView = () => {
     setServerErrors({});
     try {
       const created = await post<IFeedback>("/feedback", body, { idempotencyKey: held.key });
-      clearDraft(slot);
+      clearDraft(slot, draft);
       haptics.success();
       setSent(created);
     }

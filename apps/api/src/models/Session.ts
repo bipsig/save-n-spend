@@ -11,9 +11,11 @@ export interface ISession {
     /** Earlier tokens of this session, newest last, so one sent again is known as a replay. */
     retiredHashes: string[];
     /** Tokens a repeated POST /auth/session replaced before any refresh. Only someone who got that
-     *  reply can send one, so it is a replay too. */
+     *  reply can send one, so it is a replay too. Not written since gaps row 255 removed the move;
+     *  still read for the sessions it made. */
     restartedHashes: string[];
-    /** The `loginTime` of the 7-day token POST /auth/session moved here, so it makes only one session. */
+    /** The `loginTime` of the 7-day token POST /auth/session moved here. Not written since gaps
+     *  row 255. */
     movedFrom: string | null;
     createdAt: Date;
     lastUsedAt: Date;
