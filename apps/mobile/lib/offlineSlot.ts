@@ -37,7 +37,7 @@ export const windowOf = (path: string, now: Date, zone: string): string | null =
       default: return day.slice(0, 7);
     }
   };
-  if (base === "/insights" || base.startsWith("/insights/category/")) return by(param(query, "period") ?? "month");
+  if (base === "/insights" || base.startsWith("/insights/category/") || base === "/reviews") return by(param(query, "period") ?? "month");
   if (base === SUMMARY) return by(param(query, "period"));
   if (base === "/budgets") return param(query, "month") !== null ? null : day.slice(0, 7);
   if (base === "/cash-flow" || base === "/dashboard/insights" || base === "/dashboard/health") return day.slice(0, 7);
