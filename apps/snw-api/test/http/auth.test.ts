@@ -19,7 +19,7 @@ describe("sign-up", () => {
         assert.equal(r.status, 201, r.text);
         const { user, accessToken, refreshToken, consentCurrent } = r.json.data;
         assert.equal(user.email, email.toLowerCase());
-        assert.deepEqual(Object.keys(user).sort(), ["_id", "consent", "email", "goals", "name", "nutrientTargets", "since", "timeZone", "useModel"]);
+        assert.deepEqual(Object.keys(user).sort(), ["_id", "consent", "email", "goals", "name", "nutrientTargetKinds", "nutrientTargets", "since", "timeZone", "useModel"]);
         assert.deepEqual(user.goals, { kcalTarget: null, workoutsPerWeek: null, targetWeightG: null, waterGlasses: null });
         assert.deepEqual(user.nutrientTargets, {});
         assert.equal(user.consent.noticeVersion, 1);

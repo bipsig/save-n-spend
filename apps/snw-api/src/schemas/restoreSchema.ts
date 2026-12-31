@@ -3,7 +3,7 @@ import { putGoalsSchemas, putWaterSchemas, putWeightSchemas } from "./daySchema"
 import { createMealSchemas, dayKey, mealItems, myFoodKey, putMyFoodSchemas } from "./mealSchema";
 import { createWorkoutSchemas, exerciseName, measure, routineFileEntry } from "./workoutSchema";
 import { OWN_KEY } from "../data/exercises";
-import { nutrientTargetsBody } from "./nutrientFields";
+import { nutrientTargetsBody, targetKindsMap } from "./nutrientFields";
 
 // POST /restore (SNW-56): a JSON export as the body. The file itself is checked loosely here, as
 // a record, so a Save n Spend backup or a file from 0.1.x reaches the service and gets its own
@@ -35,6 +35,7 @@ export const ENTRY_SCHEMAS = {
     routines: routineFileEntry,
     goals: putGoalsSchemas.body.strict(),
     nutrientTargets: nutrientTargetsBody,
+    nutrientTargetKinds: targetKindsMap,
 } as const;
 
 /** The fields each section's entry is read from; anything else in the file is left behind. */
@@ -49,13 +50,14 @@ export const ENTRY_FIELDS: Record<keyof typeof ENTRY_SCHEMAS, string[]> = {
     routines: ["name", "kind", "sport", "minutes", "effort", "exercises", "uses", "lastUsedAt"],
     goals: ["kcalTarget", "workoutsPerWeek", "targetWeightG", "waterGlasses"],
     nutrientTargets: [],
+    nutrientTargetKinds: [],
 };
 
 /** Only the listed fields that are there; items keep only the fields a meal item has. */
 export const pick = (section: keyof typeof ENTRY_SCHEMAS, entry: unknown): unknown => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
     // A map of nutrient keys, checked strictly as it is: an unknown key refuses the file.
-    if (section === "nutrientTargets") return entry;
+    if (section === "nutrientTargets" || section === "nutrientTargetKinds") return entry;
     const o = entry as Record<string, unknown>;
     const out: Record<string, unknown> = {};
     for (const k of ENTRY_FIELDS[section]) {

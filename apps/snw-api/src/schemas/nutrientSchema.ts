@@ -1,7 +1,7 @@
 import type { NutrientKey } from "@snack-n-sweat/types";
 import { z } from "./z";
 import { dayKey } from "./mealSchema";
-import { nutrientTargetsBody } from "./nutrientFields";
+import { putTargetsBody } from "./nutrientFields";
 import { NUTRIENT_KEYS } from "../data/nutrients";
 
 /** The longest range GET /nutrients/days reads: a year, for Progress and the PDF. */
@@ -17,4 +17,4 @@ export const nutrientTopSchemas = {
     query: dayRange(z.object({ key: z.enum(NUTRIENT_KEYS as unknown as [NutrientKey, ...NutrientKey[]]), from: dayKey, to: dayKey })),
 };
 
-export const putNutrientTargetsSchemas = { body: nutrientTargetsBody };
+export const putNutrientTargetsSchemas = { body: putTargetsBody };

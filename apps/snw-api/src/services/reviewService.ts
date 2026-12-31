@@ -52,6 +52,6 @@ export const buildWeek = async (userId: Types.ObjectId, zone: string, start: str
             start,
         ),
         // SNW-67 design 10.1: the days the review counts; the app works out the averages.
-        nutrients: { days: nutrients.days.filter((d) => d.day >= from), targets: nutrients.targets },
+        nutrients: { days: nutrients.days.filter((d) => d.day >= from), targets: nutrients.targets, targetKinds: nutrients.targetKinds },
     };
 };

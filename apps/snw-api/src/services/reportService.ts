@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import type { NutrientMiss, Nutrients } from "@snack-n-sweat/types";
+import type { NutrientMiss, Nutrients, TargetKinds } from "@snack-n-sweat/types";
 import DayModel from "../models/Day";
 import MealModel from "../models/Meal";
 import UserModel from "../models/User";
@@ -26,6 +26,8 @@ export type HealthReport = {
     streakDays: number;
     days: ReportDayOut[];
     nutrientTargets: Nutrients;
+    /** SNW-113: a kind for every key in `nutrientTargets`. */
+    nutrientTargetKinds: TargetKinds;
     meals?: ReportMeal[];
     /** Only with `exercises=1` (SNW-120 16.3): GET /exercises/stats's rows over the range. */
     exercises?: ReportExercise[];
@@ -95,6 +97,7 @@ export const buildReport = async (userId: Types.ObjectId, from: string, to: stri
         streakDays: streakFrom(to, (streakDays as string[]).sort().reverse()),
         days,
         nutrientTargets: nutrients.targets,
+        nutrientTargetKinds: nutrients.targetKinds ?? {},
         ...(meals ? {
             meals: meals.map((m) => ({
                 day: m.day, eatenAt: m.eatenAt.toISOString(), slot: m.slot, text: m.text ?? null, kcal: m.kcal,

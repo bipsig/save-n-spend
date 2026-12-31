@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import type { Nutrients, OwnNutrients } from "@snack-n-sweat/types";
+import type { Nutrients, OwnNutrients, TargetKinds } from "@snack-n-sweat/types";
 import { CAPS } from "../constants";
 import DayModel from "../models/Day";
 import MealModel, { type IMealItem } from "../models/Meal";
@@ -10,6 +10,7 @@ import UsualMealModel from "../models/UsualMeal";
 import WeightModel from "../models/Weight";
 import WorkoutModel from "../models/Workout";
 import { ENTRY_SCHEMAS, MAX_RESTORE_ENTRIES, RESTORED, pick } from "../schemas/restoreSchema";
+import { kindsWithoutTarget } from "../schemas/nutrientFields";
 import { SPORT_NEEDED, SPORT_ONLY_FOR_SPORT } from "../schemas/workoutSchema";
 import { parseOptions, type z } from "../schemas/z";
 import { AppError } from "../utils/AppError";
@@ -24,7 +25,7 @@ import MyExerciseModel from "../models/MyExercise";
 import { EXPORT_APP, EXPORT_VERSION } from "./exportService";
 import { ownNutrientsDto, withNutrients } from "./mealService";
 import type { OwnFigure } from "./nutrients";
-import { nutrientMap } from "../utils/dto";
+import { kindsFor, nutrientMap } from "../utils/dto";
 
 // Restore from a file (SNW-56, ruling Q11): adds what the account lacks and never changes what it
 // has. Meals and workouts by clientId, weights and water by day, usual meals and routines by name, your figures
@@ -76,6 +77,7 @@ type Parsed = {
     routines: z.output<typeof ENTRY_SCHEMAS.routines>[];
     goals: z.output<typeof ENTRY_SCHEMAS.goals> | null;
     nutrientTargets: Nutrients | null;
+    nutrientTargetKinds: TargetKinds | null;
 };
 
 /** Every entry against its route's rules, plus the rules the services add (sport, future days). Pure. */
@@ -115,8 +117,17 @@ export const parseEntries = (file: Record<string, unknown>, today: string): Pars
         if (r.success) nutrientTargets = r.data as Nutrients;
         else issues.push({ path: "user.nutrientTargets", message: r.error.issues[0]?.message ?? "That entry isn't valid" });
     }
+    // SNW-113: checked against the file's own targets, so a kind never stands without its number.
+    let nutrientTargetKinds: Parsed["nutrientTargetKinds"] = null;
+    const fileKinds = (file.user as { nutrientTargetKinds?: unknown } | undefined)?.nutrientTargetKinds;
+    if (fileKinds !== undefined && fileKinds !== null) {
+        const r = ENTRY_SCHEMAS.nutrientTargetKinds.safeParse(pick("nutrientTargetKinds", fileKinds), parseOptions);
+        const lone = r.success ? kindsWithoutTarget(fileTargets as Nutrients | undefined, r.data)[0] : undefined;
+        if (r.success && !lone) nutrientTargetKinds = r.data as TargetKinds;
+        else issues.push({ path: "user.nutrientTargetKinds", message: lone?.message ?? (!r.success ? r.error.issues[0]?.message : undefined) ?? "That entry isn't valid" });
+    }
     if (issues.length) throw new AppError(400, invalidEntries(issues.length), { code: "invalid_input", issues: issues.slice(0, 20) });
-    return { ...(out as Omit<Parsed, "goals" | "nutrientTargets">), goals, nutrientTargets };
+    return { ...(out as Omit<Parsed, "goals" | "nutrientTargets" | "nutrientTargetKinds">), goals, nutrientTargets, nutrientTargetKinds };
 };
 
 /** The first of each key in the file; later ones count as already here. */
@@ -301,7 +312,7 @@ export const restore = async (userIdText: string, zone: string, file: Record<str
             })), opts);
         }
         if (goals) await UserModel.updateOne({ _id: userId }, { $set: { goals } }, { session });
-        if (targets) await UserModel.updateOne({ _id: userId }, { $set: { nutrientTargets: targets } }, { session });
+        if (targets) await UserModel.updateOne({ _id: userId }, { $set: { nutrientTargets: targets, nutrientTargetKinds: kindsFor(targets, parsed.nutrientTargetKinds) } }, { session });
     });
 
     return {

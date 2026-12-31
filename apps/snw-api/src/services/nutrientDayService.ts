@@ -1,23 +1,35 @@
 import type { PipelineStage, Types } from "mongoose";
-import type { NutrientDaysReply, NutrientKey, Nutrients, NutrientTopReply } from "@snack-n-sweat/types";
+import type { NutrientDaysReply, NutrientKey, Nutrients, NutrientTargetsReply, NutrientTopReply, TargetKinds } from "@snack-n-sweat/types";
 import { NUTRIENT_KEYS } from "../data/nutrients";
 import MealModel from "../models/Meal";
 import UserModel from "../models/User";
 import { AppError } from "../utils/AppError";
-import { nutrientMap } from "../utils/dto";
+import { kindsFor, nutrientMap, targetsDto } from "../utils/dto";
 import { AUTH_MESSAGES } from "../middleware/authMiddleware";
 
-/** The user's daily nutrient targets; none set is `{}`. */
-export const nutrientTargets = async (userId: Types.ObjectId): Promise<Nutrients> =>
-    nutrientMap((await UserModel.findById(userId).select("nutrientTargets").lean())?.nutrientTargets);
+/** The user's daily nutrient targets and a kind for each; none set is `{}` and `{}`. */
+export const nutrientTargets = async (userId: Types.ObjectId): Promise<{ targets: Nutrients; targetKinds: TargetKinds }> => {
+    const t = targetsDto(await UserModel.findById(userId).select("nutrientTargets nutrientTargetKinds").lean());
+    return { targets: t.nutrientTargets, targetKinds: t.nutrientTargetKinds };
+};
 
-/** PUT /nutrient-targets: replaces the set with the keys sent. `goals` is never touched, nor this by PUT /goals. */
-export const putNutrientTargets = async (userId: Types.ObjectId, targets: Nutrients): Promise<Nutrients> => {
+/**
+ * PUT /nutrient-targets: replaces the set with the keys sent, and each target's kind: the one
+ * sent, else the stored one (an older app's plain map keeps what was picked on a newer phone),
+ * else the nutrient's default. Every kind is stored, defaults too, so a later change to a default
+ * never flips a saved target. Both maps go in one update. `goals` is never touched, nor these by PUT /goals.
+ */
+export const putNutrientTargets = async (userId: Types.ObjectId, targets: Nutrients, kinds: TargetKinds | null): Promise<NutrientTargetsReply> => {
     const set = nutrientMap(targets);
-    const u = await UserModel.findByIdAndUpdate(userId, Object.keys(set).length ? { $set: { nutrientTargets: set } } : { $unset: { nutrientTargets: 1 } }, { new: true })
-        .select("nutrientTargets").lean();
+    const before = await UserModel.findById(userId).select("nutrientTargetKinds").lean();
+    if (!before) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
+    const setKinds = kindsFor(set, { ...before.nutrientTargetKinds, ...kinds });
+    const u = await UserModel.findByIdAndUpdate(userId, Object.keys(set).length
+        ? { $set: { nutrientTargets: set, nutrientTargetKinds: setKinds } }
+        : { $unset: { nutrientTargets: 1, nutrientTargetKinds: 1 } }, { new: true })
+        .select("nutrientTargets nutrientTargetKinds").lean();
     if (!u) throw AppError.unauthenticated(AUTH_MESSAGES.signIn);
-    return nutrientMap(u.nutrientTargets);
+    return targetsDto(u);
 };
 
 const has = (k: string) => ({ $ne: [{ $type: `$nutrients.n.${k}` }, "missing"] });
@@ -57,7 +69,8 @@ export const nutrientDays = async (userId: Types.ObjectId, from: string, to: str
             }
             return { day: r._id, n, miss, meals: r.meals, untrackedMeals: r.meals - r.tracked };
         }),
-        targets,
+        targets: targets.targets,
+        targetKinds: targets.targetKinds,
     };
 };
 
