@@ -7,11 +7,10 @@ import { monthLabelInZone } from "../utils/timezone";
 import { soFar } from "./figures";
 import { monthFilter, resolveBudgets, type BudgetKind } from "./budgetMath";
 
-// "What has been spent against each budget this month" — asked by the budgets screen,
-// by the alert that fires when a transaction crosses a limit, and by the weekly digest.
-// It lives here rather than in the controller because three callers computing it three
-// ways is three chances for the number in a notification to disagree with the number on
-// the screen the notification opens.
+// "What has been spent against each budget this month" — asked by the budgets screen, by the
+// alert that fires when a transaction crosses a limit, by the health score and by highlights.
+// One place, so the number in a notification can't disagree with the number on the screen the
+// notification opens.
 
 export type BudgetProgress = {
     /** The row that governs this month (budgetMath.resolveBudgets). */
