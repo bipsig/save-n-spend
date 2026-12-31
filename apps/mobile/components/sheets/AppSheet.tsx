@@ -108,7 +108,11 @@ const AppSheet = forwardRef<BottomSheetModal, Props>(({ children, onDismiss, scr
   // Owners get this handle, not gorhom's — `present` is the gated one above.
   useImperativeHandle(ref, () => ({
     present,
-    dismiss: (config) => modalRef.current?.dismiss(config),
+    // Only a sheet that is up. A dismiss() after a backdrop tap or a swipe reaches a sheet gorhom
+    // has already unmounted; gorhom marks it dismissing and drops every later present().
+    dismiss: (config) => {
+      if (presented.current) modalRef.current?.dismiss(config);
+    },
     snapToIndex: (index, config) => modalRef.current?.snapToIndex(index, config),
     snapToPosition: (position, config) => modalRef.current?.snapToPosition(position, config),
     expand: (config) => modalRef.current?.expand(config),
