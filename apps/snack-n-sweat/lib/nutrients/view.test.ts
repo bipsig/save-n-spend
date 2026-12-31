@@ -177,10 +177,10 @@ test("a meal's saved figures apply only while its items are unchanged", () => {
 });
 
 test("a row with a target shows of, left and a bar; without one, the figure alone; not tracked has no bar", () => {
-  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, false), { name: "Protein", value: "62 of 120\u00a0g", left: "58\u00a0g left", bar: 62 / 120, label: "Protein, 62 grams, of 120 grams, 58\u00a0g left" });
+  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, false), { name: "Protein", value: "62 of 120\u00a0g", left: "58\u00a0g to go", bar: 62 / 120, label: "Protein, 62 grams, of 120 grams to reach, 58 grams to go" });
   assert.deepEqual(v.nutrientRow("carb", { carb: 188_000 }, { carb: 1 }, undefined, false), { name: "Carbs", value: "at least 188\u00a0g", left: null, bar: null, label: "Carbs, at least 188 grams" });
   assert.deepEqual(v.nutrientRow("prot", {}, { prot: 1 }, 120_000, false), { name: "Protein", value: "Not tracked", left: null, bar: null, label: "Protein, not tracked" });
-  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, true), { name: "Protein", value: "•• of ••\u00a0g", left: "••\u00a0g left", bar: 0, label: "Protein, Hidden" });
+  assert.deepEqual(v.nutrientRow("prot", { prot: 62_000 }, {}, 120_000, true), { name: "Protein", value: "•• of ••\u00a0g", left: "••\u00a0g to go", bar: 0, label: "Protein, Hidden" });
 });
 
 test("the full list has every nutrient once, and calories make it 34", () => {

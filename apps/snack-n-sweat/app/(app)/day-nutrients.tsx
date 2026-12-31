@@ -14,6 +14,7 @@ import type { DayReply, ListReply, MyFood } from '@snack-n-sweat/types'
 import { addDays, todayIn } from '@/lib/days'
 import { HIDDEN_LABEL, healthText, usePrivacyMask } from '@/lib/format/health'
 import { SECTIONS } from '@/lib/nutrients/list'
+import { kindOf } from '@/lib/nutrients/targets'
 import { dayMissLine, dayReads, dayTrackingLine, nutrientRow, shownDay, stacks, withPreview } from '@/lib/nutrients/view'
 import { pendingMeals, ringNote } from '@/lib/pendingDay'
 import { useApiQuery } from '@/lib/query/useApiQuery'
@@ -35,6 +36,7 @@ export default function DayNutrients() {
   const masked = usePrivacyMask()
   const stacked = stacks(useWindowDimensions().fontScale)
   const timeZone = useSession((s) => s.user?.timeZone ?? 'Asia/Kolkata')
+  const sessionKinds = useSession((s) => s.user?.nutrientTargetKinds)
   const today = todayIn(timeZone)
   const asked = useLocalSearchParams<{ date?: string }>().date
   const [date, setDate] = useState(asked && DAY_KEY.test(asked) && asked <= today ? asked : today)
@@ -53,6 +55,9 @@ export default function DayNutrients() {
   const meals = [...kept, ...queued]
   const day = served ? shownDay(served.nutrients, served.meals, meals) : null
   const targets = served?.nutrients?.targets ?? {}
+  const kinds = served?.nutrients?.targetKinds ?? sessionKinds
+  // Q12: a finished day says under or over your target, never "left".
+  const finished = date < today
   const kcal = meals.reduce((s, m) => s + m.kcal, 0)
   const tracking = dayTrackingLine(kept)
   const peek = () => masked && useSettings.getState().peek()
@@ -86,7 +91,7 @@ export default function DayNutrients() {
                   <NutrientRow first name="Calories" value={healthText(kcal, 'kcal', masked)} stacked={stacked} accessibilityLabel={masked ? `Calories, ${HIDDEN_LABEL}` : `Calories, about ${kcal} kilocalories`} />
                 )}
                 {section.keys.map((key, i) => {
-                  const row = nutrientRow(key, day.n, day.miss, targets[key], masked)
+                  const row = nutrientRow(key, day.n, day.miss, targets[key], masked, { kind: kindOf(key, kinds), finished })
                   const missing = dayMissLine(day.miss, key)
                   const sub = [row.left, missing].filter(Boolean).join(' · ') || null
                   return (

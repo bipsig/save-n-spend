@@ -60,13 +60,13 @@ test("one target changes or goes; the rest of the set is sent as it was", () => 
   assert.deepEqual(t.targetsOf({ prot: 1, fib: null as unknown as number }), { prot: 1 });
 });
 
-test("a set target shows on Today's rows and its row reads of and left", () => {
+test("a set target shows on Today's rows and its row reads of, and to go for a Reach", () => {
   const targets = { fib: 30_000, na: 2_000_000 };
   assert.deepEqual(v.todayKeys(targets), ["prot", "carb", "fat", "fib", "na"]);
   const row = v.nutrientRow("fib", { fib: 12_000 }, {}, 30_000, false);
-  assert.deepEqual([row.value, row.left, row.bar], ["12 of 30\u00a0g", "18\u00a0g left", 0.4]);
+  assert.deepEqual([row.value, row.left, row.bar], ["12 of 30\u00a0g", "18\u00a0g to go", 0.4]);
   const partial = v.nutrientRow("fib", { fib: 12_000 }, { fib: 1 }, 30_000, false);
-  assert.deepEqual([partial.value, partial.left], ["at least 12 of 30\u00a0g", "at most 18\u00a0g left"]);
+  assert.deepEqual([partial.value, partial.left], ["at least 12 of 30\u00a0g", "at most 18\u00a0g to go"]);
   const over = v.nutrientRow("na", { na: 2_500_000 }, {}, 2_000_000, false);
   assert.deepEqual([over.left, over.bar], ["500\u00a0mg over", 1]);
 });

@@ -1,7 +1,7 @@
 // Every figure the app shows goes through `formatHealth`, so privacy mode masks all of them in
 // one place (design 7). Like Save n Spend's formatMoney, it reads the mask imperatively; a
 // component that shows a figure calls `usePrivacyMask()` so a peek re-renders it.
-import type { NutrientInfo } from '@snack-n-sweat/types'
+import type { NutrientInfo, TargetKind } from '@snack-n-sweat/types'
 import { isMasked, useSettings } from '@/store/settings'
 
 export type HealthKind =
@@ -140,6 +140,26 @@ export const nutrientLeftText = (left: number, info: Unit, masked: boolean, atLe
   const amount = `${nutrientAmount(Math.abs(left), info.digits)}${NB}${info.unit}`
   if (left >= 0) return `${atLeast ? 'at most ' : ''}${amount} left`
   return `${atLeast ? 'at least ' : ''}${amount} over`
+}
+
+/** A target row's kind (SNW-113) and whether its day is over (Q12). */
+export type GapContext = { kind: TargetKind; finished: boolean }
+
+/**
+ * target − eaten in words, for both kinds. Today, a Reach target counts down, "18 g to go", then
+ * says "Reached"; a Limit reads as `nutrientLeftText`. A finished day says "9 g under your
+ * target" or "240 mg over your target", and "Reached" for a Reach. With a part not known, "at
+ * most" under and "at least" over; a Reach day whose known part is there is reached. Masked keeps
+ * one shape per kind and day, so it never says Reached.
+ */
+export const nutrientGapText = (left: number, info: Unit, masked: boolean, atLeast: boolean, { kind, finished }: GapContext, spoken = false): string => {
+  const under = finished ? 'under your target' : kind === 'reach' ? 'to go' : 'left'
+  if (masked) return `••${NB}${info.unit} ${under}`
+  if (kind === 'reach' && left <= 0) return spoken ? 'reached' : 'Reached'
+  if (kind === 'limit' && !finished) return nutrientLeftText(left, info, false, atLeast)
+  const amount = spoken ? nutrientSpoken(Math.abs(left), info, false) : `${nutrientAmount(Math.abs(left), info.digits)}${NB}${info.unit}`
+  if (left >= 0) return `${atLeast ? 'at most ' : ''}${amount} ${under}`
+  return `${atLeast ? 'at least ' : ''}${amount} over your target`
 }
 
 const UNIT_WORD: Record<NutrientInfo['unit'], string> = { g: 'grams', mg: 'milligrams', 'µg': 'micrograms' }

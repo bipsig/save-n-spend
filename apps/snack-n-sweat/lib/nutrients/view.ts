@@ -5,8 +5,8 @@
 import type { DayNutrients, Meal, MealItem, MealItemBody, MealNutrients, MyFood, NutrientKey, NutrientMiss, Nutrients, NutrientUntracked } from '@snack-n-sweat/types'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { dayNutrients, itemNutrients, mealNutrients, savedNutrients } from '@/lib/food/nutrients'
-import { HIDDEN_LABEL, nutrientLeftText, nutrientOfText, nutrientSpoken, nutrientText } from '@/lib/format/health'
-import { ALWAYS_SHOWN, midName, NUTRIENT, NUTRIENT_KEYS } from './list'
+import { HIDDEN_LABEL, nutrientGapText, nutrientOfText, nutrientSpoken, nutrientText, type GapContext } from '@/lib/format/health'
+import { ALWAYS_SHOWN, DEFAULT_KIND, midName, NUTRIENT, NUTRIENT_KEYS } from './list'
 
 export type Figure = { state: 'known' | 'atLeast' | 'none'; value: number }
 
@@ -29,9 +29,11 @@ export const todayKeys = (targets: Nutrients): NutrientKey[] =>
 export const barShare = (value: number, target: number, masked: boolean): number =>
   masked || target <= 0 ? 0 : Math.min(1, Math.max(0, value / target))
 
-/** One nutrient's row: "62 of 120 g" over "58 g left" with a bar when there's a target, else
- *  the figure alone. Not tracked has no bar, so nothing reads as an empty 0. */
-export const nutrientRow = (key: NutrientKey, n: Nutrients, miss: NutrientMiss, target: number | undefined, masked: boolean) => {
+/** One nutrient's row: "62 of 120 g" over "58 g left" (a Limit today), "18 g to go" or "Reached"
+ *  (a Reach), or "9 g under your target" on a finished day, with a bar when there's a target,
+ *  else the figure alone. Not tracked has no bar, so nothing reads as an empty 0. The bar is the
+ *  same for both kinds (SNW-113 Q6). `ctx` defaults to the nutrient's own kind, today. */
+export const nutrientRow = (key: NutrientKey, n: Nutrients, miss: NutrientMiss, target: number | undefined, masked: boolean, ctx: GapContext = { kind: DEFAULT_KIND[key], finished: false }) => {
   const info = NUTRIENT[key]
   const f = figureOf(n, miss, key)
   const atLeast = f.state === 'atLeast'
@@ -39,13 +41,16 @@ export const nutrientRow = (key: NutrientKey, n: Nutrients, miss: NutrientMiss, 
   if (target === undefined || f.state === 'none') {
     return { name: info.name, value: figureText(f, key, masked), left: null, bar: null, label: `${info.name}, ${spoken}` }
   }
-  const left = nutrientLeftText(target - f.value, info, masked, atLeast)
+  const left = nutrientGapText(target - f.value, info, masked, atLeast, ctx)
+  // A Limit today reads as it always has; the new lines are spoken in words.
+  const spokenGap = ctx.kind === 'limit' && !ctx.finished ? left : nutrientGapText(target - f.value, info, false, atLeast, ctx, true)
+  const of = `of ${nutrientSpoken(target, info, false)}${ctx.kind === 'reach' ? ' to reach' : ''}`
   return {
     name: info.name,
     value: nutrientOfText(f.value, target, info, masked, atLeast),
     left,
     bar: barShare(f.value, target, masked),
-    label: masked ? `${info.name}, ${HIDDEN_LABEL}` : `${info.name}, ${spoken}, of ${nutrientSpoken(target, info, false)}, ${left}`,
+    label: masked ? `${info.name}, ${HIDDEN_LABEL}` : `${info.name}, ${spoken}, ${of}, ${spokenGap}`,
   }
 }
 

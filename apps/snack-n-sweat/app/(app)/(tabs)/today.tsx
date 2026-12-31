@@ -312,6 +312,7 @@ export default function Today() {
             <NutrientsCard
               day={nutrients}
               targets={served?.nutrients?.targets ?? {}}
+              kinds={served?.nutrients?.targetKinds ?? user?.nutrientTargetKinds}
               tracking={dayTrackingLine(day.meals)}
               waiting={pendingMeals.length}
               masked={masked}
