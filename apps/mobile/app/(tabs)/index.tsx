@@ -141,7 +141,8 @@ const HomeScreen = () => {
   const dashboardInsights = dashboardInsightsQuery.data;
 
   // Open trips count nowhere until closed; Home shows each one's running share on its own.
-  const openTrips = useVisible("trip", useTrips().data?.trips ?? []).filter((t) => t.status === "active");
+  const tripsQuery = useTrips();
+  const openTrips = useVisible("trip", tripsQuery.data?.trips ?? []).filter((t) => t.status === "active");
 
   // Queued transactions waiting on this phone — a stable selector (the raw items array),
   // mapped to displayable rows in a memo rather than in the selector itself, so this
@@ -177,8 +178,8 @@ const HomeScreen = () => {
     refetch: () => Promise.all([highlightsQuery.refetch(), dashboardInsightsQuery.refetch()]),
   };
 
-  // Pull-to-refresh reloads every card, plus accounts: every balance-moving write already
-  // reloads that store, but a pull asks for the truth right now.
+  // Pull-to-refresh reloads every card (open trips included, gaps row 306), plus accounts:
+  // every balance-moving write already reloads that store, but a pull asks for the truth now.
   const handleRefresh = () => Promise.all([
     summaryQuery.refetch(),
     cashFlowQuery.refetch(),
@@ -190,6 +191,7 @@ const HomeScreen = () => {
     insightsQuery.refetch(),
     highlightsQuery.refetch(),
     dashboardInsightsQuery.refetch(),
+    tripsQuery.refetch(),
     useAccountStore.getState().load().catch(() => {}),
   ]);
 
