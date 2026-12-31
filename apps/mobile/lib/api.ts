@@ -76,7 +76,7 @@ const retryUntilAwake = (): Promise<void> => (wakeRetry ??= (async () => {
 const isWakingReply = (err: ApiError): boolean => err.unreadable && err.reason === WAKING_MESSAGE;
 
 /** The routes that take no access token, so a 401 from them is never one to refresh. */
-const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/auth/session"]);
+const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"]);
 
 type Renewal = { kind: "renewed" } | { kind: "refused" } | { kind: "unanswered" } | { kind: "failed"; err: ApiError };
 
@@ -275,25 +275,6 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
 };
 
 const dataOf = <T>(fetched: Promise<Fetched<T>>): Promise<T> => fetched.then((r) => r.data);
-
-let moving: Promise<void> | null = null;
-
-/** A 7-day sign-in from 2.9.0 or earlier becomes a refresh session, so updating the app doesn't
- *  end in a sign-out when that token runs out. No answer leaves it for the next launch. */
-export const moveToSession = (): Promise<void> => (moving ??= (async () => {
-  try {
-    const { token, refreshToken } = useSession.getState();
-    if (!token || refreshToken) return;
-    const tokens = await dataOf(request<AuthTokens>("POST", "/auth/session", {}, { invalidate: false }));
-    if (useSession.getState().token === token) await useSession.getState().signIn(tokens.accessToken, tokens.refreshToken);
-  }
-  catch {
-    // Refused or unanswered: the 7-day token carries on as before.
-  }
-  finally {
-    moving = null;
-  }
-})());
 
 // Pass a type to get a typed result: post<{ accessToken: string }>("/auth/login", v).
 export const get = <T>(path: string, opts?: RequestOptions) => dataOf(request<T>("GET", path, undefined, opts));

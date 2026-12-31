@@ -11,7 +11,7 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { IUser } from "@save-n-spend/types";
 import { queryClient } from "@/lib/queryClient";
-import { ApiError, get, moveToSession } from "@/lib/api";
+import { ApiError, get } from "@/lib/api";
 import { registerForPush, useNotificationBridge } from "@/lib/push";
 import { clearLocalNotifications, planInputsKey, requestReschedule } from "@/lib/localNotifications";
 import { useAppZone } from "@/lib/zone";
@@ -87,7 +87,6 @@ const RootLayout = () => {
       // Read fresh — the render-time closure would be stale after the await.
       const token = useSession.getState().token;
       if (!token) return; // no token → hydrate already set `guest`
-      void moveToSession(); // a 7-day sign-in from 2.9.0 or earlier gets a refresh token
 
       const cachedMe = await offlineCache.read<IUser>("/auth/me", tokenOwner(token));
 
