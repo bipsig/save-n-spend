@@ -237,6 +237,22 @@ test("netWorthTrend: capped at three boundaries, and none before the first row",
     assert.deepEqual(short.points.map((p) => p.label), ["Jan 2026", "Feb 2026"]);
 });
 
+test("netWorthTrend: past months' flow follows the trip rule, a closed trip on its close day", async () => {
+    setClock(NOW);
+    const u = await api.user("dash-trip-months");
+    const b = await u.account("Bank", { startingBalance: 1_000_000 });
+    await txn(u, "income", 500_000, b, "2026-01-10T06:30:00Z");
+    const trip = await tripWithExpense(u, [], b, 60_000, "2026-02-20T06:30:00Z");
+    assert.equal((await u.send("POST", `/trips/${trip}/close`, { letGo: [], closedOn: "2026-03-05" })).status, 200);
+    const oid = new mongoose.Types.ObjectId(u.id);
+    const flow = async (rule?: { entries: boolean; zone: string }) =>
+        (await netWorthTrend(oid, "Asia/Kolkata", new Date(NOW), 1_440_000, new Date("2026-01-10T06:30:00Z"), rule)).monthlyFlow
+            .map((m) => [m.label, m.expense, m.tripExpense]);
+    assert.deepEqual(await flow({ entries: true, zone: "Asia/Kolkata" }), [["Jan 2026", 0, 0], ["Feb 2026", 0, 0], ["Mar 2026", 60_000, 60_000]]);
+    // Without the rule, the trip's own row counts on its own date, as before.
+    assert.deepEqual(await flow(), [["Jan 2026", 0, 0], ["Feb 2026", 60_000, 60_000], ["Mar 2026", 0, 0]]);
+});
+
 test("netWorthAtBoundaries: a month's opening and closing net worth; null before the first row", async () => {
     const oid = new mongoose.Types.ObjectId(me.id);
     const marchStart = new Date("2026-02-28T18:30:00Z");
