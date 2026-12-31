@@ -55,6 +55,31 @@ test("PATCH /categories/reorder: a missing or foreign id is invalid_reference na
     failed(bad, 400, "invalid_reference", { path: "ids.0" });
 });
 
+test("PATCH /categories/reorder: one whole sibling set only; two sets are 400, a part of one is 409 (gaps row 130)", async () => {
+    const u = await api.user("rest-reorder");
+    type Cat = { _id: string; kind: string; parent?: string | null; order: number };
+    const all = (await u.send("GET", "/categories")).json.data as Cat[];
+    const tops = all.filter((c) => c.kind === "expense" && !c.parent).map((c) => c._id);
+    const parent = all.find((c) => all.some((k) => String(k.parent) === c._id))!._id;
+    const kids = all.filter((c) => String(c.parent) === parent).map((c) => c._id);
+    const incomeTop = all.find((c) => c.kind === "income" && !c.parent)!._id;
+    assert.ok(tops.length >= 3 && kids.length >= 2, "sign-up seeds sets big enough to test");
+    const orders = async () => (await api.ro.col("categories").find<Cat>({ userId: new ObjectId(u.id) })).map((c) => `${c._id}:${c.order}`).sort();
+    const before = await orders();
+
+    failed(await u.send("PATCH", "/categories/reorder", { ids: [...tops, incomeTop] }), 400, "invalid_input", { message: "These categories aren't in one group" });
+    failed(await u.send("PATCH", "/categories/reorder", { ids: [...kids, tops[0]] }), 400, "invalid_input", { message: "These categories aren't in one group" });
+    failed(await u.send("PATCH", "/categories/reorder", { ids: tops.slice(1) }), 409, "conflict", { message: "Your categories changed since this list loaded. Try again" });
+    assert.deepEqual(await orders(), before, "nothing moved");
+
+    const r = await u.send("PATCH", "/categories/reorder", { ids: [...kids].reverse() });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.data, { reordered: kids.length });
+    const after = (await u.send("GET", "/categories")).json.data as Cat[];
+    assert.deepEqual(after.filter((c) => String(c.parent) === parent).map((c) => c._id), [...kids].reverse());
+    assert.equal((await u.send("PATCH", "/categories/reorder", { ids: [...tops].reverse() })).status, 200);
+});
+
 test("GET /users/me: the profile, the same as /auth/me, with no internal fields", async () => {
     assert.equal((await me.send("PATCH", "/users/me", { pushToken: "ExponentPushToken[rest-me]", prefs: { notifications: { weeklySummary: true } } })).status, 200);
     const r = await me.send("GET", "/users/me");
