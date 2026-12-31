@@ -12,6 +12,7 @@ import { offlineData, offlinePath } from "@/lib/offlineSlot";
 import { tokenOwner } from "@/lib/cacheOwner";
 import { appZone } from "@/lib/zone";
 import { BASE_URL, HEALTH_URL } from "@/lib/apiBase";
+import { fetchText } from "@/lib/reach";
 import { makeRequestId, routePattern } from "@/lib/requestId";
 import { APP_VERSION } from "@/lib/errorReporting";
 import { useRequestLog } from "@/store/requestLog";
@@ -56,8 +57,7 @@ const retryUntilAwake = (): Promise<void> => (wakeRetry ??= (async () => {
       await sleep(WAKE_RETRY_MS[Math.min(attempt, WAKE_RETRY_MS.length - 1)]);
       if (!useServerWaking.getState().waking) return; // another request already got an answer
       try {
-        const res = await fetch(HEALTH_URL, { method: "GET" });
-        const text = await res.text();
+        const { res, text } = await fetchText(HEALTH_URL, { method: "GET" });
         if (res.ok ? readSuccessBody(text).ok : !isWakingReply(errorFromResponse(res.status, text, {}, null))) {
           setWaking(false);
         }
@@ -96,12 +96,11 @@ const renew = (): Promise<Renewal> => (renewal ??= (async (): Promise<Renewal> =
     let text: string;
     try {
       const body: RefreshBody = { refreshToken: sent };
-      res = await fetch(`${BASE_URL}/auth/refresh`, {
+      ({ res, text } = await fetchText(`${BASE_URL}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Request-Id": requestId, "X-App-Version": APP_VERSION },
         body: JSON.stringify(body),
-      });
-      text = await res.text();
+      }));
     }
     catch {
       return { kind: "unanswered" };
@@ -135,6 +134,11 @@ export type RequestOptions = {
   /** Sent as `If-Match`: the `updatedAt` an edit's save got back, so an undo is refused (409
    *  `conflict`) when the record changed since. */
   ifMatch?: string;
+  /** Aborts the request, for a caller whose answer is no longer wanted. An aborted request
+   *  rejects with the abort, never as offline and never with a saved copy. */
+  signal?: AbortSignal;
+  /** Overrides REQUEST_TIMEOUT_MS. Past it the request counts as no answer. */
+  timeoutMs?: number;
 };
 
 /** What a read returns with its data: when that data was fetched, and whether it is the saved
@@ -183,7 +187,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
 
   const send = async (bearer: string | null): Promise<{ res: Response; text: string } | null> => {
     try {
-      const res = await fetch(`${BASE_URL}${path}`, {
+      return await fetchText(`${BASE_URL}${path}`, {
         method,
         headers: {
           "Content-Type": "application/json",
@@ -194,10 +198,10 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
           ...(opts.ifMatch ? { "If-Match": opts.ifMatch } : {}),
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
-      return { res, text: await res.text() };
+      }, opts.timeoutMs, opts.signal);
     }
-    catch {
+    catch (err) {
+      if (opts.signal?.aborted) throw err;
       return null;
     }
   };
@@ -284,7 +288,7 @@ export const moveToSession = (): Promise<void> => (moving ??= (async () => {
 // Pass a type to get a typed result: post<{ accessToken: string }>("/auth/login", v).
 export const get = <T>(path: string, opts?: RequestOptions) => dataOf(request<T>("GET", path, undefined, opts));
 /** `get` plus when its data was fetched; what lib/query reads through. */
-export const getFetched = <T>(path: string) => request<T>("GET", path);
+export const getFetched = <T>(path: string, opts?: RequestOptions) => request<T>("GET", path, undefined, opts);
 export const post = <T>(path: string, body?: unknown, opts?: RequestOptions) => dataOf(request<T>("POST", path, body, opts));
 export const put = <T>(path: string, body?: unknown, opts?: RequestOptions) => dataOf(request<T>("PUT", path, body, opts));
 export const patch = <T>(path: string, body?: unknown, opts?: RequestOptions) => dataOf(request<T>("PATCH", path, body, opts));
