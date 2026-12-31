@@ -29,6 +29,23 @@ test("sign-in: 10 tries per IP and email, any case; another email from the same 
     assert.equal((await api.send("POST", "/auth/login", { email: "someone-else@example.test", password: "wrong-pass-1" })).status, 401);
 });
 
+test("sign-in and sign-up: 30 per IP per 15 minutes across emails, then 429 with requestId and Retry-After", async () => {
+    for (let i = 0; i < 15; i++) {
+        assert.equal((await api.send("POST", "/auth/login", { email: `spray-${i}@example.test`, password: "wrong-pass-1" })).status, 401, `login ${i + 1}`);
+        const r = await api.send("POST", "/auth/register", { name: "Spray", email: `flood-${i}-${Date.now()}@example.test`, password: "flood-pass-1" });
+        assert.equal(r.status, 201, `register ${i + 1}: ${r.text}`);
+    }
+    for (const [path, body] of [
+        ["/auth/login", { email: "spray-31@example.test", password: "wrong-pass-1" }],
+        ["/auth/register", { name: "Spray", email: `flood-31-${Date.now()}@example.test`, password: "flood-pass-1" }],
+    ] as const) {
+        const limited = await api.send("POST", path, body);
+        failed(limited, 429, "rate_limited", { message: MESSAGES.rateLimitedAuth });
+        assert.ok(Number(limited.headers.get("retry-after")) > 0);
+        assert.ok(limited.json.requestId, "the 429 carries the request reference");
+    }
+});
+
 test("change-password has its own count, per account: sign-in failures don't spend it, and the 11th wrong guess is 429", async () => {
     for (let i = 0; i < 10; i++) await api.send("POST", "/auth/login", { email: me.email, password: "wrong-pass-1" });
     for (let i = 0; i < 10; i++) {

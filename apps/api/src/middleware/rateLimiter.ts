@@ -47,12 +47,16 @@ export const authKey = (ip: string | undefined, body: unknown): string => {
 // Brute-force guard on sign-in and sign-up: 10 attempts per IP and email per 15 minutes.
 export const authLimiter = limiter({ windowMs: 15 * MINUTE, max: 10, message: MESSAGES.rateLimitedAuth, key: (req) => authKey(req.ip, req.body) });
 
+// In front of authLimiter: one address trying many emails (password spraying, a sign-up flood
+// that costs a bcrypt hash and a seeded account each) stops at 30 per 15 minutes in all.
+export const authIpLimiter = limiter({ windowMs: 15 * MINUTE, max: 30, message: MESSAGES.rateLimitedAuth });
+
 // Change password takes the current password, so it is one more place a guess can be tried. After
 // `protect`, so per account: 10 per 15 minutes, its own counter.
 export const changePasswordLimiter = limiter({ windowMs: 15 * MINUTE, max: 10, message: MESSAGES.rateLimitedAuth, key: byUser });
 
-// Refresh, sign-out and moving a 7-day sign-in to a session. A phone refreshes about hourly, so
-// this only stops a flood: 60 per IP per 15 minutes.
+// Refresh and sign-out. A phone refreshes about hourly, so this only stops a flood: 60 per IP
+// per 15 minutes.
 export const refreshLimiter = limiter({ windowMs: 15 * MINUTE, max: 60, message: MESSAGES.rateLimitedAuth });
 
 // Guards the one endpoint that can wipe an account's own data. A real restore is a rare,
