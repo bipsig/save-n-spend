@@ -3,6 +3,7 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { router, type Href } from "expo-router";
 import AppSheet from "@/components/sheets/AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Card from "@/components/data/Card";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
@@ -67,18 +68,8 @@ const WhatsNewSheet = ({ release, alsoNew, lastSeen, onDismiss }: Props) => {
     : null;
 
   return (
-    <AppSheet ref={ref} onDismiss={handleDismiss}>
-      <View style={styles.identity}>
-        <Icon name="sparkles" size={24} containerSize={52} container="square" gradient="violet" />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black" accessibilityRole="header">
-            {title}
-          </AppText>
-          <AppText size="sm" color="inkDim">
-            {release.headline}
-          </AppText>
-        </View>
-      </View>
+    <AppSheet ref={ref} scrollable onDismiss={handleDismiss}>
+      <SheetHeader icon="sparkles" tint="violet" title={title} subtitle={release.headline} />
 
       {highlights.length > 0 && (
         <View style={styles.highlights}>
@@ -127,15 +118,6 @@ const WhatsNewSheet = ({ release, alsoNew, lastSeen, onDismiss }: Props) => {
 };
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 2,
-  },
   highlights: {
     gap: 14,
   },

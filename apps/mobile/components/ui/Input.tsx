@@ -82,10 +82,10 @@ const Input = ({
 
 const styles = StyleSheet.create({
   wrapper: { gap: spacing.sm, width: '100%' },
-  // Spec .finput × device scale — radius 16, faint white fill, hairline border.
+  // Spec .finput × device scale: `radius.field`, faint white fill, hairline border.
   input: {
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: radius.field,
     paddingHorizontal: 16,
     fontWeight: '600',
     color: colors.ink,

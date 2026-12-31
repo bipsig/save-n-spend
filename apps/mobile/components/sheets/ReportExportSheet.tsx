@@ -2,10 +2,10 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "@/components/sheets/AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import FormatCards from "@/components/sheets/FormatCards";
 import Button from "@/components/ui/Button";
 import Caps from "@/components/ui/Caps";
-import Icon from "@/components/ui/Icon";
 import { AppText } from "@/components/ui/AppText";
 import type { ExportFormat } from "@/lib/export";
 import { settleExport, type ExportOutcome } from "@/lib/exportRun";
@@ -36,6 +36,9 @@ export type ExportDescriptor = {
 export type { ExportOutcome };
 
 type Message = { text: string; tone: ColorToken };
+
+// Why, not what: the button under it already says it needs a connection (gaps row 329).
+const OFFLINE_LINE = "You're offline, and a file built from what's saved could miss recent changes.";
 
 /** The run behind the button: refuses offline, says when there was nothing to export, closes
  *  and toasts on success, and keeps a failure in the sheet (lib/exportRun). */
@@ -118,17 +121,11 @@ const ReportExportSheet = forwardRef<ExportSheetHandle, Props>(({ descriptor, fo
         </View>
       }
     >
-      <View style={styles.identity}>
-        <Icon name="download" container="square" gradient="accent" size={24} containerSize={52} />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">{descriptor.title}</AppText>
-          <AppText size="sm" color="inkDim">
-            {offline
-              ? "You're offline — a file built from what's saved could miss recent changes, so this waits for a connection."
-              : descriptor.blurb}
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader
+        icon="download"
+        title={descriptor.title}
+        subtitle={offline ? OFFLINE_LINE : descriptor.blurb}
+      />
 
       {children}
 
@@ -145,8 +142,6 @@ const ReportExportSheet = forwardRef<ExportSheetHandle, Props>(({ descriptor, fo
 ReportExportSheet.displayName = "ReportExportSheet";
 
 const styles = StyleSheet.create({
-  identity: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  identityText: { flex: 1, gap: 3 },
   section: { gap: spacing.sm },
   footer: { gap: spacing.sm },
   center: { textAlign: "center" },

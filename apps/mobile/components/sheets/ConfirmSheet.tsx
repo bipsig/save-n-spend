@@ -5,7 +5,7 @@ import AppSheet from "./AppSheet";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
 import HoldButton from "@/components/ui/HoldButton";
-import Icon from "@/components/ui/Icon";
+import SheetHeader from "./SheetHeader";
 import { haptics } from "@/lib/haptics";
 import { holdingLabelFor } from "@/lib/holdLabel";
 import { onlineGate, useOnlineGate } from "@/lib/onlineGate";
@@ -37,13 +37,17 @@ type Props = {
   needsConnection?: boolean;
   /** Awaited; the sheet stays open on a rejection so the message can be read. */
   onConfirm: () => Promise<void> | void;
+  /** After the sheet has gone, however it was closed. */
+  onDismiss?: () => void;
+  /** Between the consequence and the buttons, for a confirm that asks one more thing. */
+  children?: React.ReactNode;
 };
 
 // The shared Tier-1 confirm: a titled consequence and two ways out. Every
 // destructive action in Settings routes through this rather than a bare Alert, so
 // they all state their consequence in the same voice and the same place.
 const ConfirmSheet = forwardRef<BottomSheetModal, Props>((
-  { icon, title, body, confirmLabel, cancelLabel = "Cancel", tone = "danger", hold = false, holdingLabel, confirmIcon, needsConnection = false, onConfirm },
+  { icon, title, body, confirmLabel, cancelLabel = "Cancel", tone = "danger", hold = false, holdingLabel, confirmIcon, needsConnection = false, onConfirm, onDismiss, children },
   ref
 ) => {
   const innerRef = useRef<BottomSheetModal>(null);
@@ -58,6 +62,7 @@ const ConfirmSheet = forwardRef<BottomSheetModal, Props>((
   const reset = () => {
     setBusy(false);
     clearError();
+    onDismiss?.();
   };
 
   const run = async () => {
@@ -84,23 +89,9 @@ const ConfirmSheet = forwardRef<BottomSheetModal, Props>((
     // scrollable all the same: at the largest text the body pushed both buttons below the
     // screen with no way to reach them (found checking SNS-291 on an SE).
     <AppSheet ref={innerRef} onDismiss={reset} scrollable>
-      <View style={styles.identity}>
-        <Icon
-          name={icon}
-          size={24}
-          containerSize={52}
-          container="square"
-          gradient={tone === "danger" ? "red" : "violet"}
-        />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">
-            {title}
-          </AppText>
-          <AppText size="sm" color="inkDim">
-            {body}
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader icon={icon} tint={tone === "danger" ? "red" : "violet"} title={title} subtitle={body} />
+
+      {children}
 
       {hold && (
         <AppText size="xs" color="inkDim" style={styles.hint}>
@@ -133,15 +124,6 @@ const ConfirmSheet = forwardRef<BottomSheetModal, Props>((
 ConfirmSheet.displayName = "ConfirmSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
   actions: {
     gap: spacing.sm,
   },

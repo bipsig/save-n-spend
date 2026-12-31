@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { TripMemberBalance, TripPlan } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
 import PressableScale from "@/components/ui/PressableScale";
@@ -123,10 +124,10 @@ const MatchSplitwiseSheet = forwardRef<BottomSheetModal, Props>(({ tripId, membe
         </View>
       }
     >
-      <AppText size="md" weight="black">Match Splitwise</AppText>
-      <AppText size="xs" color="inkDim" style={styles.lh}>
-        Splitwise may have simplified who pays whom. Open the group there and enter what each person pays you. Anyone it doesn't list stays at {formatMoney(0)}.
-      </AppText>
+      <SheetHeader
+        title="Match Splitwise"
+        subtitle={`Splitwise may have simplified who pays whom. Open the group there and enter what each person pays you. Anyone it doesn't list stays at ${formatMoney(0)}.`}
+      />
       {plan?.stale && (
         <AppText size="xs" weight="bold" color="warning" style={styles.lh}>
           Expenses changed since you matched this — check these against Splitwise again.

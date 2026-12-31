@@ -17,6 +17,9 @@ type Props = {
   inline?: boolean;
   /** Shown in place of the name when there is no category yet (a picker's resting state). */
   placeholder?: string;
+  /** Lines the name may take before "…": one in a row, two as a sheet title. */
+  lines?: number;
+  maxFontSizeMultiplier?: number;
 };
 
 // How a single category is named anywhere outside a tree.
@@ -38,6 +41,8 @@ const CategoryName = ({
   color = "ink",
   inline = false,
   placeholder,
+  lines = 1,
+  maxFontSizeMultiplier,
 }: Props) => {
   const label = useCategoryLabel(categoryId);
 
@@ -45,7 +50,7 @@ const CategoryName = ({
   // "Uncategorised": a picker's prompt and a broken reference are different news.
   if (!categoryId && placeholder) {
     return (
-      <AppText size={size} weight={weight} color="inkDim" numberOfLines={1}>
+      <AppText size={size} weight={weight} color="inkDim" numberOfLines={lines} maxFontSizeMultiplier={maxFontSizeMultiplier}>
         {placeholder}
       </AppText>
     );
@@ -56,7 +61,7 @@ const CategoryName = ({
   if (!label.isChild) {
     return (
       <NameWithArchived archived={label.isArchived}>
-        <AppText size={size} weight={weight} color={color} numberOfLines={1} style={shrink}>
+        <AppText size={size} weight={weight} color={color} numberOfLines={lines} maxFontSizeMultiplier={maxFontSizeMultiplier} style={shrink}>
           {label.name}
         </AppText>
       </NameWithArchived>
@@ -68,7 +73,7 @@ const CategoryName = ({
     // wraps and truncates as one string rather than two views fighting over the width.
     return (
       <NameWithArchived archived={label.isArchived}>
-        <AppText size={size} weight={weight} color={color} numberOfLines={1} style={shrink}>
+        <AppText size={size} weight={weight} color={color} numberOfLines={lines} maxFontSizeMultiplier={maxFontSizeMultiplier} style={shrink}>
           <AppText size={size} weight="regular" color="inkDim">
             {label.parentName}
             {" › "}
@@ -83,11 +88,11 @@ const CategoryName = ({
     <View style={styles.stack}>
       {/* Dim and small, above rather than beside: side-by-side, the two names compete
           and the longer parent wins the row's width from the name that matters. */}
-      <AppText size="xs" weight="bold" color="inkDim" numberOfLines={1}>
+      <AppText size="xs" weight="bold" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={maxFontSizeMultiplier}>
         {label.parentName} ›
       </AppText>
       <NameWithArchived archived={label.isArchived}>
-        <AppText size={size} weight={weight} color={color} numberOfLines={1} style={shrink}>
+        <AppText size={size} weight={weight} color={color} numberOfLines={lines} maxFontSizeMultiplier={maxFontSizeMultiplier} style={shrink}>
           {label.name}
         </AppText>
       </NameWithArchived>

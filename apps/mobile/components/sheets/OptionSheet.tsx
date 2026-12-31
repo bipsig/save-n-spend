@@ -2,9 +2,8 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
-import { AppText } from "@/components/ui/AppText";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Chip from "@/components/ui/Chip";
-import Icon from "@/components/ui/Icon";
 import { haptics } from "@/lib/haptics";
 import type { IconName } from "@/lib/icons";
 import { spacing } from "@/theme";
@@ -66,20 +65,8 @@ const OptionSheet = forwardRef<BottomSheetModal, Props>((
   };
 
   return (
-    <AppSheet ref={innerRef} onDismiss={reset}>
-      <View style={styles.identity}>
-        <Icon name={icon} size={24} containerSize={52} container="square" gradient="accent" />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">
-            {title}
-          </AppText>
-          {subtitle && (
-            <AppText size="sm" color="inkDim">
-              {subtitle}
-            </AppText>
-          )}
-        </View>
-      </View>
+    <AppSheet ref={innerRef} scrollable onDismiss={reset}>
+      <SheetHeader icon={icon} title={title} subtitle={subtitle} />
 
       <View style={styles.chips}>
         {options.map((option) => (
@@ -102,15 +89,6 @@ const OptionSheet = forwardRef<BottomSheetModal, Props>((
 OptionSheet.displayName = "OptionSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
   chips: {
     flexDirection: "row",
     gap: spacing.sm,

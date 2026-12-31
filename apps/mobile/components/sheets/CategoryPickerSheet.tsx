@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { CategoryKind, ICategory } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import KeyboardDoneBar from "@/components/ui/KeyboardDoneBar";
@@ -273,9 +274,7 @@ const CategoryPickerSheet = forwardRef<BottomSheetModal, Props>(({ kind, exclude
     >
       {/* Only while picking — the create form leads with its own live preview. */}
       {!creating && (
-        <AppText size="md" weight="black">
-          Pick category
-        </AppText>
+        <SheetHeader title="Pick category" />
       )}
 
       {creating ? (

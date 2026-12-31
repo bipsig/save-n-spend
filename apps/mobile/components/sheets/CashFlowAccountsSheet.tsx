@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { CashFlowPayload } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Card from "@/components/data/Card";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
@@ -25,10 +26,7 @@ const CashFlowAccountsSheet = forwardRef<BottomSheetModal, Props>(({ accounts, s
 
   return (
     <AppSheet ref={ref} scrollable>
-      <View style={styles.head}>
-        <AppText size="md" weight="black">Which accounts count</AppText>
-        <AppText size="xs" color="inkDim">Money you can spend today: bank, cash and wallets.</AppText>
-      </View>
+      <SheetHeader title="Which accounts count" subtitle="Money you can spend today: bank, cash and wallets." />
       <View style={styles.between}>
         <Caps>{`Counted · ${accounts?.counted.length ?? 0}`}</Caps>
         <Money value={startBalance} size="sm" weight="black" align="right" />
@@ -65,7 +63,6 @@ const CashFlowAccountsSheet = forwardRef<BottomSheetModal, Props>(({ accounts, s
 CashFlowAccountsSheet.displayName = "CashFlowAccountsSheet";
 
 const styles = StyleSheet.create({
-  head: { gap: 3 },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   list: { gap: spacing.sm, paddingVertical: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },

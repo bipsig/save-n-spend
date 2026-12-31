@@ -400,12 +400,16 @@ const limitRef = useRef<BottomSheetModal>(null);
 <BudgetLimitSheet ref={limitRef} month={month} onChanged={refetch} />
 ```
 
+Every sheet starts with `SheetHeader` (`components/sheets/SheetHeader.tsx`): `row` for forms and
+confirms, `hero` for a sheet about one thing. No sheet builds its own title block. Its props and
+its large-text rules are in [SheetHeader](design-system.md#sheetheader).
+
 `AppSheet` props:
 
 | Prop | Use for |
 |---|---|
 | `onDismiss` | Fires once the sheet has finished leaving, however it was closed. Reset form state here. |
-| `scrollable` | Wraps the body in a `BottomSheetScrollView`. Use when content can outgrow the screen (a category grid, the investments export options). The scroll offset is reset on every dismiss. |
+| `scrollable` | Wraps the body in a `BottomSheetScrollView`. Use it whenever the content can outgrow the screen, which at the largest text size is almost every sheet with more than a title and two buttons. The scroll offset is reset on every dismiss. |
 | `snapPoints` | Fixed heights such as `["78%"]`, so a picker reads as nested over the form that opened it. Turns dynamic sizing off. |
 | `footer` | A CTA pinned in its own opaque bar above the keyboard and the home indicator. The body pads itself by the measured height, so scrolled content passes cleanly behind it. Export sheets put their button here. |
 | `scrollResetKey` | Change it to send the body back to the top when a sheet swaps its content in place. |
@@ -486,7 +490,7 @@ Reach for these before writing a new confirm or export sheet.
 
 | Sheet | Use for |
 |---|---|
-| `ConfirmSheet` | Any destructive or consequential confirm: `icon`, `title`, a `body` that says what will actually happen, `confirmLabel`, `tone` (`danger` default, or `primary`). `hold` swaps the tap for a 1.5 s `HoldButton`, reserved for what has no undo (deleting your account, restoring a backup). `onConfirm` is awaited and the sheet stays open on a rejection so the message can be read. |
+| `ConfirmSheet` | Any destructive or consequential confirm: `icon`, `title`, a `body` that says what will actually happen, `confirmLabel`, `tone` (`danger` default, or `primary`). `hold` swaps the tap for a 1.5 s `HoldButton`, reserved for what has no undo (deleting your account, restoring a backup). `onConfirm` is awaited and the sheet stays open on a rejection so the message can be read. `children` sit between the consequence and the buttons, for a confirm that asks one more thing (`DeleteInvestmentSheet`'s "the money you moved"); `onDismiss` fires once the sheet has gone. |
 | `OptionSheet` | A short list of numeric choices as chips (reminder lead, auto-lock timing); picking is the decision, so there is no save button. A choice too large for chips, such as the time zone, gets its own searchable sheet (`TimeZoneSheet`). |
 | `ExportSheet` | Activity, Insights and Settings exports. See [Export a report](#export-a-report). |
 | `InvestmentsExportSheet` | The Investments statement. See [Export a report](#export-a-report). |

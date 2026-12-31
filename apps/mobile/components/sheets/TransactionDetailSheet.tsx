@@ -1,5 +1,6 @@
 import type { ITransaction } from "@save-n-spend/types";
 import AppSheet from "@/components/sheets/AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
 import Money from "../ui/Money";
 import { useAccountById } from "@/lib/accounts";
@@ -214,27 +215,31 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
   }
 
   return (
-    <AppSheet ref={innerRef} onDismiss={() => setConfirmView(false)}>
+    // Scrollable: at the largest text the actions sat below the screen with no way to reach them.
+    // The key sends the confirm view back to the top when it swaps in.
+    <AppSheet ref={innerRef} onDismiss={() => setConfirmView(false)} scrollable scrollResetKey={confirmView ? "confirm" : "detail"}>
       {transaction && (
         !confirmView ? (
           // Entering only: an exiting animation keeps both views mounted, and the sheet
           // sizes to its content — so it would stretch to fit the pair, then snap back.
           <Animated.View entering={FadeIn.duration(160)} style={styles.view}>
             {/* Spec §08 .centerid — chip · title · spaced-sign amount · tinted badge */}
-            <View style={styles.identity}>
-              <ArchivedChip archived={!isTransfer && categoryLabel.isArchived} chipSize={64}>
-                <Icon
-                  name={isInvestment ? look.icon : isTransfer ? "transfer" : ((category?.icon ?? "activity") as IconName)}
-                  size={30}
-                  containerSize={64}
-                  containerRadius={21}
-                  container="square"
-                  gradient={isInvestment ? look.tint : isTransfer ? "teal" : ((category?.color ?? "accent") as ColorToken)}
-                />
-              </ArchivedChip>
-              <AppText size="md" weight="black">
-                {title}
-              </AppText>
+            <SheetHeader
+              size="hero"
+              lead={
+                <ArchivedChip archived={!isTransfer && categoryLabel.isArchived} chipSize={64}>
+                  <Icon
+                    name={isInvestment ? look.icon : isTransfer ? "transfer" : ((category?.icon ?? "activity") as IconName)}
+                    size={30}
+                    containerSize={64}
+                    containerRadius={21}
+                    container="square"
+                    gradient={isInvestment ? look.tint : isTransfer ? "teal" : ((category?.color ?? "accent") as ColorToken)}
+                  />
+                </ArchivedChip>
+              }
+              title={title}
+            >
               {/* The one amount with nothing to compete with, so it is the most
                   natural peek target in the app — this is the sheet a user opens
                   precisely because they want to see the figure. A transfer gets no
@@ -284,7 +289,7 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
                   )}
                 </>
               )}
-            </View>
+            </SheetHeader>
 
             {/* Spec .selrow stack — optional fields simply don't render when absent */}
             <View style={styles.rows}>
@@ -416,24 +421,17 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
         ) : (
           <Animated.View entering={FadeIn.duration(160)} style={styles.view}>
             {/* Spec Tier-1 destructive confirm — honest consequence line, red CTA on top */}
-            <View style={styles.confirm}>
-              <Icon
-                name="delete"
-                size={30}
-                containerSize={64}
-                containerRadius={21}
-                container="square"
-                gradient="danger"
-              />
-              <AppText size="md" weight="black">
-                {isTransfer ? "Delete this transfer?" : "Delete this transaction?"}
-              </AppText>
-              <AppText size="sm" color="inkDim" style={styles.confirmCopy}>
+            <SheetHeader
+              size="hero"
+              icon="delete"
+              tint="danger"
+              title={isTransfer ? "Delete this transfer?" : "Delete this transaction?"}
+              subtitle={<AppText size="sm" color="inkDim" style={styles.confirmCopy} maxFontSizeMultiplier={2}>
                 {isTransfer
                   ? `${formatMoney(Math.abs(amount))} goes back to ${account?.name ?? "the source account"}, and off ${toAccount?.name ?? "the destination"}. You'll have a few seconds to undo it after.`
                   : `${formatMoney(Math.abs(amount))} · ${title} will be removed. Budgets and insights update immediately.${transaction.refundId ? ` Also delete its ${refundRow ? `${formatMoney(refundRow.amount)} ` : ""}refund? Delete it alone and the refund stays.` : ""} You'll have a few seconds to undo it after.`}
-              </AppText>
-            </View>
+              </AppText>}
+            />
             <View style={styles.confirmActions}>
               <Button
                 label={confirmDeleteGate.label}
@@ -516,11 +514,6 @@ const styles = StyleSheet.create({
   view: {
     gap: spacing.lg,
   },
-  // Spec .centerid — same centered identity rhythm as the goal sheets
-  identity: {
-    alignItems: "center",
-    gap: 8,
-  },
   // Spec .badge — tinted pill; bg = category soft tint, text = category color
   // Caps the badge at the column's width, so a long name truncates instead of running
   // off both edges of the sheet.
@@ -558,10 +551,6 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     flex: 1,
-  },
-  confirm: {
-    alignItems: "center",
-    gap: spacing.sm,
   },
   confirmCopy: {
     textAlign: "center",

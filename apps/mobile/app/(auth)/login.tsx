@@ -142,25 +142,25 @@ const LoginForm = () => {
   );
 };
 
+// The brand block scrolls with the form rather than sitting in the pinned header: at the largest
+// text it took most of an SE's height, and with the keyboard up the focused box had nowhere to
+// go but under it (gaps row 316).
 const Login = () => (
-  <ScreenScaffold
-    header={
-      <View style={styles.authhead}>
-        <LinearGradient
-          colors={[...gradients.brand]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0.8, y: 1 }}
-          style={styles.logomark}
-        >
-          {/* Inside a fixed 64 pt mark, so it grows only a little, as avatar initials do. */}
-          <AppText size="2xl" weight="black" color="surface" maxFontSizeMultiplier={1.3}>₹</AppText>
-        </LinearGradient>
-        {/* Held at twice the size, as screen titles are, so "Spend" never breaks mid-word (SNS-291). */}
-        <AppText size="2xl" weight="black" maxFontSizeMultiplier={2} style={styles.title}>Save n Spend</AppText>
-        <AppText color="inkDim" maxFontSizeMultiplier={2} style={styles.title}>Know where every rupee goes</AppText>
-      </View>
-    }
-  >
+  <ScreenScaffold header={<></>}>
+    <View style={styles.authhead}>
+      <LinearGradient
+        colors={[...gradients.brand]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.8, y: 1 }}
+        style={styles.logomark}
+      >
+        {/* Inside a fixed 64 pt mark, so it grows only a little, as avatar initials do. */}
+        <AppText size="2xl" weight="black" color="surface" maxFontSizeMultiplier={1.3}>₹</AppText>
+      </LinearGradient>
+      {/* Held at twice the size, as screen titles are, so "Spend" never breaks mid-word (SNS-291). */}
+      <AppText size="2xl" weight="black" maxFontSizeMultiplier={2} style={styles.title}>Save n Spend</AppText>
+      <AppText color="inkDim" maxFontSizeMultiplier={2} style={styles.title}>Know where every rupee goes</AppText>
+    </View>
     <LoginForm />
   </ScreenScaffold>
 );

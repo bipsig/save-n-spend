@@ -1,5 +1,6 @@
 import { InputAccessoryView, Keyboard, Platform, StyleSheet, View } from "react-native";
 import { AppText } from "./AppText";
+import { BUTTON_MAX_SCALE } from "./Button";
 import PressableScale from "./PressableScale";
 import { spacing, colors, withAlpha } from "@/theme";
 
@@ -32,7 +33,8 @@ const KeyboardDoneBar = ({ nativeID }: { nativeID: string }) => {
           accessibilityLabel="Close keyboard"
           style={styles.button}
         >
-          <AppText size="sm" weight="bold" color="primary">
+          {/* Held as button labels are: at the largest text the bar covered the field under it. */}
+          <AppText size="sm" weight="bold" color="primary" maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
             Done
           </AppText>
         </PressableScale>

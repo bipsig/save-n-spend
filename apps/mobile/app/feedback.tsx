@@ -7,6 +7,7 @@ import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { FeedbackKind, FeedbackScreen, IFeedback } from "@save-n-spend/types";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import AppSheet from "@/components/sheets/AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
 import Caps from "@/components/ui/Caps";
@@ -270,8 +271,7 @@ const FeedbackScreenView = () => {
       {/* A list, not OptionSheet's chip row: seventeen choices don't fit one row of chips. */}
       <AppSheet ref={screenRef} scrollable snapPoints={["70%"]}>
         <View style={styles.sheetHead}>
-          <AppText size="md" weight="black">{copy.screenLabel}</AppText>
-          <AppText size="sm" color="inkDim">Where it happened, or what the idea is about.</AppText>
+          <SheetHeader title={copy.screenLabel} subtitle="Where it happened, or what the idea is about." />
         </View>
         <View style={styles.items}>
           {SCREENS.map((s, i) => {
@@ -299,10 +299,7 @@ const FeedbackScreenView = () => {
         footer={<Button label="Done" onPress={() => contextRef.current?.dismiss()} />}
       >
         <View style={styles.sheetHead}>
-          <AppText size="md" weight="black">Sent with your report</AppText>
-          <AppText size="sm" color="inkDim">
-            These help find the problem. Untick anything you&apos;d rather not send. Nothing about your money is ever included.
-          </AppText>
+          <SheetHeader title="Sent with your report" subtitle="These help find the problem. Untick anything you'd rather not send. Nothing about your money is ever included." />
         </View>
         <View style={styles.items}>
           {items.map((item, i) => {

@@ -1,6 +1,6 @@
 import { colors, ColorToken, FontSizeToken, gradients, radius, spacing } from "@/theme";
 import type { GradientToken } from "@/theme";
-import { ActivityIndicator, Pressable, PressableProps, StyleSheet, View } from "react-native"
+import { ActivityIndicator, Pressable, PressableProps, StyleSheet, View, useWindowDimensions } from "react-native"
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { AppText } from "./AppText";
@@ -8,6 +8,7 @@ import Icon from "./Icon";
 import type { IconName } from "@/lib/icons";
 import { haptics } from "@/lib/haptics";
 import { hintedLabel } from "@/lib/onlineGate";
+import { stacksAction } from "@/lib/screenStates";
 
 type Variant = "primary" | "success" | "secondary" | "ghost" | "danger" | "dangerGhost";
 type Size = "sm" | "md" | "lg";
@@ -24,7 +25,7 @@ type Props = PressableProps & {
   icon?: IconName
   /** A second line under the label, read after it: an online gate's "Needs a connection". */
   hint?: string
-  /** Caps how far the label grows with the text size, for a button pinned over a list. */
+  /** How far the label grows with the text size. Lower it for a button pinned over a list. */
   maxFontSizeMultiplier?: number
   onPress?: () => void
 }
@@ -50,6 +51,12 @@ const variantStyles: Record<Variant, VariantStyle> = {
   // Spec .cta.ghost red variant — glass fill, red text + hairline (detail-sheet Delete)
   dangerGhost: { background: "surface2", text: "danger", border: "danger" }
 };
+
+// Uncapped, a full-width button took a third of an SE's screen at the largest text (gaps row
+// 318), and a half-width one broke its label inside a word ("Updat / e value"). Held at 1.6x,
+// with the side padding halved from the first accessibility size, two buttons side by side
+// still fit "Delete" beside its icon.
+export const BUTTON_MAX_SCALE = 1.6
 
 const sizeStyles: Record<Size, SizeStyle> = {
   sm: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, fontSize: "sm" },
@@ -95,7 +102,7 @@ const Button = ({
   pill = false,
   icon,
   hint,
-  maxFontSizeMultiplier,
+  maxFontSizeMultiplier = BUTTON_MAX_SCALE,
   disabled,
   haptic = true,
   onPress,
@@ -103,9 +110,11 @@ const Button = ({
 }: Props) => {
 
   const v = variantStyles[variant];
-  const s = pill
+  const base = pill
     ? { paddingVertical: 9, paddingHorizontal: spacing.lg, fontSize: "sm" as FontSizeToken }
     : sizeStyles[size];
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const s = large ? { ...base, paddingHorizontal: Math.min(base.paddingHorizontal, spacing.md) } : base;
 
   const isDisabled = disabled || loading;
   const gradientToken = GRADIENT_BY_VARIANT[variant];

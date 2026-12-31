@@ -2,9 +2,9 @@ import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
-import Icon from "@/components/ui/Icon";
 import { syncAccountBalance } from "@/lib/accounts";
 import { holderFor } from "@/lib/idempotency";
 import formatMoney, { parseMoney, usePrivacyMask } from "@/lib/money";
@@ -104,16 +104,12 @@ const RevalueSheet = forwardRef<BottomSheetModal, Props>(({ holdings, onSaved },
       onDismiss={reset}
       footer={<SheetFooter error={error}><Button label="Save values" icon={gate.icon} hint={gate.hint} loading={busy} disabled={!gate.allowed} onPress={save} /></SheetFooter>}
     >
-      <View style={styles.identity}>
-        <Icon name="investments" size={24} containerSize={52} container="square" gradient="green" />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">Update values</AppText>
-          <AppText size="sm" color="inkDim">
-            Enter what each is worth today. Growth is measured against what you invested — it
-            won&apos;t touch your spending.
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader
+        icon="investments"
+        tint="green"
+        title="Update values"
+        subtitle="Enter what each is worth today. Growth is measured against what you invested — it won't touch your spending."
+      />
 
       {holdings.map((h) => {
         // NaN while the row is blank or not an amount: then no growth line.
@@ -158,15 +154,6 @@ const RevalueSheet = forwardRef<BottomSheetModal, Props>(({ holdings, onSaved },
 RevalueSheet.displayName = "RevalueSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
   row: {
     flexDirection: "row",
     alignItems: "center",

@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod/v4";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
@@ -71,6 +72,7 @@ const EditProfileSheet = forwardRef<BottomSheetModal, { onSaved?: () => void }>(
   return (
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={() => {
         // A cancelled edit shouldn't be there next time — the saved name should.
         setValue("name", user?.name ?? "");
@@ -79,17 +81,7 @@ const EditProfileSheet = forwardRef<BottomSheetModal, { onSaved?: () => void }>(
       footer={<SheetFooter error={error}><Button label="Save profile" icon={gate.icon} hint={gate.hint} loading={isSubmitting} disabled={!gate.allowed} onPress={submit} /></SheetFooter>}
     >
       {/* Live identity preview — the initials update as the name is typed. */}
-      <View style={styles.identity}>
-        <Avatar initials={initialsOf(name)} size="lg" gradient />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black" numberOfLines={1}>
-            {name.trim() || "Your name"}
-          </AppText>
-          <AppText size="xs" color="inkDim" numberOfLines={1}>
-            {user?.email ?? ""}
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader lead={<Avatar initials={initialsOf(name)} size="lg" gradient />} title={name.trim() || "Your name"} titleLines={1} subtitle={user?.email ?? ""} />
 
       <Input
         label="Name"
@@ -111,15 +103,6 @@ const EditProfileSheet = forwardRef<BottomSheetModal, { onSaved?: () => void }>(
 EditProfileSheet.displayName = "EditProfileSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
 });
 
 export default EditProfileSheet;

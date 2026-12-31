@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { IBill } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Caps from "@/components/ui/Caps";
 import { useKeyboardDoneId } from "@/lib/keyboardDone";
 import { count } from "@/lib/format/count";
@@ -32,7 +33,7 @@ import { holderFor } from "@/lib/idempotency";
 import { toast } from "@/store/toast";
 import { NAME_MAX, NAME_MIN } from "@save-n-spend/types";
 import type { IconName } from "@/lib/icons";
-import { colors, spacing } from "@/theme";
+import { colors, radius, spacing } from "@/theme";
 import type { ColorToken } from "@/theme";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { editWithUndo, previousValues } from "@/lib/undo";
@@ -226,6 +227,7 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
     <>
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={() => { reset(defaults(bill, draft)); clearError(); }}
       footer={
         <SheetFooter error={error}>
@@ -240,14 +242,12 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
         </SheetFooter>
       }
     >
-      <View style={styles.header}>
-        <AppText size="md" weight="black">
-          {editing ? "Edit Bill" : "Add Bill"}
-        </AppText>
-        {/* Dismisses this sheet rather than going back — the shared button's default
-            would pop the screen underneath it. */}
-        <BackButton variant="close" onPress={dismiss} />
-      </View>
+      <SheetHeader
+        title={editing ? "Edit Bill" : "Add Bill"}
+        // Dismisses this sheet rather than going back — the shared button's default would pop
+        // the screen underneath it.
+        action={<BackButton variant="close" onPress={dismiss} />}
+      />
 
       <View style={styles.field}>
         <Caps>Name</Caps>
@@ -400,18 +400,13 @@ const EditBillSheet = forwardRef<BottomSheetModal, Props>(({ bill, draft, onChan
 EditBillSheet.displayName = "EditBillSheet";
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
   field: {
     gap: spacing.sm,
   },
   input: {
     paddingHorizontal: 14,
     paddingVertical: 14,
-    borderRadius: 16,
+    borderRadius: radius.field,
     backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.fieldBorder,

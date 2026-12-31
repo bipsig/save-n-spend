@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
 import { goBackOrHome } from "@/lib/navigation";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
+import { stacksAction } from "@/lib/screenStates";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
@@ -52,6 +53,14 @@ import CoverDatesFields, { emptyCover, type CoverDraft } from "@/components/ui/C
 import { dateProblem, followPurchase } from "@/lib/cover";
 import { dayKey } from "@/lib/zone";
 
+
+// The amount and the keypad are pinned with the middle of the form between them. At the largest
+// text they took the whole screen and left the title, category and account nowhere (gaps row
+// 315), so the figure and the digits hold near their size, as a calculator's do, and the keys
+// and the save button get shallower.
+const PAD_MAX_SCALE = 1.2;
+const SAVE_MAX_SCALE = 1.4;
+
 const schema = z.object({
   title: z.string(),
   amount: amountTextSchema({ message: "Enter a valid amount" }),
@@ -63,6 +72,10 @@ const schema = z.object({
   category: z.string(),
   note: z.string(),
   location: z.string(),
+  // Editing a row saved with no category (a bill paid with none, restored data): leaving it
+  // without one is allowed, and the edit then doesn't send one (gaps row 335). New rows still
+  // need a pick.
+  storedWithoutCategory: z.boolean(),
 }).superRefine((data, ctx) => {
   // A transfer/invest moves money between accounts — it has no title or category.
   // Spends (income/expense) require both.
@@ -70,7 +83,7 @@ const schema = z.object({
     if (data.title.trim().length === 0) {
       ctx.addIssue({ code: "custom", path: ["title"], message: "Title is required" });
     }
-    if (data.category.length === 0) {
+    if (data.category.length === 0 && !data.storedWithoutCategory) {
       ctx.addIssue({ code: "custom", path: ["category"], message: "Select a category" });
     }
   }
@@ -135,6 +148,7 @@ const SuggestionChip = ({
 );
 
 const AddTransaction = () => {
+  const large = stacksAction(useWindowDimensions().fontScale);
   usePrivacyMask(); // subscribe: a peek has to re-render the amounts computed below
   const { id, repeatId, settleAccount, draftFrom, mode, redeemFrom } = useLocalSearchParams<{ id?: string; repeatId?: string; settleAccount?: string; draftFrom?: string; mode?: string; redeemFrom?: string }>();
   const isEdit = !!id;
@@ -142,7 +156,7 @@ const AddTransaction = () => {
   const categories = useCategories();
   const { control, handleSubmit, watch, setValue, reset, setError, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { title: "", amount: "", category: "", type: "expense", note: "", location: "" }
+    defaultValues: { title: "", amount: "", category: "", type: "expense", note: "", location: "", storedWithoutCategory: false }
   })
   const mountKeys = useIdempotencyKey();
   // A new entry starts blank (and dated now), so its key lives with this mount. An edit, or a
@@ -188,6 +202,8 @@ const AddTransaction = () => {
       category: transaction.category ?? "",
       note: transaction.note ?? "",
       location: transaction.location ?? "",
+      // Only the row itself: a repeat is a new row, so it asks for a category like any other.
+      storedWithoutCategory: isEdit && !transaction.category,
     });
     setOccurredAt(landOn);
     setAccountId(transaction.account ?? null);
@@ -257,6 +273,7 @@ const AddTransaction = () => {
       category: (p.category as string | undefined) ?? "",
       note: (p.note as string | undefined) ?? "",
       location: (p.location as string | undefined) ?? "",
+      storedWithoutCategory: false,
     });
     if (p.occurredAt) setOccurredAt(new Date(p.occurredAt as string));
     setAccountId((p.account as string | undefined) ?? null);
@@ -595,7 +612,7 @@ const AddTransaction = () => {
         // Account moves are deferred in edit; patch only the editable fields per type.
         const editPayload = data.type === "transfer"
           ? { amount: parseMoney(data.amount), occurredAt: occurredAt.toISOString(), ...extras }
-          : { title: data.title, amount: parseMoney(data.amount), category: data.category, occurredAt: occurredAt.toISOString(), ...extras, ...coverFields };
+          : { title: data.title, amount: parseMoney(data.amount), ...(data.category ? { category: data.category } : {}), occurredAt: occurredAt.toISOString(), ...extras, ...coverFields };
         const saved = await patch<{ updatedAt?: string } | null>(`/transactions/${id}`, editPayload, { idempotencyKey: idem.keyFor("PATCH", `/transactions/${id}`, editPayload) });
         edited = { path: `/transactions/${id}`, sent: editPayload, saved };
       }
@@ -689,12 +706,10 @@ const AddTransaction = () => {
     );
   }
 
-  return (
-    // A native modal route hosts its own portal — without this, gorhom sheets render
-    // behind the modal and read as unclickable.
-    <BottomSheetModalProvider>
-    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} states={strip}>
-      <View style={styles.body}>
+  // The type and the amount. At the largest text they scroll with the middle of the form, so
+  // only the keypad and the save button stay pinned (gaps row 315).
+  const top = (
+    <>
         {/* Type — Expense / Income / Transfer. Immutable in edit mode. */}
         <View pointerEvents={isEdit ? "none" : "auto"} style={isEdit ? styles.segRowLocked : undefined}>
           <SegmentedControl segments={TYPE_SEGMENTS} value={type} onChange={switchType} accessibilityLabel="Type" />
@@ -703,10 +718,10 @@ const AddTransaction = () => {
         {/* Amount hero — spec .heroamt: numpad digits stream straight in */}
         <View style={styles.heroAmt}>
           <View style={styles.heroRow}>
-            <AppText size="lg" weight="bold" color="inkDim" style={styles.heroCur}>
+            <AppText size="lg" weight="bold" color="inkDim" style={styles.heroCur} maxFontSizeMultiplier={PAD_MAX_SCALE}>
               ₹
             </AppText>
-            <AppText weight="black" style={styles.heroVal}>
+            <AppText weight="black" style={styles.heroVal} maxFontSizeMultiplier={PAD_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
               {formatAmountDisplay(amountRaw)}
             </AppText>
             <View style={styles.caret} />
@@ -722,6 +737,16 @@ const AddTransaction = () => {
             </AppText>
           )}
         </View>
+    </>
+  );
+
+  return (
+    // A native modal route hosts its own portal — without this, gorhom sheets render
+    // behind the modal and read as unclickable.
+    <BottomSheetModalProvider>
+    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} states={strip}>
+      <View style={styles.body}>
+        {!large && top}
 
         {/* Scrollable middle — title, category, account, date, note */}
         <ScrollView
@@ -737,6 +762,7 @@ const AddTransaction = () => {
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
+          {large && top}
           {/* Switching type rebuilds this list — a transfer has no title or category, and
               gains a destination. The fades keep that from reading as a glitch. */}
           {!isMoveType && (
@@ -1010,13 +1036,13 @@ const AddTransaction = () => {
             <Pressable
               key={key}
               onPress={() => pressKey(key)}
-              style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
+              style={({ pressed }) => [styles.key, large && styles.keyLarge, pressed && styles.keyPressed]}
               accessibilityLabel={key === "back" ? "Delete digit" : key}
             >
               {key === "back" ? (
                 <Icon name="backspace" size={20} color="inkDim" />
               ) : (
-                <AppText size="lg" weight="bold" color={key === "." ? "inkDim" : "ink"}>
+                <AppText size="lg" weight="bold" color={key === "." ? "inkDim" : "ink"} maxFontSizeMultiplier={PAD_MAX_SCALE}>
                   {key === "." ? "·" : key}
                 </AppText>
               )}
@@ -1026,6 +1052,7 @@ const AddTransaction = () => {
 
         <Button
           onPress={handleSubmit(onSubmit)}
+          maxFontSizeMultiplier={SAVE_MAX_SCALE}
           loading={submitting}
           disabled={isEdit && !editGate.allowed}
           icon={isEdit ? editGate.icon : undefined}
@@ -1202,6 +1229,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.055)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.07)",
+  },
+  keyLarge: {
+    paddingVertical: spacing.sm,
   },
   keyPressed: {
     backgroundColor: "rgba(255,255,255,0.12)",

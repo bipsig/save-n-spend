@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { StyleSheet, View } from "react-native";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import CategoryPickerSheet from "./CategoryPickerSheet";
 import { AppText } from "@/components/ui/AppText";
 import Button from "@/components/ui/Button";
@@ -83,8 +84,7 @@ const BreakdownSheet = forwardRef<BottomSheetModal, Props>(({ row, initial, onSa
           </SheetFooter>
         }
       >
-        <AppText size="md" weight="black">Break down {row?.title}</AppText>
-        <AppText size="xs" color="inkDim">{formatMoney(row?.cost ?? 0)} in all. Each part is split the same way as the whole.</AppText>
+        <SheetHeader title={`Break down ${row?.title ?? ""}`} subtitle={`${formatMoney(row?.cost ?? 0)} in all. Each part is split the same way as the whole.`} />
         {parts.map((p, i) => {
           const cat = categories.find((c) => c._id === p.category);
           return (

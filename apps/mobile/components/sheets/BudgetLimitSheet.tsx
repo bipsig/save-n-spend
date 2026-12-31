@@ -5,9 +5,9 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader, { SHEET_TITLE_MAX_SCALE } from "@/components/sheets/SheetHeader";
 import ConfirmSheet from "./ConfirmSheet";
 import Button from "@/components/ui/Button";
-import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import { AppText } from "@/components/ui/AppText";
@@ -210,41 +210,40 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
 
   // Create mode picks its category in-form; edit mode's category is fixed.
   const identity = (
-    <>
-      <Icon
-        name={(category?.icon ?? (isEdit ? "more" : "add")) as IconName}
-        size={30}
-        containerSize={64}
-        containerRadius={21}
-        container="square"
-        gradient={(category?.color ?? "accent") as ColorToken}
-      />
-      {/* Breadcrumbed, because budgeting a sub-category and budgeting its parent are
-          different decisions with the same-looking name — and the roll-up means a limit
-          on the parent already covers this one. */}
-      <CategoryName
-        categoryId={summary?.budget.category ?? categoryId}
-        size="md"
-        weight="black"
-        inline
-        placeholder="Choose a category"
-      />
-      <AppText size="xs" color="inkDim">
-        {isEdit
-          ? closed
-            ? `Spent ${formatMoney(spent)} in ${monthTitle(month)}`
-            : `Spent ${formatMoney(spent)} so far this month`
-          : category
-            ? `Tap to change · then set a limit for ${monthTitle(month)}`
-            : `Tap to pick which category to budget in ${monthTitle(month)}`}
-      </AppText>
-    </>
+    <SheetHeader
+      size="hero"
+      icon={(category?.icon ?? (isEdit ? "more" : "add")) as IconName}
+      tint={(category?.color ?? "accent") as ColorToken}
+      // Breadcrumbed, because budgeting a sub-category and budgeting its parent are different
+      // decisions with the same-looking name — and the roll-up means a limit on the parent
+      // already covers this one.
+      title={
+        <CategoryName
+          categoryId={summary?.budget.category ?? categoryId}
+          size="md"
+          weight="black"
+          inline
+          placeholder="Choose a category"
+          // Held as a string title is: at the largest text it was cut to "Food & D…".
+          lines={2}
+          maxFontSizeMultiplier={SHEET_TITLE_MAX_SCALE}
+        />
+      }
+      subtitle={isEdit
+        ? closed
+          ? `Spent ${formatMoney(spent)} in ${monthTitle(month)}`
+          : `Spent ${formatMoney(spent)} so far this month`
+        : category
+          ? `Tap to change · then set a limit for ${monthTitle(month)}`
+          : `Tap to pick which category to budget in ${monthTitle(month)}`}
+    />
   );
 
   return (
     <>
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={resetForm}
       footer={
         <SheetFooter error={error}>
@@ -262,9 +261,9 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
       }
     >
       {isEdit ? (
-        <View style={styles.identity}>{identity}</View>
+        identity
       ) : (
-        <PressableScale style={styles.identity} onPress={onPickCategoryPress} scaleTo={0.96}>
+        <PressableScale onPress={onPickCategoryPress} scaleTo={0.96}>
           {identity}
         </PressableScale>
       )}
@@ -357,10 +356,6 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
 BudgetLimitSheet.displayName = "BudgetLimitSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    alignItems: "center",
-    gap: 8,
-  },
   steps: {
     flexDirection: "row",
     gap: spacing.sm,

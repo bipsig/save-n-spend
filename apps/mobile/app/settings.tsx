@@ -243,7 +243,8 @@ const SettingsScreen = () => {
           icon="eyeOff"
           tint="indigo"
           label="Privacy mode"
-          sub="Hide amounts as ₹ •••• — tap any one to peek for 10s"
+          // Words, not the masked figure itself: VoiceOver reads every "••••" as "a hidden amount" (gaps row 326).
+          sub="Hide every amount — tap any one to peek for 10s"
           on={privacyMode}
           onToggle={(next) => update({ privacyMode: next })}
         />

@@ -5,7 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod/v4";
 import AppSheet from "./AppSheet";
-import { AppText } from "@/components/ui/AppText";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Button from "@/components/ui/Button";
 import Icon from "@/components/ui/Icon";
 import Input from "@/components/ui/Input";
@@ -104,17 +104,7 @@ const ChangePasswordSheet = forwardRef<BottomSheetModal, { onChanged?: () => voi
       scrollable
       footer={<SheetFooter error={error}><Button label="Change password" icon={gate.icon} hint={gate.hint} loading={isSubmitting} disabled={!gate.allowed} onPress={submit} /></SheetFooter>}
     >
-      <View style={styles.identity}>
-        <Icon name="lock" size={24} containerSize={52} container="square" gradient="violet" />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black">
-            Change password
-          </AppText>
-          <AppText size="sm" color="inkDim">
-            You&apos;ll stay signed in on this device.
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader icon="lock" tint="violet" title="Change password" subtitle="You'll stay signed in on this device." />
 
       <Controller
         control={control}
@@ -180,15 +170,6 @@ const ChangePasswordSheet = forwardRef<BottomSheetModal, { onChanged?: () => voi
 ChangePasswordSheet.displayName = "ChangePasswordSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
   block: {
     gap: spacing.sm,
   },

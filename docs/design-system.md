@@ -115,7 +115,8 @@ From `apps/mobile/theme/spacing.ts`.
 | `radius` token | Value | Applies to |
 |---|---|---|
 | `sm` | 15 | Icon chips. |
-| `md` | 20 | Buttons, inputs, glass strips. |
+| `field` | 16 | Inputs and tap-to-pick field rows (`Input`, `GhostTitleInput`, `FieldRow`). |
+| `md` | 20 | Buttons, glass strips. |
 | `lg` | 26 | Cards, sheet corners. |
 | `full` | 9999 | Pills, circular avatars. |
 
@@ -142,8 +143,8 @@ on iOS, Roboto on Android. There is no custom family, and there is no
 |---|---|---|
 | `xs` | 13 | Uppercase field labels, captions. |
 | `sm` | 15 | Subtitles, meta. |
-| `md` | 18 | Card and row names. Default. |
-| `lg` | 21 | Tile amounts, sheet titles. |
+| `md` | 18 | Card and row names, sheet titles. Default. |
+| `lg` | 21 | Tile amounts. |
 | `xl` | 30 | Screen titles, card heroes. |
 | `2xl` | 33 | Large heroes. |
 
@@ -321,6 +322,8 @@ Themed text. Use this instead of React Native's `<Text>`.
 | `icon` | `IconName` | — |
 | `loading` | boolean | `false` |
 | `disabled` | boolean | — |
+| `hint` | string, a second line under the label (an online gate's "Needs a connection") | — |
+| `maxFontSizeMultiplier` | number, how far the label grows with the text size | `1.6` (`BUTTON_MAX_SCALE`; `HoldButton` and the keyboard's Done hold there too). From the first accessibility size the side padding drops to `spacing.md`, so two buttons side by side keep whole words. |
 | `onPress` | `() => void` | — |
 
 `primary`, `success`, and `danger` render as gradients with a glow. `secondary`,
@@ -531,8 +534,34 @@ drops a column at a time (3 → 2 + 1 → 1), the short last row's tiles growing
 | `components/rows/` | `TransactionRow`, `BudgetCategoryRow`, `BillRow`, `GoalCard`, `ManageRow`, `NotificationRow`, `SettingsRow`, `RowActions`. |
 | `components/charts/` | `AreaChart`, `DualLineChart`, `PairedColumns`, `DonutChart`, `CompareBars`, `ForecastLine`, `Sparkline`, `SpendHeatmap`, `WeekdayHeatmap`, `HourlyRhythm`, `CashFlowMonthGrid`, `InvestmentCharts` (react-native-svg). See [Chart conventions](#chart-conventions). |
 | `components/investments/` | `TrendsView`. The Overview \| Trends switch is a `SegmentedControl size="sm"`. See [Investments screens](mobile-patterns.md#investments-screens). |
-| `components/states/` | `EmptyState`, `ErrorState` (the same 64 pt disc as `EmptyState`, from `StateDisc`; "Couldn't load this", the `lib/apiError.ts` message, and "Try again"), `SkeletonState`, `ComingSoon`. |
-| `components/sheets/` | `AppSheet` and the bottom sheets built on it, including `ConfirmSheet`, `OptionSheet`, `ExportSheet` and `InvestmentsExportSheet`. See [Mobile patterns](mobile-patterns.md#add-a-bottom-sheet). |
+| `components/states/` | `EmptyState`, `ErrorState` (the same 64 pt disc as `EmptyState`, from `StateDisc`; "Couldn't load this", the `lib/apiError.ts` message, and "Try again"), `SkeletonState`. |
+| `components/sheets/` | `AppSheet` and the bottom sheets built on it, including `SheetHeader`, `ConfirmSheet`, `OptionSheet`, `ExportSheet` and `InvestmentsExportSheet`. See [Mobile patterns](mobile-patterns.md#add-a-bottom-sheet) and [SheetHeader](#sheetheader). |
+
+### SheetHeader
+
+`components/sheets/SheetHeader.tsx`. The title block every sheet starts with; no sheet builds its
+own. The title is `md` black and reads as a header to VoiceOver; the subtitle is `inkDim`.
+
+| Prop | Type | Default |
+|---|---|---|
+| `title` | string or node | — |
+| `subtitle` | string or node | — |
+| `size` | `row` (52 pt chip beside the text, `sm` subtitle: forms and confirms) \| `hero` (64 pt chip centred over the text, `xs` subtitle: a sheet about one thing, such as a bill, a goal or a transaction) | `row` |
+| `icon`, `tint` | `IconName`, chip tint | — , `accent` |
+| `lead` | node, in place of the chip (an avatar, a chip wearing the archived mark) | — |
+| `titleLines` | number | — |
+| `action` | node at the right of the title (Clear all, a close button); `row` only | — |
+| `children` | node under the subtitle (the transaction's amount and badge) | — |
+
+Leave out `icon` and `lead` for a title with no chip. String titles and subtitles hold at 2x the
+text size; from the first accessibility size (`stacksAction`) a `row` header puts its chip above
+the text, so a long word never breaks inside itself. A title passed as a node holds there itself,
+with `SHEET_TITLE_MAX_SCALE` (Budget limit's `CategoryName` takes `lines={2}` and that cap). A
+sheet with more than a title and two buttons is `scrollable`, so at the largest text every field
+and button can still be reached.
+
+`ConfirmSheet` is built on it, and its `children` sit between the consequence and the buttons, for
+a confirm that asks one more thing (`DeleteInvestmentSheet`'s "the money you moved").
 
 ## Formatting rules
 

@@ -4,13 +4,13 @@ import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
 import type { AccountType, IAccount, InvestedHow } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
 import AmountHeroInput from "@/components/ui/AmountHeroInput";
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
 import ColorPicker from "@/components/ui/ColorPicker";
-import Icon from "@/components/ui/Icon";
 import IconPicker from "@/components/ui/IconPicker";
 import Input from "@/components/ui/Input";
 import DateField from "@/components/ui/DateField";
@@ -283,20 +283,16 @@ const EditAccountSheet = forwardRef<BottomSheetModal, Props>(({ account, default
         </SheetFooter>
       }
     >
-      <View style={styles.identity}>
-        <Icon name={icon} size={24} containerSize={52} container="square" gradient={color} />
-        <View style={styles.identityText}>
-          <AppText size="md" weight="black" numberOfLines={1}>
-            {name.trim() || (editing ? "Edit account" : "New account")}
-          </AppText>
-          <AppText size="xs" color="inkDim">
-            {/* `formatMoney`, not the exact formatter this used to call: privacy mode
-                has to hold inside a sheet too, or the one screen showing a real
-                balance would be the one the user opened by accident in public. */}
-            {editing ? formatBalance(account.balance, account.type) : "Where money sits or is owed"}
-          </AppText>
-        </View>
-      </View>
+      <SheetHeader
+        icon={icon}
+        tint={color}
+        title={name.trim() || (editing ? "Edit account" : "New account")}
+        titleLines={1}
+        // `formatMoney`, not the exact formatter this used to call: privacy mode has to hold inside
+        // a sheet too, or the one screen showing a real balance would be the one the user opened
+        // by accident in public.
+        subtitle={editing ? formatBalance(account.balance, account.type) : "Where money sits or is owed"}
+      />
 
       {/* The common case for a person account — settling is far more frequent than
           correcting a typo, so it leads rather than sitting inside "UPDATE BALANCE"
@@ -555,15 +551,6 @@ const StartFields = ({ date, how, onDate, onHow }: {
 );
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  identityText: {
-    flex: 1,
-    gap: 3,
-  },
   field: {
     gap: spacing.sm,
   },

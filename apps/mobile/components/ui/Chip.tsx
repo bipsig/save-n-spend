@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import type { PressableProps, ViewStyle } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { AppText } from './AppText'
+import { BUTTON_MAX_SCALE } from './Button'
 import Icon from './Icon'
 import type { IconName } from '@/lib/icons'
 import { haptics } from '@/lib/haptics'
@@ -65,6 +66,8 @@ const Chip = ({ label, selected = false, active = false, grow = false, icon, sin
           color={tint}
           style={styles.label}
           numberOfLines={singleLine ? 1 : undefined}
+          // Held as button labels are: uncapped, two chips beside a name ran off the card.
+          maxFontSizeMultiplier={BUTTON_MAX_SCALE}
         >
           {label}
         </AppText>

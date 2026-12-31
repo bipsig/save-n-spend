@@ -6,9 +6,9 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
+import SheetHeader from "@/components/sheets/SheetHeader";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
-import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import { AppText } from "@/components/ui/AppText";
 import ProgressBar from "@/components/data/ProgressBar";
@@ -128,6 +128,7 @@ const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }
   return (
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={() => { reset(); clearError(); }}
       footer={goal ? (
         <SheetFooter error={error}>
@@ -150,22 +151,13 @@ const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }
       {goal && (
         <>
           {/* Spec .centerid — the card's identity repeated so context never drops */}
-          <View style={styles.identity}>
-            <Icon
-              name={(goal.icon ?? "savings") as IconName}
-              size={30}
-              containerSize={64}
-              containerRadius={21}
-              container="square"
-              gradient={color}
-            />
-            <AppText size="md" weight="black">
-              {goal.name}
-            </AppText>
-            <AppText size="xs" color="inkDim">
-              {`${formatMoney(goal.saved)} of ${formatMoney(goal.target)} · ${formatPct(currentPct)}`}
-            </AppText>
-          </View>
+          <SheetHeader
+            size="hero"
+            icon={(goal.icon ?? "savings") as IconName}
+            tint={color}
+            title={goal.name}
+            subtitle={`${formatMoney(goal.saved)} of ${formatMoney(goal.target)} · ${formatPct(currentPct)}`}
+          />
 
           <ProgressBar value={projectedPct} color={color} height={8} />
 
@@ -233,10 +225,6 @@ const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }
 ContributeSheet.displayName = "ContributeSheet";
 
 const styles = StyleSheet.create({
-  identity: {
-    alignItems: "center",
-    gap: 8, // spec .centerid gap × device scale
-  },
   field: {
     gap: spacing.sm,
   },
