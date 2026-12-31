@@ -41,6 +41,7 @@ export const RELEASES: Release[] = [
     notes: [
       { kind: 'new', icon: 'workout', highlight: true, title: 'Exercises and sets in a workout.', detail: "Add push-ups, a plank or a bench press to a Gym, Yoga or Other workout, with each set. Last time's sets come filled in, Repeat fills a whole session, and a routine starts one from a saved list. Sets don't change the calorie estimate." },
       { kind: 'new', icon: 'review', highlight: true, title: 'A weekly review on Today.', detail: 'From Monday, a card shows the week just ended: what you ate on average, your workouts against your weekly goal, and your weight against the week before. Close it with the cross, and past weeks stay under Progress.' },
+      { kind: 'new', icon: 'goals', link: '/nutrient-targets', title: 'Targets to reach.', detail: 'A nutrient target can now be an amount to reach, like protein, or a limit, like sodium. Pick one in Goals › Nutrient targets. Highlights on Today count the days you reached your protein or fibre target.' },
     ],
   },
   {

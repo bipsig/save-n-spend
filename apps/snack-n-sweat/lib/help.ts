@@ -28,6 +28,10 @@ export const HELP_ITEMS: HelpItem[] = [
     answer: "Nutrients come from the same food table as calories. A rough guess, or an item whose calories you typed by hand, has calories only, so it isn't tracked. A total with an item like that reads at least, because the missing part can only add to it. Meals saved before nutrients were added aren't tracked until you save them again. A recipe's vitamins can read high, because they're worked out from raw ingredients.",
   },
   {
+    icon: 'goals', tint: 'green', question: 'What do Reach and Limit mean on a nutrient target?',
+    answer: "A Reach target is an amount you want to get to in a day. Today shows how much is left to reach it, then that it's reached. A Limit is an amount you want to stay at or under. Today shows how much is left before it, then how far over. You pick which one when you set the target, and you can change it any time. Snack n Sweat doesn't suggest amounts.",
+  },
+  {
     icon: 'burned', tint: 'red', question: 'How is "burned" estimated?',
     answer: `Minutes of the workout times a value for that activity from the ${COMPENDIUM_YEAR} Adult Compendium, times your latest weight on or before that day. Without a weight there is no estimate. It can be off by a quarter to a half, so it's shown beside what you ate and never taken off your daily target.`,
   },
