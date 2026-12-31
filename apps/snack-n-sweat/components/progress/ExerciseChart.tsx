@@ -66,7 +66,7 @@ const ExerciseChart = forwardRef<ExerciseChartHandle, Props>(({ points, measure,
       <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={summary}>
         {w > 0 && points.length > 0 && (
           <>
-            <Marks w={w} height={height} axisW={AXIS_W} base={base} scale={scale} ticks={ticks} values={values} xs={xs} points={points} metric={metric} barW={barW} dim={open} />
+            <Marks w={w} height={height} axisW={AXIS_W} base={base} scale={scale} ticks={ticks} values={values} xs={xs} points={points} metric={metric} barW={barW} dim={open && metric === 'volume'} />
             {open && (
               <Svg width={w} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
                 <Line x1={xs[sel]} x2={xs[sel]} y1={0} y2={base} stroke={chartScrubLine} strokeDasharray="2 3" />
@@ -118,7 +118,8 @@ type MarksProps = {
   points: Point[]
   metric: ExerciseMetric
   barW: number
-  /** A tooltip is open: the other bars fade. Changes as it opens and closes, not on each tick. */
+  /** A Volume tooltip is open: the other bars fade. Changes as it opens and closes, not on each
+   *  tick; a line fades nothing, so its marks don't redraw at all. */
   dim: boolean
 }
 
