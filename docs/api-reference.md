@@ -186,7 +186,7 @@ code to branch on; `issues` lists every field at fault.
 | 409 | `duplicate` | A unique value already exists. On `POST /transactions` a 409 only ever means "this `clientId` is already saved": the apps' offline queue drops any 409 there as saved. |
 | 409 | `conflict` | The thing's current state doesn't allow this. |
 | 409 | `idempotency_in_progress` | A request with this `Idempotency-Key` is still running. Carries `Retry-After`. See [Idempotency-Key](#idempotency-key). |
-| 413 | `body_too_large` | The body is over 25 MB. |
+| 413 | `body_too_large` | The body is over 1 MB (25 MB on `POST /backup/restore`, 10 MB on a trip import). |
 | 422 | `idempotency_mismatch` | This `Idempotency-Key` was already used with a different route or body. |
 | 429 | `rate_limited` | Too many tries. Carries `Retry-After` in seconds. |
 | 500 | `internal` | Anything unexpected: `Something went wrong on our side. Please try again`. The real error is in the log under `requestId`. |
@@ -225,32 +225,34 @@ reworded messages arrive as each area is converted.
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/auth/register` | Creates a user, a default account, and the default categories. |
-| `POST` | `/auth/login` | Exchanges credentials for an access token, and a refresh token when asked. |
+| `POST` | `/auth/login` | Exchanges credentials for a session: an access token and a refresh token. |
 | `POST` | `/auth/refresh` | Swaps a refresh token for a new pair. |
 | `POST` | `/auth/logout` | Ends the session a refresh token belongs to. |
-| `POST` | `/auth/session` | Moves a 7-day sign-in to a refresh session. |
 | `GET` | `/auth/me` | Returns the authenticated user. |
 | `POST` | `/auth/change-password` | Changes the caller's password. |
 
-**Note**
-`/auth/register`, `/auth/login` and `/auth/change-password` share one rate
-limiter, `authLimiter`: 10 requests per IP per 15 minutes. Because the three
-routes use the same limiter instance, they draw on one counter per IP. Over the
-limit, the response is `429` `rate_limited` with a `Retry-After` header and the
-message `Too many tries. Wait a few minutes and try again`. On
-`/auth/change-password` the limiter runs before the token check.
+`POST /auth/session` (the 2.9.0 app's move from a 7-day token) is gone since gaps
+row 255 and answers `404` `route_not_found`.
 
-`/auth/refresh`, `/auth/logout` and `/auth/session` share `refreshLimiter`: 60
-requests per IP per 15 minutes, with the same `429` answer and message.
+**Note**
+`/auth/register` and `/auth/login` share `authLimiter`: 10 requests per 15
+minutes per IP and email (the body's email, lower-cased; per IP alone when there
+is none). `/auth/change-password` has its own count, `changePasswordLimiter`: 10
+per account per 15 minutes, after the token check. Over a limit, the response is
+`429` `rate_limited` with a `Retry-After` header and the message `Too many tries.
+Wait a few minutes and try again`.
+
+`/auth/refresh` and `/auth/logout` share `refreshLimiter`: 60 requests per IP
+per 15 minutes, with the same `429` answer and message.
 
 A validation failure on any Auth or Users endpoint is a `400` `invalid_input`
 whose `message` is the first issue's message (see [Errors](#errors)).
 
 ### POST /auth/register
 
-Creates a user and returns **the user document plus `accessToken`** (2.8.8 on; the
-same token `POST /auth/login` gives). The apps up to 2.8.8 ignore the body and
-sign in from Welcome.
+Creates a user and returns **the user document plus a session**: `accessToken`,
+`refreshToken` and `expiresIn`, as [POST /auth/login](#post-authlogin) gives
+(gaps row 255). The apps up to 2.9.1 ignore the body and sign in from Welcome.
 
 | Field | Type | Constraints |
 |---|---|---|
@@ -269,25 +271,25 @@ Registration runs in one database transaction and does four things:
 | Sets `prefs.defaultAccount` | Points at the new `Cash` account. |
 
 **Response** — `201`, message `User registered`. `data` is the user, shaped
-like `IUser` in `packages/types`, plus `accessToken`. `password`, `resetToken`, `resetTokenExpiry`
+like `IUser` in `packages/types`, plus `accessToken`, `refreshToken` and `expiresIn`. `password`, `resetToken`, `resetTokenExpiry`
 and `totpSecret` are stripped from every user response by the model's `toJSON`,
 and `__v`, `pushToken`, `googleId`, `totpEnabled`, `authProvider` and
 `deactivatedAt` by `utils/dto.ts`.
 
 ### POST /auth/login
 
-Exchanges credentials for an access token. `email` must be a valid email;
+Exchanges credentials for a refresh session. `email` must be a valid email;
 `password` only has to be non-empty, so sign-in never reveals the password rules.
-`session: true` (optional, gaps row 249) asks for a refresh session; any other
-value is a `400`.
+`session: true` (what the 2.9.1 app sends) is accepted and changes nothing:
+every sign-in starts a session since gaps row 255. Any other value is a `400`.
 
 **Response** — `200`, message `User signed in`.
 
 | Field | Type | Description |
 |---|---|---|
-| `accessToken` | string | JWT. The payload carries `userId`, `name`, `email` and `loginTime`. Without `session`, valid for 7 days (the 2.9.0 app). With it, valid for 1 hour, and the payload also carries `sid`, the session's id. |
-| `refreshToken` | string | With `session` only. 43 characters, opaque. Valid for 30 days from its last use; only its SHA-256 is stored. |
-| `expiresIn` | number | With `session` only. Seconds the access token lives: `3600`. |
+| `accessToken` | string | JWT, valid for 1 hour. The payload carries `userId`, `name`, `email`, `loginTime` and `sid`, the session's id. |
+| `refreshToken` | string | 43 characters, opaque. Valid for 30 days from its last use; only its SHA-256 is stored. |
+| `expiresIn` | number | Seconds the access token lives: `3600`. |
 | `userData` | object | `{ name, email }`. Not the full user — call `GET /auth/me` for that. |
 
 An unknown email, an account with no password (a Google account), and a wrong
@@ -312,33 +314,13 @@ sent is spent; send the newest one next time.
 |---|---|
 | The session's current refresh token | A new pair. |
 | The token it just replaced, within 2 minutes of that refresh, the first time | A new pair (the phone never got the last reply). |
-| An older token of a session, the replaced one a second time, or one that a repeated `POST /auth/session` replaced | `401` `unauthenticated`, `Your session has ended. Please sign in again`. Taken as a copied token: the session ends, and every access token of the user issued so far stops working. The user's other sessions go on and refresh normally. |
+| An older token of a session, the replaced one a second time, or one that a repeated `POST /auth/session` replaced (sessions moved before gaps row 255) | `401` `unauthenticated`, `Your session has ended. Please sign in again`. Taken as a copied token: the session ends, and every access token of the user issued so far stops working. The user's other sessions go on and refresh normally. |
 | Unknown, expired, or the account is closed | `401` `unauthenticated`, same message. |
 
 ### POST /auth/logout
 
 No bearer token. Body `{ refreshToken }`. Ends that session. `200`, message
 `Signed out`, `data: null`, also when the token is unknown.
-
-### POST /auth/session
-
-Bearer token required, body `{}`. For an app updated from 2.9.0 that holds a
-7-day token and no refresh token: starts a session and answers
-`{ accessToken, refreshToken, expiresIn }`, message `Session started`. The
-7-day token keeps working until it expires. Each 7-day token has one session
-(while that session lasts). Sent again before that session's first refresh, as
-after a lost reply, it answers `200` with new tokens for the same session, and
-the earlier access token lasts out its hour. The earlier refresh token is kept
-as replaced: the phone that lost the reply never sends it, so a refresh with it
-means someone else also holds the 7-day token, and it is treated as a copied
-token (see [POST /auth/refresh](#post-authrefresh)): `401`, the session ends,
-and every access token of the user issued so far stops working, the 7-day token
-included. A token that already belongs to a session, a 7-day token whose
-session was refreshed, or a 21st repeat before that first refresh (20 replaced
-refresh tokens are kept, and none is dropped) is a `409` `conflict`, `This
-sign-in already renews itself`. Nothing changes on a 409. Parallel moves of one token make one
-session; only the pair written last is current, and the others' refresh
-tokens count as replaced.
 
 ### GET /auth/me
 
@@ -351,7 +333,7 @@ this one (`protect` in `middleware/authMiddleware.ts`):
 | Case | Message |
 |---|---|
 | Token missing | `Please sign in again`. |
-| Token invalid, expired or signed with another secret | `Your session has ended. Please sign in again`. |
+| Token invalid, expired or signed with another secret, or a 7-day token with no session (from before gaps row 255; the 2.9.1 app then signs in again) | `Your session has ended. Please sign in again`. |
 | User no longer exists | `Please sign in again`. |
 | Account is deactivated | `This account was closed. Sign in to reopen it`. |
 
@@ -370,12 +352,8 @@ current password.
 **Response** — `200`, message `Password changed`. The old password stops working
 at once; the new one signs in. Every other sign-in ends: their refresh sessions
 are deleted and their access tokens refused. This phone stays signed in: the
-token it sent keeps working, and `data` carries a fresh one.
-
-| Token sent | `data` |
-|---|---|
-| A session's (has `sid`) | `{ accessToken, expiresIn }`: a 1-hour token for the same session, which keeps its refresh token. |
-| A 7-day token | `{ accessToken }`: a 7-day token, as before. |
+token it sent keeps working, and `data` is `{ accessToken, expiresIn }`: a
+1-hour token for the same session, which keeps its refresh token.
 
 | Case | Response |
 |---|---|
@@ -2460,6 +2438,7 @@ can recur when holdings were all added in the same month.
 
 ### GET /investments/report
 
+Gzipped (`Content-Encoding: gzip`) when the request sends `Accept-Encoding: gzip`.
 Everything the exported statement needs, in one read. The app chooses the scope
 and period; it needs no second request.
 
@@ -2992,6 +2971,8 @@ Limits and format rules:
 
 #### POST /trips/{id}/import/preview
 
+Rate limit: 60 per account per 15 minutes, preview and commit together (`tripImportLimiter`), checked before the body is read; `429` `rate_limited`, `Too many imports. Wait a few minutes and try again`. The body may be up to 10 MB and is read after sign-in.
+
 Message `Import previewed`. Nothing is written by either form.
 
 | Field | Type | Constraints |
@@ -3053,6 +3034,8 @@ Runner`). No match, or only an archived person, is `"new"`.
 | `ready` | A friend paid. Your share becomes spending, charged to them. | Nothing beyond `import`. |
 
 #### POST /trips/{id}/import/commit
+
+Rate limit: 60 per account per 15 minutes, shared with preview (`tripImportLimiter`), checked before the body is read; `429` `rate_limited`, `Too many imports. Wait a few minutes and try again`. The body may be up to 10 MB and is read after sign-in.
 
 Applies only what you approved: a row with no decision is **not** imported.
 
@@ -3118,7 +3101,9 @@ update per account), so a 975 + 25 row file commits in about 2 seconds.
 
 ### GET /backup
 
-Takes no parameters. Not rate-limited. `data` is the backup document (it has no
+Takes no parameters. Rate limit: 10 per account per hour (`backupLimiter`); `429`
+`rate_limited`, `Too many exports. Try again in an hour`. Gzipped (`Content-Encoding:
+gzip`) when the request sends `Accept-Encoding: gzip`. `data` is the backup document (it has no
 type in `packages/types`).
 
 | Field | Type | Description |
@@ -3149,8 +3134,10 @@ because the backup was taken while it held. See
 Rate limit: **5 requests per IP per hour** (`restoreLimiter`). It runs after
 `protect`, so requests without a valid session don't spend the budget.
 The 429 is `rate_limited` with `Retry-After` and the message `Too many restores.
-Try again in an hour`, and it sends the standard `RateLimit-*` headers. The request body limit is 25 MB for the whole API
-(`express.json`), which is what lets a lifetime of transactions fit in one body.
+Try again in an hour`, and it sends the standard `RateLimit-*` headers. The body
+may be up to 25 MB, which is what lets a lifetime of transactions fit in one body;
+it is read only after `protect` and the limiter, so nobody's 25 MB is read before
+they are known (every other route reads at most 1 MB).
 
 | Field | Type | Constraints |
 |---|---|---|
@@ -3240,7 +3227,7 @@ control character becomes one space. The same goes for `name` on `PATCH /users/m
 | Refusal | When |
 |---|---|
 | 403 `forbidden`, `Reports can't be sent from this account right now` | The caller's id is in `FEEDBACK_BLOCKED_USER_IDS` (read on every request). Checked before the body, the limit or the key, so nothing is stored. Every other route keeps working for that account, reading its own reports included. |
-| 429 `rate_limited`, `That's a lot of reports for one day. Try again tomorrow` | 5 sent reports per account in 24 hours (keyed by account, not IP; a refused request doesn't count). Carries `Retry-After`. |
+| 429 `rate_limited`, `That's a lot of reports for one day. Try again tomorrow` | 5 sent reports per account in any 24 hours, counted from the stored reports, so a restart forgets nothing (a refused request doesn't count). `Retry-After` is the seconds until the oldest of those 5 is 24 hours old. |
 | 409 `conflict`, `You have 50 reports waiting. We'll get to them first` | The caller already has 50 reports `received` or `looking`. |
 
 ### GET /feedback
@@ -3411,7 +3398,7 @@ These are verified against the code and have **not** been fixed. They are listed
 4. **Reorder endpoints do not enforce completeness.** Both reorder controllers' comments say the request must carry the whole list or set; the code checks only that each ID is live and owned, and not duplicated. Category reorder does not check that the IDs share a parent and kind.
 5. **Fixed in 2.8.0: `POST /transactions` checks `category`** (owner and `kind`) and that every `owedBy[].account` is a `person` account.
 6. **Fixed in 2.8.0: `PATCH /transactions/{id}` checks the edited row against its type's create rules**: no `toAccount` on an expense, no `category` or `title` on a transfer, `account` ≠ `toAccount`. `occurredAt` must be a readable date on both create and patch.
-7. **`authLimiter` is one shared counter** across register, login and change-password (10 per IP per 15 min), so a few failed logins exhaust the allowance for changing a password from the same IP.
+7. **Fixed: change-password has its own count.** Register and login share `authLimiter`, keyed by IP and email; change-password counts per account.
 8. **Fixed in 2.8.0: a closed account's token is refused everywhere.** `protect` reads the user on every request; a closed account is `401` on every signed-in route, not only `GET /auth/me`.
 9. **Archiving an account does not clear `prefs.defaultAccount`** in `archiveAccount`. The mobile app clears it with a separate `PATCH /users/me`.
 10. **Fixed in 2.8.0: `POST /accounts` refuses `investmentKind`, `currentValue`, `investedSince` and `investedHow` on any other `type`** (`400`, `… is only for investments`).

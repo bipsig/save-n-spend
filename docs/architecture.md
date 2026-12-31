@@ -229,7 +229,7 @@ requestId }` (codes and messages: [API reference → Errors](api-reference.md#er
 | `AppError` | `err.statusCode`; `err.code`, or one from the status (400 `invalid_input`, 401 `unauthenticated`, or `invalid_credentials` on `/auth/login` and `/auth/change-password`, 403 `forbidden`, 404 `not_found`, 409 `conflict`) | `err.message` |
 | zod error, v3 or v4 (recognised by `name`) | 400 `invalid_input`, or `invalid_reference` for a bad id from `objectId()` | The first issue's message; every issue in `issues`. Messages come from one error map (`schemas/errorMap.ts`), installed for both zod versions by `schemas/z.ts`. |
 | body-parser: broken JSON, bad encoding | 400 `invalid_json` | `The request couldn't be read. Please update the app` |
-| body-parser: over 25 MB | 413 `body_too_large` | `That's too big to send` |
+| body-parser: over 1 MB (25 MB on restore, 10 MB on a trip import) | 413 `body_too_large` | `That's too big to send` |
 | A body sent without `Content-Type: application/json` (`middleware/requireJsonBody.ts`) | 400 `invalid_json` | as broken JSON |
 | Mongoose `CastError` on an id in the URL | 404 `not_found` | `That <thing> doesn't exist any more` |
 | Mongoose `CastError` on an id in the body or query | 400 `invalid_reference` | `<Label> isn't one of your <things> any more. Pick another` |
@@ -281,12 +281,11 @@ hidden Diagnostics screen.
 
 ## Authentication
 
-Login with `session: true` (the app since gaps row 249) returns a JWT valid for
-1 hour and a refresh token valid for 30 days from its last use; `POST
-/auth/refresh` swaps the refresh token for a new pair, and a replayed one ends
-its session (`services/sessionService.ts`, collection `sessions`). Registration,
-and login without `session` (the 2.9.0 app), return a JWT valid for 7 days and
-no refresh token. Every other route is wrapped in `protect`
+Login and registration start a refresh session (gaps rows 249, 255): a JWT
+valid for 1 hour that names its session (`sid`), and a refresh token valid for
+30 days from its last use; `POST /auth/refresh` swaps the refresh token for a
+new pair, and a replayed one ends its session (`services/sessionService.ts`,
+collection `sessions`). Every other route is wrapped in `protect`
 (`middleware/authMiddleware.ts`), which expects:
 
 ```
@@ -296,14 +295,29 @@ Authorization: Bearer <token>
 `protect` verifies the token with `JWT_SECRET` and attaches the payload to
 `req.user`. Every refusal is `401` with code `unauthenticated`: a missing token,
 or one whose user no longer exists, says `Please sign in again`; a token that is
-invalid, expired or revoked (signed before `tokensValidAfter`) says `Your session
+invalid, expired, revoked (signed before `tokensValidAfter`) or names no session
+(a 7-day token from before gaps row 255) says `Your session
 has ended. Please sign in again`; a closed account gets `This account was closed.
 Sign in to reopen it`.
 
-`POST /auth/register` and `POST /auth/login` are additionally rate-limited by
-`middleware/rateLimiter.ts`. `POST /feedback` has its own limit, keyed by account
-(5 sent reports a day), so it sits after `protect`. The API sets `trust proxy 1` so the limiter keys
-off the real client IP rather than the hosting proxy's.
+`POST /auth/register` and `POST /auth/login` are rate-limited by
+`middleware/rateLimiter.ts`, 10 per 15 minutes per IP and email; `POST
+/auth/change-password` has its own count, 10 per 15 minutes per account. `GET
+/backup` is capped at 10 an hour per account and a trip import (preview and
+commit together) at 60 per 15 minutes per account. Every limiter comes from one
+factory and answers the standard 429 envelope with `requestId` and
+`Retry-After`. `POST /feedback` has its own limit: 5 sent reports per account in
+any 24 hours, counted from the stored reports (`services/feedbackService.ts`), so
+a deploy or restart forgets nothing. The API sets `trust proxy 1` so the limiter
+keys off the real client IP rather than the hosting proxy's: behind Render's one
+proxy hop, a client-sent `X-Forwarded-For` only adds entries to the left and does
+not move the key.
+
+Request bodies are capped at 1 MB. `POST /backup/restore` (25 MB) and `POST
+/trips/:id/import/preview` and `/commit` (10 MB) read their own body after
+sign-in (and, for restore, its hourly limiter); before sign-in their body is not
+read. `GET /backup` and `GET /investments/report` are gzipped when the request
+accepts gzip (`middleware/compress.ts`).
 
 On the client, the access and refresh tokens live in `store/session.ts`,
 persisted with expo-secure-store and hydrated on boot. `lib/api.ts` reads the
@@ -311,9 +325,11 @@ access token per request. On a 401 (outside sign-in, sign-up and the refresh
 routes) it refreshes once, with one refresh in flight for every waiting request,
 and sends the request again. Only a refused refresh signs the user out, which is
 what returns them to the login screen; a refresh with no answer leaves them
-signed in on saved copies. A 7-day token with no refresh token is moved to a
-session at boot (`POST /auth/session`), and until then a 401 outside `/auth/*`
-signs out as before.
+signed in on saved copies. A 7-day token from 2.9.0 or earlier, with no refresh
+token, is refused by `protect`, so a 401 outside `/auth/*`, or on the boot read
+of `/auth/me`, signs out to the login screen. The 2.9.1 app still tries `POST
+/auth/session` for such a token at boot; that route is gone, and its `404` is
+swallowed.
 
 ### Deactivated accounts
 
@@ -615,8 +631,8 @@ pinger can *keep* the service awake but cannot *wake* it — which makes the fir
 hour of the day the least reliable moment to promise anything, because the day's
 first tick only happens once something patient has woken the instance. By 6pm
 the service has been up for hours and a tick is as close to certain as this tier
-gets. The uptime window runs 7am–11pm local, so 8pm still leaves the monthly
-digest three hours of slack to catch up in.
+gets. The uptime pinger runs around the clock, so by 8pm the service has usually been
+up all day.
 
 If the API ever moves to a plan without spin-down, the four constants at the top
 of `reminderJob.ts` are the only thing to change.
