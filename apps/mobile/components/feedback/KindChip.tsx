@@ -14,7 +14,7 @@ const LOOK: Record<FeedbackKind, { label: string; icon: IconName; ink: ColorToke
 /** A report's type, as a small pill: Bug red, Idea violet, Other neutral. */
 const KindChip = ({ kind }: { kind: FeedbackKind }) => {
   // A kind newer than this app reads as Other rather than crashing the list (gaps row 319).
-  const look = LOOK[kind] ?? LOOK.other;
+  const look = Object.prototype.hasOwnProperty.call(LOOK, kind) ? LOOK[kind] : LOOK.other;
   return (
     <View style={[styles.chip, { backgroundColor: look.bg }]} accessible accessibilityLabel={look.label}>
       <Icon name={look.icon} size={11} color={look.ink} />
