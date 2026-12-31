@@ -64,6 +64,22 @@ test("an empty, garbled or message-less body gets the plain fallback", () => {
   }
 });
 
+test("a bare 4xx with no body says what its status means, still marked unreadable", () => {
+  for (const [status, reason] of [
+    [401, "You're signed out, so sign in again"],
+    [404, "That isn't there any more, so pull down to refresh"],
+    [413, "That's too large to send"],
+    [429, "Too many tries at once, so wait a moment and try again"],
+  ] as const) {
+    const err = errorFromResponse(status, "", {}, "CCCCCC");
+    assert.equal(err.reason, reason);
+    assert.equal(err.message, `${reason} · Ref CCCCCC`);
+    assert.equal(err.unreadable, true);
+  }
+  assert.equal(errorFromResponse(418, "", {}, null).reason, UNREADABLE_MESSAGE);
+  assert.equal(errorFromResponse(404, JSON.stringify({ message: "No such bill" }), {}, null).reason, "No such bill");
+});
+
 test("Retry-After in seconds or as a date", () => {
   const now = Date.parse("2026-11-15T08:00:00Z");
   assert.equal(parseRetryAfter("30", now), 30_000);
