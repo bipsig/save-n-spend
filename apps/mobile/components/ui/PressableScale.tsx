@@ -80,7 +80,7 @@ const PressableScale = ({
       accessibilityState={{ disabled: !!disabled, ...accessibilityState }}
       style={[style, animatedStyle]}
       {...rest}
-      // A masked figure is read "amount hidden", not as bullets (gaps row 181).
+      // A masked figure is read "a hidden amount", not as bullets (gaps row 181).
       accessibilityLabel={accessibilityLabel === undefined ? undefined : spoken(accessibilityLabel)}
     >
       {children}

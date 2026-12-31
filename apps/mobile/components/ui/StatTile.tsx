@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import Card from "@/components/data/Card";
 import { AppText } from "./AppText";
@@ -7,6 +7,7 @@ import Caps from "./Caps";
 import { haptics } from "@/lib/haptics";
 import { MASKED_MONEY, formatMoneyExact, usePrivacyMask } from "@/lib/money";
 import { fitFontSize, statColumns, toRows } from "@/lib/fitText";
+import { AMOUNT_HIDDEN } from "@/lib/maskAmounts";
 import { zeroNeutral } from "@/lib/signTone";
 import { useSettings } from "@/store/settings";
 import { caps, spacing } from "@/theme";
@@ -41,6 +42,9 @@ export type StatTileProps = {
 
 // A row's captions shrink to this share of their size before they end in "…".
 const CAPS_MIN_SCALE = 0.8;
+
+// Tile text grows with the system text size up to twice its size (SNS-300), as screen titles do.
+const MAX_SCALE = 2;
 
 // `min` is the smallest the figure shrinks to before a StatRow reflows (Q4: Trends 15 → 13).
 const SIZE: Record<Size, { font: FontSizeToken; min: number; caps: CapsSize; padV: number; padH: number }> = {
@@ -85,6 +89,7 @@ const StatTile = (p: StatTileProps) => {
         size={s.caps}
         color={onGradient ? "onGradientDim" : "inkDim"}
         numberOfLines={p.capsSize ? 1 : 2}
+        maxFontSizeMultiplier={MAX_SCALE}
         style={p.capsSize ? { fontSize: p.capsSize, letterSpacing: (caps[s.caps].letterSpacing * p.capsSize) / caps[s.caps].fontSize } : undefined}
       >
         {label}
@@ -96,12 +101,13 @@ const StatTile = (p: StatTileProps) => {
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={FLOOR_SCALE}
+        maxFontSizeMultiplier={MAX_SCALE}
       >
         {figure}
       </AppText>
       {change && (
         // Two lines rather than a cut: "−51.5 pts vs the week before" in a half-width tile.
-        <AppText size="xs" weight="semibold" color={change.tone ?? (onGradient ? "onGradientDim" : "inkDim")} numberOfLines={2}>
+        <AppText size="xs" weight="semibold" color={change.tone ?? (onGradient ? "onGradientDim" : "inkDim")} numberOfLines={2} maxFontSizeMultiplier={MAX_SCALE}>
           {change.text}
         </AppText>
       )}
@@ -109,7 +115,7 @@ const StatTile = (p: StatTileProps) => {
   );
 
   const a11yLabel = isMasked
-    ? `${label}, amount hidden`
+    ? `${label}, ${AMOUNT_HIDDEN}`
     : [label, figure, change?.text].filter(Boolean).join(", ");
   const boxStyle = [styles.box, surface === "card" && { paddingVertical: s.padV, paddingHorizontal: s.padH }];
 
@@ -161,19 +167,24 @@ export const StatRow = ({ items, size = "md", surface = "card", columns, gap = s
   const [width, setWidth] = useState(0);
   const [labelWidths, setLabelWidths] = useState<Record<string, number>>({});
   const s = SIZE[size];
+  // The figure's smallest size as drawn: iOS scales it with the system text size, up to the cap.
+  const scale = Math.min(Math.max(useWindowDimensions().fontScale, 1), MAX_SCALE);
+  const widestLabel = Math.max(0, ...items.map((i) => labelWidths[i.label] ?? 0));
   // Columns come from the exact figures even while masked, so a peek doesn't reflow the row.
   const fit = statColumns(items.map((i) => statFigure(i, false)), width, {
     gap,
     padding: surface === "card" ? s.padH : 0,
-    fontSize: s.min,
+    fontSize: s.min * scale,
     // AppText tracks black text tight by 2% of its size.
-    letterSpacing: -0.02 * s.min,
+    letterSpacing: -0.02 * s.min * scale,
+    // Above the default text size, a caption that can't fit even shrunk drops a column too,
+    // rather than ending in "…" (SNS-300). At the default size the captions are written to fit.
+    labelWidth: scale > 1 ? widestLabel * CAPS_MIN_SCALE : 0,
   });
   const cols = Math.min(columns ?? items.length, fit);
   // A card's 1 pt border sits inside its width; 1 pt more each side absorbs sub-point rounding.
   const padding = surface === "card" ? s.padH + 2 : 1;
   const inner = width > 0 ? (width - gap * (cols - 1)) / cols - 2 * padding : 0;
-  const widestLabel = Math.max(0, ...items.map((i) => labelWidths[i.label] ?? 0));
   const capsSize = fitFontSize(widestLabel, inner, caps[s.caps].fontSize, CAPS_MIN_SCALE);
 
   return (
@@ -192,6 +203,7 @@ export const StatRow = ({ items, size = "md", surface = "card", columns, gap = s
             key={item.label}
             size={s.caps}
             numberOfLines={1}
+            maxFontSizeMultiplier={MAX_SCALE}
             onTextLayout={(e) => {
               const w = e.nativeEvent.lines[0]?.width ?? 0;
               setLabelWidths((m) => (m[item.label] === w ? m : { ...m, [item.label]: w }));

@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { IGoal } from "@save-n-spend/types";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
+import { useScrollToItem } from "@/components/shell/useScrollToItem";
 import GradientCard from "@/components/shell/GradientCard";
 import ProgressBar from "@/components/data/ProgressBar";
 import GoalCard from "@/components/rows/GoalCard";
@@ -33,6 +34,9 @@ const GoalsScreen = () => {
   // Hidden the instant delete is confirmed — the real DELETE only fires if the undo
   // grace window elapses undisturbed (see store/pendingDeletes.ts).
   const items = useVisible("goal", goals.items);
+  // A goal's milestone or deadline notification opens the list scrolled to that goal (gaps row 174).
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const { scrollRef, rowProps } = useScrollToItem(focus);
 
   const contributeRef = useRef<BottomSheetModal>(null);
   const deleteRef = useRef<BottomSheetModal>(null);
@@ -67,7 +71,7 @@ const GoalsScreen = () => {
   const sorted = sortGoals(items);
 
   return (
-    <ScreenScaffold {...header} states={state}>
+    <ScreenScaffold {...header} states={state} scrollRef={scrollRef}>
       <ScreenStates
         state={state}
         skeleton={
@@ -105,7 +109,7 @@ const GoalsScreen = () => {
           {sorted.map((goal) => (
             // Tweens the gap a deleted card leaves, so the ones below slide up rather
             // than jump into its place.
-            <Animated.View key={goal._id} layout={LinearTransition.duration(220)}>
+            <Animated.View key={goal._id} layout={LinearTransition.duration(220)} {...rowProps(goal._id)}>
               <GoalCard
                 goal={goal}
                 onPress={() => onPick(goal)}

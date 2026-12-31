@@ -6,13 +6,13 @@ import { fake } from "../test/node";
 
 fake("@/store/settings", { useSettings: { getState: () => ({ privacyMode: false, peeking: false }) } });
 
-const { AMOUNT_HIDDEN, maskAmounts, spoken, splitAmounts } = require("./maskAmounts") as typeof import("./maskAmounts");
+const { AMOUNT_HIDDEN, maskAmounts, maskedSentenceLabel, spoken, splitAmounts } = require("./maskAmounts") as typeof import("./maskAmounts");
 
-test("labels built from masked figures say amount hidden, sign kept as a word (gaps row 181)", () => {
-  assert.equal(spoken(`HDFC Savings, ${M} available`), "HDFC Savings, amount hidden available");
-  assert.equal(spoken(`Gain, +${M}`), "Gain, plus amount hidden");
-  assert.equal(spoken(`Spent −${M} of ${M}`), "Spent minus amount hidden of amount hidden");
-  assert.equal(spoken(`Owes you ${M.replace(" ", "\u00A0")}`), "Owes you amount hidden");
+test("labels built from masked figures say a hidden amount, sign kept as a word (gaps row 181)", () => {
+  assert.equal(spoken(`HDFC Savings, ${M} available`), "HDFC Savings, a hidden amount available");
+  assert.equal(spoken(`Gain, +${M}`), "Gain, plus hidden amount");
+  assert.equal(spoken(`Spent −${M} of ${M}`), "Spent minus a hidden amount of a hidden amount");
+  assert.equal(spoken(`Owes you ${M.replace(" ", "\u00A0")}`), "Owes you a hidden amount");
   assert.equal(spoken("₹4,200.00 spent"), "₹4,200.00 spent", "an unmasked figure is left alone");
   assert.equal(spoken("Password ••••••••"), "Password ••••••••", "bullets with no rupee are not a figure");
 });
@@ -96,8 +96,8 @@ test("words, percentages and other numbers stay", () => {
   assert.equal(maskAmounts(once), once);
 });
 
-test("VoiceOver reads 'amount hidden' in each figure's place", () => {
-  assert.equal(maskAmounts("₹4,200 of ₹5,000 spent", AMOUNT_HIDDEN), "amount hidden of amount hidden spent");
+test("maskAmounts puts the given words in each figure's place", () => {
+  assert.equal(maskAmounts("₹4,200 of ₹5,000 spent", AMOUNT_HIDDEN), "hidden amount of hidden amount spent");
 });
 
 test("splitting gives the sentence back unchanged", () => {
@@ -110,4 +110,36 @@ test("splitting gives the sentence back unchanged", () => {
     { text: ".", amount: false },
   ]);
   assert.deepEqual(splitAmounts("₹1"), [{ text: "₹1", amount: true }]);
+});
+
+test("SNS-201: a masked server sentence says a hidden amount, with no doubled article", () => {
+  assert.equal(maskedSentenceLabel("You spent ₹4,200 against a ₹5,000 limit."), "You spent a hidden amount against a hidden amount limit.");
+  assert.equal(maskedSentenceLabel("Net worth is up +₹12,000, an ₹8L gain."), "Net worth is up plus a hidden amount, a hidden amount gain.");
+  assert.equal(maskedSentenceLabel("Saved 12% this month."), "Saved 12% this month.");
+});
+
+test("SNS-201: a label the app builds says a hidden amount after a or an, not a amount hidden", () => {
+  // On main this read "Spent amount hidden against a amount hidden limit".
+  assert.equal(spoken(`Spent ${M} against a ${M} limit`), "Spent a hidden amount against a hidden amount limit");
+  assert.equal(spoken(`An ${M} gain`), "A hidden amount gain");
+  assert.equal(spoken(`Down a −${M} change`), "Down minus a hidden amount change");
+  assert.equal(spoken(`Data ${M} left`), "Data a hidden amount left", "a word ending in a is not an article");
+});
+
+test("SNS-201 ruling: one phrase in both helpers, bare values without the article, capitalised at a sentence start", () => {
+  // The two Home cards the check heard side by side, one through each helper.
+  assert.equal(
+    spoken(`No-spend days: 26 of 31 so far this month. ${M} a day this month, down from ${M} a day last month.`),
+    "No-spend days: 26 of 31 so far this month. A hidden amount a day this month, down from a hidden amount a day last month.",
+  );
+  assert.equal(
+    maskedSentenceLabel("On pace to finish ₹1,200 over. ₹4,000 of ₹5,000 spent."),
+    "On pace to finish a hidden amount over. A hidden amount of a hidden amount spent.",
+  );
+  // Tiles: a bare value.
+  assert.equal(spoken(`Income: ${M}, 0.0% vs Nov. Opens Activity.`), "Income: hidden amount, 0.0% vs Nov. Opens Activity.");
+  assert.equal(spoken(`Net worth: ${M}, +${M}.`), "Net worth: hidden amount, plus hidden amount.");
+  assert.equal(spoken(M), "Hidden amount");
+  // The same sentence reads the same through either helper.
+  assert.equal(spoken(`You spent ${M} against a ${M} limit.`), maskedSentenceLabel("You spent ₹4,200 against a ₹5,000 limit."));
 });

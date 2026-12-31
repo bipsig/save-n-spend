@@ -58,3 +58,8 @@ export const groupAccounts = (
       };
     })
     .filter((g) => g.rows.length > 0 || g.settled > 0);
+
+/** From this many rows, finding one by eye stops working and the account picker gets a search
+ *  box. Counted on the picker's own list (after its type filters), before any search term. */
+export const SEARCH_FROM = 8;
+export const showsAccountSearch = (rows: number): boolean => rows >= SEARCH_FROM;

@@ -98,7 +98,7 @@ const BreakdownSheet = forwardRef<BottomSheetModal, Props>(({ row, initial, onSa
                   <AppText size="xs" weight="bold" color={cat ? "ink" : "inkDim"}>{cat?.name ?? "Category ▾"}</AppText>
                 </PressableScale>
                 {parts.length > 1 && (
-                  <PressableScale onPress={() => setParts((ps) => ps.filter((_, j) => j !== i))} hitSlop={14} scaleTo={0.9} accessibilityLabel={`Remove ${p.title.trim() || "this part"}`}>
+                  <PressableScale onPress={() => setParts((ps) => ps.filter((_, j) => j !== i))} hitSlop={14} scaleTo={0.9} accessibilityRole="button" accessibilityLabel={`Remove ${p.title.trim() || "this part"}`}>
                     <Icon name="close" size={16} color="inkDim" />
                   </PressableScale>
                 )}

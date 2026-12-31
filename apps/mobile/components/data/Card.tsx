@@ -22,7 +22,7 @@ const Card = ({ children, padded = true, style, accessibilityLabel, ...rest }: P
     <View
       style={[styles.card, padded && styles.padded, style]}
       {...rest}
-      // A masked figure is read "amount hidden" (gaps row 181).
+      // A masked figure is read "a hidden amount" (gaps row 181).
       accessibilityLabel={accessibilityLabel === undefined ? undefined : spoken(accessibilityLabel)}
     >
       <LinearGradient

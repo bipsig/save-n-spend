@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitFontSize, statColumns, textWidth, toRows, tooltipLeft } from "./fitText";
+import { fitFontSize, segmentsFit, statColumns, textWidth, toRows, tooltipLeft } from "./fitText";
 
 test("the width estimate errs wide of what the mockup measured", () => {
   // Mockup 02 at 13 pt: "+₹11,689.58" drew about 76 pt wide.
@@ -22,6 +22,15 @@ test("today's Trends figures fit three across", () => {
 test("a figure too wide for a third of the row drops the row to two across, then one", () => {
   assert.equal(statColumns(["+₹12,34,567.89", "+₹18,240.12", "−₹9,412.40"], ROW, TRENDS), 2);
   assert.equal(statColumns(["+₹1,23,45,67,89,012.34", "+₹1.00", "−₹1.00"], ROW, TRENDS), 1);
+});
+
+test("SNS-300: at large text a caption too wide for its tile drops a column too", () => {
+  // A third of the row holds 91 pt inside its padding, a half 151.
+  const figures = ["+₹0.00", "—", "—"];
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, fontSize: 26 }), 3);
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, fontSize: 26, labelWidth: 140 }), 2);
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, fontSize: 26, labelWidth: 200 }), 1);
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, labelWidth: 0 }), 3);
 });
 
 test("the masked figure is short and always fits", () => {
@@ -54,4 +63,14 @@ test("a caption keeps its size when it fits and shrinks no further than the floo
   assert.equal(fitFontSize(90, 100, 11.5, 0.8), 11.5);
   assert.equal(fitFontSize(110, 100, 11.5, 0.8), 10, "10.45 rounds down to 10");
   assert.equal(fitFontSize(200, 100, 10, 0.8), 8, "stops at 80%, then ellipsizes");
+});
+
+test("SNS-298: four type segments fit an SE at the default size and wrap at twice it; two fit both", () => {
+  const types = ["Expense", "Income", "Transfer", "Invest"];
+  // An iPhone SE's 335 pt track: 4 pt padding a side, 1 pt border a side, 4 pt gaps.
+  const chrome = (n: number) => 10 + 4 * (n - 1);
+  assert.equal(segmentsFit(types, 335, 15, chrome(4), 0), true);
+  assert.equal(segmentsFit(types, 335, 30, chrome(4), 0), false);
+  assert.equal(segmentsFit(["Overview", "Trends"], 335, 30, chrome(2), 0), true);
+  assert.equal(segmentsFit(types, 0, 30, chrome(4), 0), true);
 });

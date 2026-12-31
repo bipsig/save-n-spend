@@ -25,7 +25,7 @@ export const AppText = ({
   ...rest
 }: Props) => {
   const fontSize = theme.fontSize[size]
-  // A masked figure is read "amount hidden", not as bullets (gaps row 181).
+  // A masked figure is read "a hidden amount", not as bullets (gaps row 181).
   const text = accessibilityLabel ?? plainText(children)
   const label = text !== null && text.includes('••••') ? spoken(text) : accessibilityLabel
 

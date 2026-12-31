@@ -9,6 +9,10 @@ import { fontSize, spacing } from "@/theme";
 
 export type { HeaderAction } from "@/lib/screenHeader";
 
+// Held at twice its size: past that the title is cut to a few letters and the header fills half
+// an iPhone SE.
+const MAX_SCALE = 2;
+
 export type ScreenHeaderProps = {
   title?: string;
   subtitle?: string;
@@ -45,7 +49,7 @@ const ScreenHeader = ({ title, subtitle, back = false, onBack, actions = [], pee
       ))}
     </View>
     {!!subtitle && (
-      <AppText size="sm" color="inkDim">
+      <AppText size="sm" color="inkDim" maxFontSizeMultiplier={MAX_SCALE}>
         {subtitle}
       </AppText>
     )}
@@ -66,6 +70,7 @@ const HeaderTitle = ({ title }: { title: string }) => {
         size="xl"
         numberOfLines={1}
         ellipsizeMode="tail"
+        maxFontSizeMultiplier={MAX_SCALE}
         // Hidden for the frame before it's measured, so it never shows at the wrong size.
         style={{ fontSize: size, letterSpacing: -0.02 * size, opacity: natural > 0 && box > 0 ? 1 : 0 }}
         accessibilityRole="header"
@@ -73,7 +78,7 @@ const HeaderTitle = ({ title }: { title: string }) => {
         {title}
       </AppText>
       <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <AppText weight="black" size="xl" numberOfLines={1} onTextLayout={(e) => setNatural(e.nativeEvent.lines[0]?.width ?? 0)}>
+        <AppText weight="black" size="xl" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} onTextLayout={(e) => setNatural(e.nativeEvent.lines[0]?.width ?? 0)}>
           {title}
         </AppText>
       </View>
