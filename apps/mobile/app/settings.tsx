@@ -20,7 +20,7 @@ import Badge from "@/components/ui/Badge";
 import Caps from "@/components/ui/Caps";
 import IconButton from "@/components/ui/IconButton";
 import { useAccounts, useDefaultAccount } from "@/lib/accounts";
-import { exportBackup, pickBackupFile, restoreBackup, type PickedBackup } from "@/lib/backup";
+import { RESTORE_UNKNOWN_MESSAGE, exportBackup, pickBackupFile, restoreAndReload, type PickedBackup } from "@/lib/backup";
 import { useCategories } from "@/lib/categories";
 import { formatFullDate } from "@/lib/date";
 import { count } from "@/lib/format/count";
@@ -169,14 +169,17 @@ const SettingsScreen = () => {
   };
 
   // The restore's own write refreshes every query; the session's stores and saved copies
-  // still hold the data it replaced (gaps row 107).
+  // still hold the data it replaced (gaps row 107), also when no answer came back, since the
+  // server may have committed it.
   const handleRestore = async () => {
     if (!picked) return;
-    const result = await restoreBackup(picked.payload);
-    useSession.getState().setUser(result.user);
-    await reloadSession();
+    const outcome = await restoreAndReload(picked.payload, async (user) => {
+      if (user) useSession.getState().setUser(user);
+      await reloadSession();
+    });
     setPicked(null);
-    toast.success("Backup restored");
+    if (outcome === "restored") toast.success("Backup restored");
+    else toast.warning(RESTORE_UNKNOWN_MESSAGE);
     router.replace("/(tabs)");
   };
 

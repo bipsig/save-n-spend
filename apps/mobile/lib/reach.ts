@@ -7,8 +7,13 @@ import { HEALTH_URL } from "@/lib/apiBase";
  *  answer from a dev API or a busy server is still an answer. */
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+/** For an upload as large as the server takes: a restore (25 MB) or a trip import (10 MB). Past
+ *  30 s a slow link could give up on a restore the server goes on to commit. */
+export const UPLOAD_TIMEOUT_MS = 120_000;
+
 /** `fetch` plus its body as text, aborted after `timeoutMs` or when `signal` aborts. Rejects
- *  either way, like a request that never reached the server. */
+ *  either way, like a request that never reached the server, even if the fetch itself ignores
+ *  the abort. */
 export const fetchText = async (
   url: string,
   init: RequestInit,
@@ -16,13 +21,24 @@ export const fetchText = async (
   signal?: AbortSignal,
 ): Promise<{ res: Response; text: string }> => {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), timeoutMs);
-  const follow = () => abort.abort();
-  if (signal?.aborted) abort.abort();
+  let stop: (reason: unknown) => void = () => {};
+  const stopped = new Promise<never>((_resolve, reject) => { stop = reject; });
+  stopped.catch(() => {});
+  const end = (reason: unknown) => {
+    abort.abort(reason);
+    stop(reason);
+  };
+  const timer = setTimeout(() => end(new DOMException("The request timed out.", "TimeoutError")), timeoutMs);
+  const follow = () => end(signal?.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+  if (signal?.aborted) follow();
   else signal?.addEventListener("abort", follow);
-  try {
+  const work = (async () => {
     const res = await fetch(url, { ...init, signal: abort.signal });
     return { res, text: await res.text() };
+  })();
+  work.catch(() => {}); // settles after the deadline won, with no one waiting
+  try {
+    return await Promise.race([work, stopped]);
   }
   finally {
     clearTimeout(timer);

@@ -1,5 +1,6 @@
 import type { TripDetailPayload, TripsPayload } from "@save-n-spend/types";
 import { get, patch, post, put, type RequestOptions } from "@/lib/api";
+import { UPLOAD_TIMEOUT_MS } from "@/lib/reach";
 import { useAccountStore } from "@/store/accounts";
 import { useApiQuery } from "@/lib/query/useApiQuery";
 import { useTripNameStore } from "@/store/tripNames";
@@ -169,10 +170,10 @@ export type ImportDecision = {
 };
 
 export const previewImport = (tripId: string, csv: string, mapping?: NameMapping) =>
-  post<ImportPreview>(`/trips/${tripId}/import/preview`, { csv, ...(mapping ? { mapping } : {}) });
+  post<ImportPreview>(`/trips/${tripId}/import/preview`, { csv, ...(mapping ? { mapping } : {}) }, { timeoutMs: UPLOAD_TIMEOUT_MS });
 
 export const commitImport = async (tripId: string, csv: string, mapping: NameMapping, decisions: ImportDecision[], opts?: RequestOptions) => {
-  const result = await post<{ added: number; applied: number; settled: number; matchSplitwise: boolean } | null>(`/trips/${tripId}/import/commit`, { csv, mapping, decisions }, opts);
+  const result = await post<{ added: number; applied: number; settled: number; matchSplitwise: boolean } | null>(`/trips/${tripId}/import/commit`, { csv, mapping, decisions }, { timeoutMs: UPLOAD_TIMEOUT_MS, ...opts });
   await reloadAccounts();
   // Null when the reply had no counts (see lib/replayed.ts): imported, but how many is unknown.
   return result ?? null;
