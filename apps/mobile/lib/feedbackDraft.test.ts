@@ -57,16 +57,46 @@ test("a crash or follow-up draft has its own slot: the plain draft survives it, 
   app = launch(fs);
   await app.useFeedbackStore.getState().hydrate("u4");
   const s = app.useFeedbackStore.getState();
-  assert.deepEqual([s.draft, s.linked], [plain, crash]);
+  assert.deepEqual([s.draft, s.linked[app.linkKey({ crashRef: "Y8GUXG" })]], [plain, crash]);
   assert.equal(app.sameLink(crash, { crashRef: "Y8GUXG" }), true);
   assert.equal(app.sameLink(crash, { crashRef: "QBCHUW" }), false, "another crash starts blank");
   assert.equal(app.sameLink(crash, { followsUp: "abc" }), false);
 
-  s.clearDraft("linked");
+  s.clearDraft("linked", crash);
   await settle();
   app = launch(fs);
   await app.useFeedbackStore.getState().hydrate("u4");
-  assert.deepEqual([app.useFeedbackStore.getState().draft, app.useFeedbackStore.getState().linked], [plain, null], "sending the crash report leaves the plain draft");
+  assert.deepEqual([app.useFeedbackStore.getState().draft, app.useFeedbackStore.getState().linked], [plain, {}], "sending the crash report leaves the plain draft");
+});
+
+test("a second crash's prefilled draft doesn't replace the first, unsent one (gaps row 260 F2)", async () => {
+  const fs = memoryFileSystem();
+  let app = launch(fs);
+  await app.useFeedbackStore.getState().hydrate("u5");
+  const base = { kind: "bug" as const, title: "", body: "", screen: null, unticked: [], followsUp: null, crashRef: null, key: null, signature: null };
+  const first = { ...base, crashRef: "Y8GUXG", body: "Opened Insights then it closed" };
+  const second = { ...base, crashRef: "QBCHUW", body: "Tapped export" };
+  app.useFeedbackStore.getState().saveDraft(first, "linked");
+  app.useFeedbackStore.getState().saveDraft(second, "linked");
+  await settle();
+
+  app = launch(fs);
+  await app.useFeedbackStore.getState().hydrate("u5");
+  const { linked } = app.useFeedbackStore.getState();
+  assert.equal(linked[app.linkKey({ crashRef: "Y8GUXG" })]?.body, "Opened Insights then it closed");
+  assert.equal(linked[app.linkKey({ crashRef: "QBCHUW" })]?.body, "Tapped export");
+
+  for (let i = 0; i < 6; i++) app.useFeedbackStore.getState().saveDraft({ ...base, followsUp: `r${i}` }, "linked");
+  assert.equal(Object.keys(app.useFeedbackStore.getState().linked).length, 5, "only the newest five are kept");
+});
+
+test("a file from before 2.9.x with one linked draft still opens it for its link", async () => {
+  const fs = memoryFileSystem();
+  const old = { kind: "bug", title: "", body: "Old text", screen: null, unticked: [], followsUp: null, crashRef: "Y8GUXG", key: null, signature: null };
+  fs.files.set(`${fs.documentDirectory}feedback-u6.json`, JSON.stringify({ draft: null, linked: old, seen: {} }));
+  const app = launch(fs);
+  await app.useFeedbackStore.getState().hydrate("u6");
+  assert.equal(app.useFeedbackStore.getState().linked[app.linkKey({ crashRef: "Y8GUXG" })]?.body, "Old text");
 });
 
 test("a missing or broken file is an empty start, never a crash", async () => {
