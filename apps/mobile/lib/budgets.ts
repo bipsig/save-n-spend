@@ -7,8 +7,13 @@ export type BudgetSummary = IBudgetSummary;
 
 // Each month is its own key, so stepping months shows the skeleton (or that month's saved
 // figures), never the previous month's rows under the new month's heading.
+/** This month is always asked as plain /budgets, the way Home and More ask it, so the Budget
+ *  screen and Home share one answer and one saved copy (gaps row 294). */
+export const budgetsPath = (month: string | undefined, thisMonth: string): string =>
+  month && month !== thisMonth ? `/budgets?month=${month}` : "/budgets";
+
 export const useBudgets = (month?: string) => {
-  const { data, ...rest } = useApiQuery<BudgetSummary[]>(`/budgets${month ? `?month=${month}` : ""}`, { errorMessage: "Failed to load budgets" });
+  const { data, ...rest } = useApiQuery<BudgetSummary[]>(budgetsPath(month, currentMonth()), { errorMessage: "Failed to load budgets" });
   // `data` stays null until the first answer, so a screen can tell "loading" from "none".
   return { items: data ?? [], data, ...rest };
 };
