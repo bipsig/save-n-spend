@@ -82,7 +82,14 @@ const resetLimits = resetAllLimits;
 export const startTestApi = async (): Promise<TestApi> => {
     const uri = await mongoUri();
     const dbName = `t-${process.pid}-${randomBytes(3).toString("hex")}`;
+    // A busy machine starves the one in-memory mongod: the driver misses a heartbeat, drops the
+    // primary for a few seconds, and Mongoose buffers every call meanwhile. Its default 10 s
+    // buffer then answered 500 mid-test (gaps rows 256, 277); a minute rides the gap out.
+    mongoose.set("bufferTimeoutMS", 60_000);
     await mongoose.connect(uri, { dbName, writeConcern: { w: "majority" } });
+    if (process.env.TEST_LOGS === "1") {
+        for (const e of ["disconnected", "reconnected"] as const) mongoose.connection.on(e, () => console.error(`[harness] mongoose ${e} at ${new Date().toISOString()}`));
+    }
     assert.equal(mongoose.connection.name, dbName);
     await Promise.all(mongoose.modelNames().map((n) => mongoose.model(n).init()));
 
