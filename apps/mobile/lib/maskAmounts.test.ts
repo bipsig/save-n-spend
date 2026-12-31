@@ -117,3 +117,11 @@ test("SNS-201: a masked server sentence says a hidden amount, with no doubled ar
   assert.equal(maskedSentenceLabel("Net worth is up +₹12,000, an ₹8L gain."), "Net worth is up plus a hidden amount, a hidden amount gain.");
   assert.equal(maskedSentenceLabel("Saved 12% this month."), "Saved 12% this month.");
 });
+
+test("SNS-201: a label the app builds says a hidden amount after a or an, not a amount hidden", () => {
+  // On main this read "Spent amount hidden against a amount hidden limit".
+  assert.equal(spoken(`Spent ${M} against a ${M} limit`), "Spent amount hidden against a hidden amount limit");
+  assert.equal(spoken(`An ${M} gain`), "A hidden amount gain");
+  assert.equal(spoken(`a −${M} change`), "a minus hidden amount change");
+  assert.equal(spoken(`Data ${M} left`), "Data amount hidden left", "a word ending in a is not an article");
+});

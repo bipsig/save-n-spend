@@ -60,5 +60,8 @@ const MASKED_FIGURE = new RegExp(`([+\\-−]?)${MASKED_MONEY.replace(/[.*+?^${}(
  */
 export const spoken = (label: string): string =>
   label.includes("••••")
-    ? label.replace(MASKED_FIGURE, (_m, sign: string) => `${sign === "+" ? "plus " : sign ? "minus " : ""}${AMOUNT_HIDDEN}`)
+    ? label
+      .replace(MASKED_FIGURE, (_m, sign: string) => `${sign === "+" ? "plus " : sign ? "minus " : ""}${AMOUNT_HIDDEN}`)
+      // After "a" or "an" the figure reads "a hidden amount", never "a amount hidden" (gaps row 201).
+      .replace(/\b([Aa])n? ((?:plus |minus )?)amount hidden/g, (_m, a: string, sign: string) => `${a} ${sign}hidden amount`)
     : label;
