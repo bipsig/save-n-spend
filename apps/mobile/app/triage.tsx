@@ -156,6 +156,8 @@ const TriageList = () => {
             label={picked.length ? `Mark ${picked.length} fixed` : "Pick the reports a release fixed"}
             disabled={!picked.length}
             onPress={() => fixRef.current?.present()}
+            // Pinned over the list: at the largest sizes it would otherwise take half the screen.
+            maxFontSizeMultiplier={1.4}
           />
         </View>
       )}
