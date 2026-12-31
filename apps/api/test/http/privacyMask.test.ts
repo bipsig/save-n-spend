@@ -43,7 +43,9 @@ const loadApp = (file: string): Record<string, unknown> => {
 };
 const { maskAmounts } = loadApp(join(MOBILE, "lib/maskAmounts.ts")) as { maskAmounts: (sentence: string) => string };
 
-/** An amount a reader could still make out once the app has masked the sentence. */
+/** An amount a reader could still make out once the app has masked the sentence.
+ *  shortcut: a bare number with no currency marker ("2313 over") can't be told from a count
+ *  here or by maskAmounts; if a sentence ever needs one, send it as a token instead. */
 const LEAKS = [/₹\s?\d/, /\d[\d,]*(?:\.\d+)?\s?(?:rupees?|lakhs?|crores?|Cr\b)/i, /\b(?:Rs\.?|INR)\s?\d/i];
 const leaked = (sentence: string): string | null => {
     const masked = maskAmounts(sentence);
