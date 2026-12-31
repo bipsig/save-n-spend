@@ -1,5 +1,6 @@
 import express, { Router } from "express";
 import { protect } from "../../middleware/authMiddleware";
+import { gzipJson } from "../../middleware/compress";
 import { backupLimiter, restoreLimiter } from "../../middleware/rateLimiter";
 import { validate } from "../../middleware/validate";
 import { withIdempotency } from "../../middleware/idempotency";
@@ -11,7 +12,7 @@ import { restoreSchemas } from "../../schemas/backupSchema";
 const restoreJson = express.json({ limit: "25mb" });
 const router = Router();
 
-router.get("/", protect, backupLimiter, getBackup);
+router.get("/", protect, backupLimiter, gzipJson, getBackup);
 // The limiter after protect, so requests without a valid session don't use up the hour's
 // restores.
 router.post("/restore", protect, restoreLimiter, restoreJson, validate(restoreSchemas), withIdempotency({ money: true }), restoreBackup);
