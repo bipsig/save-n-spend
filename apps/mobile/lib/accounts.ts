@@ -3,7 +3,7 @@ import { useAccountStore } from "@/store/accounts";
 import { useSession } from "@/store/session";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { patch, post, type RequestOptions } from "@/lib/api";
-import { applyOrder, persistOrder } from "@/lib/reorder";
+import { applyOrder, persistOrder, wholeOrder } from "@/lib/reorder";
 import formatMoney from "@/lib/money";
 import type { AccountType, IAccount, InvestedHow } from "@save-n-spend/types";
 
@@ -117,7 +117,7 @@ export const reorderAccounts = async (ids: string[]): Promise<void> => {
   useAccountStore.setState((s) => ({ list: applyOrder(s.list, ids) }));
 
   try {
-    await persistOrder("/accounts/reorder", ids);
+    await persistOrder("/accounts/reorder", wholeOrder(useAccountStore.getState().list, ids));
   } catch (error) {
     // On screen is now a claim the server never accepted, and more taps may have landed
     // since — so the state to return to is the server's, not this call's starting point.
