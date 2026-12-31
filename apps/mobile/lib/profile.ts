@@ -5,7 +5,6 @@ import { useSession } from "@/store/session";
 import { usePendingDeletes } from "@/store/pendingDeletes";
 import { detachPush } from "@/lib/push";
 import { clearPerUser } from "@/lib/perUser";
-import { clearFeedbackFor } from "@/store/feedback";
 
 // The account-level half of Settings. Every write returns the whole updated user,
 // which goes straight back into the session store — so a preference changed here
@@ -64,7 +63,6 @@ export const logOut = async ({ deleteAccount = false }: { deleteAccount?: boolea
   // What this phone kept as seen for the account (gaps row 185) goes with it.
   const userId = useSession.getState().user?._id;
   if (userId) await clearPerUser(userId).catch(() => {});
-  if (userId) await clearFeedbackFor(userId);
   await useSession.getState().signOut();
 };
 

@@ -20,6 +20,8 @@ const settle = async () => {
 };
 
 fake("@/lib/secure", { getToken: async () => null, getRefreshToken: async () => null, setToken: async () => {}, setRefreshToken: async () => {}, clearToken: async () => {}, clearRefreshToken: async () => {} });
+const feedbackCleared: string[] = [];
+fake("@/store/feedback", { clearFeedbackFor: async (id: string) => { feedbackCleared.push(id); } });
 let cleared = 0;
 fake("@/lib/offlineCache", { clearAll: async () => { cleared++; } });
 fake("@/lib/api", {
@@ -91,4 +93,15 @@ test("a restore clears the saved copies and reloads every store, trip names incl
   answer("/transactions/title-suggestions", []);
   await reload;
   assert.deepEqual(useAccountStore.getState().list.map((a) => a._id), ["a10"]);
+});
+
+// Gaps row 272: a refused refresh signs out through the store, not logOut().
+test("every sign-out clears the account's report draft, named by the token before /me answers", async () => {
+  feedbackCleared.length = 0;
+  useSession.getState().setUser(user("6a76f00dc0ffee0000c688aa"));
+  await useSession.getState().signOut();
+  const token = `e30.${Buffer.from(JSON.stringify({ userId: "65a1b2c3d4e5f60718293a41" })).toString("base64url")}.sig`;
+  useSession.setState({ token, user: null });
+  await useSession.getState().signOut();
+  assert.deepEqual(feedbackCleared, ["6a76f00dc0ffee0000c688aa", "65a1b2c3d4e5f60718293a41"]);
 });

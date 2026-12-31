@@ -6,6 +6,8 @@ import { create } from 'zustand';
 import type { IUser } from '@save-n-spend/types';
 import * as secure from '@/lib/secure';
 import * as offlineCache from '@/lib/offlineCache';
+import { tokenOwner } from '@/lib/cacheOwner';
+import { clearFeedbackFor } from '@/store/feedback';
 
 // loading = still checking SecureStore on boot; authed = token verified via /me;
 // guest = no token (or signed out) → show the auth screens.
@@ -68,10 +70,14 @@ export const useSession = create<SessionState>((set, get) => ({
   // 401 interceptor to call repeatedly. The saved copies are gone before the login screen
   // shows (gaps row 179); they are keyed by user anyway, so a failed clear still can't show
   // them to the next account.
+  // The account's Report a problem draft goes too, on a refused refresh as much as on a tap
+  // (gaps row 272); before `/auth/me` has answered, the token names whose it is.
   signOut: async () => {
     generation++;
+    const owner = get().user?._id ?? tokenOwner(get().token);
     await Promise.all([secure.clearToken(), secure.clearRefreshToken()]);
     await offlineCache.clearAll();
+    if (owner) await clearFeedbackFor(owner);
     set({ status: 'guest', token: null, refreshToken: null, user: null });
   },
 }));
