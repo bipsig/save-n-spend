@@ -15,11 +15,12 @@ export const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 /**
  * A 24-hex id. In a body or query a bad one is `invalid_reference` (the error handler reads the
- * code from the issue's params); in the path `validate()` answers 404 whatever the issue.
+ * code from the issue's params); in the path `validate()` answers 404 whatever the issue. A null
+ * one reads "can't be empty", as any null does, not as an archived reference (gaps row 332 check).
  * `objectId("The account it goes to", "accounts")`.
  */
 export const objectId = (label: string, things?: string) =>
-    z.string({ error: (issue) => (issue.input === undefined ? `${label} is required` : invalidReference(label, things)) })
+    z.string({ error: (issue) => (issue.input === undefined ? `${label} is required` : issue.input === null ? `${label} can't be empty` : invalidReference(label, things)) })
         .refine((v) => OBJECT_ID.test(v), { message: invalidReference(label, things), params: { code: "invalid_reference" } });
 
 /** A reorder body: one list of ids, front to back (services/reorder). */

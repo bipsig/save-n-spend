@@ -1102,7 +1102,7 @@ export interface ReviewGoalContribution {
 }
 
 export interface ReviewBillSummary {
-  /** Bills with a payment in the period. */
+  /** Bills with a payment in the period, or paid ahead of it for an occurrence due in it. */
   paidCount: number
   /** Bills due in the period. A recurring bill's past occurrence is known from the payment
    *  that settled it (gaps row 44); payments older than that tag count only for one-offs. */

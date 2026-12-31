@@ -91,6 +91,8 @@ export const requireLiveAccounts = async (
     return byId;
 };
 
+const NO_CATEGORY = "0".repeat(24);
+
 /** A stored row as the create schema reads it: ids as text, the moment as ISO text, and
  *  only the fields its type takes. */
 const asSent = (row: ITransaction): Record<string, unknown> => {
@@ -112,7 +114,10 @@ const asSent = (row: ITransaction): Record<string, unknown> => {
  * Pure: reference checks are the caller's.
  */
 export const editedFields = (row: ITransaction, patch: TransactionPatch): Record<string, unknown> => {
-    createTransactionSchema.parse({ ...asSent(row), ...patch });
+    // Pay writes a bill's payment with the bill's category, which may be none (gaps row 332): an
+    // edit may leave such a row uncategorised. The stand-in only passes the check, it isn't saved.
+    const uncategorised = (row.type === "expense" || row.type === "income") && !row.category && patch.category === undefined;
+    createTransactionSchema.parse({ ...asSent(row), ...(uncategorised ? { category: NO_CATEGORY } : {}), ...patch });
     const set: Record<string, unknown> = { ...patch };
     if (patch.occurredAt !== undefined) set.occurredAt = new Date(patch.occurredAt);
     return set;

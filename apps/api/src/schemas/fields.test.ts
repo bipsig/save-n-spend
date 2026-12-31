@@ -19,6 +19,7 @@ test("objectId: 24 hex chars; a bad or missing one names the label, never the va
     assert.equal((fail(id, "abc")[0] as { params?: { code?: string } }).params?.code, "invalid_reference");
     assert.equal(firstMessage(z.object({ a: id }), {}), "The account it goes to is required");
     assert.equal(firstMessage(objectId("Category"), 5), "Category isn't one of yours any more. Pick another");
+    assert.equal(firstMessage(z.object({ category: objectId("Category", "categories").optional() }), { category: null }), "Category can't be empty");
 });
 
 test("money and positiveMoney are whole paise", () => {
