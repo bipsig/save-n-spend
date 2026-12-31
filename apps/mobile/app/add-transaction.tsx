@@ -843,7 +843,8 @@ const AddTransaction = () => {
                 label="Category"
                 // Inline breadcrumb: the row already has a label, so the parent shares the
                 // value line — "Fuel" has to show it lands in Transportation.
-                value={<CategoryName categoryId={watch("category")} size="sm" weight="semibold" inline placeholder="Choose a category" />}
+                // Wraps at 2x from AX1 like a field row's own value: one line read "Choose…".
+                value={<CategoryName categoryId={watch("category")} size="sm" weight="semibold" inline placeholder="Choose a category" lines={large ? 3 : 1} maxFontSizeMultiplier={2} />}
                 valueText={selectedCategory ? selectedCategoryLabel.path : "Choose a category"}
                 chip={{ icon: (selectedCategory?.icon ?? "add") as IconName, gradient: (selectedCategory?.color ?? "accent") as ColorToken }}
                 onPress={() => categoryRef.current?.present()}
