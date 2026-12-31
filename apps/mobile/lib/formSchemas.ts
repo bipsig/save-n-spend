@@ -79,3 +79,16 @@ export const fieldProblems = (schema: z.ZodType, values: unknown): Record<string
   }
   return out;
 };
+
+/** The first field, in screen order, that failed its check, and its message: what a failed Save
+ *  scrolls to and announces, since at large text the field can sit below the screen (gaps row 351). */
+export const firstFormError = <K extends string>(
+  order: readonly K[],
+  errors: Partial<Record<string, { message?: string } | undefined>>,
+): { name: K; message: string } | null => {
+  for (const name of order) {
+    const message = errors[name]?.message;
+    if (message) return { name, message };
+  }
+  return null;
+};
