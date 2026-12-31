@@ -11,6 +11,24 @@ import { canTriage } from "../middleware/userLists";
 /** Reports a user may have waiting (Received or Looking at it) before a new one is refused. */
 export const OPEN_CAP = 50;
 export const OPEN_STATUSES = ["received", "looking"] as const;
+/** Reports an account may send in any 24 hours. */
+export const DAILY_LIMIT = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The daily limit's 429; the controller sends `retryAfter` as Retry-After. */
+export class DailyLimitReached extends AppError {
+    constructor(readonly retryAfter: number) {
+        super(429, MESSAGES.rateLimitedFeedback, { code: "rate_limited" });
+    }
+}
+
+/** Seconds until the account's 5th newest report is a day old, or null if it may send now. */
+export const dailyRetryAfter = async (uid: mongoose.Types.ObjectId, now = Date.now()): Promise<number | null> => {
+    const recent = await Feedback.find({ userId: uid, createdAt: { $gt: new Date(now - DAY_MS) } })
+        .sort({ createdAt: -1 }).limit(DAILY_LIMIT).select("createdAt").lean();
+    if (recent.length < DAILY_LIMIT) return null;
+    return Math.max(1, Math.ceil((new Date(recent[DAILY_LIMIT - 1].createdAt).getTime() + DAY_MS - now) / 1000));
+};
 
 const DUPLICATE_KEY = 11000;
 
@@ -40,11 +58,15 @@ export const feedbackReply = (f: Stored): IFeedback => ({
 export const createFeedback = async (userId: string, body: CreateFeedbackBody): Promise<IFeedback> => {
     const uid = new mongoose.Types.ObjectId(userId);
 
-    // shortcut: counted before the write, so two reports sent at the same moment can land one
-    // over the cap; harmless at 50.
-    // Triage accounts are exempt: their test reports and notes to self shouldn't hit it.
-    if (!canTriage(userId) && await Feedback.countDocuments({ userId: uid, status: { $in: OPEN_STATUSES } }) >= OPEN_CAP) {
-        throw AppError.conflict(MESSAGES.feedbackOpenCap);
+    // shortcut: both limits are counted before the write, so reports sent at the same moment
+    // can land one over; harmless at these sizes.
+    // Triage accounts are exempt: their test reports and notes to self shouldn't hit them.
+    if (!canTriage(userId)) {
+        if (await Feedback.countDocuments({ userId: uid, status: { $in: OPEN_STATUSES } }) >= OPEN_CAP) {
+            throw AppError.conflict(MESSAGES.feedbackOpenCap);
+        }
+        const retryAfter = await dailyRetryAfter(uid);
+        if (retryAfter !== null) throw new DailyLimitReached(retryAfter);
     }
     if (body.followsUp && !(await Feedback.exists({ _id: body.followsUp, userId: uid }))) {
         throw AppError.invalidReference("followsUp", "The report this adds to", "reports");

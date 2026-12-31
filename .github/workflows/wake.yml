@@ -1,4 +1,4 @@
-# Wakes the Render service each morning, so the uptime pinger has something to keep alive.
+# Wakes the Render service each morning, a backstop for the uptime pinger.
 #
 # Why this exists at all: cron-job.org can *maintain* wakefulness but it cannot *initiate*
 # it. Render's free tier spins the instance down after ~15 minutes idle, and the cold start
@@ -11,8 +11,10 @@
 # GitHub Actions has no such per-request time limit, so it can do the one thing the pinger
 # can't: absorb the first slow request and hand over a warm instance.
 #
-# The service still sleeps overnight, which is the point — the free tier's 750 instance
-# hours a month are what the whole app's "free forever" promise rests on.
+# The uptime pinger runs around the clock, so the service no longer sleeps overnight on
+# purpose (a 31-day month is 744 instance hours, inside the free tier's 750). This run is the
+# backstop for a night the instance went down anyway (a deploy, a missed ping) and the pinger
+# could not wake it again.
 name: Wake the API
 
 on:
@@ -26,7 +28,7 @@ on:
   # merely postponed. A once-a-day trigger therefore has a single point of failure whose
   # failure mode is a dead morning.
   #
-  # So: three chances, spread either side of the pinger's 07:00 IST window opening. Any one
+  # So: three chances, spread either side of 07:00 IST. Any one
   # landing is sufficient, because the job below keeps the service awake until the pinger
   # takes over. Minutes are deliberately off the hour and off the quarter — GitHub names the
   # top of the hour as its worst load spike, and :00/:15/:30 are where everyone else queues.
@@ -76,7 +78,7 @@ jobs:
 
           # 01:35 UTC = 07:05 IST, expressed as minutes past midnight UTC. Whichever trigger
           # fires, the job keeps the service awake until this moment and no longer: by then
-          # cron-job.org's 07:00 window is open and its own pings are enough to hold it.
+          # cron-job.org's own pings are enough to hold it.
           HANDOVER=95
 
           # Portable minutes-past-midnight. `10#` forces base ten — without it `08` and `09`
