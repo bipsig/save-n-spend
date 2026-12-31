@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { goBackOrHome } from "@/lib/navigation";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -11,7 +11,7 @@ import Caps from "@/components/ui/Caps";
 import { StatRow } from "@/components/ui/StatTile";
 import Icon from "@/components/ui/Icon";
 import { ArchivedChip, NameWithArchived } from "@/components/ui/ArchivedMark";
-import Button from "@/components/ui/Button";
+import Button, { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import PressableScale from "@/components/ui/PressableScale";
 import { AppText } from "@/components/ui/AppText";
 import ScreenStates from "@/components/states/ScreenStates";
@@ -37,6 +37,7 @@ import type { IconName } from "@/lib/icons";
 import type { ColorToken } from "@/theme";
 import { chartPalette, colors, radius, spacing } from "@/theme";
 import { useTripWhilePending } from "@/lib/tripPending";
+import { stacksAction } from "@/lib/screenStates";
 import { editWithUndo } from "@/lib/undo";
 
 const BAR_COLORS = [colors.primary, colors.warning, colors.info, colors.success, colors.teal];
@@ -108,6 +109,9 @@ const dayTitle = (key: string) => formatCalendar(key, "weekday");
 // it went day by day, and every expense and settle-up in a day-by-day journal.
 const TripDetailScreen = () => {
   const masked = usePrivacyMask();
+  // From AX1 a person's amount and Settle wrap under the name: on one line they pushed Settle
+  // off an SE's screen.
+  const large = stacksAction(useWindowDimensions().fontScale);
   const router = useRouter();
   const { id, match } = useLocalSearchParams<{ id: string; match?: string }>();
   const q = useTrip(id);
@@ -311,17 +315,17 @@ const TripDetailScreen = () => {
 
       {members.length > 0 && (
         <>
-          <View style={styles.between}>
+          <View style={[styles.between, large && styles.stacked]}>
             <Caps header>People</Caps>
             {plan ? (
               <PressableScale onPress={() => matchRef.current?.present()} scaleTo={0.95} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit the Splitwise match">
-                <AppText size="xs" weight="black" color={plan.stale ? "warning" : "success"}>
+                <AppText size="xs" weight="black" color={plan.stale ? "warning" : "success"} maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
                   {plan.stale ? "Splitwise numbers may be out of date · Update" : `Matches Splitwise · ${formatInstant(plan.savedAt, "day")}`}
                 </AppText>
               </PressableScale>
             ) : members.length > 1 && (
               <PressableScale onPress={() => matchRef.current?.present()} scaleTo={0.95} hitSlop={8} accessibilityRole="button" accessibilityLabel="Match Splitwise's simplified debts">
-                <AppText size="xs" weight="black" color="primary">Match Splitwise</AppText>
+                <AppText size="xs" weight="black" color="primary" maxFontSizeMultiplier={BUTTON_MAX_SCALE}>Match Splitwise</AppText>
               </PressableScale>
             )}
           </View>
@@ -332,18 +336,18 @@ const TripDetailScreen = () => {
               const routedAway = !!plan && m.balance === 0 && m.exact !== 0;
               return (
                 <View key={m.account} style={[styles.personBlock, routedAway && styles.dim]}>
-                  <View style={styles.personLine}>
+                  <View style={[styles.personLine, large && styles.personLineWrap]}>
                     <Icon name="person" size={14} containerSize={30} containerRadius={15} container="square" gradient="violet" />
-                    <AppText size="sm" weight="bold" style={styles.grow}>{m.name}</AppText>
+                    <AppText size="sm" weight="bold" style={large ? styles.personNameLarge : styles.grow} maxFontSizeMultiplier={large ? 2 : undefined}>{m.name}</AppText>
                     {m.balance === 0 ? (
                       <AppText size="xs" color="inkDim">{routedAway ? formatMoney(0) : "settled"}</AppText>
                     ) : (
                       <>
-                        <AppText size="sm" weight="bold" color={m.balance > 0 ? "success" : "warning"}>
+                        <AppText size="sm" weight="bold" color={m.balance > 0 ? "success" : "warning"} style={large ? styles.personAmountLarge : undefined} maxFontSizeMultiplier={large ? 2 : undefined}>
                           {m.balance > 0 ? `owes ${formatMoney(m.balance)}` : `you owe ${formatMoney(-m.balance)}`}
                         </AppText>
                         <PressableScale onPress={() => { setSettling(m); settleRef.current?.present(); }} scaleTo={0.95} style={styles.settleBtn} accessibilityLabel={`Settle with ${m.name}`}>
-                          <AppText size="xs" weight="bold">Settle</AppText>
+                          <AppText size="xs" weight="bold" maxFontSizeMultiplier={BUTTON_MAX_SCALE}>Settle</AppText>
                         </PressableScale>
                       </>
                     )}
@@ -479,6 +483,10 @@ const styles = StyleSheet.create({
   gated: { opacity: 0.45 },
   personBlock: { paddingVertical: 9, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.surface2 },
   personLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  personLineWrap: { flexWrap: "wrap", rowGap: spacing.sm },
+  personNameLarge: { flexGrow: 1, flexBasis: "70%" },
+  personAmountLarge: { marginLeft: 30 + spacing.md, flexShrink: 1 },
+  stacked: { flexDirection: "column", alignItems: "flex-start", gap: spacing.xs },
   personNote: { marginLeft: 30 + spacing.md },
   settleBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.fieldBorder },
   catRow: { gap: 4 },
