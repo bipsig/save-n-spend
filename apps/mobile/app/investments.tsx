@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
@@ -34,7 +34,7 @@ import type { IconName } from "@/lib/icons";
 import { chartPalette, chartOthers, colors, radius, spacing } from "@/theme";
 import { chipTintFor } from "@/theme/gradients";
 import { signTone } from "@/lib/signTone";
-import { mergeScreenStates } from "@/lib/screenStates";
+import { mergeScreenStates, stacksAction } from "@/lib/screenStates";
 
 const gainColor = (n: number) => signTone(n);
 const gainStr = (n: number) => formatMoney(n, { sign: "always" });
@@ -76,6 +76,8 @@ const HoldingRow = ({ h, onPress }: { h: InvestmentHolding; onPress: () => void 
 };
 
 const InvestmentsScreen = () => {
+  // From AX1 the two halves of a split stack, as half a card can't hold "Portfolio" whole.
+  const large = stacksAction(useWindowDimensions().fontScale);
   usePrivacyMask();
   const router = useRouter();
   const { revalue, tab: tabParam, export: exportParam } = useLocalSearchParams<{ revalue?: string; tab?: string; export?: string }>();
@@ -210,10 +212,10 @@ const InvestmentsScreen = () => {
                 {formatAnnual(data.totals.annualReturn)} across your portfolio
               </AppText>
             )}
-            <View style={styles.split}>
-              <View style={styles.splitCell}><Caps>Invested</Caps><Money value={data.totals.invested} weight="black" size="sm" /></View>
-              <View style={styles.splitDivider} />
-              <View style={styles.splitCell}><Caps>Current</Caps><Money value={data.totals.current} weight="black" size="sm" /></View>
+            <View style={[styles.split, large && styles.splitStacked]}>
+              <View style={large ? styles.splitCellStacked : styles.splitCell}><Caps>Invested</Caps><Money value={data.totals.invested} weight="black" size="sm" /></View>
+              {!large && <View style={styles.splitDivider} />}
+              <View style={large ? styles.splitCellStacked : styles.splitCell}><Caps>Current</Caps><Money value={data.totals.current} weight="black" size="sm" /></View>
             </View>
           </Card>
 
@@ -258,13 +260,13 @@ const InvestmentsScreen = () => {
           )}
 
           <Card style={styles.card}>
-            <View style={styles.split}>
-              <View style={styles.splitCell}>
+            <View style={[styles.split, large && styles.splitStacked]}>
+              <View style={large ? styles.splitCellStacked : styles.splitCell}>
                 <Caps>Invested this month</Caps>
                 <Money value={data.thisMonth.contributed} weight="black" size="sm" />
               </View>
-              <View style={styles.splitDivider} />
-              <View style={styles.splitCell}>
+              {!large && <View style={styles.splitDivider} />}
+              <View style={large ? styles.splitCellStacked : styles.splitCell}>
                 <Caps>Portfolio this month</Caps>
                 <AppText size="sm" weight="black" color={gainColor(data.thisMonth.portfolioChange)}>
                   {gainStr(data.thisMonth.portfolioChange)}
@@ -375,6 +377,8 @@ const styles = StyleSheet.create({
   heroDelta: { marginTop: 2 },
   split: { flexDirection: "row", marginTop: spacing.xs },
   splitCell: { flex: 1, gap: 3 },
+  splitStacked: { flexDirection: "column", gap: spacing.sm },
+  splitCellStacked: { gap: 3 },
   splitDivider: { width: 1, backgroundColor: colors.line, marginHorizontal: spacing.md },
   allocRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   legend: { flex: 1 },
