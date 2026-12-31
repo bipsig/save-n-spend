@@ -74,13 +74,13 @@ test("change-password: the new password signs in, the old one doesn't; every oth
     const elsewhere = (await api.send("POST", "/auth/login", { email: me.email, password: PASSWORD })).json.data.accessToken as string;
     const r = await me.send("POST", "/auth/change-password", { currentPassword: PASSWORD, newPassword: "a-new-pass-5678" });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual([r.json.success, r.json.message, Object.keys(r.json.data)], [true, "Password changed", ["accessToken"]]);
+    assert.deepEqual([r.json.success, r.json.message, Object.keys(r.json.data)], [true, "Password changed", ["accessToken", "expiresIn"]]);
     const after = await storedPassword(me);
     assert.notEqual(after, before);
     assert.match(after, /^\$2[aby]\$/, "stored as a bcrypt hash");
 
     failed(await api.send("GET", "/users/me", undefined, { token: elsewhere }), 401, "unauthenticated", { message: "Your session has ended. Please sign in again" });
-    // The phone that changed it: its old token (what 2.8.5 keeps using) and the fresh one both work.
+    // The phone that changed it: its old token and the fresh one both work.
     assert.equal((await me.send("GET", "/users/me")).status, 200, "the token that made the change");
     assert.equal((await api.send("GET", "/users/me", undefined, { token: r.json.data.accessToken })).status, 200);
 
