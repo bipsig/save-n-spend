@@ -111,8 +111,19 @@ test("one point per session, oldest first: the best set's weight, reps or time, 
   const [first] = x.chartPoints(benchSessions, "weight", "best");
   assert.equal(x.pointText("weight", "best", first, false), "50 kg × 9");
   assert.equal(x.pointText("weight", "volume", x.chartPoints(benchSessions, "weight", "volume")[2], false), "1,330 kg");
-  assert.equal(x.volumeText("reps", 180, false), "180 reps");
-  assert.equal(x.volumeText("time", 400, false), "6:40");
+  assert.equal(x.volumeText("reps", 180, { reps: 20 }, false), "180 reps");
+  assert.equal(x.volumeText("time", 400, { seconds: 65 }, false), "6:40");
+});
+
+test("SNW-173: no set counted toward volume (every set had added weight) reads — like the best set", () => {
+  const push = [session("2026-12-28", [{ reps: 20 }], { reps: 20 }, 20), session("2026-12-24", [{ reps: 12, weightG: 10000 }, { reps: 10, weightG: 10000 }], null, 0)];
+  assert.equal(x.volumeText("reps", 0, null, false), "—");
+  assert.equal(x.volumeText("time", 0, null, true), "—");
+  assert.equal(x.pointText("reps", "volume", x.chartPoints(push, "reps", "volume")[0], false), "—", "the tooltip on that session's bar");
+  assert.equal(x.sessionVolumeText("reps", 0, null, false), "—", "the session row on the exercise page");
+  assert.equal(x.sessionSpoken("reps", push[1], false, "2026-12-31"), "Thu 24 Dec, 2 sets, best no best set without added weight, no volume without added weight");
+  const weighted = { name: "Pull-ups", measure: "reps" as const, sessions: [push[1]], best: null, bestDay: null };
+  assert.equal(x.exerciseSummary(weighted, "3m", "volume", "2026-12-31", false), "Pull-ups, last 3 months, 1 session, no volume without added weight.");
 });
 
 test("the axis takes whole steps, bars start at 0, and privacy mode masks the labels but keeps the shape", () => {
@@ -156,10 +167,11 @@ test("a session's line marks its best set, and masks figures but keeps the set c
   assert.deepEqual(x.sessionParts("reps", twice, false).map((p) => p.best), [true, false], "only the first of equal sets");
   assert.deepEqual(x.sessionParts("reps", session("d", [{ reps: 12, weightG: 10000 }], null, 0), false), [{ text: "12 (+10 kg)", best: false }], "one set, not two (SNW-158)");
   assert.deepEqual(x.sessionParts("weight", benchSessions[0], true).map((p) => p.text), ["•• × ••", "•• × ••", "•• × ••"]);
-  assert.equal(x.sessionVolumeText("weight", 2_340_000, false), "2,340 kg volume");
-  assert.equal(x.sessionVolumeText("reps", 48, false), "48 reps in all");
-  assert.equal(x.sessionVolumeText("time", 400, false), "6:40 in all");
-  assert.equal(x.sessionVolumeText("weight", 2_340_000, true), "•• kg volume");
+  const bench = { reps: 8, weightG: 50000 };
+  assert.equal(x.sessionVolumeText("weight", 2_340_000, bench, false), "2,340 kg volume");
+  assert.equal(x.sessionVolumeText("reps", 48, { reps: 15 }, false), "48 reps in all");
+  assert.equal(x.sessionVolumeText("time", 400, { seconds: 65 }, false), "6:40 in all");
+  assert.equal(x.sessionVolumeText("weight", 2_340_000, bench, true), "•• kg volume");
   assert.equal(x.sessionSpoken("weight", benchSessions[0], false, "2026-12-31"), "Mon 28 Dec, 3 sets, best 50 kilograms for 8 reps, 1,330 kilograms volume");
   assert.equal(x.sessionSpoken("weight", benchSessions[0], true, "2026-12-31"), "Mon 28 Dec, 3 sets, amounts hidden");
 });

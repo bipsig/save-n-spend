@@ -82,7 +82,7 @@ test("the section: one table, most sessions first, figures unmasked and names es
   assert.deepEqual(pdf.exerciseRows(EXERCISES), [
     ["Bench press", "3", "7", "50 kg × 8", "2,335 kg"],
     ["Push-ups", "2", "3", "25 reps", "45 reps"],
-    ["Towel <rows> & \"pulls\"", "1", "1", "—", "0 reps"],
+    ["Towel <rows> & \"pulls\"", "1", "1", "—", "—"],
     ["Plank", "1", "2", "1:15", "1:02:05"],
   ]);
   const html = pdf.healthPdfHtml({ ...report(), exercises: EXERCISES }, { chart: true, meals: true, nutrients: true, exercises: true, name: "", timeZone: "Asia/Kolkata" });

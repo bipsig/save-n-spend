@@ -202,7 +202,7 @@ const SessionsList = memo(function SessionsList({ sessions, measure, masked, pau
           >
             <View style={[styles.rowHead, stacked && styles.rowStacked]}>
               <AppText size="sm" weight="bold" style={!stacked && styles.flex}>{dayWithYear(s.day, today)}</AppText>
-              <AppText size="xs" color="inkDim">{sessionVolumeText(measure, s.volume, masked)}</AppText>
+              <AppText size="xs" color="inkDim">{sessionVolumeText(measure, s.volume, s.best, masked)}</AppText>
             </View>
             <AppText size="xs" color="inkDim">
               {sessionParts(measure, s, masked).map((p, j) => (
