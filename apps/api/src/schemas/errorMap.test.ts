@@ -95,6 +95,12 @@ test("zod's own text is replaced with labelled sentences", () => {
     assert.ok(messages(registerSchema, { name: "Sa", email: "x", password: "longenough" }).includes("Invalid Email"), "a message the schema wrote itself is kept");
 });
 
+test("a missing v4 enum or literal is required, a wrong one isn't one of the options (gaps row 302)", () => {
+    const schema = v4.object({ mode: v4.enum(["undo", "keep"]), confirm: v4.literal(true) });
+    assert.deepEqual(messages(schema, {}), ["What to do with its money is required", "Confirmation is required"]);
+    assert.deepEqual(messages(schema, { mode: "drop", confirm: false }), ["What to do with its money isn't one of the options", "Confirmation isn't one of the options"]);
+});
+
 test("labels never fall back to a field name", () => {
     assert.equal(labelFor(["owedBy", 2, "amount"]), "What each person owes");
     assert.equal(labelFor(["prefs", "timeZone"]), "Time zone");

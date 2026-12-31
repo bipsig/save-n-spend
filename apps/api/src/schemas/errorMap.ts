@@ -114,6 +114,8 @@ export const messageFor = (issue: AnyIssue): string => {
         }
         case "invalid_date": return `${label} isn't a valid date`;
         case "invalid_enum_value": case "invalid_literal": case "invalid_value": case "invalid_union_discriminator":
+            // v4 reports a missing z.enum or z.literal as invalid_value with no input.
+            if ("input" in issue && issue.input === undefined) return `${label} is required`;
             return `${label} isn't one of the options`;
         case "invalid_union": {
             // v4 reports a missing discriminator (`type`) with the whole object as input.
