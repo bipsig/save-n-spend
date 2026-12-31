@@ -162,11 +162,15 @@ export const nutrientGapText = (left: number, info: Unit, masked: boolean, atLea
   return `${atLeast ? 'at least ' : ''}${amount} over your target`
 }
 
-const UNIT_WORD: Record<NutrientInfo['unit'], string> = { g: 'grams', mg: 'milligrams', 'µg': 'micrograms' }
+const UNIT_WORD: Record<NutrientInfo['unit'], [one: string, many: string]> = { g: ['gram', 'grams'], mg: ['milligram', 'milligrams'], 'µg': ['microgram', 'micrograms'] }
 
-/** What VoiceOver reads for a nutrient figure: "at least 28 grams". */
-export const nutrientSpoken = (v: number, info: Unit, masked: boolean, atLeast = false): string =>
-  masked ? HIDDEN_LABEL : `${atLeast ? 'at least ' : ''}${nutrientAmount(v, info.digits).replace('< ', 'under ')} ${UNIT_WORD[info.unit]}`
+/** What VoiceOver reads for a nutrient figure: "at least 28 grams", "1 gram". */
+export const nutrientSpoken = (v: number, info: Unit, masked: boolean, atLeast = false): string => {
+  if (masked) return HIDDEN_LABEL
+  const amount = nutrientAmount(v, info.digits).replace('< ', 'under ')
+  const [one, many] = UNIT_WORD[info.unit]
+  return `${atLeast ? 'at least ' : ''}${amount} ${amount === '1' ? one : many}`
+}
 
 /** "2 of 4", or "2" with no goal; masked "• of •". */
 export const countText = (n: number, of: number | null, masked: boolean): string => {

@@ -65,6 +65,7 @@ test("Today, Reach: to go, then Reached; at most with a part not known; masked n
   const r = row("prot", g(42), g(60), false, { kind: "reach", ...TODAY });
   assert.deepEqual([r.value, r.left, r.bar], [`42 of 60${NB}g`, `18${NB}g to go`, 0.7]);
   assert.equal(r.label, "Protein, 42 grams, of 60 grams to reach, 18 grams to go");
+  assert.equal(row("fib", g(24), g(25), false, { kind: "reach", ...TODAY }).label, "Fibre, 24 grams, of 25 grams to reach, 1 gram to go");
   const reached = row("fib", g(27), g(25), false, { kind: "reach", ...TODAY });
   assert.deepEqual([reached.left, reached.bar, reached.label], ["Reached", 1, "Fibre, 27 grams, of 25 grams to reach, reached"]);
   assert.equal(row("prot", g(60), g(60), false, { kind: "reach", ...TODAY }).left, "Reached", "at the target");

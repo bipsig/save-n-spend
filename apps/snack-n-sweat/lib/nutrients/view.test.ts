@@ -59,6 +59,15 @@ test("VoiceOver reads the unit as a word", () => {
   assert.equal(h.nutrientSpoken(20, NUTRIENT.vd, false), "under 0.1 micrograms");
 });
 
+test("VoiceOver says the singular for exactly 1: 1 gram, 1 milligram, never 1 grams", () => {
+  assert.equal(h.nutrientSpoken(1_000, P, false), "1 gram");
+  assert.equal(h.nutrientSpoken(1_000, NA, false), "1 milligram");
+  assert.equal(h.nutrientSpoken(1_000, P, false, true), "at least 1 gram");
+  assert.equal(h.nutrientSpoken(1_000, NUTRIENT.vd, false), "1 microgram");
+  assert.equal(h.nutrientSpoken(1_500, P, false), "1.5 grams");
+  assert.equal(h.nutrientSpoken(0, P, false), "0 grams");
+});
+
 test("not known is never 0: no figure reads Not tracked, a partial one at least", () => {
   assert.deepEqual(v.figureOf({}, {}, "prot"), { state: "none", value: 0 });
   assert.equal(v.figureText(v.figureOf({}, { prot: 1 }, "prot"), "prot", false), "Not tracked");
