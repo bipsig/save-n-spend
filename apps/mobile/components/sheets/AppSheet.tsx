@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import type { ScrollView } from "react-native";
+import { Keyboard, PixelRatio, StyleSheet, TextInput, View } from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -16,6 +16,7 @@ import type {
   BottomSheetFooterProps,
 } from "@gorhom/bottom-sheet";
 import { spacing, colors } from "@/theme";
+import { focusScrollBy } from "@/lib/sheetFocus";
 
 type Props = {
   children: React.ReactNode;
@@ -78,6 +79,41 @@ const AppSheet = forwardRef<BottomSheetModal, Props>(({ children, onDismiss, scr
 
   // Content swapped in place. Runs on mount too, which is a no-op.
   useEffect(resetScroll, [scrollResetKey, resetScroll]);
+
+  // The keyboard and the footer above it cover the lower part of the sheet, and the body doesn't
+  // follow focus by itself, so a box low in a long form would be typed into unseen. iOS sends
+  // didShow on every move of focus too, so a box focused with the keyboard already up is covered.
+  // Room for the box's error line is kept too, since that line appears while typing; when it does,
+  // the body grows and the box is brought up again, as at the end of a form the first scroll stops
+  // short.
+  const scrollY = useRef(0);
+  const keyboardTop = useRef<number | null>(null);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.current = e.nativeEvent.contentOffset.y;
+  }, []);
+  const followFocus = useCallback(() => {
+    const input = TextInput.State.currentlyFocusedInput();
+    const kbTop = keyboardTop.current;
+    if (!presented.current || !input || kbTop === null) return;
+    input.measureInWindow((_x, y, _w, h) => {
+      const over = focusScrollBy({ boxBottom: y + h, keyboardTop: kbTop, footerHeight, fontScale: PixelRatio.getFontScale() });
+      if (over > 0) scrollRef.current?.scrollTo({ y: scrollY.current + over, animated: true });
+    });
+  }, [footerHeight]);
+  useEffect(() => {
+    if (!scrollable) return;
+    const shown = Keyboard.addListener("keyboardDidShow", (e) => {
+      keyboardTop.current = e.endCoordinates.screenY;
+      followFocus();
+    });
+    const hidden = Keyboard.addListener("keyboardDidHide", () => {
+      keyboardTop.current = null;
+    });
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, [scrollable, followFocus]);
 
   const present = useCallback<BottomSheetModal["present"]>((data) => {
     if (presented.current || Date.now() - closedAt.current < CLOSING_GUARD_MS) return;
@@ -191,6 +227,8 @@ const AppSheet = forwardRef<BottomSheetModal, Props>(({ children, onDismiss, scr
           showsVerticalScrollIndicator={false}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
+          onScroll={onScroll}
+          onContentSizeChange={followFocus}
         >
           {children}
         </BottomSheetScrollView>
