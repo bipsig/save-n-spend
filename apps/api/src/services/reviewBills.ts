@@ -17,7 +17,9 @@ export type BillsInPeriod = {
  * timeline alike. A payment counts in the period it was made, through the bill and due day Pay
  * tags it with, so a later payment can't take it out of a closed period. A bill with no tagged
  * payment in the period still counts as paid when its `lastPaidAt` falls in it, which is how
- * payments made before the tag read.
+ * payments made before the tag read. A payment made before the period, for an occurrence due in
+ * it (Pay opens inside the reminder lead), counts as paid in both (gaps row 330). One made after
+ * the period doesn't: that period closed with the occurrence unpaid.
  *
  * Due: a one-off on the day it names; a recurring bill on each occurrence a payment settled,
  * and on its current due day and every step after it (an unpaid occurrence stays due). A
@@ -36,11 +38,13 @@ export const billsInPeriod = async (oid: mongoose.Types.ObjectId, zone: string, 
     ]);
     const paidIn = new Map<string, { dueDay: string; at: Date }[]>();
     const settledIn = new Set<string>();
+    const paidAhead = new Set<string>();
     for (const p of payments) {
         if (!p.billDueDay) continue;
         const id = String(p.billId);
         if (p.occurredAt >= start && p.occurredAt < end) paidIn.set(id, [...(paidIn.get(id) ?? []), { dueDay: p.billDueDay, at: p.occurredAt }]);
         if (inPeriod(p.billDueDay)) settledIn.add(id);
+        if (inPeriod(p.billDueDay) && p.occurredAt < start) paidAhead.add(id);
     }
 
     let paidCount = 0;
@@ -50,7 +54,7 @@ export const billsInPeriod = async (oid: mongoose.Types.ObjectId, zone: string, 
         const id = String(b._id);
         const tagged = paidIn.get(id);
         const paidByDate = !!b.lastPaidAt && b.lastPaidAt >= start && b.lastPaidAt < end;
-        if (tagged || paidByDate) paidCount += 1;
+        if (tagged || paidByDate || paidAhead.has(id)) paidCount += 1;
 
         const lateness = tagged
             ? tagged.map((p) => ({ by: daysLate(dayStart(p.dueDay, zone), p.at, zone), at: p.at }))

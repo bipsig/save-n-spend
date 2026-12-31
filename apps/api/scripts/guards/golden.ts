@@ -8,15 +8,16 @@
  *   ... -- compare .audit/guards/baseline <other dir>                              exit 1 on a difference not allowed
  *
  * Recording starts its own dev API (refuses any other database), looks the user up read-only,
- * and signs a 15-minute token with the API's own signer and the dev .env secret. Only GETs are
- * sent. GET /highlights is skipped for the real-data user, because it saves new highlights to
- * that user's history; throwaway users get it. The API still writes its own request log line
+ * and signs in through POST /auth/login with the password in GOLDEN_PASSWORD (asked for, unechoed,
+ * when it isn't set), so the token carries a session as every token must (gaps rows 255, 321). It
+ * signs out at the end. Apart from the sign-in and sign-out, only GETs are sent. GET /highlights
+ * is skipped for the real-data user, because it saves new highlights to that user's history;
+ * throwaway users get it. The API still writes its own request log line
  * (RequestLog, kept a week) for each request, as it does for any app request.
  */
 import fs from "fs";
 import path from "path";
 import dotenv from "dotenv";
-import jwt from "jsonwebtoken";
 import { API_DIR, DEV_DB, PROTECTED_EMAIL, REPO_DIR, client, dayIn, monthIn, parseArgs, startApi, str, writeJson } from "./lib";
 import { openReadOnly } from "../checkInvariants";
 
@@ -178,6 +179,32 @@ export const compareSnapshots = (a: Snapshot, b: Snapshot): Difference[] => {
     return out;
 };
 
+/** A password typed into the terminal without echo. */
+const askPassword = (prompt: string): Promise<string> => new Promise((resolve, reject) => {
+    const stdin = process.stdin;
+    if (!stdin.isTTY) { reject(new Error("set GOLDEN_PASSWORD, or run in a terminal to be asked for the password")); return; }
+    process.stdout.write(prompt);
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding("utf8");
+    let typed = "";
+    const done = (err?: Error) => {
+        stdin.setRawMode(false);
+        stdin.pause();
+        stdin.off("data", onKey);
+        process.stdout.write("\n");
+        if (err) reject(err); else resolve(typed);
+    };
+    const onKey = (chunk: string) => {
+        for (const ch of chunk) {
+            if (ch === "\r" || ch === "\n") return done();
+            if (ch === "\u0003") return done(new Error("cancelled"));
+            typed = ch === "\u007f" || ch === "\b" ? typed.slice(0, -1) : typed + ch;
+        }
+    };
+    stdin.on("data", onKey);
+});
+
 const record = async (args: Record<string, string | true>) => {
     const email = str(args, "email");
     const outDir = path.resolve(process.cwd(), str(args, "out") ?? "");
@@ -186,20 +213,25 @@ const record = async (args: Record<string, string | true>) => {
 
     // Who: read-only lookup, dev only.
     const ro = await openReadOnly(DEV_DB);
-    const [user] = await ro.col("users").find<{ _id: unknown; name: string; email: string; prefs?: { timeZone?: string } }>({ email });
+    const [user] = await ro.col("users").find<{ prefs?: { timeZone?: string } }>({ email });
     await ro.close();
     if (!user) throw new Error(`no user ${email} in ${DEV_DB}`);
     const zone = user.prefs?.timeZone ?? "Asia/Kolkata";
     const protectedUser = email === PROTECTED_EMAIL;
+    const password = process.env.GOLDEN_PASSWORD || await askPassword(`Password for ${email} on ${DEV_DB}: `);
 
     const api = await startApi({ apiDir: str(args, "api-dir") });
     const responses: Snapshot["responses"] = {};
+    let token: string | null = null;
+    let refreshToken: string | null = null;
+    const send = client(api.base, () => token);
     try {
-        if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET missing from apps/api/.env");
-        // The payload generateAccessToken builds, signed with the same library and dev secret,
-        // but valid for 15 minutes. It stays in memory and only goes to the loopback API above.
-        const token = jwt.sign({ userId: user._id, name: user.name, email: user.email, loginTime: new Date().toISOString() }, process.env.JWT_SECRET, { expiresIn: 15 * 60 });
-        const send = client(api.base, () => token);
+        // Like any sign-in, this starts a session, and past 10 the user's oldest dev session ends.
+        // The tokens stay in memory and only go to the loopback API above.
+        const login = await send("POST", "/auth/login", { email, password });
+        if (login.status !== 200) throw new Error(`sign-in failed: ${login.status} ${login.json?.message ?? login.text.slice(0, 200)}`);
+        token = login.json.data.accessToken;
+        refreshToken = login.json.data.refreshToken ?? null;
         const get = async (p: string) => {
             if (protectedUser && p.startsWith("/highlights") && !p.startsWith("/highlights/history")) return null;
             const r = await send("GET", p);
@@ -252,6 +284,7 @@ const record = async (args: Record<string, string | true>) => {
         }
     }
     finally {
+        if (refreshToken) await send("POST", "/auth/logout", { refreshToken }, { token: null }).catch(() => undefined);
         await api.stop();
     }
     const failed = Object.entries(responses).filter(([, r]) => r.status !== 200).map(([k, r]) => `${k} → ${r.status}`);
