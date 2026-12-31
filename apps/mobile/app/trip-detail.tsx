@@ -126,6 +126,9 @@ const TripDetailScreen = () => {
   const [settling, setSettling] = useState<TripMemberBalance | null>(null);
   const [openDay, setOpenDay] = useState<string | null>(null);
   const [showAllDays, setShowAllDays] = useState(false);
+  // A ref as well as state: two taps in one frame both read the state before it re-renders.
+  const reopenLock = useRef(false);
+  const [reopening, setReopening] = useState(false);
 
   // An import that could have changed someone's number sends us here asking to match Splitwise.
   // Refetched first, so the sheet opens on the balances the import just wrote.
@@ -241,16 +244,21 @@ const TripDetailScreen = () => {
             )}
             <PressableScale
               onPress={async () => {
+                if (reopenLock.current) return;
+                reopenLock.current = true;
+                setReopening(true);
                 try { await reopenTrip(trip._id); toast.info(`${trip.name} reopened`); }
                 catch (err) { toast.fromError(err, "Couldn't reopen the trip"); }
+                finally { reopenLock.current = false; setReopening(false); }
               }}
-              disabled={!reopenGate.allowed}
-              style={!reopenGate.allowed && styles.gated}
+              disabled={!reopenGate.allowed || reopening}
+              style={(!reopenGate.allowed || reopening) && styles.gated}
               scaleTo={0.95}
               accessibilityRole="button"
-              accessibilityLabel={hintedLabel(reopenGate.label, reopenGate.hint)}
+              accessibilityLabel={reopening ? "Reopening…" : hintedLabel(reopenGate.label, reopenGate.hint)}
+              accessibilityState={{ busy: reopening }}
             >
-              <AppText size="xs" weight="black" color="primary">{reopenGate.label}</AppText>
+              <AppText size="xs" weight="black" color="primary">{reopening ? "Reopening…" : reopenGate.label}</AppText>
               {reopenGate.hint && <AppText size="xs" color="inkDim">{reopenGate.hint}</AppText>}
             </PressableScale>
           </View>
