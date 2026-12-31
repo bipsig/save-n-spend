@@ -260,9 +260,14 @@ const HomeScreen = () => {
     : null;
 
   // Marked "seen" the moment it's shown, not only if tapped — a celebration that
-  // reappears every reload because it was never acknowledged would stop feeling rare.
+  // reappears every reload because it was never acknowledged would stop feeling rare. Held
+  // for the rest of this session, because marking it is what makes the next render compute
+  // null (gaps row 283).
+  const [shownMilestone, setShownMilestone] = useState<number | null>(null);
   useEffect(() => {
-    if (netWorthMilestone !== null) updateSeen({ netWorthMilestoneSeen: netWorthMilestone });
+    if (netWorthMilestone === null) return;
+    setShownMilestone(netWorthMilestone);
+    updateSeen({ netWorthMilestoneSeen: netWorthMilestone });
   }, [netWorthMilestone, updateSeen]);
 
   // The period that just closed, week and month independently — a new month is also a
@@ -278,9 +283,12 @@ const HomeScreen = () => {
         ? { period: "week" as const, key: closedWeekKey }
         : null;
 
-  // Same "seen the moment it's shown" convention as the net-worth milestone above.
+  // Same "seen the moment it's shown" convention, and held the same way, as the net-worth
+  // milestone above.
+  const [shownReview, setShownReview] = useState<typeof reviewBanner>(null);
   useEffect(() => {
     if (reviewBanner) {
+      setShownReview(reviewBanner);
       updateSeen({ lastReviewedPeriod: { ...lastReviewedPeriod, [reviewBanner.period]: reviewBanner.key } });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -494,17 +502,17 @@ const HomeScreen = () => {
 
       {openTrips.map((trip) => <OpenTripCard key={trip._id} trip={trip} />)}
 
-      {netWorthMilestone !== null && (
+      {shownMilestone !== null && (
         <NetWorthMilestoneBanner
-          milestone={netWorthMilestone}
+          milestone={shownMilestone}
           onPress={() => netWorthRef.current?.present()}
         />
       )}
 
-      {reviewBanner && (
+      {shownReview && (
         <ReviewReadyBanner
-          label={rangeNavLabel(reviewBanner.period, -1).toLowerCase()}
-          onPress={() => router.push({ pathname: "/review", params: { period: reviewBanner.period, offset: "-1" } })}
+          label={rangeNavLabel(shownReview.period, -1).toLowerCase()}
+          onPress={() => router.push({ pathname: "/review", params: { period: shownReview.period, offset: "-1" } })}
         />
       )}
 
