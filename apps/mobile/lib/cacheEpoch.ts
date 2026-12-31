@@ -15,14 +15,25 @@ export const isOutboxFile = (name: string): boolean => name.startsWith("outbox."
 /** Files no cache clear may delete: the queue and the marker. */
 export const isKeptFile = (name: string): boolean => isOutboxFile(name) || name === EPOCH_FILE;
 
-export const needsClear = (stored: number | null): boolean => stored === null || stored < RESPONSE_EPOCH;
+/** What the marker records: the epoch, and the app build that last cleared the cache. */
+export type Marker = { epoch: number; app: string | null };
 
-/** The marker's content, or null when it is missing or unreadable (both mean "clear"). */
-export const parseEpoch = (raw: string | null): number | null => {
+/** "2.9.2 (31)": the app version and build the cache is kept for. */
+export const appStamp = (version: string | null | undefined, build: string | null | undefined): string =>
+  `${version ?? "?"} (${build ?? "?"})`;
+
+/** About 40 response shapes share the cache, and a hand-raised epoch is easy to forget, so a
+ *  new version or build clears it once too (gaps row 178). */
+export const needsClear = (stored: Marker | null, app: string): boolean =>
+  stored === null || stored.epoch < RESPONSE_EPOCH || stored.app !== app;
+
+/** The marker's content, or null when it is missing or unreadable (both mean "clear"). A
+ *  marker from 2.9.1 or older has no `app`. */
+export const parseEpoch = (raw: string | null): Marker | null => {
   if (raw === null) return null;
   try {
-    const epoch = (JSON.parse(raw) as { epoch?: unknown }).epoch;
-    return typeof epoch === "number" ? epoch : null;
+    const { epoch, app } = JSON.parse(raw) as { epoch?: unknown; app?: unknown };
+    return typeof epoch === "number" ? { epoch, app: typeof app === "string" ? app : null } : null;
   }
   catch {
     return null;
