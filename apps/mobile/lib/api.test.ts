@@ -417,10 +417,10 @@ test("a write marks the reads stale; the outbox's rows wait for the end of the p
 // Gaps row 56: a stalled request ends at a deadline instead of iOS's minute, and a caller can
 // abort one it no longer wants.
 
-/** A server that never answers: settles only when the request is aborted. */
-const stall = (init: RequestInit) => new Promise<Response>((_resolve, reject) => {
-  init.signal!.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
-});
+/** A server that never answers, and a fetch that never settles, abort or not: only the app's own
+ *  deadline can end the request. Each test reads the outcome off a flag, so on code with no
+ *  deadline it fails instead of hanging. */
+const stall = () => new Promise<Response>(() => {});
 
 test("a read with no answer by the deadline is no answer: the saved copy, and offline", async () => {
   answer = json(200, { success: true, data: ["cached"] });
@@ -442,10 +442,15 @@ test("a read with no answer by the deadline is no answer: the saved copy, and of
 test("a write past the deadline fails as no answer, and a caller can set its own deadline", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   answer = stall;
-  const failed = failure(() => api.post("/goals", { name: "x" }, { idempotencyKey: "k", timeoutMs: 1_000 }));
+  let status: number | null = null;
+  void failure(() => api.post("/goals", { name: "x" }, { idempotencyKey: "k", timeoutMs: 1_000 })).then((e) => { status = e.status; });
   await flush();
-  mock.timers.tick(1_000);
-  assert.equal((await failed).status, 0);
+  mock.timers.tick(999);
+  await flush();
+  assert.equal(status, null, "still waiting before its own deadline");
+  mock.timers.tick(1);
+  await flush();
+  assert.equal(status, 0);
 });
 
 test("a request its caller aborts rejects with the abort, not as offline or from the saved copy", async () => {
@@ -454,9 +459,11 @@ test("a request its caller aborts rejects with the abort, not as offline or from
   reach.length = 0;
   answer = stall;
   const abort = new AbortController();
-  const read = api.getFetched("/bills", { signal: abort.signal });
+  let outcome: unknown = "pending";
+  void api.getFetched("/bills", { signal: abort.signal }).then((r) => { outcome = r; }, (e: Error) => { outcome = e.name; });
   abort.abort();
-  await assert.rejects(read, { name: "AbortError" });
+  await flush();
+  assert.equal(outcome, "AbortError");
   assert.deepEqual(reach, []);
 });
 
