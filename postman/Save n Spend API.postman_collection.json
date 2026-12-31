@@ -505,9 +505,9 @@
             "header": [
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"balance\": 1250000,\n  \"note\": \"Matched to bank statement\"\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"balance\": 1250000,\n  \"note\": \"Matched to bank statement\",\n  \"reason\": \"correction\"\n}" },
             "url": { "raw": "{{BASE_URL}}/accounts/{{accountId}}/balance", "host": ["{{BASE_URL}}"], "path": ["accounts", "{{accountId}}", "balance"] },
-            "description": "Reconcile an account against what the bank says it holds. `balance` is the **target** balance in integer paise, not a delta, and is signed and unbounded (a credit card is negative as it is used). Optional `note` (1-120 chars).\n\nThe server writes the *difference* as an adjustment transaction, which keeps the balance invariant: it moves the balance but stays out of income and expense totals. Strict body."
+            "description": "Reconcile an account against what the bank says it holds. `balance` is the **target** balance in integer paise, not a delta, and is signed and unbounded (a credit card is negative as it is used). Optional `note` (1-120 chars).\n\nOptional `reason` (gaps row 169), stored on the adjustment as `adjustmentReason`:\n- `\"value\"`: a new value for a holding, e.g. `{ \"balance\": 1310000, \"reason\": \"value\" }` from Revalue. Moves `lastUpdatedAt`.\n- `\"correction\"`: a fixed mistake, as in the body above. The money still moves, but a holding's `lastUpdatedAt`, its history's `upd` and the stale-values highlight don't.\n- Absent (every app up to 2.9.1): a value update on a holding, a correction anywhere else.\n\nThe server writes the *difference* as an adjustment transaction, which keeps the balance invariant: it moves the balance but stays out of income and expense totals. Strict body."
           },
           "response": []
         }

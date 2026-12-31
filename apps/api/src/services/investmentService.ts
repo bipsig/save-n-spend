@@ -33,7 +33,7 @@ const loadHoldings = async (userId: string) => {
             { type: "transfer", $or: [{ toAccount: { $in: ids } }, { account: { $in: ids } }] },
             { type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: { $in: ids } },
         ],
-    }).select("type amount account toAccount occurredAt").lean();
+    }).select("type amount account toAccount occurredAt adjustmentReason").lean();
     return { accounts, txns };
 };
 type Holdings = Awaited<ReturnType<typeof loadHoldings>>;
@@ -68,7 +68,7 @@ export const getInvestments = async (userId: string, zone: string, loaded?: Hold
     const transfers = txns.filter((t) => t.type === "transfer");
     const updates = txns.filter((t) => t.type !== "transfer");
     const lastBy = new Map<string, Date>();
-    for (const u of updates) {
+    for (const u of updates.filter((t) => t.adjustmentReason !== "correction")) {
         const key = String(u.account);
         const at = new Date(u.occurredAt);
         if (!lastBy.has(key) || at > lastBy.get(key)!) lastBy.set(key, at);
@@ -196,7 +196,11 @@ const holdingRecords = ({ accounts, txns }: Holdings): HoldingRecords[] => {
             records.get(String(t.toAccount))?.flows.push({ at, amount: t.amount });
             records.get(String(t.account))?.flows.push({ at, amount: -t.amount });
         } else {
-            records.get(String(t.account))?.updates.push({ at, amount: t.type === "positiveAdjustment" ? t.amount : -t.amount });
+            records.get(String(t.account))?.updates.push({
+                at,
+                amount: t.type === "positiveAdjustment" ? t.amount : -t.amount,
+                ...(t.adjustmentReason === "correction" ? { correction: true } : {}),
+            });
         }
     }
     return [...records.values()];

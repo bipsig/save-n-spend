@@ -635,6 +635,9 @@ const RULES: Rule[] = [
     recurringFound,
 ];
 
+/** Every rule's id, so a test can insist each one has a fixture (gaps row 286). */
+export const HIGHLIGHT_RULE_IDS: readonly string[] = RULES.map((rule) => rule.id);
+
 /** For the materiality tiebreak: what to lead with when the rupees are equal. */
 const SEVERITY_RANK: Record<HighlightSeverity, number> = { urgent: 0, warning: 1, win: 2, notice: 3 };
 

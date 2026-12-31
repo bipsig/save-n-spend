@@ -447,12 +447,17 @@ a problem and doesn't offer the door to fix it is half a feature.
 
 **Note**
 The rule copy is generated server-side with the amounts already formatted into the
-sentence, which means it is **not localised** and it **cannot be masked by privacy
-mode** — unlike every other amount in the app, which renders through the client's
-`formatAmount`. That is the deliberate cost of server-side copy, and it holds wherever the
-cards appear: the Highlights screen, the dashboard and Insights all show real
-amounts with privacy mode on. Keep sentences short
-and put the number in the title where the existing typography can carry it.
+sentence, which means it is **not localised**. It is masked on the phone: every card
+renders its title and body through `MaskedText`, which finds each rupee figure with
+`lib/maskAmounts.ts` and shows "₹ ••••" while privacy mode is on, with a tap to peek
+(the same component masks Review, Health and the bell). Privacy mode is a device
+setting, so the server never masks; what it owes the phone is figures that pattern
+finds, which means every amount goes through `formatAmount` (or `noticeMoney` in
+notification copy) with a space or punctuation before the "₹". The contract is pinned
+by `test/http/privacyMask.test.ts`, which runs the app's own `maskAmounts` over every
+rule (it fails on a rule with no fixture), every notification builder and the
+sentences the API sends (gaps row 286). Keep sentences short and put the number in
+the title where the existing typography can carry it.
 
 From 2.8.4 the server's `formatAmount` and `formatPercent` (`apps/api/src/utils/money.ts`)
 follow the app's rules: exact paise, one decimal on a measured percentage, and the

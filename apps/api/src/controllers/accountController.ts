@@ -168,7 +168,8 @@ export const syncAccountBalance = async (req: Request, res: Response): Promise<v
                 amount: Math.abs(delta),
                 account: current._id,
                 title: body.note ?? "Balance correction",
-                occurredAt: now
+                occurredAt: now,
+                ...(body.reason ? { adjustmentReason: body.reason } : {}),
             }], { session });
         }
 

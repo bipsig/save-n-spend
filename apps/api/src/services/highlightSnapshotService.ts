@@ -182,7 +182,8 @@ export const buildSnapshot = async (
         const invIds = investmentAccounts.map((a) => a._id);
         const [lastAdj, contribMonthRows] = await Promise.all([
             Transaction.aggregate<{ _id: null; last: Date }>([
-                { $match: { userId: oid, type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: { $in: invIds } } },
+                // A fixed figure is not a revaluation (gaps row 169).
+                { $match: { userId: oid, type: { $in: ["positiveAdjustment", "negativeAdjustment"] }, account: { $in: invIds }, adjustmentReason: { $ne: "correction" } } },
                 { $group: { _id: null, last: { $max: "$occurredAt" } } },
             ]),
             Transaction.aggregate<{ _id: string }>([
