@@ -292,3 +292,9 @@ test("index migration: rows from before 2.9.0 get repeat false, the new index is
     // And the new index still refuses a true duplicate.
     await assert.rejects(budgets.insertOne({ userId: uid, category: cat, month: "2026-11", limit: 1, repeat: true }), /E11000/);
 });
+
+test("a budget on an income category is refused (SNS-144)", async () => {
+    const u = await api.user("budgets-income");
+    const income = await u.category("income");
+    failed(await u.send("POST", "/budgets", { category: income, month: "2026-12", limit: 10_000 }), 400, "invalid_reference");
+});

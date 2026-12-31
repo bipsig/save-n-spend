@@ -475,3 +475,20 @@ test("split: an amount edit scales every share, the paisa left over on your own 
     assert.equal(r.json.data.amount, 1_001);
     assert.deepEqual(await balances(bank, asha, ravi), [1_00_000 - 2_001, 500, 500]);
 });
+
+test("paging through rows that share one moment repeats and drops none (SNS-57)", async () => {
+    const u = await api.user("txn-ties");
+    const bank = await u.account("Ties bank", { startingBalance: 1_000_000 });
+    const at = "2026-03-10T06:30:00.000Z";
+    const ids: string[] = [];
+    for (let i = 0; i < 7; i++) ids.push((await post(u, { type: "expense", amount: 100 + i, account: bank, category: await u.category("expense"), title: `Tie ${i}`, occurredAt: at }))._id as string);
+    for (const trips of ["", "&trips=entries"]) {
+        const seen: string[] = [];
+        for (let page = 1; page <= 4; page++) {
+            const r = await u.send("GET", `/transactions?limit=2&page=${page}${trips}`);
+            assert.equal(r.status, 200, r.text);
+            seen.push(...r.json.data.items.map((t: { _id: string }) => t._id));
+        }
+        assert.deepEqual([...seen].sort(), [...ids].sort(), trips || "plain list");
+    }
+});
