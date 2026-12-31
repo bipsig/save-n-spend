@@ -59,7 +59,7 @@ export const fillHighlight = (text: string, figures: Highlight['figures'], maske
 }
 
 /** Where a tap goes: only these, whatever the server sends. */
-export type HighlightLink = { view: 'days' | 'weight'; month?: string } | { view: 'exercises'; key: string }
+export type HighlightLink = { view: 'days' | 'weight'; month?: string } | { view: 'exercises'; key: string } | { view: 'nutrients'; key: 'prot' | 'fib' }
 
 /** A library key or your own, as snw-api's LIBRARY_KEY and OWN_KEY. */
 const EXERCISE_KEY = /^([a-z][a-z0-9_]{1,39}|m:[a-z0-9]{10})$/
@@ -79,6 +79,9 @@ export const linkOf = (route: string | null): HighlightLink | null => {
   if (route === '/progress?view=weight') return { view: 'weight' }
   const m = route ? /^\/progress\?view=days&month=(\d{4}-(0[1-9]|1[0-2]))$/.exec(route) : null
   if (m) return { view: 'days', month: m[1] }
+  // SNW-113 Q10: a run note opens Nutrients on its chip; no other nutrient has a run.
+  const n = route ? /^\/progress\?view=nutrients&key=(prot|fib)$/.exec(route) : null
+  if (n) return { view: 'nutrients', key: n[1] as 'prot' | 'fib' }
   const e = route ? /^\/progress\?view=exercises&key=([^&#]+)$/.exec(route) : null
   const key = e ? exerciseKeyOf(e[1]) : null
   return key ? { view: 'exercises', key } : null
@@ -155,8 +158,11 @@ export const REPEAT_MEAL_QUIET = 'repeat_meal'
 export const dismissKeysOf = (h: Pick<ShownHighlight, 'key' | 'ruleId'>): string[] =>
   h.ruleId === 'repeat_meal' ? [h.key, REPEAT_MEAL_QUIET] : [h.key]
 
+const NUTRIENT_RUNS = new Set<string>(['protein_run', 'fibre_run'])
+
 /** What Today's card shows: today's reply only (a saved copy of another day may no longer be
- *  true), nothing while warming up, none dismissed in the last 7 days, at most two. */
+ *  true), nothing while warming up, none dismissed in the last 7 days, at most one nutrient run
+ *  (SNW-113 Q8: the server sends both, so a × on one leaves the other), at most two. */
 export const todayHighlights = (reply: HighlightsReply | undefined, today: string, dismissed: Record<string, string>, masked: boolean): ShownHighlight[] => {
   if (!reply || reply.date !== today || reply.warmingUp || !Array.isArray(reply.highlights)) return []
   const hidden = pruneDismissed(dismissed, today)
@@ -164,6 +170,7 @@ export const todayHighlights = (reply: HighlightsReply | undefined, today: strin
     .filter((h) => !own(hidden, h.key) && !(h.ruleId === 'repeat_meal' && own(hidden, REPEAT_MEAL_QUIET)))
     .map((h) => shownHighlight(h, masked))
     .filter((h): h is ShownHighlight => h !== null)
+    .filter((h, i, list) => !NUTRIENT_RUNS.has(h.ruleId) || list.findIndex((x) => NUTRIENT_RUNS.has(x.ruleId)) === i)
     .slice(0, MAX_HIGHLIGHTS)
 }
 
