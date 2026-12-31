@@ -12,6 +12,7 @@ import { applyEffects } from "../services/transactionService";
 import { afterExpenseCommitted } from "../services/budgetAlertService";
 import User from "../models/User";
 import { normalizeZone } from "../utils/timezone";
+import { userPrefs } from "../utils/userZone";
 import { advanceFields, billDayUpdate, billState, dueDayFields, withBillDays } from "../services/billService";
 import { storeMissingDays } from "../services/storedDays";
 import { BILL_DAY, writtenDay } from "../utils/calendarDays";
@@ -50,8 +51,8 @@ const checkReferences = async (
 /** The account's zone and bill reminder lead, in one read: whether a bill is payable early
  *  depends on the lead, as its reminders do (services/billService.billState). */
 const billPrefs = async (req: Request): Promise<{ zone: string; lead: number | null }> => {
-    const user = await User.findById(req.user?.userId).select("prefs.timeZone prefs.notifications.billReminderLead").lean();
-    return { zone: normalizeZone(user?.prefs?.timeZone), lead: user?.prefs?.notifications?.billReminderLead ?? null };
+    const prefs = await userPrefs(req);
+    return { zone: normalizeZone(prefs.timeZone), lead: prefs.notifications?.billReminderLead ?? null };
 };
 
 const rejectProblems = (problems: { path: string; message: string }[]): void => {

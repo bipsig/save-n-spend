@@ -35,4 +35,5 @@ test("a zone-bucketed read reads the user once, in protect", async () => {
     assert.equal(await userReads("/insights?period=month"), 1);
     assert.equal(await userReads("/reviews?period=month"), 1);
     assert.equal(await userReads("/highlights"), 1);
+    assert.equal(await userReads("/bills"), 1);
 });
