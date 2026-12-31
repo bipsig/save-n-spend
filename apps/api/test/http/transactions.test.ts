@@ -199,7 +199,7 @@ test("a trip's rows can't be edited, deleted or converted here", async () => {
     }
     failed(await me.send("POST", `/transactions/${share}/convert-to-investment`, { toAccount: fund }), 409, "conflict", { message: TRIP_ROW });
     const bulk = await me.send("POST", "/transactions/convert-to-investment", { transactionIds: [share], toAccount: fund });
-    assert.deepEqual(bulk.json.data, { converted: 0 });
+    assert.deepEqual(bulk.json.data, { converted: 0, skipped: [{ id: share, reason: "trip" }] });
     assert.deepEqual(await balances(bank, asha, fund), [80_000, 10_000, 0]);
 });
 
@@ -322,7 +322,9 @@ test("bulk convert: only plain expenses of mine move; everything else is skipped
     const fromFund = (await spend(fund, 1, {}))._id;
     const theirs = (await post(other, { type: "expense", amount: 4_000, account: otherBank, category: otherCat, title: "Theirs" }))._id;
     const r = await me.send("POST", "/transactions/convert-to-investment", { transactionIds: [...plain, income, split, fromFund, theirs, MISSING], toAccount: fund });
-    assert.deepEqual([r.status, r.json.data, r.json.message], [200, { converted: 2 }, "Transactions converted"]);
+    // Each id left alone says why (SNS-133).
+    const skipped = [[income, "not_expense"], [split, "split"], [fromFund, "same_account"], [theirs, "not_found"], [MISSING, "not_found"]].map(([id, reason]) => ({ id, reason }));
+    assert.deepEqual([r.status, r.json.data, r.json.message], [200, { converted: 2, skipped }, "Transactions converted"]);
     assert.deepEqual(await balances(bank, fund, otherBank), [1_00_000 - 5_000 + 9_000 - 2_000, 5_000 - 1, 1_000_000 - 4_000]);
     assert.equal((await row(theirs)).type, "expense");
     assert.equal((await me.send("POST", "/transactions/convert-to-investment", { transactionIds: plain, toAccount: fund })).json.data.converted, 0, "already converted");
