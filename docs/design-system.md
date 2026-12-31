@@ -534,7 +534,7 @@ drops a column at a time (3 → 2 + 1 → 1), the short last row's tiles growing
 | `components/rows/` | `TransactionRow`, `BudgetCategoryRow`, `BillRow`, `GoalCard`, `ManageRow`, `NotificationRow`, `SettingsRow`, `RowActions`. |
 | `components/charts/` | `AreaChart`, `DualLineChart`, `PairedColumns`, `DonutChart`, `CompareBars`, `ForecastLine`, `Sparkline`, `SpendHeatmap`, `WeekdayHeatmap`, `HourlyRhythm`, `CashFlowMonthGrid`, `InvestmentCharts` (react-native-svg). See [Chart conventions](#chart-conventions). |
 | `components/investments/` | `TrendsView`. The Overview \| Trends switch is a `SegmentedControl size="sm"`. See [Investments screens](mobile-patterns.md#investments-screens). |
-| `components/states/` | `EmptyState`, `ErrorState` (the same 64 pt disc as `EmptyState`, from `StateDisc`; "Couldn't load this", the `lib/apiError.ts` message, and "Try again"), `SkeletonState`, `ComingSoon`. |
+| `components/states/` | `EmptyState`, `ErrorState` (the same 64 pt disc as `EmptyState`, from `StateDisc`; "Couldn't load this", the `lib/apiError.ts` message, and "Try again"), `SkeletonState`. |
 | `components/sheets/` | `AppSheet` and the bottom sheets built on it, including `SheetHeader`, `ConfirmSheet`, `OptionSheet`, `ExportSheet` and `InvestmentsExportSheet`. See [Mobile patterns](mobile-patterns.md#add-a-bottom-sheet) and [SheetHeader](#sheetheader). |
 
 ### SheetHeader
