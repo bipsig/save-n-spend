@@ -31,7 +31,8 @@ const PeriodNav = ({ label, canNext, onPrev, onNext }: Props) => (
     >
       <Icon name="chevronLeft" size={24} color="ink" />
     </PressableScale>
-    <AppText size="md" weight="bold" numberOfLines={1}>
+    {/* Shrinks to fit between the arrows: at the largest text it pushed the forward arrow off screen. */}
+    <AppText size="md" weight="bold" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={2} style={styles.label}>
       {label}
     </AppText>
     {/* At the current window there is no forward, so it neither dips nor ticks —
@@ -58,6 +59,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  label: {
+    flexShrink: 1,
+    textAlign: "center",
   },
   btn: {
     width: 40,

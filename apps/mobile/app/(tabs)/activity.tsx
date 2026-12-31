@@ -80,25 +80,29 @@ const SummaryCard = ({
    *  doesn't describe — and it holds the space the number will occupy, so nothing reflows. */
   blank?: boolean;
 }) => {
+  // From AX1 the figures go under their labels, one a line, and shrink to fit: side by side they
+  // ran off the card.
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const fit = large ? { numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 2 } : {};
   const figure = (paise: number, opts: { color?: ColorToken; align?: "left" | "right" } = {}) =>
     blank
       ? <AppText size="lg" weight="black">—</AppText>
-      : <Money value={paise} size="lg" weight="black" color={opts.color} align={opts.align} />;
+      : <Money value={paise} size="lg" weight="black" color={opts.color} align={large ? "left" : opts.align} {...fit} />;
 
   return (
     <GradientCard gradient="brand" style={styles.summary}>
       <Caps>{label}</Caps>
 
-      <View style={styles.summaryRow}>
+      <View style={[styles.summaryRow, large && styles.summaryStacked]}>
         <View style={styles.summaryCol}>
-          <AppText color="inkDim" size="xs">
+          <AppText color="inkDim" size="xs" maxFontSizeMultiplier={2}>
             Total income
           </AppText>
           {figure(income)}
         </View>
 
-        <View style={[styles.summaryCol, styles.summaryColRight]}>
-          <AppText color="inkDim" size="xs">
+        <View style={[styles.summaryCol, !large && styles.summaryColRight]}>
+          <AppText color="inkDim" size="xs" maxFontSizeMultiplier={2}>
             Total expenses
           </AppText>
           {figure(expense, { align: "right" })}
@@ -107,8 +111,8 @@ const SummaryCard = ({
 
       <View style={styles.summaryDivider} />
 
-      <View style={styles.netRow}>
-        <AppText color="inkDim" size="xs">
+      <View style={[styles.netRow, large && styles.summaryStacked]}>
+        <AppText color="inkDim" size="xs" maxFontSizeMultiplier={2}>
           Net savings
         </AppText>
         {figure(savings, { color: signTone(savings, { neutral: "ink" }), align: "right" })}
@@ -586,6 +590,11 @@ const styles = StyleSheet.create({
   },
   summaryCol: {
     gap: 3,
+  },
+  summaryStacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: spacing.sm,
   },
   summaryColRight: {
     alignItems: "flex-end",

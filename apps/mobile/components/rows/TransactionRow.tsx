@@ -34,6 +34,9 @@ type Props = {
 // One icon + label pair on the meta row (date / location / receipt). `shrink` is for
 // location alone — the one field of unpredictable length, so it's the one that gives
 // way when the row is tight rather than the row wrapping to a second line.
+// Row text holds at 2x: past it a title broke inside the word ("Groceri / es") beside the chip.
+const ROW_MAX_SCALE = 2
+
 const MetaItem = ({
   icon,
   label,
@@ -52,6 +55,7 @@ const MetaItem = ({
       color={color}
       weight={color === "primary" ? "bold" : "regular"}
       numberOfLines={1}
+      maxFontSizeMultiplier={ROW_MAX_SCALE}
       style={shrink ? styles.metaTextShrink : undefined}
     >
       {label}
@@ -67,7 +71,7 @@ const MetaItem = ({
 const TripEntryRow = ({ transaction }: { transaction: ITransaction }) => {
   usePrivacyMask() // subscribe: the accessibility label reads formatMoney() directly
   const large = stacksAction(useWindowDimensions().fontScale)
-  const amount = <Money value={-transaction.amount} sign="always" size="md" weight="black" color="danger" numberOfLines={large ? 1 : undefined} adjustsFontSizeToFit={large} />
+  const amount = <Money value={-transaction.amount} sign="always" size="md" weight="black" color="danger" numberOfLines={large ? 1 : undefined} adjustsFontSizeToFit={large} maxFontSizeMultiplier={ROW_MAX_SCALE} />
   const day = transaction.closedOn ? formatCalendar(transaction.closedOn) : formatTxnDate(transaction.occurredAt)
   const inside = transaction.insideMatches ? `Matches ${count(transaction.insideMatches, "expense")} inside` : null
   const label = `${transaction.title}, trip, Trips, closed ${day}${inside ? `, ${inside.toLowerCase()}` : ""}. Minus ${formatMoney(transaction.amount)}, your share.`
@@ -85,10 +89,10 @@ const TripEntryRow = ({ transaction }: { transaction: ITransaction }) => {
         </LinearGradient>
         <View style={styles.details}>
           <View style={styles.titleRow}>
-            <AppText size="md" weight="bold" numberOfLines={1} style={styles.shrink}>{transaction.title}</AppText>
-            <View style={styles.tripBadge}><AppText size="xs" weight="black" color="ink">TRIP</AppText></View>
+            <AppText size="md" weight="bold" numberOfLines={1} style={styles.shrink} maxFontSizeMultiplier={ROW_MAX_SCALE}>{transaction.title}</AppText>
+            <View style={styles.tripBadge}><AppText size="xs" weight="black" color="ink" maxFontSizeMultiplier={ROW_MAX_SCALE}>TRIP</AppText></View>
           </View>
-          <AppText size="sm" color="inkDim">Trips · closed · your share</AppText>
+          <AppText size="sm" color="inkDim" maxFontSizeMultiplier={ROW_MAX_SCALE}>Trips · closed · your share</AppText>
           <View style={styles.metaRow}>
             <MetaItem icon="date" label={day} />
           </View>
@@ -97,7 +101,7 @@ const TripEntryRow = ({ transaction }: { transaction: ITransaction }) => {
             <View style={styles.metaRow}>
               <View style={[styles.metaItem, styles.metaItemShrink]}>
                 <Icon name="search" size={14} color="inkDim" />
-                <AppText size="xs" color="inkDim" style={styles.metaTextShrink}>{inside}</AppText>
+                <AppText size="xs" color="inkDim" style={styles.metaTextShrink} maxFontSizeMultiplier={ROW_MAX_SCALE}>{inside}</AppText>
               </View>
             </View>
           )}
@@ -158,6 +162,7 @@ const EverydayRow = ({ transaction, onPress, pending = false, failed = false }: 
       color={isTransfer ? "inkDim" : isIncome ? "success" : "danger"}
       numberOfLines={large ? 1 : undefined}
       adjustsFontSizeToFit={large}
+      maxFontSizeMultiplier={ROW_MAX_SCALE}
     />
   )
 
@@ -186,18 +191,18 @@ const EverydayRow = ({ transaction, onPress, pending = false, failed = false }: 
         </ArchivedChip>
 
         <View style={styles.details}>
-          <AppText size="md" weight="bold">
+          <AppText size="md" weight="bold" maxFontSizeMultiplier={ROW_MAX_SCALE}>
             {isTransfer ? moveLabel : transaction.title}
           </AppText>
           {isTransfer ? (
-            <AppText size="sm" color="inkDim">
+            <AppText size="sm" color="inkDim" maxFontSizeMultiplier={ROW_MAX_SCALE}>
               {`${from?.name ?? "Account"} → ${to?.name ?? "Account"}`}
             </AppText>
           ) : (
             // Not the bare name: a row reading "Groceries" gives no hint that its spend
             // also lands in "Food & Dining", and two rows under different parents can
             // otherwise look like the same category.
-            <CategoryName categoryId={transaction.category} size="sm" weight="regular" color="inkDim" />
+            <CategoryName categoryId={transaction.category} size="sm" weight="regular" color="inkDim" maxFontSizeMultiplier={ROW_MAX_SCALE} />
           )}
           <View style={styles.metaRow}>
             <MetaItem icon="date" label={formatTxnDate(transaction.occurredAt)} />
@@ -233,7 +238,7 @@ const EverydayRow = ({ transaction, onPress, pending = false, failed = false }: 
           {/* A note earns its own line rather than a spot in the meta row — unlike a
               location or "Receipt", there's no fixed length to budget space for. */}
           {!!transaction.note && (
-            <AppText size="xs" color="inkDim" numberOfLines={1} style={styles.note}>
+            <AppText size="xs" color="inkDim" numberOfLines={1} style={styles.note} maxFontSizeMultiplier={ROW_MAX_SCALE}>
               {transaction.note}
             </AppText>
           )}
