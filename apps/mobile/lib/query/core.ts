@@ -7,8 +7,11 @@ import { API_KEY } from "@/lib/query/invalidate";
 
 /** Every param is in `path`, so each period, filter and page set is its own entry: an answer
  *  for one can never land under another's label. The user is in it so one account's data is
- *  never shown to the next. */
-export const apiKey = (userId: string | null | undefined, path: string): QueryKey => [API_KEY, userId ?? "", path];
+ *  never shown to the next. `window` is the day, week, month or year a path relative to today
+ *  covers (lib/offlineSlot windowOf): a screen left open past midnight or a month end moves to
+ *  a new entry rather than keeping the old window's answer under the new label (gaps row 292). */
+export const apiKey = (userId: string | null | undefined, path: string, window?: string | null): QueryKey =>
+  window ? [API_KEY, userId ?? "", path, window] : [API_KEY, userId ?? "", path];
 
 const exact = (key: QueryKey) => ({ queryKey: key, exact: true, type: "active" as const });
 
