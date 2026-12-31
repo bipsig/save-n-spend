@@ -16,10 +16,10 @@ export type BillsInPeriod = {
  * Bills paid, due and paid late in a period (gaps row 44), for Review's bills card and its
  * timeline alike. A payment counts in the period it was made, through the bill and due day Pay
  * tags it with, so a later payment can't take it out of a closed period. A bill with no tagged
- * payment in the period still counts as paid when its `lastPaidAt` falls in it, which is how
- * payments made before the tag read. A payment made before the period, for an occurrence due in
- * it (Pay opens inside the reminder lead), counts as paid in both (gaps row 330). One made after
- * the period doesn't: that period closed with the occurrence unpaid.
+ * payment at all (paid before the tag) counts as paid in the period holding its `lastPaidAt`; a
+ * payment edit never moves `lastPaidAt` (gaps row 334). A payment made before the period, for an
+ * occurrence due in it (Pay opens inside the reminder lead), counts as paid in both (gaps row
+ * 330). One made after the period doesn't: that period closed with the occurrence unpaid.
  *
  * Due: a one-off on the day it names; a recurring bill on each occurrence a payment settled,
  * and on its current due day and every step after it (an unpaid occurrence stays due). A
@@ -28,14 +28,16 @@ export type BillsInPeriod = {
 export const billsInPeriod = async (oid: mongoose.Types.ObjectId, zone: string, start: Date, end: Date): Promise<BillsInPeriod> => {
     const [firstDay, endDay] = [dayKeyInZone(start, zone), dayKeyInZone(end, zone)];
     const inPeriod = (day: string) => day >= firstDay && day < endDay;
-    const [stored, payments] = await Promise.all([
+    const [stored, payments, taggedBills] = await Promise.all([
         Bill.find({ userId: oid }).select("name dueDate dueDay dueDayAt anchorDay lastPaidAt recurring frequency pausedAt").lean(),
         Transaction.find({
             userId: oid,
             billId: { $type: "objectId" },
             $or: [{ occurredAt: { $gte: start, $lt: end } }, { billDueDay: { $gte: firstDay, $lt: endDay } }],
         }).select("billId billDueDay occurredAt").lean(),
+        Transaction.distinct("billId", { userId: oid, billId: { $type: "objectId" } }),
     ]);
+    const everTagged = new Set(taggedBills.map(String));
     const paidIn = new Map<string, { dueDay: string; at: Date }[]>();
     const settledIn = new Set<string>();
     const paidAhead = new Set<string>();
@@ -53,7 +55,7 @@ export const billsInPeriod = async (oid: mongoose.Types.ObjectId, zone: string, 
     for (const b of stored.map((bill) => withBillDays(bill, zone))) {
         const id = String(b._id);
         const tagged = paidIn.get(id);
-        const paidByDate = !!b.lastPaidAt && b.lastPaidAt >= start && b.lastPaidAt < end;
+        const paidByDate = !everTagged.has(id) && !!b.lastPaidAt && b.lastPaidAt >= start && b.lastPaidAt < end;
         if (tagged || paidByDate || paidAhead.has(id)) paidCount += 1;
 
         const lateness = tagged
