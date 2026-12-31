@@ -129,3 +129,15 @@ test("restore's limit (gaps row 139): anonymous requests don't spend it; the six
     assert.ok(wait > 3_500 && wait <= 3_600, `Retry-After ${wait}`);
     api.resetLimits();
 });
+
+test("restore refuses a backup whose time zone isn't one, and leaves the profile as it was (gaps row 125)", async () => {
+    api.resetLimits();
+    const u = await api.user("restore-zone");
+    const backup = (await u.send("GET", "/backup")).json.data;
+    const bad = { ...backup, preferences: { ...backup.preferences, timeZone: "Mars/Olympus_Mons" }, confirm: true };
+    failed(await u.send("POST", "/backup/restore", bad), 400, "invalid_input", { path: "preferences.timeZone", message: "That time zone isn't recognised" });
+    const [stored] = await api.ro.col("users").find<{ prefs: { timeZone: string } }>({ _id: new ObjectId(u.id) });
+    assert.equal(stored.prefs.timeZone, backup.preferences.timeZone);
+    assert.equal((await u.send("PATCH", "/users/me", { prefs: { timeZone: "Europe/London" } })).status, 200);
+    api.resetLimits();
+});

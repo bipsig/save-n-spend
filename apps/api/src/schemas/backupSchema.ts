@@ -1,4 +1,5 @@
 import { z } from "./z";
+import { timeZone } from "./fields";
 
 // The same sentence schemas/errorMap gives any other fault in the file.
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "That doesn't look like a Save n Spend backup file");
@@ -14,7 +15,7 @@ export const backupPayloadSchema = z.object({
     preferences: z.looseObject({
         // INR only (gaps row 172); every backup written so far says "INR".
         currency: z.literal("INR"),
-        timeZone: z.string(),
+        timeZone,
         notifications: z.looseObject({}),
         defaultAccount: objectId.nullable().optional(),
     }),

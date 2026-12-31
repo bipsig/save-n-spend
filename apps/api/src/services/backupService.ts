@@ -148,7 +148,7 @@ export const restoreAccountData = async (
         "prefs.defaultAccount": payload.preferences.defaultAccount
             ? new mongoose.Types.ObjectId(payload.preferences.defaultAccount)
             : null,
-    }, { session });
+    }, { session, runValidators: true });
 
     return counts;
 };
