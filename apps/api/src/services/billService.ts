@@ -72,7 +72,7 @@ export const dueDayFields = (value: string | Date, zone: string) => {
     return { ...billDays(dueDay, zone), anchorDay: dayOfMonth(dueDay) };
 };
 
-const billDays = (dueDay: string, zone: string) =>
+export const billDays = (dueDay: string, zone: string) =>
     dayWrite(BILL_DAY, dueDay, zone) as { dueDay: string; dueDate: Date; dueDayAt: Date };
 
 /**
