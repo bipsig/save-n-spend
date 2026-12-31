@@ -81,14 +81,17 @@ const Tip = ({ w, x, y, title, lines }: { w: number; x: number; y: number; title
 const LABEL_W = 64;
 const MonthAxis = ({ points }: { points: Pick<MonthPoint, "month" | "label">[] }) => {
   const n = points.length;
-  const labelW = LABEL_W * Math.max(1, Math.min(useWindowDimensions().fontScale, TICK_SCALE));
+  const scale = Math.max(1, Math.min(useWindowDimensions().fontScale, TICK_SCALE));
+  const labelW = LABEL_W * scale;
+  // Labels with a year are wider: at the larger sizes only three fit side by side.
+  const fractions = n > 12 && scale > 1.2 ? [0, 0.5, 1] : [0, 1 / 3, 2 / 3, 1];
   // Past a year, a sampled month needs its year: "Sep" alone could be any of several.
   const labelAt = (k: number) => {
     const p = points[k];
     if (n <= 12 || p.label.includes("’")) return p.label;
     return `${MONTHS[Number(p.month.slice(5, 7)) - 1]} ’${p.month.slice(2, 4)}`;
   };
-  const shown = n <= 6 ? points.map((_, k) => k) : Array.from(new Set([0, 1 / 3, 2 / 3, 1].map((f) => Math.round(f * (n - 1)))));
+  const shown = n <= 6 ? points.map((_, k) => k) : Array.from(new Set(fractions.map((f) => Math.round(f * (n - 1)))));
   return (
     <View style={[styles.months, { marginRight: AXIS_W }]}>
       {/* Gives the row a label's height at any text size; the labels themselves are placed. */}
