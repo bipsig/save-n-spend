@@ -33,6 +33,12 @@ export const LOOK: Record<NotificationType, Look> = {
   feedbackUpdate: { icon: "chat", tint: "violet" },
 };
 
+const UNKNOWN_LOOK: Look = { icon: "bell", tint: "violet" };
+
+/** A row's look. A kind newer than this app (gaps row 319) gets a plain bell, not a crash. */
+export const lookFor = (type: string): Look =>
+  Object.prototype.hasOwnProperty.call(LOOK, type) ? LOOK[type as NotificationType] : UNKNOWN_LOOK;
+
 /** Server kinds with no scheduled local twin: they follow an expense, so the phone turns the
  *  bell row into its banner when it arrives (gaps row 87). */
 export const BANNER_ON_ARRIVAL: readonly NotificationType[] = ["budgetWarning", "budgetExceeded"];
