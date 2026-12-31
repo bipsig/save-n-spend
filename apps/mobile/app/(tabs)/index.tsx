@@ -310,6 +310,11 @@ const HomeScreen = () => {
     : null;
   const averages = insights ? { current: insights.avgDailySpendCurrent, previous: insights.avgDailySpendPrevious } : null;
 
+  // The summary on hand is another period's while the switch's new one loads (lib/dashboard):
+  // the four tiles wait, at their own height, rather than show it under the new label.
+  const tilesStale = !!dashboardSummary?.period && dashboardSummary.period !== homePeriod;
+  const [tilesHeight, setTilesHeight] = useState<number | null>(null);
+
   const zone = appZone();
   const tiles = dashboardSummary
     ? homeTiles(dashboardSummary, {
@@ -442,8 +447,12 @@ const HomeScreen = () => {
             size="sm"
             accessibilityLabel="Period for the four figures"
           />
-          <AppText size="xs" color="inkDim">{tiles.scope}</AppText>
+          <AppText size="xs" color="inkDim">{tilesStale ? " " : tiles.scope}</AppText>
         </View>
+        {tilesStale ? (
+          <SkeletonState height={tilesHeight ?? 280} borderRadius={radius.md} />
+        ) : (
+        <View style={styles.grid} onLayout={(e) => setTilesHeight(e.nativeEvent.layout.height)}>
         <View style={styles.gridRow}>
           <SummaryCard
             icon="income"
@@ -500,6 +509,8 @@ const HomeScreen = () => {
             destination="your net worth"
           />
         </View>
+        </View>
+        )}
       </View>
 
       {openTrips.map((trip) => <OpenTripCard key={trip._id} trip={trip} />)}
