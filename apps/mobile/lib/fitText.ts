@@ -39,6 +39,8 @@ type ColumnsOptions = {
   /** The smallest size the figure may shrink to. */
   fontSize: number;
   letterSpacing?: number;
+  /** The widest caption at its smallest size, measured; it must fit a tile too. 0 skips it. */
+  labelWidth?: number;
 };
 
 /**
@@ -52,7 +54,7 @@ export const statColumns = (figures: readonly string[], rowWidth: number, o: Col
   const widest = Math.max(0, ...figures.map((f) => textWidth(f, o.fontSize, o.letterSpacing)));
   for (let cols = n; cols > 1; cols--) {
     const inner = (rowWidth - o.gap * (cols - 1)) / cols - 2 * o.padding;
-    if (widest <= inner) return cols;
+    if (widest <= inner && (o.labelWidth ?? 0) <= inner) return cols;
   }
   return 1;
 };

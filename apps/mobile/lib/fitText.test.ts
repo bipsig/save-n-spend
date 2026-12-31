@@ -24,6 +24,15 @@ test("a figure too wide for a third of the row drops the row to two across, then
   assert.equal(statColumns(["+₹1,23,45,67,89,012.34", "+₹1.00", "−₹1.00"], ROW, TRENDS), 1);
 });
 
+test("SNS-300: at large text a caption too wide for its tile drops a column too", () => {
+  // A third of the row holds 91 pt inside its padding, a half 151.
+  const figures = ["+₹0.00", "—", "—"];
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, fontSize: 26 }), 3);
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, fontSize: 26, labelWidth: 140 }), 2);
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, fontSize: 26, labelWidth: 200 }), 1);
+  assert.equal(statColumns(figures, ROW, { ...TRENDS, labelWidth: 0 }), 3);
+});
+
 test("the masked figure is short and always fits", () => {
   assert.equal(statColumns(["+₹ ••••", "+₹ ••••", "−₹ ••••"], ROW, TRENDS), 3);
 });
