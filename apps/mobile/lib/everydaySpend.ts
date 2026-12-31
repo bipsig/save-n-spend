@@ -43,7 +43,7 @@ const tenth = (n: number): number => Math.round(n * 10) / 10;
  * "By category" and the ring from the server's shares. Null on an older API (no `uncategorised`),
  * where the caller keeps `foldCategories`.
  *
- * - `list`: the top categories by size (Trips among them), then "Others" (the rest, its share the
+ * - `list`: the top categories by size (Trips among them), then "Other" (the rest, its share the
  *   sum of theirs), then "Uncategorised" when there is any. The server rounds the shares
  *   together, so the list adds up to exactly 100.0.
  * - `ring`: the same, without Uncategorised, which is in no slice.
@@ -68,7 +68,8 @@ export const categoryShares = (
   if (tail.length) {
     head.push({
       id: OTHERS_ID,
-      name: "Others",
+      // "Other", as Month in review says: "Others" is also a real category (gaps row 223).
+      name: "Other",
       total: tail.reduce((a, s) => a + s.total, 0),
       pct: tenth(tail.reduce((a, s) => a + (s.share as number), 0)),
       color: chartOthers,

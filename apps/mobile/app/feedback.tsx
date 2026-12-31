@@ -21,7 +21,7 @@ import { post } from "@/lib/api";
 import { splitIssues } from "@/lib/apiError";
 import {
   BODY_COUNTER_FROM, BODY_MAX, KIND_COPY, KINDS, SCREENS, TITLE_COUNTER_FROM, TITLE_MAX,
-  contextBody, contextItems, contextSummary, counter, draftKey, failedRefs, formErrors, reportBody, screenFromPath, screenLabel,
+  contextBody, contextItems, contextSummary, counter, draftKey, draftScreen, failedRefs, formErrors, reportBody, screenLabel,
   type ContextKey, type DeviceFacts,
 } from "@/lib/feedback";
 import { haptics } from "@/lib/haptics";
@@ -47,7 +47,7 @@ const isScreen = (v: unknown): v is FeedbackScreen => SCREENS.some((s) => s.key 
 /** A new draft from the route's params: the crash screen and "Add more to this" fill it in. */
 const draftFrom = (p: Params): FeedbackDraft => {
   const kind = isKind(p.kind) ? p.kind : "bug";
-  const screen = isScreen(p.about) ? p.about : kind === "idea" ? null : screenFromPath(p.from);
+  const screen = isScreen(p.about) ? p.about : draftScreen(kind, p.from, p.crashRef);
   return {
     kind, title: p.title ?? "", body: "", screen, unticked: [],
     followsUp: p.followsUp ?? null, crashRef: p.crashRef ?? null, key: makeIdempotencyKey(), signature: null,

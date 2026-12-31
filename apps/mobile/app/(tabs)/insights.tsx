@@ -7,7 +7,7 @@ import ExportSheet from "@/components/sheets/ExportSheet";
 import type { ExportSheetHandle } from "@/components/sheets/ReportExportSheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import { screenTitles } from "@/data/menu";
-import { relativePeriod } from "@/lib/format/period";
+import { periodText } from "@/lib/dateRange";
 import GradientCard from "@/components/shell/GradientCard";
 import Card from "@/components/data/Card";
 import ShareBar from "@/components/data/ShareBar";
@@ -182,7 +182,7 @@ const InsightsScreen = () => {
         return (
           <EmptyState
             icon="insights"
-            title={`Nothing logged ${windowLabel(period, 0).toLowerCase()} yet`}
+            title={`Nothing logged ${periodText(period, 0, "name")} yet`}
             subtitle="Add a transaction and it shows up here."
             actionLabel="Add transaction"
             onAction={() => router.push("/add-transaction")}
@@ -195,10 +195,7 @@ const InsightsScreen = () => {
       return (
         <EmptyState
           icon="insights"
-          // A day takes no "in": "No activity yesterday", "No activity on 14 Nov".
-          title={period === "day"
-            ? `No activity ${relativePeriod(period, offset)?.toLowerCase() ?? `on ${windowLabel(period, offset)}`}`
-            : `No activity in ${relativePeriod(period, offset)?.toLowerCase() ?? windowLabel(period, offset)}`}
+          title={`No activity ${periodText(period, offset, "phrase")}`}
           subtitle="Nothing was recorded in this window."
         />
       );
@@ -240,7 +237,7 @@ const InsightsScreen = () => {
     const hourlyPattern = period === "day" ? buildHourlyPattern(hours) : null;
     const donutSlices = (shares ? shares.ring : cats).filter((c) => c.total > 0);
     const spendTotal = shares ? spend.current : cats.reduce((a, c) => a + c.total, 0);
-    // The tapped slice's own sub-categories, listed under the ring. "Others" is a fold of
+    // The tapped slice's own sub-categories, listed under the ring. "Other" is a fold of
     // several categories, so it has none.
     const openSlice = tip?.chart === "donut" ? donutSlices[tip.i] : undefined;
 
@@ -351,7 +348,7 @@ const InsightsScreen = () => {
           <Caps>{shares ? "By category · share of spending" : "By category"}</Caps>
           <View style={styles.catList}>
             {cats.map((c) => {
-              // "Others" is a fold of several categories and "Uncategorised" is none, so neither
+              // "Other" is a fold of several categories and "Uncategorised" is none, so neither
               // has one category to open.
               const openable = c.id !== OTHERS_ID && c.id !== UNCATEGORISED_ID;
               const body = (
@@ -511,7 +508,7 @@ const InsightsScreen = () => {
             <StatTile
               size="lg"
               style={styles.kpi}
-              label={`Projected ${windowLabel(period, 0)}`}
+              label={`Projected ${periodText(period, 0, "name")}`}
               amount={projection.total}
               change={(() => {
                 const d = delta(pctChange(projection.total, prevActualExpense), "down", vsLabel);
@@ -536,13 +533,12 @@ const InsightsScreen = () => {
     );
   };
 
-  const hasData = !!data && (data.entryCount ?? data.txnCount) > 0;
-
   return (
     <ScreenScaffold
       title={screenTitles.insights}
       states={state}
-      actions={[{ kind: "export", label: "Export insights", disabled: !hasData, onPress: () => exportRef.current?.present() }]}
+      // Never disabled: the sheet exports any window, and says so when the one picked is empty.
+      actions={[{ kind: "export", label: "Export insights", onPress: () => exportRef.current?.present() }]}
     >
       {/* Tapping anywhere that isn't a chart clears the open tooltip. Deliberately a
           plain Pressable, not PressableScale: this covers the whole page, so a squeeze

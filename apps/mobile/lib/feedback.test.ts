@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { IFeedback } from "@save-n-spend/types";
 import {
   contextBody, contextItems, contextSummary, draftKey, failedRefs, followUpTitle, formErrors, groupReports, isUnseen,
-  repliesLabel, reportBody, screenFromPath, statusLook, type DeviceFacts,
+  draftScreen, repliesLabel, reportBody, screenFromPath, statusLook, type DeviceFacts,
 } from "./feedback";
 
 const facts = (over: Partial<DeviceFacts> = {}): DeviceFacts => ({
@@ -98,6 +98,12 @@ test("routes map to the screen picker's keys", () => {
   assert.equal(screenFromPath("/"), "home");
   assert.equal(screenFromPath("/help"), null);
   assert.equal(screenFromPath(null), null);
+  // A crash on a screen the picker doesn't name still prefills one (gaps row 275).
+  assert.equal(draftScreen("bug", "/crash-test", "7K2QXB"), "elsewhere");
+  assert.equal(draftScreen("bug", "/diagnostics", "7K2QXB"), "elsewhere");
+  assert.equal(draftScreen("bug", "/cash-flow", "7K2QXB"), "cashFlow");
+  assert.equal(draftScreen("bug", "/help", null), null);
+  assert.equal(draftScreen("idea", "/crash-test", "7K2QXB"), null);
 });
 
 test("statuses: labels and tones; an idea that ships is Added in", () => {

@@ -17,7 +17,7 @@ import { count } from "@/lib/format/count";
 import { formatSpan } from "@/lib/format/period";
 import { formatInstant } from "@/lib/format/date";
 import { exportFileName } from "@/lib/exportFileName";
-import { buildQuery, feedFilters, type FeedParams } from "@/lib/transactionQuery";
+import { buildQuery, feedFilters, uniqueById, type FeedParams } from "@/lib/transactionQuery";
 
 export { htmlEscape };
 
@@ -48,7 +48,7 @@ const fetchAllInRange = async (bounds: { startDate?: string; endDate?: string },
     page += 1;
     if (page > 500) break; // hard safety stop (~50k rows)
   }
-  return all;
+  return uniqueById(all);
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");

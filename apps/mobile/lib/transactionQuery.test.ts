@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildQuery, feedFilters, summaryPath } from "./transactionQuery";
+import { buildQuery, feedFilters, summaryPath, uniqueById } from "./transactionQuery";
 
 const RANGE = { startDate: "2026-11-01", endDate: "2026-11-30" };
 
@@ -38,4 +38,11 @@ test("each filter change is a different request and a different cache entry", ()
     { startDate: "2026-10-01", endDate: "2026-10-31" },
   ];
   assert.equal(new Set(variants.map(summaryPath)).size, variants.length);
+});
+
+test("a row repeated across two pages shows once, where it first came (gaps row 57)", () => {
+  const page1 = [{ _id: "a" }, { _id: "b" }, { _id: "c" }];
+  const page2 = [{ _id: "c" }, { _id: "d" }];
+  assert.deepEqual(uniqueById([...page1, ...page2]).map((r) => r._id), ["a", "b", "c", "d"]);
+  assert.deepEqual(uniqueById([]), []);
 });

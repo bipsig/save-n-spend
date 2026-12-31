@@ -54,3 +54,17 @@ export const filterSummary = (params: Omit<FeedParams, "startDate" | "endDate">,
 /** The summary card's request. The path is also its offline-cache key (lib/api.ts), so each
  *  filter combination keeps its own last-known totals. */
 export const summaryPath = (params: FeedParams): string => `/transactions/summary${buildQuery(feedFilters(params))}`;
+
+/** Rows walked page by page, each once: rows sharing an `occurredAt` can straddle a page
+ *  boundary and come back on both pages when a write lands between the two reads. The first
+ *  copy keeps its place. */
+export const uniqueById = <T extends { _id: string }>(rows: T[]): T[] => {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const row of rows) {
+    if (seen.has(row._id)) continue;
+    seen.add(row._id);
+    out.push(row);
+  }
+  return out;
+};

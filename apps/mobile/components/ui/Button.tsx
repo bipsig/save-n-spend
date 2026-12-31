@@ -24,6 +24,8 @@ type Props = PressableProps & {
   icon?: IconName
   /** A second line under the label, read after it: an online gate's "Needs a connection". */
   hint?: string
+  /** Caps how far the label grows with the text size, for a button pinned over a list. */
+  maxFontSizeMultiplier?: number
   onPress?: () => void
 }
 
@@ -93,6 +95,7 @@ const Button = ({
   pill = false,
   icon,
   hint,
+  maxFontSizeMultiplier,
   disabled,
   haptic = true,
   onPress,
@@ -171,14 +174,14 @@ const Button = ({
           ) : (
             <>
               {icon && <Icon name={icon} size={pill ? 17 : 21} color={v.text} />}
-              <AppText weight="bold" size={s.fontSize} color={v.text}>
+              <AppText weight="bold" size={s.fontSize} color={v.text} maxFontSizeMultiplier={maxFontSizeMultiplier}>
                 {label}
               </AppText>
             </>
           )}
         </View>
         {hint && !loading && (
-          <AppText size="xs" weight="semibold" color={v.text} style={styles.hint}>
+          <AppText size="xs" weight="semibold" color={v.text} style={styles.hint} maxFontSizeMultiplier={maxFontSizeMultiplier}>
             {hint}
           </AppText>
         )}

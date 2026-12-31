@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import type { FeedbackStatus, ITriageFeedback } from "@save-n-spend/types";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import Card from "@/components/data/Card";
@@ -20,6 +20,7 @@ import { haptics } from "@/lib/haptics";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { saveTriage, useTriageReport } from "@/lib/triageApi";
 import { nextPatch } from "@/lib/triageExport";
+import { useSession } from "@/store/session";
 import { toast } from "@/store/toast";
 import { APP_VERSION } from "@/store/whatsNew";
 import { colors, spacing } from "@/theme";
@@ -146,7 +147,7 @@ const TriageDetail = ({ report }: { report: ITriageFeedback }) => {
   );
 };
 
-const TriageDetailScreen = () => {
+const TriageDetailView = () => {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const query = useTriageReport(id);
   const state = { ...query, hasData: query.data !== null, notFound: !id || query.errorStatus === 404 };
@@ -172,5 +173,11 @@ const styles = StyleSheet.create({
   group: { gap: spacing.md },
   reply: { minHeight: 100, maxHeight: 180 },
 });
+
+// As Triage: a deep link reaches this route for anyone, and it is only for accounts that triage.
+const TriageDetailScreen = () => {
+  const canTriage = useSession((s) => s.user?.canTriage === true);
+  return canTriage ? <TriageDetailView /> : <Redirect href="/" />;
+};
 
 export default TriageDetailScreen;

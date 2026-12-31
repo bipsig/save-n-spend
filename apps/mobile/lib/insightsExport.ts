@@ -14,9 +14,8 @@ import {
   projectDay,
   hourAbbr,
   seriesLabel,
-  prevLabel,
 } from "@/lib/insights";
-import { rangeBounds, rangeNavLabel } from "@/lib/dateRange";
+import { periodText, rangeBounds } from "@/lib/dateRange";
 import { exportFileName } from "@/lib/exportFileName";
 import { formatCompactExact } from "@/lib/format/compact";
 import { formatPct, percentOf } from "@/lib/format/pct";
@@ -252,7 +251,7 @@ const hourlyPatternHtml = (rhythm: HourlyPattern): string => {
 
   const caption = rhythm.busiest
     ? `Heaviest hour ${formatMoney(rhythm.busiest.amount)} at ${htmlEscape(hourAbbr(rhythm.busiest.hour))} · ${count(rhythm.clearHours, "clear hour")}`
-    : "Nothing spent yet today";
+    : "Nothing spent on this day";
 
   return `<div class="strip">${bars}</div><div class="heat-note">${htmlEscape(caption)}</div>`;
 };
@@ -289,9 +288,9 @@ const legendDash = (color: string, label: string) =>
   `<span class="ld"><span class="dashline"><span style="background:${color}"></span><span style="background:${color}"></span></span>${htmlEscape(label)}</span>`;
 
 const buildHtml = (data: InsightsSummary, period: InsightsPeriod, offset: number): string => {
-  const label = rangeNavLabel(period, offset);
-  const vsLabel = prevLabel(period, offset);
-  const prevWindowLabel = rangeNavLabel(period, offset - 1);
+  // A file is read later, so it names its windows by date, never "This month" (gaps row 96).
+  const label = periodText(period, offset, "absolute");
+  const prevWindowLabel = periodText(period, offset - 1, "absolute");
 
   const { income, expense, net, savings } = currentTotals(data);
   const cats = foldCategories(data.byCategory);
@@ -354,14 +353,14 @@ const buildHtml = (data: InsightsSummary, period: InsightsPeriod, offset: number
       kpi("Net", htmlEscape(formatMoney(net)), net >= 0 ? "pos" : "neg"),
       kpi("Savings rate", formatPct(savings)),
       period === "day"
-        ? kpi("An hour", htmlEscape(formatMoney(dayProjection?.avgPerHour ?? 0)), "", "so far today")
+        ? kpi("An hour", htmlEscape(formatMoney(dayProjection?.avgPerHour ?? 0)), "", "so far")
         : kpi("A day", htmlEscape(formatMoney(data.avgDailySpendCurrent))),
       kpi("Top category", htmlEscape(data.topCategory ?? "—")),
       ...(projection
-        ? [kpi(`Projected ${rangeNavLabel(period, 0).toLowerCase()}`, htmlEscape(formatMoney(projection.total)), "", `${count(projection.daysRemaining, "day")} left`)]
+        ? [kpi(`Projected for ${label}`, htmlEscape(formatMoney(projection.total)), "", `${count(projection.daysRemaining, "day")} left`)]
         : []),
       ...(dayProjection
-        ? [kpi("Projected today", htmlEscape(formatMoney(dayProjection.total)), "", `${count(dayProjection.hoursRemaining, "hour")} left`)]
+        ? [kpi(`Projected for ${label}`, htmlEscape(formatMoney(dayProjection.total)), "", `${count(dayProjection.hoursRemaining, "hour")} left`)]
         : []),
     ])}
 
@@ -385,7 +384,7 @@ const buildHtml = (data: InsightsSummary, period: InsightsPeriod, offset: number
     ${heatmap ? `<h2>Daily rhythm</h2>${heatmapHtml(heatmap)}` : ""}
     ${hourlyPattern ? `<h2>Hourly rhythm</h2>${hourlyPatternHtml(hourlyPattern)}` : ""}
 
-    ${movers.length > 0 ? `<h2>Biggest changes vs ${htmlEscape(vsLabel)}</h2>${moversHtml(movers, vsLabel)}` : ""}
+    ${movers.length > 0 ? `<h2>Biggest changes vs ${htmlEscape(prevWindowLabel)}</h2>${moversHtml(movers, `${period === "day" ? "on" : "in"} ${prevWindowLabel}`)}` : ""}
 
     <h2>Where it left from</h2>
     <div class="stack">${stack}</div>

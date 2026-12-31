@@ -1,4 +1,4 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import type { INotification } from "@save-n-spend/types";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
@@ -6,6 +6,8 @@ import PressableScale from "@/components/ui/PressableScale";
 import MaskedText, { useMaskedLabel } from "@/components/ui/MaskedText";
 import { LOOK } from "@/lib/notifications";
 import { relativeTime } from "@/lib/format/date";
+import { sentences } from "@/lib/format/sentences";
+import { stacksAction } from "@/lib/screenStates";
 import { colors, spacing } from "@/theme";
 
 type Props = {
@@ -21,6 +23,17 @@ const NotificationRow = ({ notification, first = false, onPress }: Props) => {
   const unread = !notification.readAt;
   const time = relativeTime(notification.createdAt);
   const say = useMaskedLabel();
+  // At the accessibility sizes the time goes under the text, so the title gets the row's width
+  // instead of breaking inside its words (gaps row 202).
+  const stacked = stacksAction(useWindowDimensions().fontScale);
+  const meta = (
+    <View style={stacked ? styles.metaStacked : styles.meta}>
+      <AppText size="xs" color="inkDim">
+        {time}
+      </AppText>
+      {unread && <View style={styles.dot} />}
+    </View>
+  );
 
   return (
     // Same shallow ratio as the settings rows: a full-width row travels a long way at
@@ -28,7 +41,7 @@ const NotificationRow = ({ notification, first = false, onPress }: Props) => {
     <PressableScale
       onPress={onPress}
       scaleTo={0.985}
-      accessibilityLabel={`${unread ? "Unread. " : ""}${say(notification.title)}. ${say(notification.body)}. ${time}`}
+      accessibilityLabel={sentences(unread ? "Unread" : null, say(notification.title), say(notification.body), time)}
     >
       <View style={[styles.row, !first && styles.divider]}>
         <Icon
@@ -49,14 +62,10 @@ const NotificationRow = ({ notification, first = false, onPress }: Props) => {
           <MaskedText size="xs" color="inkDim" numberOfLines={2}>
             {notification.body}
           </MaskedText>
+          {stacked && meta}
         </View>
 
-        <View style={styles.meta}>
-          <AppText size="xs" color="inkDim">
-            {time}
-          </AppText>
-          {unread && <View style={styles.dot} />}
-        </View>
+        {!stacked && meta}
       </View>
     </PressableScale>
   );
@@ -80,6 +89,11 @@ const styles = StyleSheet.create({
   },
   meta: {
     alignItems: "flex-end",
+    gap: 6,
+  },
+  metaStacked: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
   },
   dot: {

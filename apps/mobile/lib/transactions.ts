@@ -1,7 +1,8 @@
 import type { ITransaction, Paginated } from "@save-n-spend/types";
 import { get } from "@/lib/api";
+import { useMemo } from "react";
 import { useApiPages, useApiQuery } from "@/lib/query/useApiQuery";
-import { buildQuery, feedFilters, summaryPath, type FeedParams } from "@/lib/transactionQuery";
+import { buildQuery, feedFilters, summaryPath, uniqueById, type FeedParams } from "@/lib/transactionQuery";
 
 export type { FeedParams, FeedType } from "@/lib/transactionQuery";
 
@@ -24,13 +25,14 @@ export const useTransactionFeed = (params: FeedParams) => {
   // Every filter is in the key. A range change drops the rows, so the list falls back to its
   // skeleton rather than showing last week's transactions under "This Week"; a category or
   // search change keeps them until the new ones land, so typing doesn't strobe the list.
-  const { total, ...rest } = useApiPages<ITransaction>(
+  const { total, items, data, ...rest } = useApiPages<ITransaction>(
     (page) => `/transactions${buildQuery({ page, limit: PAGE_SIZE, ...filters })}`,
     { keepPreviousWithin: rangeKeyOf(params) },
   );
+  const rows = useMemo(() => uniqueById(items), [items]);
   // How many rows this filter combination matches in total, not just what's loaded —
   // the filter sheet's "Show N results" reads this live as chips are tapped.
-  return { ...rest, totalDocs: total };
+  return { ...rest, items: rows, data: data ? rows : null, totalDocs: total };
 };
 
 // How many transactions are filed under a category — asked once, right before

@@ -45,10 +45,12 @@ const ReportRow = ({ report, first, seen }: { report: IFeedback; first: boolean;
   );
 };
 
-const Group = ({ label, reports, seen }: { label: string; reports: IFeedback[]; seen: SeenMap }) =>
+// `more`: pages still to load, which may hold more of either group, so the count is a floor
+// (gaps row 262).
+const Group = ({ label, reports, seen, more }: { label: string; reports: IFeedback[]; seen: SeenMap; more: boolean }) =>
   reports.length ? (
     <View style={styles.group}>
-      <Caps header>{`${label} · ${reports.length}`}</Caps>
+      <Caps header>{`${label} · ${reports.length}${more ? "+" : ""}`}</Caps>
       <Card padded={false}>
         {reports.map((r, i) => <ReportRow key={r._id} report={r} first={i === 0} seen={seen} />)}
       </Card>
@@ -82,8 +84,8 @@ const MyReportsScreen = () => {
           />
         ) : (
           <>
-            <Group label="Open" reports={open} seen={seen} />
-            <Group label="Closed" reports={closed} seen={seen} />
+            <Group label="Open" reports={open} seen={seen} more={reports.hasMore} />
+            <Group label="Closed" reports={closed} seen={seen} more={reports.hasMore} />
           </>
         )}
       </ScreenStates>

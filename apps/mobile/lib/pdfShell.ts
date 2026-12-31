@@ -5,7 +5,8 @@ export const PDF_COLORS = {
   ink: "#1a1730",
   brand: "#6D5CFF",
   muted: "#6b6880",
-  faint: "#9995ad",
+  // 4.7:1 on white. Lighter greys read as pale on paper.
+  faint: "#75718a",
   rule: "#e7e5f0",
   ruleSoft: "#f1f0f6",
   track: "#eeecf6",
@@ -38,6 +39,9 @@ export const kpiRow = (cards: string[]): string => `<div class="cards">${cards.j
 
 const SHELL_CSS = `
     * { box-sizing: border-box; }
+    /* WebKit's print lightens text it finds too close to white unless told to keep the colours
+       (Snack n Sweat's grey came out near-white in the phone's PDF). */
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; color: ${PDF_COLORS.ink}; margin: 0; padding: 32px 28px; }
     .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid ${PDF_COLORS.brand}; padding-bottom: 14px; }
     .brand { font-size: 22px; font-weight: 800; letter-spacing: -0.4px; }

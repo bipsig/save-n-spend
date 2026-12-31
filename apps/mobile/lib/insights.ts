@@ -40,11 +40,11 @@ export type Slice = {
   total: number;
   pct: number;
   color: string;
-  /** Sub-categories already counted in `total`. Absent on "Others" and on leaves. */
+  /** Sub-categories already counted in `total`. Absent on "Other" and on leaves. */
   children?: InsightsCategorySlice[];
 };
 
-// Top-N categories by share + a folded grey "Others"; colour assigned by rank.
+// Top-N categories by share + a folded grey "Other"; colour assigned by rank.
 export const foldCategories = (slices: InsightsCategorySlice[], top = 5): Slice[] => {
   const sum = slices.reduce((a, s) => a + s.total, 0) || 1;
   const out: Slice[] = slices.slice(0, top).map((s, i) => ({
@@ -58,7 +58,7 @@ export const foldCategories = (slices: InsightsCategorySlice[], top = 5): Slice[
   const tail = slices.slice(top);
   if (tail.length) {
     const total = tail.reduce((a, s) => a + s.total, 0);
-    out.push({ id: "others", name: "Others", total, pct: (total / sum) * 100, color: chartOthers });
+    out.push({ id: "others", name: "Other", total, pct: (total / sum) * 100, color: chartOthers });
   }
   return out;
 };

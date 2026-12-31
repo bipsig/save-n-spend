@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { GrowthPoint, MonthPoint } from "@save-n-spend/types";
 import { AppText } from "@/components/ui/AppText";
@@ -9,6 +9,7 @@ import ChartTooltip, { type TooltipLine } from "@/components/ui/ChartTooltip";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
 import { formatCompact } from "@/lib/format/compact";
 import { formatPct } from "@/lib/format/pct";
+import { MONTHS } from "@/lib/format/months";
 import { chartA11y } from "@/lib/chartSummary";
 import { profitSummary, valueHistorySummary } from "@/lib/chartSummaries";
 import { useScrubTick } from "@/lib/useScrubTick";
@@ -26,12 +27,17 @@ const pctChange = (pct: number | null) => (pct !== null ? ` · ${formatPct(pct, 
 /** The last `n` entries — the chart range. */
 export const lastN = <T,>(xs: T[], n: number): T[] => (xs.length > n ? xs.slice(xs.length - n) : xs);
 
+// Axis text stops growing past this text size, as Snack n Sweat's chart ticks do: at the
+// largest sizes a month label can't fit its slot, and the readout above says the same thing in
+// full (gaps row 67).
+const TICK_SCALE = 1.4;
+
 // Ticks are scale marks, so they stay compact (₹1L, ₹75k); every figure read elsewhere is exact.
 const Axis = ({ w, y, ticks }: { w: number; y: (v: number) => number; ticks: number[] }) => (
   <>
     {ticks.map((v) => (
       <View key={v} pointerEvents="none" style={{ position: "absolute", left: w - AXIS_W + 4, top: y(v) - 7, width: AXIS_W - 4 }}>
-        <AppText size="xs" color="inkDim" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{formatCompact(v)}</AppText>
+        <AppText size="xs" color="inkDim" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TICK_SCALE}>{formatCompact(v)}</AppText>
       </View>
     ))}
   </>
@@ -70,13 +76,38 @@ const Tip = ({ w, x, y, title, lines }: { w: number; x: number; y: number; title
   <ChartTooltip x={x} chartWidth={w} rightInset={AXIS_W} top={Math.max(0, y - 20 - 14 * lines.length - 18)} title={title} lines={lines} />
 );
 
-const MonthAxis = ({ labels }: { labels: string[] }) => (
-  <View style={[styles.months, { marginRight: AXIS_W }]}>
-    {labels.map((l, i) => (
-      <AppText key={`${l}-${i}`} size="xs" color="inkDim" style={styles.tick}>{l}</AppText>
-    ))}
-  </View>
-);
+// A month a slot, but a label only on a few, each kept to one line: twelve months on a small
+// phone, or All time's years of them, broke labels inside their words (gaps row 67).
+const LABEL_W = 64;
+const MonthAxis = ({ points }: { points: Pick<MonthPoint, "month" | "label">[] }) => {
+  const n = points.length;
+  const scale = Math.max(1, Math.min(useWindowDimensions().fontScale, TICK_SCALE));
+  const labelW = LABEL_W * scale;
+  // Labels with a year are wider: at the larger sizes only three fit side by side.
+  const fractions = n > 12 && scale > 1.2 ? [0, 0.5, 1] : [0, 1 / 3, 2 / 3, 1];
+  // Past a year, a sampled month needs its year: "Sep" alone could be any of several.
+  const labelAt = (k: number) => {
+    const p = points[k];
+    if (n <= 12 || p.label.includes("’")) return p.label;
+    return `${MONTHS[Number(p.month.slice(5, 7)) - 1]} ’${p.month.slice(2, 4)}`;
+  };
+  const shown = n <= 6 ? points.map((_, k) => k) : Array.from(new Set(fractions.map((f) => Math.round(f * (n - 1)))));
+  return (
+    <View style={[styles.months, { marginRight: AXIS_W }]}>
+      {/* Gives the row a label's height at any text size; the labels themselves are placed. */}
+      <AppText size="xs" numberOfLines={1} maxFontSizeMultiplier={TICK_SCALE} style={styles.sizer} accessible={false}>{" "}</AppText>
+      {shown.map((k) => {
+        const edge = n > 1 && k === 0 ? styles.first : n > 1 && k === n - 1 ? styles.last : { left: `${((k + 0.5) / n) * 100}%` as const, marginLeft: -labelW / 2 };
+        return (
+          <AppText key={k} size="xs" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={TICK_SCALE} style={[styles.tick, { width: labelW }, edge]}>{labelAt(k)}</AppText>
+        );
+      })}
+    </View>
+  );
+};
+
+/** Dots only where months have room for them; on a long history they ran into one thick line. */
+const dotsFit = (slot: number): boolean => slot >= 12;
 
 /**
  * Value at each month end (violet) over the money put in (teal step). A month with no value
@@ -144,9 +175,9 @@ export const ValueHistoryChart = ({ points, height = 150, activeIndex, onScrub }
                 />
               ))}
               {open && <Line x1={x(i)} x2={x(i)} y1={0} y2={height} stroke={colors.ink} strokeOpacity={0.25} strokeDasharray="2 3" />}
-              {points.map((p, k) => (
+              {points.map((p, k) => ((dotsFit(slot) || (open && k === i)) && (
                 <Circle key={p.month} cx={x(k)} cy={y(p.value)} r={open && k === i ? 5 : 3} fill={chartValueColor} stroke={chartValueColor} strokeWidth={2} />
-              ))}
+              )))}
             </Svg>
             <Axis w={w} y={y} ticks={ticksOf(lo, hi, 3)} />
             <LastTag y={y(last.value)} text={formatMoney(last.value)} color={chartValueColor} />
@@ -164,7 +195,7 @@ export const ValueHistoryChart = ({ points, height = 150, activeIndex, onScrub }
           </>
         )}
       </View>
-      <MonthAxis labels={points.map((p) => p.label)} />
+      <MonthAxis points={points} />
       <ChartLegend
         items={[
           { label: "Value", color: chartValueColor },
@@ -256,9 +287,9 @@ export const ProfitChart = ({ points, growth, activeIndex, onScrub }: ProfitProp
                   strokeLinecap="round"
                 />
               ))}
-              {profit.map((v, k) => (
+              {profit.map((v, k) => ((dotsFit(slot) || (open && k === i)) && (
                 <Circle key={points[k].month} cx={x(k)} cy={y(v)} r={open && k === i ? 5 : 3} fill={colorOf(v)} stroke={colorOf(v)} strokeWidth={2} />
-              ))}
+              )))}
 
               <Line x1={0} x2={w - AXIS_W} y1={bz} y2={bz} stroke={colors.inkDim} strokeOpacity={0.4} />
               {open && <Line x1={x(i)} x2={x(i)} y1={0} y2={height} stroke={colors.ink} strokeOpacity={0.25} strokeDasharray="2 3" />}
@@ -306,7 +337,7 @@ export const ProfitChart = ({ points, growth, activeIndex, onScrub }: ProfitProp
           </>
         )}
       </View>
-      <MonthAxis labels={points.map((p) => p.label)} />
+      <MonthAxis points={points} />
     </View>
   );
 };
@@ -314,7 +345,10 @@ export const ProfitChart = ({ points, growth, activeIndex, onScrub }: ProfitProp
 const styles = StyleSheet.create({
   block: { gap: spacing.sm },
   readout: { gap: 2, minHeight: 58 },
-  months: { flexDirection: "row", marginLeft: PAD_L },
-  tick: { flex: 1, textAlign: "center" },
+  months: { marginLeft: PAD_L },
+  sizer: { opacity: 0 },
+  tick: { position: "absolute", top: 0, width: LABEL_W, textAlign: "center" },
+  first: { left: 0, textAlign: "left" },
+  last: { right: 0, textAlign: "right" },
   tag: { position: "absolute", minWidth: AXIS_W - 2, maxWidth: 104, height: 18, borderRadius: 4, paddingHorizontal: 4, justifyContent: "center" },
 });
