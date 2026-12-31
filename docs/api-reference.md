@@ -2107,8 +2107,9 @@ from the user document (default `INR`).
 | `investments` | `ReviewInvestments \| null` | `contributed` (transfers into non-archived holdings), `portfolioChange` (net of value adjustments), `biggestGainer`. `null` when the user has no investment accounts. |
 
 `timeline` holds only what is real: the biggest expense, up to 5 highlight
-titles first seen in the period (from `HighlightLog`), each one-off bill paid
-late, the largest goal contribution, for a month the heaviest or lightest week,
+titles first seen in the period (from `HighlightLog`), each bill in `bills.late`
+(the same list, so a recurring bill paid late shows in both; gaps row 44), the
+largest goal contribution, for a month the heaviest or lightest week,
 and a closing "Period closes" entry. From 2.8.4 the biggest expense is the
 everyday one, the same row as `biggestExpense` (before, it could be a trip
 share). The heaviest or lightest week ("₹X spent") counts everyday spending only
