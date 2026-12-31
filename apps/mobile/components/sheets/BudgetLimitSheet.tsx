@@ -5,7 +5,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
-import SheetHeader from "@/components/sheets/SheetHeader";
+import SheetHeader, { SHEET_TITLE_MAX_SCALE } from "@/components/sheets/SheetHeader";
 import ConfirmSheet from "./ConfirmSheet";
 import Button from "@/components/ui/Button";
 import PressableScale from "@/components/ui/PressableScale";
@@ -224,6 +224,9 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
           weight="black"
           inline
           placeholder="Choose a category"
+          // Held as a string title is: at the largest text it was cut to "Food & D…".
+          lines={2}
+          maxFontSizeMultiplier={SHEET_TITLE_MAX_SCALE}
         />
       }
       subtitle={isEdit
@@ -240,6 +243,7 @@ const BudgetLimitSheet = forwardRef<BottomSheetModal, Props>(({ month, summary, 
     <>
     <AppSheet
       ref={innerRef}
+      scrollable
       onDismiss={resetForm}
       footer={
         <SheetFooter error={error}>

@@ -8,8 +8,10 @@ import type { ColorToken } from "@/theme";
 import type { ChipTint } from "@/theme/gradients";
 
 // Past 2x a sheet title's longer words ("transactions") no longer fit an SE's width and break
-// inside the word; capped there, the title still grows well past the default size.
-const MAX_SCALE = 2;
+// inside the word; capped there, the title still grows well past the default size. A title
+// passed as a node (a category name) takes this cap itself.
+export const SHEET_TITLE_MAX_SCALE = 2;
+const MAX_SCALE = SHEET_TITLE_MAX_SCALE;
 
 const CHIP = {
   row: { box: 52, glyph: 24, corner: undefined },
