@@ -2,7 +2,7 @@
 // its build fields, in the food table's `n` order. A test reads snw-api's list as text and checks
 // this one matches it. The app needs its own copy: a day's figures come from the server with keys
 // only, and the screens must name them before the food table has ever downloaded.
-import type { NutrientInfo, NutrientKey } from '@snack-n-sweat/types'
+import type { NutrientInfo, NutrientKey, TargetKind } from '@snack-n-sweat/types'
 
 const n = (key: NutrientKey, name: string, unit: NutrientInfo['unit'], tier: 1 | 2, digits: number): NutrientInfo => ({ key, name, unit, tier, digits })
 
@@ -64,3 +64,12 @@ export const SECTIONS: readonly { title: string; keys: readonly NutrientKey[] }[
 
 /** Today's card always lists these, then any nutrient with a target (design Q8). */
 export const ALWAYS_SHOWN: readonly NutrientKey[] = ['prot', 'carb', 'fat']
+
+/** SNW-113: the kind a target reads as when the server sent none for it. snw-api's DEFAULT_KIND,
+ *  which a test reads as text. */
+export const DEFAULT_KIND: Readonly<Record<NutrientKey, TargetKind>> = {
+  prot: 'reach', carb: 'limit', fat: 'limit', fib: 'reach', sug: 'limit', sat: 'limit', na: 'limit', chol: 'limit',
+  mufa: 'limit', pufa: 'limit', ca: 'reach', fe: 'reach', mg: 'reach', p: 'reach', k: 'reach', zn: 'reach', cu: 'reach', se: 'reach',
+  va: 'reach', vc: 'reach', vd: 'reach', ve: 'reach', vk: 'reach', b1: 'reach', b2: 'reach', b3: 'reach', b6: 'reach', fol: 'reach', b12: 'reach', chln: 'reach',
+  caf: 'limit', alc: 'limit', h2o: 'reach',
+}

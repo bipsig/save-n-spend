@@ -6,7 +6,7 @@ import { ROOT_DIR } from "../../test/node";
 import type { MealItemBody, NutrientKey } from "@snack-n-sweat/types";
 
 const { dayNutrients, itemNutrients, mealNutrients } = require("./nutrients") as typeof import("./nutrients");
-const { NUTRIENTS, NUTRIENT_KEYS } = require("../nutrients/list") as typeof import("../nutrients/list");
+const { DEFAULT_KIND, NUTRIENTS, NUTRIENT_KEYS } = require("../nutrients/list") as typeof import("../nutrients/list");
 type ItemNutrients = import("./nutrients").ItemNutrients;
 type OwnFigure = import("./nutrients").OwnFigure;
 
@@ -29,6 +29,15 @@ test("the app's nutrient list is snw-api's: keys, names, units, tiers and decima
     .map((m) => ({ key: m[1], name: m[2], unit: m[3], tier: Number(m[4]), digits: Number(m[5]) }));
   assert.equal(rows.length, 33);
   assert.deepEqual(NUTRIENTS, rows);
+});
+
+test("the app's default target kinds are snw-api's DEFAULT_KIND, one per nutrient (SNW-113)", () => {
+  const block = api("data", "nutrients.ts").match(/export const DEFAULT_KIND[^=]*= \{([^}]+)\};/);
+  assert.ok(block, "snw-api's map is there");
+  const server = Object.fromEntries([...block[1].matchAll(/(\w+): "(reach|limit)"/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(Object.keys(server), [...NUTRIENT_KEYS], "every nutrient, in the table's order");
+  assert.deepEqual({ ...DEFAULT_KIND }, server);
+  assert.deepEqual(NUTRIENT_KEYS.filter((k) => DEFAULT_KIND[k] === "limit"), ["carb", "fat", "sug", "sat", "na", "chol", "mufa", "pufa", "caf", "alc"]);
 });
 
 // The server's own cases file (SNW-67 design 16): the same inputs must give the same figures here.

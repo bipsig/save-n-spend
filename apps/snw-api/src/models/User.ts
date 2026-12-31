@@ -1,7 +1,7 @@
 import { Schema, type HydratedDocument } from "mongoose";
-import type { Nutrients } from "@snack-n-sweat/types";
+import type { Nutrients, TargetKinds } from "@snack-n-sweat/types";
 import { snwConnection } from "../config/db";
-import { NUTRIENT_KEYS } from "../data/nutrients";
+import { NUTRIENT_KEYS, TARGET_KINDS } from "../data/nutrients";
 
 // A Snack n Sweat account. Unrelated to any Save n Spend account: the same email in both apps is
 // two accounts the server never links.
@@ -19,6 +19,9 @@ export interface IUser {
     useModel: boolean;
     /** Daily nutrient targets (SNW-67), sparse: a key not stored has no target. Absent on accounts that never set one. */
     nutrientTargets?: Nutrients;
+    /** SNW-113: a kind per key in `nutrientTargets`, written with every target save. A target
+     *  without one reads its nutrient's default. Absent with no targets. */
+    nutrientTargetKinds?: TargetKinds;
     /** Access tokens issued at or before this are refused (password change, refresh-token reuse, account closed). */
     tokensValidAfter: Date | null;
     /** Set by DELETE /me: the account is closed and its data kept. Signing in again clears it. */
@@ -47,6 +50,7 @@ const UserSchema = new Schema<IUser>({
     useModel: { type: Boolean, default: true },
     // Kept apart from `goals`, which PUT /goals replaces whole (design 6).
     nutrientTargets: { type: new Schema(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, { type: Number }])), { _id: false }), default: undefined },
+    nutrientTargetKinds: { type: new Schema(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, { type: String, enum: TARGET_KINDS }])), { _id: false }), default: undefined },
     tokensValidAfter: { type: Date, default: null },
     deactivatedAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });

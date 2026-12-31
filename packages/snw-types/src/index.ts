@@ -114,6 +114,12 @@ export interface NutrientInfo {
   digits: number;
 }
 
+/** SNW-113. `reach`: a day meets the target at or over it ("18 g to go", then "Reached").
+ *  `limit`: at or under it ("58 g left", then "12 g over"). */
+export type TargetKind = 'reach' | 'limit';
+/** One kind per key in a `nutrientTargets` map, and no other key. */
+export type TargetKinds = Partial<Record<NutrientKey, TargetKind>>;
+
 export interface Consent {
   givenAt: IsoDateTime;
   noticeVersion: number;
@@ -149,6 +155,10 @@ export interface User {
   useModel: boolean;
   /** The user's own daily nutrient targets (SNW-67), in 1/1000 of each unit. A key that's absent has no target. */
   nutrientTargets: Nutrients;
+  /** SNW-113: a kind for every key in `nutrientTargets` (the nutrient's default when none was
+   *  saved), `{}` with no targets. Absent from a server before it: read each target as its
+   *  nutrient's default, and send PUT /nutrient-targets the plain map. */
+  nutrientTargetKinds?: TargetKinds;
 }
 
 // ── 4.1 Accounts and tokens ───────────────────────────────────────────────────
@@ -246,12 +256,20 @@ export interface GoalsReply {
 
 /**
  * PUT /nutrient-targets (I) → 200 NutrientTargetsReply. Replaces the targets with the keys sent;
- * a key left out has no target. Each is above 0 and under a ceiling that only catches typos.
- * Its own route, so an older app's PUT /goals (which replaces all four goals) never touches them.
+ * a key left out has no target, and loses its kind. Each is above 0 and under a ceiling that only
+ * catches typos. Its own route, so an older app's PUT /goals (which replaces all four goals) never
+ * touches them.
+ *
+ * Two shapes (SNW-113). The plain map is an older app's: each target keeps its stored kind, and a
+ * new one takes its nutrient's default. `{ targets, kinds }` sets kinds too; a key in `kinds` with
+ * no target is a 400, and a target left out of `kinds` keeps its stored kind or takes the default.
+ * Send the second shape only when GET /me carried `nutrientTargetKinds`: an older server refuses it.
  */
-export type NutrientTargetsBody = Nutrients;
+export type NutrientTargetsBody = Nutrients | { targets: Nutrients; kinds: TargetKinds };
 export interface NutrientTargetsReply {
   nutrientTargets: Nutrients;
+  /** SNW-113: a kind for every target. Absent from a server before it. */
+  nutrientTargetKinds?: TargetKinds;
 }
 
 // Meals
@@ -713,6 +731,8 @@ export interface DayNutrients {
   trackedMeals: number;
   /** The user's daily targets, in 1/1000 units; an absent key has none. */
   targets: Nutrients;
+  /** SNW-113: a kind for every key in `targets`. Absent from a server before it. */
+  targetKinds?: TargetKinds;
 }
 
 /** GET /nutrients/days?from&to (DayKeys, inclusive, at most 366 days) → 200 NutrientDaysReply. */
@@ -733,6 +753,8 @@ export interface NutrientDaysReply {
   /** Only days with a meal, oldest first. */
   days: NutrientDay[];
   targets: Nutrients;
+  /** SNW-113: a kind for every key in `targets`. Absent from a server before it. */
+  targetKinds?: TargetKinds;
 }
 
 /** GET /nutrients/top?key&from&to (at most 366 days) → 200 NutrientTopReply: the items that gave
