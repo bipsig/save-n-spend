@@ -284,6 +284,8 @@ const AccountPickerSheet = forwardRef<BottomSheetModal, Props>((
             style={[styles.row, offline && styles.rowDim]}
             scaleTo={0.98}
             haptic={false}
+            accessibilityRole="button"
+            accessibilityLabel={offline ? "New person, needs a connection" : "New person"}
             onPress={() => {
               // The picker itself works fully offline (it's a cached list) — only
               // creating someone new needs the server.
