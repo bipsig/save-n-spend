@@ -134,3 +134,27 @@ test("preview, commit and preview again: your entries are matched and take the s
     const next = (await me.send("POST", `/trips/${trip}/import/preview`, { csv: newer, mapping: mapping() })).json.data.rows as Row[];
     assert.deepEqual(next.map((r) => r.status), ["alreadyIn", "alreadyIn", "pickAccount", "alreadyIn", "alreadyIn", "ready"]);
 });
+
+test("identical rows are two rows: both import, and one in already doesn't hide the other", async () => {
+    const r = await me.send("POST", "/trips", { name: "Twins", startDate: new Date(Date.now() - 86_400_000).toISOString(), endDate: new Date().toISOString(), members: [asha, ravi], budget: null });
+    assert.equal(r.status, 201, r.text);
+    const twins = r.json.data._id as string;
+    const chai = `${day(0)},Chai,Dining out,90.00,INR,-30.00,60.00,-30.00`;
+    const settle = `${day(0)},Payment,Payment,100.00,INR,-100.00,100.00,0.00`;
+    const csv = csvOf(PEOPLE, [chai, chai, settle, settle]);
+    const pre = (await me.send("POST", `/trips/${twins}/import/preview`, { csv, mapping: mapping() })).json.data.rows as Row[];
+    assert.equal(new Set(pre.map((x) => x.key)).size, 4);
+    assert.deepEqual(pre.map((x) => x.status), ["ready", "ready", "settlement", "settlement"]);
+
+    // Only the first of each pair, as an import from before identical rows were told apart.
+    const first = await me.send("POST", `/trips/${twins}/import/commit`, { csv, mapping: mapping(), decisions: [{ key: pre[0].key, action: "import", category: null }, { key: pre[2].key, action: "import", account: bank }] });
+    assert.deepEqual([first.json.data.added, first.json.data.settled], [1, 1], first.text);
+    const mid = (await me.send("POST", `/trips/${twins}/import/preview`, { csv, mapping: mapping() })).json.data.rows as Row[];
+    assert.deepEqual(mid.map((x) => x.status), ["alreadyIn", "ready", "alreadyIn", "settlement"]);
+
+    const rest = await me.send("POST", `/trips/${twins}/import/commit`, { csv, mapping: mapping(), decisions: [{ key: pre[1].key, action: "import", category: null }, { key: pre[3].key, action: "import", account: bank }] });
+    assert.deepEqual([rest.json.data.added, rest.json.data.settled], [1, 1], rest.text);
+    const txns = await api.ro.col("transactions").find<{ clientId?: string }>({ tripId: new ObjectId(twins) });
+    assert.equal(txns.filter((t) => t.clientId?.startsWith("sw:")).length, 2, "both settle-ups are in");
+    assert.equal((await api.ro.col("tripexpenses").find({ tripId: new ObjectId(twins) })).length, 2);
+});

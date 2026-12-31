@@ -164,6 +164,18 @@ export const classifyRow = (row: SplitwiseRow, me: string): ClassifiedRow => {
 export const rowKey = (row: SplitwiseRow): string =>
     [row.date, row.description.toLowerCase(), row.cost, row.category.toLowerCase()].join("|");
 
+/** Every row's key, in file order. Identical rows are counted: the first keeps the plain key
+ *  (what earlier imports stored), the second is `…|#2`, and so on. */
+export const rowKeys = (rows: SplitwiseRow[]): string[] => {
+    const seen = new Map<string, number>();
+    return rows.map((row) => {
+        const key = rowKey(row);
+        const n = (seen.get(key) ?? 0) + 1;
+        seen.set(key, n);
+        return n === 1 ? key : `${key}|#${n}`;
+    });
+};
+
 /** Your net balance from the classified rows — should equal the file's own total for you. */
 export const netBalance = (rows: ClassifiedRow[], me: string): number =>
     rows.reduce((sum, r) => sum + (r.kind === "notYours" || r.kind === "othersPayment" ? 0 : r.effects[me] ?? 0), 0);

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SplitwiseFormatError, categoryHint, classifyRow, netBalance, parseSplitwiseCsv, rowKey } from "./splitwiseCsv";
+import { SplitwiseFormatError, categoryHint, classifyRow, netBalance, parseSplitwiseCsv, rowKey, rowKeys } from "./splitwiseCsv";
 
 // A real group export (a Kerala trip), names swapped for placeholders.
 const CSV = readFileSync(join(__dirname, "__fixtures__", "splitwise-trip.csv"), "utf8");
@@ -77,6 +77,8 @@ describe("rowKey and categoryHint", () => {
     it("fingerprints a row stably", () => {
         const [r] = parseSplitwiseCsv(CSV).rows;
         assert.equal(rowKey(r), rowKey({ ...r }));
+        // Identical rows are counted; the first keeps the plain key earlier imports stored.
+        assert.deepEqual(rowKeys([r, { ...r }, { ...r }]), [rowKey(r), `${rowKey(r)}|#2`, `${rowKey(r)}|#3`]);
     });
 
     it("guesses from the description over Splitwise's 'General'", () => {
