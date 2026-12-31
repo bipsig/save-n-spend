@@ -16,6 +16,8 @@ test("unpaidFields: the latest occurrence goes back, on the anchor; an edited or
     // The due day was edited after paying, or a later occurrence skipped: only lastPaidAt moves.
     assert.deepEqual(unpaidFields({ ...monthly, dueDay: "2026-02-10", settledDue: "2026-01-31" }, "2026-01-31", []), { lastPaidAt: null });
     assert.deepEqual(unpaidFields({ ...monthly, dueDay: "2026-03-31", settledDue: "2026-02-28" }, "2026-01-31", left), { lastPaidAt: at("2025-12-31T06:30:00Z") });
+    // A day an older API wrote: withBillDays drops settledDue, so nothing says this payment settled it.
+    assert.deepEqual(unpaidFields({ ...monthly, dueDay: "2026-02-28", settledDue: undefined }, "2026-01-31", []), { lastPaidAt: null });
     // Yearly steps a year.
     assert.deepEqual(unpaidFields({ ...monthly, frequency: "yearly", anchorDay: 1, dueDay: "2027-04-01", settledDue: "2026-04-01" }, "2026-04-01", []),
         { dueDay: "2026-04-01", settledDue: null, lastPaidAt: null });

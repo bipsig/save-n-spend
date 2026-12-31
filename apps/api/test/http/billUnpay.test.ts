@@ -1,7 +1,8 @@
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { ObjectId } from "mongodb";
-import { useTestApi, type TestUser } from "../harness";
+import Bill from "../../src/models/Bill";
+import { useTestApi } from "../harness";
 import { resetClock, setClock } from "./readHelpers";
 
 // DELETE /transactions/:id on a payment Pay tagged puts its bill back (gaps row 336): the bills
@@ -148,4 +149,29 @@ test("deleting a bill payment: a skip after it, a converted payment, a deleted b
     await api.db().collection("transactions").updateOne({ _id: new ObjectId(minePaid) }, { $set: { billId: new ObjectId(theirs) } });
     await t.remove(minePaid, "2026-04-27T06:30:00Z");
     assert.equal((await other.stored(theirs)).status, "paid");
+});
+
+test("the bill's write is part of the delete: a failure after it leaves the payment, the balance and the bill as they were (gaps row 336)", async (t) => {
+    const s = await setUp("unpay-atomic");
+    setClock("2026-03-01T06:30:00Z");
+    const fee = await s.bill({ name: "Fee", amount: 10_000, dueDate: "2026-03-10", recurring: false });
+    const payment = await s.pay(fee, "2026-03-10T06:30:00Z");
+    const balance = async () => ((await s.u.send("GET", "/accounts")).json.data as { _id: string; balance: number }[]).find((a) => a._id === s.bank)!.balance;
+    const before = { balance: await balance(), bill: await s.stored(fee) };
+
+    const updateOne = Bill.updateOne.bind(Bill);
+    let wrote: unknown = null;
+    t.mock.method(Bill, "updateOne", async (...a: Parameters<typeof Bill.updateOne>) => {
+        wrote = await updateOne(...a);
+        throw new Error("a failure after the bill's write");
+    });
+    setClock("2026-03-11T06:30:00Z");
+    const r = await s.u.send("DELETE", `/transactions/${payment}`);
+    t.mock.restoreAll();
+    assert.equal(r.status, 500, r.text);
+    assert.equal((wrote as { modifiedCount?: number } | null)?.modifiedCount, 1, "the write ran and matched");
+
+    assert.equal((await api.ro.col("transactions").find({ _id: new ObjectId(payment) })).length, 1, "the payment is still there");
+    assert.equal(await balance(), before.balance);
+    assert.deepEqual(await s.stored(fee), before.bill);
 });
