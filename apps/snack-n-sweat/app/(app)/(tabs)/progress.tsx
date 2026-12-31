@@ -194,6 +194,7 @@ export default function Progress() {
             error={statsQuery.error}
             onRetry={() => void statsQuery.refetch()}
             masked={masked}
+            today={today}
             onOpen={(key) => router.push({ pathname: '/exercise/[key]', params: { key } })}
           />
         )}

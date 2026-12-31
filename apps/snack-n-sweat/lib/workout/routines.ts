@@ -25,6 +25,13 @@ export const routineLine = (r: Pick<Routine, 'kind' | 'exercises' | 'minutes' | 
 /** "Filled from Push day · 6 exercises, 50 min". */
 export const filledLine = (from: string, exercises: number, minutes: number): string => `Filled from ${from} · ${exercisesWord(exercises)}, ${minutes} min`
 
+/** What Start from fills, and what its Undo puts back. */
+export type FillShape = { kind: WorkoutKind; sport: Sport | null; minutes: number; custom: boolean; effort: Effort; exercises: DraftExercise[]; routineId?: string }
+
+/** Compared after a fill: the first change to any of it ends the Undo, so an Undo never takes
+ *  back what was typed after the fill. */
+export const fillPrint = (s: FillShape): string => JSON.stringify([s.kind, s.sport, s.minutes, s.custom, s.effort, s.exercises, s.routineId ?? null])
+
 /** Saved after the workout, given in full, so it needs nothing back from the workout's save. */
 export const routineBody = (name: string, w: { kind: WorkoutKind; sport: Sport | null; minutes: number; effort: Effort; exercises: DraftExercise[] }): RoutineBody => ({
   name: name.trim(),

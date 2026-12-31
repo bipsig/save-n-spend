@@ -171,8 +171,8 @@ test("the Last time line, masked in privacy mode; a routine's sets say where the
   const stats = [stat({}), stat({ key: "push_up", name: "Push-ups", measure: "reps", bodyweight: true, lastSets: [{ reps: 18 }, { reps: 12, weightG: 10000 }], best: { reps: 25 } }), stat({ key: "plank", measure: "time", lastSets: [{ seconds: 60 }, { seconds: 45 }] })];
   assert.equal(x.lastTimeLine({ key: "bench_press", measure: "weight" }, stats, false), "Last time · Mon 28 Dec: 40 × 12 · 45 × 10 · 47.5 × 8");
   assert.equal(x.lastTimeLine({ key: "bench_press", measure: "weight" }, stats, true), "Last time · Mon 28 Dec: •• × •• · •• × •• · •• × ••");
-  assert.equal(x.lastTimeLine({ key: "push_up", measure: "reps" }, stats, false), "Last time · Mon 28 Dec: 18 · 12 · +10 kg");
-  assert.equal(x.lastTimeLine({ key: "push_up", measure: "reps" }, stats, true), "Last time · Mon 28 Dec: •• · •• · +•• kg");
+  assert.equal(x.lastTimeLine({ key: "push_up", measure: "reps" }, stats, false), "Last time · Mon 28 Dec: 18 · 12 (+10 kg)", "the added weight can't read as a third set (SNW-158)");
+  assert.equal(x.lastTimeLine({ key: "push_up", measure: "reps" }, stats, true), "Last time · Mon 28 Dec: •• · •• (+•• kg)");
   assert.equal(x.lastTimeLine({ key: "plank", measure: "time" }, stats, false), "Last time · Mon 28 Dec: 1:00 · 0:45");
   assert.equal(x.lastTimeLine({ key: "pec_deck", measure: "weight" }, stats, false), null);
   const routines = [{ name: "Push day", exercises: [{ key: "pec_deck", name: "Pec deck", measure: "weight" as const, bodyweight: false, sets: [{ reps: 10, weightG: 30000 }] }] }];

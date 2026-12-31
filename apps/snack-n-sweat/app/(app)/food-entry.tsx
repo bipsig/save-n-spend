@@ -14,6 +14,7 @@ import { AppText } from '@/components/ui/AppText'
 import Button from '@/components/ui/Button'
 import Caps from '@/components/ui/Caps'
 import Chip from '@/components/ui/Chip'
+import FormError from '@/components/ui/FormError'
 import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
 import PressableScale from '@/components/ui/PressableScale'
@@ -202,6 +203,7 @@ export default function FoodEntry() {
         actions={read ? [{ kind: 'new', label: 'Add item', onPress: () => pickDish('new') }] : []}
         footer={
           <>
+            <FormError message={error} />
             {!read ? (
               <>
                 <Button label="Read meal" icon="search" onPress={() => void readMeal()} disabled={!draft.text.trim()} loading={tableLoading && !index} />
@@ -321,7 +323,6 @@ export default function FoodEntry() {
         {read && draft.items.length > 0 && !draftProblem(draft) && draft.parser !== 'usual' && (
           <Button label="Save as a usual meal" variant="ghost" size="sm" icon="add" onPress={() => { setNamingError(null); setNaming(usualNameFor(draft.items)) }} />
         )}
-        {error && <AppText size="sm" weight="bold" color="danger" accessibilityLiveRegion="polite">{error}</AppText>}
       </ScreenScaffold>
       <ItemEditSheet item={editing} index={index} offerOwnFigure onClose={() => setEditing(null)} onRemove={removeItem} onPickDish={pickDish} onDone={doneItem} />
       <AppSheet
