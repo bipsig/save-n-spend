@@ -145,6 +145,7 @@ const SettingsScreen = () => {
     setBackingUp(true);
     try {
       await exportBackup();
+      toast.success("Backup ready to share");
     }
     catch (err) {
       toast.failed("Couldn't create a backup. Try again.", err);
