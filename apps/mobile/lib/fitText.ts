@@ -73,3 +73,14 @@ export const tooltipLeft = (anchorX: number, chartWidth: number, tipWidth: numbe
   const max = Math.max(0, chartWidth - rightInset - tipWidth);
   return Math.min(Math.max(anchorX - tipWidth / 2, 0), max);
 };
+
+/**
+ * Do a segmented control's labels each fit one equal segment of a track `trackWidth` wide, at
+ * `fontPx`? `chrome` is what the track spends that isn't segments (padding, border, gaps) and
+ * `inset` the room a label leaves inside its pill. Not measured yet (0) counts as fitting.
+ */
+export const segmentsFit = (labels: readonly string[], trackWidth: number, fontPx: number, chrome: number, inset: number): boolean => {
+  if (trackWidth <= 0 || labels.length === 0) return true;
+  const segment = (trackWidth - chrome) / labels.length;
+  return labels.every((l) => textWidth(l, fontPx) + inset <= segment);
+};

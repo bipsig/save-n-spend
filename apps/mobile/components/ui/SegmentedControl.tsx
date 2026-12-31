@@ -1,9 +1,11 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { AppText } from "./AppText";
 import { haptics } from "@/lib/haptics";
-import { gradients, touchTarget, colors } from "@/theme";
+import { segmentsFit } from "@/lib/fitText";
+import { fontSize, gradients, touchTarget, colors } from "@/theme";
 
 type Segment<T extends string> = {
   key: T;
@@ -28,13 +30,30 @@ const SIZE = {
   sm: { padV: 6, text: "xs" as const, slop: (touchTarget - 28) / 2 },
 };
 
+// Labels hold at twice their size. When even that doesn't fit equal segments (four types on an SE),
+// the segments wrap onto more rows, each label whole, rather than being cut to "Overv…".
+const MAX_SCALE = 2;
+// Track padding and border, both sides, then the gaps. A label needs no inset of its own to fit,
+// as the width estimate already errs wide; a wrapped segment is padded instead.
+const chromeOf = (n: number) => 2 * 4 + 2 + 4 * (n - 1);
+const LABEL_INSET = 12;
+
 // Spec segmented control — one glass track; the selected segment carries the
 // violet gradient + glow, the rest stay quiet inkDim labels on a single line.
 // The pick-one-of-up-to-four control (D5 A); longer or scrolling sets are Chips.
 const SegmentedControl = <T extends string>({ segments, value, onChange, size = "md", accessibilityLabel }: Props<T>) => {
   const s = SIZE[size];
+  const { fontScale } = useWindowDimensions();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const px = fontSize[s.text] * Math.min(Math.max(fontScale, 1), MAX_SCALE);
+  const wraps = !segmentsFit(segments.map((g) => g.label), trackWidth, px, chromeOf(segments.length), 0);
   return (
-    <View style={styles.track} accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}>
+    <View
+      style={[styles.track, wraps && styles.trackWrapped]}
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+      accessibilityRole="tablist"
+      accessibilityLabel={accessibilityLabel}
+    >
       {segments.map((segment) => {
         const selected = segment.key === value;
         return (
@@ -49,7 +68,7 @@ const SegmentedControl = <T extends string>({ segments, value, onChange, size = 
             accessibilityRole="tab"
             accessibilityLabel={segment.accessibilityLabel ?? segment.label}
             accessibilityState={{ selected }}
-            style={[styles.segment, { paddingVertical: s.padV }, selected && styles.segmentOn]}
+            style={[styles.segment, wraps && styles.segmentWrapped, { paddingVertical: s.padV }, selected && styles.segmentOn]}
           >
             {selected && (
               // Fades in on the segment it moved to rather than hard-cutting. Not a
@@ -69,6 +88,7 @@ const SegmentedControl = <T extends string>({ segments, value, onChange, size = 
               weight={selected || size === "sm" ? "bold" : "semibold"}
               color={selected ? "surface" : "inkDim"}
               numberOfLines={1}
+              maxFontSizeMultiplier={MAX_SCALE}
             >
               {segment.label}
             </AppText>
@@ -89,11 +109,20 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     gap: 4,
   },
+  trackWrapped: {
+    flexWrap: "wrap",
+    borderRadius: 24,
+  },
   segment: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 999,
+  },
+  segmentWrapped: {
+    flex: 0,
+    flexGrow: 1,
+    paddingHorizontal: LABEL_INSET,
   },
   segmentOn: {
     shadowColor: colors.glow,
