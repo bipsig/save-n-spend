@@ -33,12 +33,15 @@ import { radius, spacing, colors, withAlpha, tripsColor } from "@/theme";
 /** Balances at or under this (paise) start on "Let go" — ₹50, as agreed. */
 const LET_GO_BELOW = 5_000;
 
+// Past 2x "Categories set" no longer fits beside its check on an SE and breaks inside the word.
+const STEP_MAX_SCALE = 2;
+
 const Step = ({ done, title, detail, warn }: { done: boolean; title: string; detail: string; warn?: boolean }) => (
   <View style={styles.step}>
     <View style={[styles.check, done && styles.checkOn]}>{done && <Icon name="check" size={12} color="ink" />}</View>
     <View style={styles.grow}>
-      <AppText size="sm" weight="bold">{title}</AppText>
-      <AppText size="xs" color={warn ? "warning" : "inkDim"}>{detail}</AppText>
+      <AppText size="sm" weight="bold" maxFontSizeMultiplier={STEP_MAX_SCALE}>{title}</AppText>
+      <AppText size="xs" color={warn ? "warning" : "inkDim"} maxFontSizeMultiplier={STEP_MAX_SCALE}>{detail}</AppText>
     </View>
   </View>
 );
