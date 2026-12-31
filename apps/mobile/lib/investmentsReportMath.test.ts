@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { GrowthPoint, MonthPoint } from "@save-n-spend/types";
 import {
-  availableFys, bestWorst, estimatePages, fyLabel, fyOf, fyRange, ledgerCsv, ledgerInPeriod,
+  availableFys, axisTicks, bestWorst, estimatePages, monthLabel, fyLabel, fyOf, fyRange, ledgerCsv, ledgerInPeriod,
   holdingBasis, holdingPageRows, investedStepPath, matchPreset, periodBounds, presetSections, profitOf, sectionKeys, slicePeriod,
 } from "./investmentsReportMath";
 
@@ -141,5 +141,31 @@ describe("ledger CSV and best/worst", () => {
     assert.equal(r.best?.month, "d");
     assert.equal(r.worst?.month, "b");
     assert.deepEqual(bestWorst([gr("a", null, { opening: true })]), { best: null, worst: null });
+  });
+});
+
+describe("PDF month axis and best month (gaps rows 324, 328)", () => {
+  const span = (from: number, count: number) => Array.from({ length: count }, (_, i) => {
+    const y = 2022 + Math.floor((from + i - 1) / 12);
+    const m = ((from + i - 1) % 12) + 1;
+    const month = `${y}-${String(m).padStart(2, "0")}`;
+    const short = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1];
+    return { month, label: i === 0 || m === 1 ? `${short} ’${String(y).slice(2)}` : short };
+  });
+
+  it("anchors the first label at the left edge and the last at the right, with nothing after the spread", () => {
+    const ticks = axisTicks(span(3, 46));
+    assert.deepEqual(ticks.map((t) => t.k), [0, 15, 30, 45]);
+    assert.deepEqual(ticks.map((t) => t.anchor), ["start", "middle", "middle", "end"]);
+  });
+
+  it("gives every label its year past twelve months, and leaves a year's labels as the server wrote them", () => {
+    assert.deepEqual(axisTicks(span(3, 46)).map((t) => t.text), ["Mar ’22", "Jun ’23", "Sep ’24", "Dec ’25"]);
+    assert.deepEqual(axisTicks(span(1, 5)).map((t) => t.text), ["Jan ’22", "Feb", "Mar", "Apr", "May"]);
+  });
+
+  it("names an All time best month with its year", () => {
+    assert.equal(monthLabel({ month: "2024-02", label: "Feb" }, 30), "Feb ’24");
+    assert.equal(monthLabel({ month: "2026-02", label: "Feb" }, 12), "Feb");
   });
 });

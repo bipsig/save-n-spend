@@ -11,7 +11,7 @@ fake("@/store/session", { useSession: Object.assign((pick: (s: State) => unknown
 const answers = new Map<string, unknown>();
 fake("@/lib/query/useApiQuery", { useApiQuery: (path: string | null) => ({ data: path ? answers.get(path) ?? null : null }) });
 
-const { listReviewMonths, listReviewWeeks, useHistoryStart } = require("./reviews") as typeof import("./reviews");
+const { billsLine, listReviewMonths, listReviewWeeks, useHistoryStart } = require("./reviews") as typeof import("./reviews");
 
 // Monday 16 Nov 2026 in India.
 const NOW = Date.parse("2026-11-15T19:00:00Z");
@@ -51,4 +51,14 @@ test("before the transactions read answers, the history starts at sign-up, not t
   answers.clear();
   delete session.user.createdAt;
   assert.equal(useHistoryStart(), null);
+});
+
+test("the bills card says how many were due and how many paid, true for a bill paid ahead (gaps rows 331, 330)", () => {
+  // An on-time recurring bill, and January's two bills paid on 30 December.
+  assert.equal(billsLine(1, 1), "1 bill due this period · 1 paid");
+  assert.equal(billsLine(2, 2), "2 bills due this period · 2 paid");
+  // December, holding one bill paid ahead for January as well as its own.
+  assert.equal(billsLine(3, 2), "2 bills due this period · 3 paid");
+  assert.equal(billsLine(0, 2), "2 bills due this period · 0 paid");
+  assert.equal(billsLine(1, 0), "1 bill paid this period");
 });

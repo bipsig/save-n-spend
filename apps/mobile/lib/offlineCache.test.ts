@@ -14,8 +14,12 @@ const MARKER = `${DIR}${EPOCH_FILE}`;
 const U1 = "65a1b2c3d4e5f60718293a41";
 const U2 = "65a1b2c3d4e5f60718293a42";
 
-const launch = (fs: ReturnType<typeof memoryFileSystem>) => {
+const APP = { version: "2.9.2", build: "31" };
+const APP_STAMP = "2.9.2 (31)";
+
+const launch = (fs: ReturnType<typeof memoryFileSystem>, app = APP) => {
   fake("expo-file-system/legacy", fs.api);
+  fake("expo-constants", { __esModule: true, default: { expoConfig: { version: app.version, ios: { buildNumber: app.build } } } });
   relaunch();
   return {
     cache: require("./offlineCache") as typeof import("./offlineCache"),
@@ -45,7 +49,7 @@ const oldAppDisk = (epoch: number | null = RESPONSE_EPOCH) => {
   fs.files.set(legacyName("/categories"), legacyEntry("/categories", [{ _id: "c1" }]));
   fs.files.set(legacyName("/transactions?page=1"), legacyEntry("/transactions?page=1", { items: [] }));
   fs.files.set(`${DIR}outbox.${U1}.json`, JSON.stringify([legacyItem]));
-  if (epoch !== null) fs.files.set(MARKER, JSON.stringify({ epoch }));
+  if (epoch !== null) fs.files.set(MARKER, JSON.stringify({ epoch, app: APP_STAMP }));
   return fs;
 };
 
@@ -115,11 +119,28 @@ test("the first launch at a new epoch clears old responses once and keeps the si
   assert.deepEqual((await cache.read("/auth/me", U1))?.data, { _id: U1 });
   assert.equal(fs.files.has(legacyName("/categories")), false);
   assert.deepEqual(await outbox.readOutbox(U1), [legacyItem]);
-  assert.deepEqual(JSON.parse(fs.files.get(MARKER)!), { epoch: RESPONSE_EPOCH });
+  assert.deepEqual(JSON.parse(fs.files.get(MARKER)!), { epoch: RESPONSE_EPOCH, app: APP_STAMP });
 
   // Later launches don't clear again.
   await cache.write("/categories", [{ _id: "c2" }], U1);
   for (let i = 0; i < 3; i++) assert.deepEqual((await launch(fs).cache.read("/categories", U1))?.data, [{ _id: "c2" }]);
+});
+
+test("the first launch of a new build clears old responses once, with no epoch raised (gaps row 178)", async () => {
+  // 2.9.1's marker: the current epoch and no app.
+  const fs = oldAppDisk();
+  fs.files.set(MARKER, JSON.stringify({ epoch: RESPONSE_EPOCH }));
+  const { cache, outbox } = launch(fs);
+  await cache.write("/categories", [{ _id: "c2" }], U1);
+  assert.deepEqual((await launch(fs).cache.read("/categories", U1))?.data, [{ _id: "c2" }]);
+  assert.deepEqual(JSON.parse(fs.files.get(MARKER)!), { epoch: RESPONSE_EPOCH, app: APP_STAMP });
+
+  // The next build drops it, and keeps the signed-in user and the queue.
+  const next = launch(fs, { version: "2.9.2", build: "32" });
+  assert.equal(await next.cache.read("/categories", U1), null);
+  assert.deepEqual((await next.cache.read("/auth/me", U1))?.data, { _id: U1 });
+  assert.deepEqual(await outbox.readOutbox(U1), [legacyItem]);
+  assert.deepEqual(JSON.parse(fs.files.get(MARKER)!), { epoch: RESPONSE_EPOCH, app: "2.9.2 (32)" });
 });
 
 test("a clear that fails leaves the marker unwritten, so the next launch tries again", async () => {
@@ -178,4 +199,17 @@ test("a 2.6.0 queue file loads as it is; a missing or broken one is empty", asyn
   // Written back with the key the first send gave it; 2.6.0 ignores the extra fields.
   await outbox.writeOutbox("u1", [{ ...legacyItem, idempotencyKey: "k1" }]);
   assert.equal((await launch(fs).outbox.readOutbox("u1"))[0].idempotencyKey, "k1");
+});
+
+test("queue items are written with their shape version, still as a bare array (gaps row 178)", async () => {
+  const fs = memoryFileSystem();
+  const { outbox } = launch(fs);
+  await outbox.writeOutbox("u1", [legacyItem]);
+  const onDisk = JSON.parse(fs.files.get(`${DIR}outbox.u1.json`)!);
+  assert.ok(Array.isArray(onDisk));
+  assert.equal(onDisk[0].v, outbox.OUTBOX_VERSION);
+  assert.deepEqual(await outbox.readOutbox("u1"), [{ ...legacyItem, v: outbox.OUTBOX_VERSION }]);
+  // Not a queue file at all reads as empty rather than handing the store an object.
+  fs.files.set(`${DIR}outbox.u2.json`, JSON.stringify({ items: [legacyItem] }));
+  assert.deepEqual(await outbox.readOutbox("u2"), []);
 });

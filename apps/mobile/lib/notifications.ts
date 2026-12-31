@@ -33,6 +33,12 @@ export const LOOK: Record<NotificationType, Look> = {
   feedbackUpdate: { icon: "chat", tint: "violet" },
 };
 
+const UNKNOWN_LOOK: Look = { icon: "bell", tint: "violet" };
+
+/** A row's look. A kind newer than this app (gaps row 319) gets a plain bell, not a crash. */
+export const lookFor = (type: string): Look =>
+  Object.prototype.hasOwnProperty.call(LOOK, type) ? LOOK[type as NotificationType] : UNKNOWN_LOOK;
+
 /** Server kinds with no scheduled local twin: they follow an expense, so the phone turns the
  *  bell row into its banner when it arrives (gaps row 87). */
 export const BANNER_ON_ARRIVAL: readonly NotificationType[] = ["budgetWarning", "budgetExceeded"];
@@ -45,6 +51,28 @@ export const freshAlerts = (known: ReadonlySet<string> | null, items: INotificat
 /** Writes after which the server may have written a bell row: a spend, a paid bill, a goal
  *  contribution (gaps row 86). */
 export const writeMayNotify = (path: string): boolean => /^\/(transactions|bills|goals)(\/|\?|$)/.test(path);
+
+/** How long a burst of arriving notifications waits before the feed is read once (gaps row 314). */
+export const ARRIVAL_RELOAD_MS = 400;
+
+/** `fn` run once, `ms` after the last call of a burst; `cancel` drops a pending run. */
+export const trailing = (fn: () => void, ms: number): { call: () => void; cancel: () => void } => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const cancel = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    call: () => {
+      cancel();
+      timer = setTimeout(() => {
+        timer = null;
+        fn();
+      }, ms);
+    },
+    cancel,
+  };
+};
 
 /** How long after coming back to the app a tap waits for App Lock to decide whether it is due:
  *  the gate puts the lock up from the same return, a render later. */

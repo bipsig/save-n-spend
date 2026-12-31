@@ -267,7 +267,10 @@ const RootLayout = () => {
               {/* Inside the lock gate, not around it: coming up locked while the server
                   wakes, the lock has to be the thing on top. */}
               <WakeGate>
-                <Stack screenOptions={{
+                {/* No screen before the session settles: a cold-start link to a gated screen
+                    (Triage) would read "no user" as "not allowed" and leave for Home (gaps
+                    row 325). The splash covers this, since `ready` waits for the same. */}
+                {status !== "loading" && <Stack screenOptions={{
                   headerShown: false,
                   contentStyle: { backgroundColor: colors.bg },
                 }}
@@ -288,7 +291,7 @@ const RootLayout = () => {
                 >
                   <Stack.Screen name="add-transaction" options={{ presentation: "modal" }} />
                   <Stack.Screen name="add-goal" options={{ presentation: "modal" }} />
-                </Stack>
+                </Stack>}
               </WakeGate>
             </AppLockGate>
             {/* Inside the sheet provider, since all it draws is a sheet. */}

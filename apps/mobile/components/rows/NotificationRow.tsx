@@ -4,7 +4,7 @@ import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import MaskedText, { useMaskedLabel } from "@/components/ui/MaskedText";
-import { LOOK } from "@/lib/notifications";
+import { lookFor } from "@/lib/notifications";
 import { relativeTime } from "@/lib/format/date";
 import { sentences } from "@/lib/format/sentences";
 import { stacksAction } from "@/lib/screenStates";
@@ -19,7 +19,7 @@ type Props = {
 
 // One line of the feed. The type decides the chip; the server wrote the words.
 const NotificationRow = ({ notification, first = false, onPress }: Props) => {
-  const look = LOOK[notification.type];
+  const look = lookFor(notification.type);
   const unread = !notification.readAt;
   const time = relativeTime(notification.createdAt);
   const say = useMaskedLabel();

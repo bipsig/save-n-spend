@@ -90,7 +90,7 @@ const FAQS: Faq[] = [
   {
     question: "What does exporting give me?",
     answer:
-      "A CSV or PDF of the transactions in the span you pick, handed to your phone's share sheet — so you can mail it, save it to Files, or open it in a spreadsheet. Amounts in an export are always exact.",
+      "From Activity, a CSV or PDF of the transactions in the span you pick. From Insights, a PDF of the period's report. From Investments, a PDF statement or a CSV of the ledger. Each is handed to your phone's share sheet — so you can mail it, save it to Files, or open it in a spreadsheet. Amounts in an export are always exact.",
     icon: "download",
     tint: "green",
   },
