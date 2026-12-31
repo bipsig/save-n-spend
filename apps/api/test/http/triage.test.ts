@@ -201,9 +201,10 @@ test("open cap: a triage account is exempt", async () => {
 
 test("the bell: a 2.9.0 app gets a report notice as a bill reminder's look; a later app gets the real type", async () => {
     process.env[LIST] = sagnik.id;
-    const r = await send(asha, { kind: "idea", title: "Bell check" });
+    const u = await api.user("triage-bell");
+    const r = await send(u, { kind: "idea", title: "Bell check" });
     await sagnik.send("PATCH", `/triage/feedback/${r._id}`, { status: "looking" });
-    const as = async (version: string) => ((await asha.send("GET", "/notifications", undefined, { headers: { "X-App-Version": version } })).json.data.items as { type: string; link?: { id?: string } }[])
+    const as = async (version: string) => ((await u.send("GET", "/notifications", undefined, { headers: { "X-App-Version": version } })).json.data.items as { type: string; link?: { id?: string } }[])
         .find((n) => n.link?.id === r._id)?.type;
     assert.equal(await as("2.9.0"), "billReminder");
     assert.equal(await as("2.9.1"), "feedbackUpdate");
