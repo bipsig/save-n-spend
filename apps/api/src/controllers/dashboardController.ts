@@ -117,7 +117,7 @@ export const getDashboardSummary = async (req: Request, res: Response): Promise<
   // A brand-new account with no transactions yet has no history to reconstruct — a
   // single "now" point, same as the service's own floor for a young one.
   const { points: trend, monthlyFlow } = first
-    ? await netWorthTrend(req.user!.userId, zone, now, currentNetWorth, first.occurredAt)
+    ? await netWorthTrend(req.user!.userId, zone, now, currentNetWorth, first.occurredAt, rule)
     : { points: [{ label, total: currentNetWorth }], monthlyFlow: [] };
 
   // This month's own totals close out the same series — the service only knows about
