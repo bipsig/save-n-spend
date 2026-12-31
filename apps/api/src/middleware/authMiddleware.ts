@@ -41,13 +41,17 @@ export const protect = async (req: Request, _res: Response, next: NextFunction):
     return next(unauthenticated(AUTH_MESSAGES.sessionEnded));
   }
 
-  if (!payload || !isValidObjectId(payload.userId)) {
+  // A token with no session is a 7-day one from before every sign-in started a session (gaps
+  // row 255): refused, so the app signs in again.
+  if (!payload || !isValidObjectId(payload.userId) || !payload.sid) {
     return next(unauthenticated(AUTH_MESSAGES.sessionEnded));
   }
 
-  let user: { deactivatedAt?: Date | null; tokensValidAfter?: Date | null; tokenKept?: string | null } | null;
+  let user: { deactivatedAt?: Date | null; tokensValidAfter?: Date | null; tokenKept?: string | null; prefs?: Express.Request["prefs"] } | null;
   try {
-    user = await User.findById(payload.userId).select("deactivatedAt tokensValidAfter tokenKept").lean();
+    // prefs ride along so the handler's zone and preference reads cost no second lookup
+    // (utils/userZone).
+    user = await User.findById(payload.userId).select("deactivatedAt tokensValidAfter tokenKept prefs").lean();
   }
   catch (err) {
     return next(err);
@@ -64,6 +68,7 @@ export const protect = async (req: Request, _res: Response, next: NextFunction):
   }
 
   req.user = payload;
+  req.prefs = user.prefs ?? {};
   next();
 }
 

@@ -16,8 +16,9 @@ fake("@/lib/api", {
   post: async () => null,
 });
 fake("@/lib/export", { dayStamp: () => "2026-11-22", shareFile: async (uri: string) => { shared.push(uri); } });
-fake("expo-document-picker", {});
-fake("expo-file-system/legacy", { cacheDirectory: "file:///cache/", EncodingType: { UTF8: "utf8" }, writeAsStringAsync: async () => {} });
+let picked = "{}";
+fake("expo-document-picker", { getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file:///picked.json" }] }) });
+fake("expo-file-system/legacy", { cacheDirectory: "file:///cache/", EncodingType: { UTF8: "utf8" }, writeAsStringAsync: async () => {}, readAsStringAsync: async () => picked });
 fake("expo-sharing", { isAvailableAsync: async () => true, shareAsync: async (uri: string) => { shared.push(uri); } });
 
 const backup = require("./backup") as typeof import("./backup");
@@ -33,4 +34,14 @@ test("no answer makes no file", async () => {
   answer = async () => { throw new Error("You're offline"); };
   await assert.rejects(backup.exportBackup(), /offline/);
   assert.deepEqual(shared, []);
+});
+
+test("a picked file is counted over every backed-up collection; one an older file leaves out is 0 (gaps row 140)", async () => {
+  const doc = { _id: "65a1b2c3d4e5f60718293a4b" };
+  picked = JSON.stringify({ version: 1, exportedAt: "2026-12-01T00:00:00.000Z", accounts: [doc], trips: [doc, doc], goalContributionLogs: [doc], recurringDismissals: [doc, doc, doc] });
+  const file = await backup.pickBackupFile();
+  assert.deepEqual(file?.counts, {
+    accounts: 1, categories: 0, transactions: 0, budgets: 0, bills: 0, goals: 0,
+    trips: 2, tripExpenses: 0, goalContributionLogs: 1, expectedIncomes: 0, recurringDismissals: 3,
+  });
 });

@@ -24,10 +24,15 @@ app.use (helmet());
 // A reference per request and one structured log line when it's answered — see
 // middleware/requestLogger. Replaces morgan's coloured one-liners.
 app.use (requestLogger);
-// Raised from the unconfigured 100kb default: a full backup export/restore is one JSON
-// body carrying a lifetime of transactions. Global rather than a second per-route
-// express.json() on the restore endpoint, to avoid double-consuming the same body stream.
-app.use (express.json({ limit: '25mb' }));
+// 1 MB everywhere but the two bodies that can be bigger: a restore (a lifetime of
+// transactions) and a trip import (a CSV of up to 2,000,000 characters). Those routes read
+// their own body after the sign-in and their limiter (backupRoutes.ts, tripRoutes.ts), so
+// nobody's body is read at the bigger limit before they are known. The pattern is every path
+// Express routes there (paths ignore case and a trailing slash); a path it missed would only
+// get the 1 MB parser.
+const OWN_BODY_PATHS = /^\/api\/v1\/(backup\/restore|trips\/[^/]+\/import\/(preview|commit))\/?$/i;
+const json = express.json({ limit: '1mb' });
+app.use ((req, res, next) => (OWN_BODY_PATHS.test(req.path) ? next() : json(req, res, next)));
 app.use (requireJsonBody);
 
 // Answers as soon as the port is bound, whether or not Atlas has handed back a

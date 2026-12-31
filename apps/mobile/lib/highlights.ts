@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import type { HighlightScreen, HighlightSeverity, HighlightsPayload } from "@save-n-spend/types";
+import { useCallback, useEffect } from "react";
+import { create } from "zustand";
+import type { HighlightScreen, HighlightSeverity, HighlightsPayload, IHighlight } from "@save-n-spend/types";
 import type { ColorToken } from "@/theme";
 import type { IconName } from "@/lib/icons";
 import { useApiQuery } from "@/lib/query/useApiQuery";
 import { adoptLegacy, perUser, SEEN_KEYS } from "@/lib/perUser";
 import { useSession } from "@/store/session";
+import { dayKey } from "@/lib/zone";
 
 // The client half of Highlights. Like lib/health, everything judged is judged
 // server-side — ranking, thresholds, copy — and everything here is presentation:
@@ -79,40 +81,70 @@ type DismissedMap = Record<string, number>; // highlight key → when it was wav
 const prune = (map: DismissedMap, now: number): DismissedMap =>
   Object.fromEntries(Object.entries(map).filter(([, at]) => now - at < DISMISS_FOR_MS));
 
+// One copy for every screen showing highlights, read from the phone once per account: a card
+// waved away on Home is gone on Insights too, and a dismissal on one can't write over another's.
+type Dismissed = { userId: string | null; map: DismissedMap | null };
+export const useDismissedHighlights = create<Dismissed>(() => ({ userId: null, map: null }));
+
+/** Reads the account's dismissals into the shared copy, once; later calls for it do nothing. */
+export const loadDismissed = async (userId: string): Promise<void> => {
+  if (useDismissedHighlights.getState().userId === userId) return;
+  useDismissedHighlights.setState({ userId, map: null });
+  const stored = await adoptLegacy<DismissedMap>(SEEN_KEYS.highlights, userId, LEGACY_DISMISSED_KEY).catch(() => null);
+  if (useDismissedHighlights.getState().userId !== userId) return;
+  useDismissedHighlights.setState({ map: prune(stored ?? {}, Date.now()) });
+};
+
+/** Hides a card for a week on every screen and keeps that on the phone. Until the read
+ *  finishes no card shows, so there is nothing to dismiss yet. */
+export const dismissHighlight = (userId: string, key: string, now = Date.now()): void => {
+  const { userId: owner, map } = useDismissedHighlights.getState();
+  if (owner !== userId || map === null) return;
+  // Pruned on every write, so the blob never accumulates months of expired keys.
+  const next = prune({ ...map, [key]: now }, now);
+  useDismissedHighlights.setState({ map: next });
+  void dismissedStore.write(userId, next);
+};
+
+// Signing out clears the phone's copy (lib/perUser), so the shared one goes with it.
+useSession.subscribe((s) => {
+  if (!s.user) useDismissedHighlights.setState({ userId: null, map: null });
+});
+
+/** Whether the answer was worked out today in its own zone. A saved copy from an earlier day
+ *  may no longer be true (a bill paid, a month turned). */
+export const isFromToday = (payload: Pick<HighlightsPayload, "generatedAt" | "timeZone">, now = new Date()): boolean =>
+  dayKey(new Date(payload.generatedAt), payload.timeZone) === dayKey(now, payload.timeZone);
+
+/** The cards to show: today's answer only, less those waved away in the last week. */
+export const visibleHighlights = (payload: HighlightsPayload | null, dismissed: DismissedMap, now = new Date()): IHighlight[] =>
+  payload && isFromToday(payload, now)
+    ? payload.highlights.filter((h) => !(now.getTime() - (dismissed[h.key] ?? -Infinity) < DISMISS_FOR_MS))
+    : [];
+
 export const useHighlights = () => {
   const { data, loading, refreshing, error, errorStatus, refetch, fetchedAt } = useApiQuery<HighlightsPayload>("/highlights?trips=entries");
-  // Null until read. Read again with each new answer, so a card waved away on another
-  // screen stays hidden here; until the first read no card shows, so a freshly opened
-  // screen never flashes one dismissed yesterday.
+  // Null until read; until then no card shows, so a freshly opened screen never flashes one
+  // dismissed yesterday.
   const userId = useSession((s) => s.user?._id ?? null);
-  const [dismissed, setDismissed] = useState<DismissedMap | null>(null);
+  const dismissed = useDismissedHighlights((s) => (s.userId === userId ? s.map : null));
   useEffect(() => {
-    if (!userId) return;
-    let live = true;
-    void adoptLegacy<DismissedMap>(SEEN_KEYS.highlights, userId, LEGACY_DISMISSED_KEY).then((stored) => {
-      if (live) setDismissed(prune(stored ?? {}, Date.now()));
-    });
-    return () => { live = false; };
-  }, [fetchedAt, userId]);
-
-  const dismiss = useCallback((key: string) => {
-    setDismissed((prev) => {
-      // Pruned on every write, so the blob never accumulates a history of expired
-      // keys from months of use.
-      const nextMap = prune({ ...(prev ?? {}), [key]: Date.now() }, Date.now());
-      if (userId) void dismissedStore.write(userId, nextMap);
-      return nextMap;
-    });
+    if (userId) void loadDismissed(userId);
   }, [userId]);
 
-  const highlights = dismissed ? (data?.highlights ?? []).filter((h) => !(h.key in dismissed)) : [];
+  const dismiss = useCallback((key: string) => {
+    if (userId) dismissHighlight(userId, key);
+  }, [userId]);
+
+  const highlights = dismissed ? visibleHighlights(data, dismissed) : [];
+  const today = data !== null && isFromToday(data) ? data.highlights.length : 0;
 
   return {
     /** Server order preserved — it is already ranked by rupees at stake. */
     highlights,
     /** True when cards exist but every one has been waved away, so the empty state
      *  can say "dismissed" rather than pretending the month is spotless. */
-    allDismissed: dismissed !== null && (data?.highlights.length ?? 0) > 0 && highlights.length === 0,
+    allDismissed: dismissed !== null && today > 0 && highlights.length === 0,
     warmingUp: data?.warmingUp ?? null,
     loading: loading || (data !== null && dismissed === null),
     refreshing,

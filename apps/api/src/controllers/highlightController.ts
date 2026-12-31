@@ -1,11 +1,11 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
 import Transaction from "../models/Transaction";
-import User from "../models/User";
 import HighlightLog from "../models/HighlightLog";
 import { buildSnapshot, computeCurrentStreak } from "../services/highlightSnapshotService";
 import { runHighlightRules, rankHighlightRules, buildLoggingStreakHighlight, type Highlight } from "../services/highlightRules";
-import { normalizeZone, startOfDayInZone } from "../utils/timezone";
+import { startOfDayInZone } from "../utils/timezone";
+import { resolveZone } from "../utils/userZone";
 import type { Valid } from "../middleware/validate";
 import { highlightHistorySchemas, highlightsSchemas } from "../schemas/highlightSchema";
 import { tripRule } from "../services/tripEntries";
@@ -66,8 +66,7 @@ export const getHighlights = async (req: Request, res: Response): Promise<void> 
     const userId = req.user!.userId;
     const now = new Date();
 
-    const user = await User.findById(userId).select("prefs.timeZone").lean();
-    const zone = normalizeZone(user?.prefs?.timeZone);
+    const zone = await resolveZone(req);
 
     const [first, expenseCount, streakDays] = await Promise.all([
         Transaction.findOne({ userId }).sort({ occurredAt: 1 }).select("occurredAt").lean(),

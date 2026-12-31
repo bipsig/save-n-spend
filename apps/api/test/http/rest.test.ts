@@ -75,7 +75,7 @@ test("change-password: a wrong current password is 400 wrong_password, not 401",
 test("protect: no token, a bad token and a token whose user is gone are 401 unauthenticated", async () => {
     failed(await call("GET", "/accounts"), 401, "unauthenticated", "Please sign in again");
     failed(await call("GET", "/accounts", undefined, "not-a-jwt"), 401, "unauthenticated", "Your session has ended. Please sign in again");
-    const ghost = jwt.sign({ userId: new ObjectId().toHexString(), name: "x", email: "x@example.test", loginTime: new Date().toISOString() }, process.env.JWT_SECRET!, { expiresIn: 60 });
+    const ghost = jwt.sign({ userId: new ObjectId().toHexString(), name: "x", email: "x@example.test", loginTime: new Date().toISOString(), sid: new ObjectId().toHexString() }, process.env.JWT_SECRET!, { expiresIn: 60 });
     failed(await call("GET", "/accounts", undefined, ghost), 401, "unauthenticated", "Please sign in again");
     failed(await call("GET", "/auth/me", undefined, ghost), 401, "unauthenticated");
 });

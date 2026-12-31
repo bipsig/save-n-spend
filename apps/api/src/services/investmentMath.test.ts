@@ -44,6 +44,7 @@ const base = (over: Partial<HoldingFlowsInput>): HoldingFlowsInput => ({
     redemptions: [],
     current: 0,
     now: d("2026-09-01"),
+    zone: "UTC",
     ...over,
 });
 
@@ -68,6 +69,21 @@ describe("holdingFlows", () => {
         assert.equal(opening.length, 12);
         assert.equal(opening.reduce((s, f) => s + f.amount, 0), -100_000);
         assert.deepEqual(opening[11].at, d("2025-12-01"));
+    });
+
+    it("keeps a SIP started on the 31st on each month's last day, in the account's zone", () => {
+        // 31 Jan 00:00 in Kolkata is 30 Jan 18:30 UTC.
+        const since = new Date("2025-01-30T18:30:00Z");
+        const flows = holdingFlows(base({ startingBalance: 60_000, investedSince: since, investedHow: "sip", createdAt: d("2025-07-15"), current: 60_000, zone: "Asia/Kolkata" }))!;
+        const days = flows.filter((f) => f.amount < 0).map((f) => f.at.toISOString());
+        assert.deepEqual(days, [
+            "2025-01-30T18:30:00.000Z",
+            "2025-02-27T18:30:00.000Z",
+            "2025-03-30T18:30:00.000Z",
+            "2025-04-29T18:30:00.000Z",
+            "2025-05-30T18:30:00.000Z",
+            "2025-06-29T18:30:00.000Z",
+        ]);
     });
 });
 

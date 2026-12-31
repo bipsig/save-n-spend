@@ -235,3 +235,24 @@ test("insights: bad query 400, bad or foreign ids 404, signed out 401", async ()
     failed(await api.send("GET", "/insights"), 401, "unauthenticated");
     failed(await api.send("GET", `/insights/category/${cat.Groceries}`), 401, "unauthenticated");
 });
+
+test("insights: an entry dated later this month counts from its own day, in the totals as in the trend (SNS-63)", async () => {
+    // Signed up on the real clock, so its token outlives the frozen dates below.
+    const u = await api.user("insights-future");
+    setClock(NOW);
+    const b = await u.account("Bank", { startingBalance: 1_000_000 });
+    const food = (await u.send("GET", "/categories")).json.data.find((c: { name: string }) => c.name === "Groceries")._id;
+    await txn(u, "expense", 5_000, b, "2026-04-14T06:30:00Z", { category: food, title: "Today-ish" });
+    await txn(u, "expense", 9_000, b, "2026-04-25T06:30:00Z", { category: food, title: "Lunch" });
+    const d = (await u.send("GET", "/insights?period=month&offset=0")).json.data;
+    const trendSum = d.trend.reduce((s: number, p: { amount: number }) => s + p.amount, 0);
+    const sliceSum = d.byCategory.reduce((s: number, c: { total: number }) => s + c.total, 0);
+    assert.deepEqual([trendSum, sliceSum, d.incomeVsExpense.at(-1).expense, d.byAccount[0].total, d.txnCount], [5_000, 5_000, 5_000, 5_000, 1]);
+    assert.equal(d.avgDailySpendCurrent, Math.round(5_000 / 15));
+    const detail = (await u.send("GET", `/insights/category/${d.byCategory[0].categoryId}?period=month&offset=0`)).json.data;
+    assert.deepEqual([detail.total, detail.txnCount, detail.shareOfSpend], [5_000, 1, 100]);
+    // On its own day it counts.
+    setClock("2026-04-25T06:30:00Z");
+    const later = (await u.send("GET", "/insights?period=month&offset=0")).json.data;
+    assert.equal(later.byCategory.reduce((s: number, c: { total: number }) => s + c.total, 0), 14_000);
+});
