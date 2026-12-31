@@ -5,6 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { IBill, RecurringPattern } from "@save-n-spend/types";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
+import { useScrollToItem } from "@/components/shell/useScrollToItem";
 import Card from "@/components/data/Card";
 import BillRow from "@/components/rows/BillRow";
 import { AppText } from "@/components/ui/AppText";
@@ -40,9 +41,10 @@ type SectionProps = {
   onPick: (bill: IBill) => void;
   onEdit: (bill: IBill) => void;
   onDelete: (bill: IBill) => void;
+  rowProps: ReturnType<typeof useScrollToItem>["rowProps"];
 };
 
-const Section = ({ label, bills, onPick, onEdit, onDelete }: SectionProps) => {
+const Section = ({ label, bills, onPick, onEdit, onDelete, rowProps }: SectionProps) => {
   if (bills.length === 0) return null;
   return (
     <View style={styles.section}>
@@ -51,7 +53,7 @@ const Section = ({ label, bills, onPick, onEdit, onDelete }: SectionProps) => {
         // Every row is editable and deletable, including a paid one: a wrong amount is
         // worth correcting for next cycle, and the row body's own action is what a paid
         // bill has nothing left of.
-        <Animated.View key={bill._id} layout={LinearTransition.duration(220)}>
+        <Animated.View key={bill._id} layout={LinearTransition.duration(220)} {...rowProps(bill._id)}>
           <BillRow
             bill={bill}
             onPress={isActionable(bill) ? () => onPick(bill) : undefined}
@@ -91,7 +93,9 @@ const BillsScreen = () => {
   const convertHolding = useAccountById(convert?.toInvestment ?? null);
 
   // Arriving from the "payments look like they repeat" notification opens the review list.
-  const { suggestions: openSuggestions } = useLocalSearchParams<{ suggestions?: string }>();
+  const { suggestions: openSuggestions, focus } = useLocalSearchParams<{ suggestions?: string; focus?: string }>();
+  // A bill's reminder opens the list scrolled to that bill (gaps row 174).
+  const { scrollRef, rowProps } = useScrollToItem(focus);
   const [autoOpened, setAutoOpened] = useState(false);
   useEffect(() => {
     if (openSuggestions === "1" && !autoOpened && suggestions.expenses.length > 0) {
@@ -198,7 +202,7 @@ const BillsScreen = () => {
   const { total, pending, overdue } = outstandingTotal(items);
 
   return (
-    <ScreenScaffold {...header} states={state}>
+    <ScreenScaffold {...header} states={state} scrollRef={scrollRef}>
       <ScreenStates
         state={state}
         skeleton={
@@ -229,9 +233,9 @@ const BillsScreen = () => {
             </View>
           </Card>
 
-          <Section label="Overdue" bills={groups.overdue} onPick={onPick} onEdit={onEdit} onDelete={onDelete} />
-          <Section label="Upcoming" bills={groups.upcoming} onPick={onPick} onEdit={onEdit} onDelete={onDelete} />
-          <Section label="Paid this month" bills={groups.paid} onPick={onPick} onEdit={onEdit} onDelete={onDelete} />
+          <Section label="Overdue" bills={groups.overdue} onPick={onPick} onEdit={onEdit} onDelete={onDelete} rowProps={rowProps} />
+          <Section label="Upcoming" bills={groups.upcoming} onPick={onPick} onEdit={onEdit} onDelete={onDelete} rowProps={rowProps} />
+          <Section label="Paid this month" bills={groups.paid} onPick={onPick} onEdit={onEdit} onDelete={onDelete} rowProps={rowProps} />
         </>
       )}
       </ScreenStates>
