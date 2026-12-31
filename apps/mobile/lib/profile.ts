@@ -29,8 +29,43 @@ const applyUser = (user: IUser): IUser => {
 export const updateProfile = async (body: ProfilePatch): Promise<IUser> =>
   applyUser(await patch<IUser>("/users/me", body));
 
-export const updatePrefs = async (prefs: PrefsPatch): Promise<IUser> =>
-  applyUser(await patch<IUser>("/users/me", { prefs }));
+/** `user` with `prefs` laid over its preferences, notification switches merged one by one. */
+export const withPrefs = (user: IUser, prefs: PrefsPatch): IUser => ({
+  ...user,
+  prefs: {
+    ...user.prefs,
+    ...prefs,
+    notifications: { ...user.prefs?.notifications, ...prefs.notifications },
+  } as IUserPrefs,
+});
+
+/** The values `prefs` is about to replace, so a refused save can put back only those and not
+ *  undo another switch flipped meanwhile. */
+const previousOf = (user: IUser, prefs: PrefsPatch): PrefsPatch => {
+  const back: PrefsPatch = {};
+  if ("defaultAccount" in prefs) back.defaultAccount = (user.prefs?.defaultAccount as string | null | undefined) ?? null;
+  if ("timeZone" in prefs) back.timeZone = user.prefs?.timeZone;
+  if (prefs.notifications) {
+    const before = user.prefs?.notifications as Partial<INotificationPrefs> | undefined;
+    back.notifications = Object.fromEntries(Object.keys(prefs.notifications).map((k) => [k, before?.[k as keyof INotificationPrefs]]));
+  }
+  return back;
+};
+
+/** Shown at once, so a switch flips under the finger even while a cold server wakes; put back
+ *  if the server refuses or never answers (gaps row 109). */
+export const updatePrefs = async (prefs: PrefsPatch): Promise<IUser> => {
+  const before = useSession.getState().user;
+  if (before) useSession.getState().setUser(withPrefs(before, prefs));
+  try {
+    return applyUser(await patch<IUser>("/users/me", { prefs }));
+  }
+  catch (err) {
+    const now = useSession.getState().user;
+    if (before && now && now._id === before._id) useSession.getState().setUser(withPrefs(now, previousOf(before, prefs)));
+    throw err;
+  }
+};
 
 // Since 2.8.6 a password change ends every other login and answers with a fresh token for
 // this phone, kept like a sign-in's; its refresh token stays. An older API answers null; the
