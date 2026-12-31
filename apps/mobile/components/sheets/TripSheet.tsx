@@ -214,11 +214,11 @@ const TripSheet = forwardRef<BottomSheetModal, Props>(({ trip, onSaved, onDelete
           </View>
         </View>
 
-        <DateField label="Starts" value={start} onChange={(d) => { setStart(d); if (end < d) setEnd(d); }} />
+        <DateField label="Starts" value={start} onChange={(d) => { setStart(d); if (end < d) setEnd(d); }} readOnly={closed} />
         {/* No floor: iOS wheels wrap on their own, so from late December a January spin reads as
             this year's January and a floor at Starts would snap it back. The schema refuses an end
             before the start. */}
-        <DateField label="Ends" value={end} onChange={setEnd} />
+        <DateField label="Ends" value={end} onChange={setEnd} readOnly={closed} />
         <FieldError message={fieldError("end")} />
 
         <View style={styles.field}>
