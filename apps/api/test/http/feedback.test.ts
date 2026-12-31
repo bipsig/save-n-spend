@@ -236,6 +236,36 @@ test("block list: unset or empty lists nobody", async () => {
     assert.equal((await u.send("POST", "/feedback", { kind: "idea", title: "Env commas" })).status, 201);
 });
 
+test("triage notice: a burst of reports is one unread notice with a count; once read, or later, the next one starts a new notice", async () => {
+    const triager = await api.user("feedback-triager");
+    const notices = () => api.ro.col("notifications").find<{ _id: ObjectId; title: string; body: string; link?: { screen: string; id?: string }; createdAt: Date }>({ userId: new ObjectId(triager.id), type: "feedbackUpdate" });
+    const senders = await Promise.all(["feedback-burst-1", "feedback-burst-2", "feedback-burst-3"].map((t) => api.user(t)));
+    process.env.TRIAGE_USER_IDS = triager.id;
+    try {
+        const first = (await senders[0].send("POST", "/feedback", bug("Burst one"))).json.data;
+        let rows = await notices();
+        assert.deepEqual(rows.map((n) => [n.title, n.body, n.link]), [["New bug report", "Open Triage to read it", { screen: "triage", id: first._id }]]);
+        for (const s of senders.slice(1)) assert.equal((await s.send("POST", "/feedback", { kind: "idea", title: "Burst idea" })).status, 201);
+        rows = await notices();
+        assert.deepEqual(rows.map((n) => [n.title, n.body, n.link]), [["3 new reports", "Open Triage to read them", { screen: "triage" }]]);
+
+        await api.db().collection("notifications").updateOne({ _id: rows[0]._id }, { $set: { readAt: new Date() } });
+        const after = (await senders[0].send("POST", "/feedback", { kind: "idea", title: "After reading" })).json.data;
+        rows = await notices();
+        assert.equal(rows.length, 2);
+        assert.deepEqual(rows.find((n) => n.link?.id === after._id)?.title, "New idea");
+
+        // An unread notice older than the window doesn't take new reports.
+        await api.db().collection("notifications").updateMany({ userId: new ObjectId(triager.id) }, { $set: { readAt: null, createdAt: new Date(Date.now() - 16 * 60_000) } });
+        const late = (await senders[1].send("POST", "/feedback", { kind: "other", title: "Much later" })).json.data;
+        rows = await notices();
+        assert.equal(rows.length, 3);
+        assert.equal(rows.find((n) => n.link?.id === late._id)?.title, "New report");
+    } finally {
+        delete process.env.TRIAGE_USER_IDS;
+    }
+});
+
 test("backup: reports are not in the file, and a restore leaves them alone", async () => {
     const u = await api.user("feedback-backup");
     const sent = (await u.send("POST", "/feedback", bug("Kept through a restore"))).json.data;
