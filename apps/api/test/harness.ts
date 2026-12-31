@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import type { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import app from "../src/app";
-import { authLimiter, refreshLimiter, restoreLimiter } from "../src/middleware/rateLimiter";
+import { resetAllLimits } from "../src/middleware/rateLimiter";
 import { client, type Reply, type Send } from "../scripts/guards/lib";
 import { checkUser, type Problem, type UserData } from "../scripts/invariants/rules";
 import { URI_ENV, isLoopbackUri, startReplSet } from "./mongo";
@@ -53,7 +53,7 @@ export type TestApi = {
     assertInvariants: () => Promise<void>;
     /** The same app in a child process, on this database (for a test that kills the server). */
     child: (env?: Record<string, string>) => Promise<{ base: string; stop: () => Promise<void>; exited: Promise<number | null> }>;
-    /** Forgets every rate-limit hit so far (sign-in, refresh and restore). */
+    /** Forgets every rate-limit hit so far (every limiter in middleware/rateLimiter). */
     resetLimits: () => void;
     stop: () => Promise<void>;
 };
@@ -72,10 +72,7 @@ const mongoUri = async (): Promise<string> => {
     return uri;
 };
 
-const LOOPBACK_KEYS = ["127.0.0.1", "::ffff:127.0.0.1", "::1"];
-const resetLimits = () => {
-    for (const key of LOOPBACK_KEYS) { void authLimiter.resetKey(key); void refreshLimiter.resetKey(key); void restoreLimiter.resetKey(key); }
-};
+const resetLimits = resetAllLimits;
 
 /**
  * Starts the app in this process on a free 127.0.0.1 port against a fresh database on the

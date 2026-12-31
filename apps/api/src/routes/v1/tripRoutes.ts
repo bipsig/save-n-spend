@@ -1,5 +1,6 @@
 import express, { Router } from "express";
 import { protect } from "../../middleware/authMiddleware";
+import { tripImportLimiter } from "../../middleware/rateLimiter";
 import { validate } from "../../middleware/validate";
 import { withIdempotency } from "../../middleware/idempotency";
 import * as trips from "../../controllers/tripController";
@@ -9,7 +10,7 @@ import {
 } from "../../schemas/tripSchema";
 
 // A CSV of up to 2,000,000 characters, sent as JSON with its decisions: read here, after the
-// sign-in, so app.ts leaves it unread.
+// sign-in and its limiter, so app.ts leaves it unread.
 const importJson = express.json({ limit: "10mb" });
 const router = Router();
 
@@ -27,7 +28,7 @@ router.delete("/:id/plan", protect, validate(tripIdSchemas), withIdempotency({ m
 router.post("/:id/close", protect, validate(closeTripSchemas), withIdempotency({ money: true }), trips.close);
 router.patch("/:id/close-date", protect, validate(closeDateSchemas), trips.closeDate);
 router.post("/:id/reopen", protect, validate(reopenTripSchemas), trips.reopen);
-router.post("/:id/import/preview", protect, importJson, validate(importPreviewSchemas), trips.importPreview);
-router.post("/:id/import/commit", protect, importJson, validate(importCommitSchemas), withIdempotency({ money: true }), trips.importCommit);
+router.post("/:id/import/preview", protect, tripImportLimiter, importJson, validate(importPreviewSchemas), trips.importPreview);
+router.post("/:id/import/commit", protect, tripImportLimiter, importJson, validate(importCommitSchemas), withIdempotency({ money: true }), trips.importCommit);
 
 export default router;
