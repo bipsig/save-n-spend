@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import type { IGoal } from "@save-n-spend/types";
 import { z } from "zod/v4";
 import { Controller, useForm } from "react-hook-form";
@@ -8,7 +8,7 @@ import { BottomSheetModal, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
 import SheetHeader from "@/components/sheets/SheetHeader";
 import Input from "@/components/ui/Input";
-import Button from "@/components/ui/Button";
+import Button, { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import PressableScale from "@/components/ui/PressableScale";
 import { AppText } from "@/components/ui/AppText";
 import ProgressBar from "@/components/data/ProgressBar";
@@ -27,6 +27,7 @@ import { spacing, colors } from "@/theme";
 import type { ColorToken } from "@/theme";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { useFormError } from "@/lib/useFormError";
+import { stacksAction } from "@/lib/screenStates";
 import SheetFooter from "./SheetFooter";
 
 type Props = {
@@ -41,6 +42,7 @@ const PRESETS = [50000, 100000, 250000, 500000];
 
 const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }, ref) => {
   usePrivacyMask(); // subscribe: a peek has to re-render the amounts computed below
+  const large = stacksAction(useWindowDimensions().fontScale);
   // Own handle, so `dismiss` closes this sheet rather than whatever happens to sit
   // on top of the provider-wide queue (see CategoryPickerSheet).
   const innerRef = useRef<BottomSheetModal>(null);
@@ -164,8 +166,9 @@ const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }
           <View style={styles.field}>
             <Caps>Add money</Caps>
 
-            {/* Spec .presetrow — quick amounts; typing overrides */}
-            <View style={styles.presetRow}>
+            {/* Spec .presetrow — quick amounts; typing overrides. From AX1 two a row: four
+                across broke "₹500.00" inside the number. */}
+            <View style={[styles.presetRow, large && styles.presetRowWrap]}>
               {PRESETS.map((paise) => {
                 const selected = entered === paise;
                 return (
@@ -179,12 +182,15 @@ const ContributeSheet = forwardRef<BottomSheetModal, Props>(({ goal, onChanged }
                     }}
                     scaleTo={0.94}
                     haptic={false}
-                    style={[styles.preset, selected && styles.presetOn]}
+                    style={[styles.preset, large && styles.presetHalf, selected && styles.presetOn]}
                   >
                     <AppText
                       size="xs"
                       weight="bold"
                       color={selected ? "surface" : "inkDim"}
+                      maxFontSizeMultiplier={BUTTON_MAX_SCALE}
+                      numberOfLines={large ? 1 : undefined}
+                      adjustsFontSizeToFit={large}
                     >
                       {formatMoney(paise)}
                     </AppText>
@@ -231,6 +237,12 @@ const styles = StyleSheet.create({
   presetRow: {
     flexDirection: "row",
     gap: 9, // spec .presetrow gap × device scale
+  },
+  presetRowWrap: {
+    flexWrap: "wrap",
+  },
+  presetHalf: {
+    flexBasis: "40%",
   },
   preset: {
     flex: 1,
