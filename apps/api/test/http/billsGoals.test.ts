@@ -48,25 +48,41 @@ const monthsBetween = (a: string, b: string) => {
 };
 
 /**
- * Sends two bill writes at once, holding each one's guarded write (`Bill.findOneAndUpdate`)
- * until both have reached it, so both have read the bill first. Two that don't overlap are two
- * honest writes (an overdue bill is still overdue one period on), so without this the race
- * only happens when the host is quiet. A transaction retry passes straight through, and after
- * 5 s the hold lets go so a route that never reaches the write fails instead of hanging.
+ * Sends two bill writes at once (the same one twice, or two different ones), holding each
+ * one's guarded write (`Bill.findOneAndUpdate`) until both have reached it, so both have read
+ * the bill first. Two that don't overlap are two honest writes (an overdue bill is still overdue
+ * one period on), so without this the race only happens when the host is quiet. A transaction
+ * retry passes straight through, and after 5 s the hold lets go so a route that never reaches
+ * the write fails instead of hanging.
+ *
+ * `last` picks, by its update, the write that goes only after the other one's: when the two
+ * writes differ, that decides whose guard the race tests, so the order isn't left to chance.
  */
-const racing = async (t: TestContext, write: () => Promise<Reply>) => {
+const racing = async (t: TestContext, first: () => Promise<Reply>, second = first, last?: (update: unknown) => boolean) => {
     const findOneAndUpdate = Bill.findOneAndUpdate.bind(Bill);
     let arrived = 0;
     let release!: () => void;
     const bothRead = new Promise<void>((resolve) => { release = resolve; });
-    const timeout = setTimeout(release, 5_000);
+    let otherWrote!: () => void;
+    const other = new Promise<void>((resolve) => { otherWrote = resolve; });
+    const timeout = setTimeout(() => { release(); otherWrote(); }, 5_000);
     t.mock.method(Bill, "findOneAndUpdate", async (...a: Parameters<typeof Bill.findOneAndUpdate>) => {
-        if (++arrived === 2) release();
+        const held = ++arrived <= 2;
+        if (arrived === 2) release();
         await bothRead;
-        return findOneAndUpdate(...a);
+        if (!held || !last) return findOneAndUpdate(...a);
+        if (last(a[1])) {
+            await other;
+            return findOneAndUpdate(...a);
+        }
+        try {
+            return await findOneAndUpdate(...a);
+        } finally {
+            otherWrote();
+        }
     });
     try {
-        const replies = await par(2, write);
+        const replies = await Promise.all([first(), second()]);
         assert.ok(arrived >= 2, "both requests reached the write");
         return replies;
     } finally {
@@ -111,14 +127,18 @@ test("bill skip ×2 at once on an overdue bill: one period, not two", async (t) 
     assert.equal(monthsBetween(b.dueDate, (await billById(b._id))!.dueDate), 1);
 });
 
-test("bill pay and skip at once: the due date moves once per success, at most one payment", async () => {
-    const b = await newBill("Pay+skip", -10, true);
-    const start = await balanceOf(bank);
-    const [pay, skipped] = await Promise.all([send("POST", `/bills/${b._id}/pay`, { account: bank }), send("POST", `/bills/${b._id}/skip`)]);
-    const ok = [pay, skipped].filter((x) => x.status === 200).length;
-    assert.equal(ok, 1, `${pay.status} ${skipped.status}`);
-    assert.equal(monthsBetween(b.dueDate, (await billById(b._id))!.dueDate), 1);
-    assert.equal(await balanceOf(bank), pay.status === 200 ? start - 200_000 : start);
+test("bill pay and skip at once: the due date moves once per success, at most one payment", async (t) => {
+    // Once with the pay writing second and once with the skip, so each one's guard is raced.
+    for (const payLast of [true, false]) {
+        const b = await newBill(`Pay+skip ${payLast ? "pay" : "skip"} last`, -10, true);
+        const start = await balanceOf(bank);
+        const isPay = (update: unknown) => "lastPaidAt" in (update as object);
+        const [pay, skipped] = await racing(t, () => send("POST", `/bills/${b._id}/pay`, { account: bank }), () => send("POST", `/bills/${b._id}/skip`), (u) => isPay(u) === payLast);
+        const ok = [pay, skipped].filter((x) => x.status === 200).length;
+        assert.equal(ok, 1, `${pay.status} ${skipped.status}`);
+        assert.equal(monthsBetween(b.dueDate, (await billById(b._id))!.dueDate), 1);
+        assert.equal(await balanceOf(bank), pay.status === 200 ? start - 200_000 : start);
+    }
 });
 
 test("one-off bill paid twice: one payment, then 409", async () => {
