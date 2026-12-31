@@ -8,7 +8,7 @@ import type { AuthTokens, RefreshBody } from "@save-n-spend/types";
 import { useSession } from "@/store/session";
 import { useConnectivity } from "@/store/connectivity";
 import * as offlineCache from "@/lib/offlineCache";
-import { offlineData, offlinePath } from "@/lib/offlineSlot";
+import { offlineData, offlinePath, unwindowedSlot, windowOf } from "@/lib/offlineSlot";
 import { tokenOwner } from "@/lib/cacheOwner";
 import { appZone } from "@/lib/zone";
 import { BASE_URL, HEALTH_URL } from "@/lib/apiBase";
@@ -168,7 +168,17 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
 
   const cacheable = method === "GET" && opts.cache !== false;
   // Keyed when sent: an answer to "this month" asked on 31 Oct is October's, whenever it lands.
-  const slot = offlinePath(path, new Date(), appZone());
+  const sentAt = new Date();
+  const zone = appZone();
+  const slot = offlinePath(path, sentAt, zone);
+  const readSaved = async () => {
+    const saved = await offlineCache.read<T>(slot, owner);
+    if (saved) return saved;
+    const older = unwindowedSlot(path, sentAt, zone);
+    if (!older) return null;
+    const copy = await offlineCache.read<T>(older.key, owner);
+    return copy && windowOf(path, new Date(copy.fetchedAt), zone) === older.window ? copy : null;
+  };
 
   // Nothing (usable) came back, so there is no status and nothing about the token is in
   // question. Status 0 is how a caller tells this apart from a rejection.
@@ -179,7 +189,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
     // A GET has a fallback a write does not: its last-known answer. Every hook renders
     // this exactly as if the request had succeeded — no per-hook offline handling.
     if (cacheable) {
-      const cached = await offlineCache.read<T>(slot, owner);
+      const cached = await readSaved();
       if (cached) return { ...cached, fromCache: true };
     }
     throw offlineError(requestId);
@@ -254,7 +264,7 @@ const request = async <T>(method: Method, path: string, body?: unknown, opts: Re
   // (`cache: false`) and writes still fail; the outbox handles writes.
   if (!isWakingReply(err)) setWaking(false);
   else if (cacheable) {
-    const cached = await offlineCache.read<T>(slot, owner);
+    const cached = await readSaved();
     if (cached) {
       setWaking(true);
       void retryUntilAwake();

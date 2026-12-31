@@ -459,3 +459,23 @@ test("a request its caller aborts rejects with the abort, not as offline or from
   await assert.rejects(read, { name: "AbortError" });
   assert.deepEqual(reach, []);
 });
+
+// Gaps row 208: the first offline launch after updating finds Home's copy saved by the build
+// before windowed keys, but only one fetched inside today's window.
+const OWNER = "65a1b2c3d4e5f60718293a41";
+
+test("offline, a windowed read falls back to the copy saved without a window, if it is this window's", async () => {
+  const path = "/dashboard/summary?period=month&trips=entries";
+  await cache.write("/dashboard/summary?period=month&trips=entries", { income: 5 }, OWNER);
+  answer = noSignal;
+  assert.deepEqual(await api.get(`${path}&since=2026-12-01T00%3A00%3A00.000Z`), { income: 5 });
+});
+
+test("a copy saved without a window in an earlier month is not served", async () => {
+  const path = "/insights?period=month&offset=0&trips=entries";
+  mock.timers.enable({ apis: ["Date"], now: Date.now() - 62 * 86_400_000 });
+  await cache.write(path, { total: 1 }, OWNER);
+  mock.timers.reset();
+  answer = noSignal;
+  assert.equal((await failure(() => api.get(path))).status, 0);
+});
