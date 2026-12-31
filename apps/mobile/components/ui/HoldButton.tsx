@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppText } from "./AppText";
+import { BUTTON_MAX_SCALE } from "./Button";
 import Icon from "./Icon";
 import type { IconName } from "@/lib/icons";
 import { haptics } from "@/lib/haptics";
@@ -141,12 +142,12 @@ const HoldButton = ({
 
         <View style={styles.content}>
           {icon && <Icon name={icon} size={19} color="danger" />}
-          <AppText weight="bold" size="md" color={holding ? "surface" : "danger"}>
+          <AppText weight="bold" size="md" color={holding ? "surface" : "danger"} maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
             {holding ? holdingLabel ?? "Keep holding…" : label}
           </AppText>
         </View>
         {hint && !loading && (
-          <AppText size="xs" weight="semibold" color="danger" style={styles.hint}>
+          <AppText size="xs" weight="semibold" color="danger" style={styles.hint} maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
             {hint}
           </AppText>
         )}

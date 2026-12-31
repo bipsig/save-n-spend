@@ -24,7 +24,7 @@ type Props = PressableProps & {
   icon?: IconName
   /** A second line under the label, read after it: an online gate's "Needs a connection". */
   hint?: string
-  /** Caps how far the label grows with the text size, for a button pinned over a list. */
+  /** How far the label grows with the text size. Lower it for a button pinned over a list. */
   maxFontSizeMultiplier?: number
   onPress?: () => void
 }
@@ -50,6 +50,10 @@ const variantStyles: Record<Variant, VariantStyle> = {
   // Spec .cta.ghost red variant — glass fill, red text + hairline (detail-sheet Delete)
   dangerGhost: { background: "surface2", text: "danger", border: "danger" }
 };
+
+// Past 2x a full-width button's label wraps and the button takes a third of an SE's screen
+// (gaps row 318); at 2x it still grows well past the default size.
+export const BUTTON_MAX_SCALE = 2
 
 const sizeStyles: Record<Size, SizeStyle> = {
   sm: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, fontSize: "sm" },
@@ -95,7 +99,7 @@ const Button = ({
   pill = false,
   icon,
   hint,
-  maxFontSizeMultiplier,
+  maxFontSizeMultiplier = BUTTON_MAX_SCALE,
   disabled,
   haptic = true,
   onPress,
