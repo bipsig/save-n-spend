@@ -265,3 +265,32 @@ test("a bill paid in July and again in August stays paid in July's review (gaps 
     assert.deepEqual(await month(-3), { paidCount: 1, dueCount: 1, late: [{ name: "Fee", daysLate: 2 }] }, "July, untagged");
     assert.deepEqual(await month(-2), { paidCount: 1, dueCount: 0, late: [] }, "August, untagged");
 });
+
+test("a recurring bill paid late is due, late and on the timeline in its closed week and month (gaps row 44)", async () => {
+    const u = await api.user("reviews-bill-week");
+    const bank = await u.account("Bank", { startingBalance: 10_000_000 });
+    setClock("2026-07-20T06:30:00Z");
+    const created = await u.send("POST", "/bills", { name: "Gym", amount: 1_50_000, dueDate: "2026-08-05", recurring: true, frequency: "monthly", account: bank });
+    assert.equal(created.status, 201, created.text);
+    // Due Wednesday 5 August, paid Saturday 8 August: 3 days late, inside the week of 3-9 August.
+    setClock("2026-08-08T06:30:00Z");
+    assert.equal((await u.send("POST", `/bills/${created.json.data._id}/pay`, { account: bank })).status, 200);
+
+    const read = async (now: string, query: string) => {
+        setClock(now);
+        const r = await u.send("GET", `/reviews?${query}`);
+        assert.equal(r.status, 200, r.text);
+        const { periodLabel, bills, timeline } = r.json.data as { periodLabel: string; bills: unknown; timeline: { kind: string; text: string; date: string }[] };
+        return { periodLabel, bills, late: timeline.filter((m) => m.text.includes("paid")).map((m) => [m.kind, m.text, m.date]) };
+    };
+    const lateMoment = [["warn", "Gym was paid 3 days late", "2026-08-08T06:30:00.000Z"]];
+    assert.deepEqual(await read("2026-08-12T06:30:00Z", "period=week&offset=-1"),
+        { periodLabel: "3 Aug – 9", bills: { paidCount: 1, dueCount: 1, late: [{ name: "Gym", daysLate: 3 }] }, late: lateMoment }, "the week");
+    assert.deepEqual(await read("2026-08-12T06:30:00Z", "period=week&offset=-2"),
+        { periodLabel: "27 Jul – 2 Aug", bills: { paidCount: 0, dueCount: 0, late: [] }, late: [] }, "the week before");
+    assert.deepEqual(await read("2026-09-12T06:30:00Z", "period=month&offset=-1"),
+        { periodLabel: "August 2026", bills: { paidCount: 1, dueCount: 1, late: [{ name: "Gym", daysLate: 3 }] }, late: lateMoment }, "the month");
+    // September's occurrence (the 5th) was never paid: due, not paid, nothing late.
+    assert.deepEqual(await read("2026-10-12T06:30:00Z", "period=month&offset=-1"),
+        { periodLabel: "September 2026", bills: { paidCount: 0, dueCount: 1, late: [] }, late: [] }, "the month after");
+});

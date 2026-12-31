@@ -1,10 +1,9 @@
 import mongoose from "mongoose";
 import Transaction from "../models/Transaction";
-import Bill from "../models/Bill";
 import Goal from "../models/Goal";
 import GoalContributionLog from "../models/GoalContributionLog";
 import HighlightLog from "../models/HighlightLog";
-import { daysLate, withBillDays } from "./billService";
+import type { BillsInPeriod } from "./reviewBills";
 import { bestWorstWeek } from "./reviewMath";
 import { getTrend } from "./insightsService";
 import { formatAmount } from "../utils/money";
@@ -31,12 +30,14 @@ export const buildTimeline = async (
     start: Date,
     end: Date,
     saved: number,
+    /** The bills card's own late list (reviewBills), so the two can't disagree. */
+    lateBills: BillsInPeriod["late"],
     rule?: TripRule,
 ): Promise<ReviewMoment[]> => {
     const oid = new mongoose.Types.ObjectId(userId);
     const moments: ReviewMoment[] = [];
 
-    const [biggestExpense, highlightRows, lateBills, contributions] = await Promise.all([
+    const [biggestExpense, highlightRows, contributions] = await Promise.all([
         Transaction.aggregate([
             // Everyday only, the same expense as the review's own `biggestExpense` (D21): trip
             // spending is the review's Trips line.
@@ -49,9 +50,6 @@ export const buildTimeline = async (
             .sort({ materiality: -1 })
             .limit(HIGHLIGHT_LIMIT)
             .select("title severity createdAt")
-            .lean(),
-        Bill.find({ userId: oid, recurring: { $ne: true }, lastPaidAt: { $gte: start, $lt: end } })
-            .select("name dueDate dueDay dueDayAt lastPaidAt")
             .lean(),
         GoalContributionLog.find({ userId: oid, createdAt: { $gte: start, $lt: end } })
             .sort({ amount: -1 })
@@ -76,14 +74,11 @@ export const buildTimeline = async (
         });
     }
 
-    for (const bill of lateBills.map((b) => withBillDays(b, zone))) {
-        if (!bill.lastPaidAt) continue;
-        const late = daysLate(bill.dueDate, bill.lastPaidAt, zone);
-        if (late <= 0) continue;
+    for (const bill of lateBills) {
         moments.push({
-            date: new Date(bill.lastPaidAt).toISOString(),
+            date: bill.paidAt.toISOString(),
             kind: "warn",
-            text: `${bill.name} was paid ${late} day${late === 1 ? "" : "s"} late`,
+            text: `${bill.name} was paid ${bill.daysLate} day${bill.daysLate === 1 ? "" : "s"} late`,
         });
     }
 
