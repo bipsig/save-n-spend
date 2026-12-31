@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { GrowthPoint, MonthPoint } from "@save-n-spend/types";
 import { AppText } from "@/components/ui/AppText";
@@ -27,12 +27,17 @@ const pctChange = (pct: number | null) => (pct !== null ? ` · ${formatPct(pct, 
 /** The last `n` entries — the chart range. */
 export const lastN = <T,>(xs: T[], n: number): T[] => (xs.length > n ? xs.slice(xs.length - n) : xs);
 
+// Axis text stops growing past this text size, as Snack n Sweat's chart ticks do: at the
+// largest sizes a month label can't fit its slot, and the readout above says the same thing in
+// full (gaps row 67).
+const TICK_SCALE = 1.4;
+
 // Ticks are scale marks, so they stay compact (₹1L, ₹75k); every figure read elsewhere is exact.
 const Axis = ({ w, y, ticks }: { w: number; y: (v: number) => number; ticks: number[] }) => (
   <>
     {ticks.map((v) => (
       <View key={v} pointerEvents="none" style={{ position: "absolute", left: w - AXIS_W + 4, top: y(v) - 7, width: AXIS_W - 4 }}>
-        <AppText size="xs" color="inkDim" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{formatCompact(v)}</AppText>
+        <AppText size="xs" color="inkDim" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TICK_SCALE}>{formatCompact(v)}</AppText>
       </View>
     ))}
   </>
@@ -76,6 +81,7 @@ const Tip = ({ w, x, y, title, lines }: { w: number; x: number; y: number; title
 const LABEL_W = 64;
 const MonthAxis = ({ points }: { points: Pick<MonthPoint, "month" | "label">[] }) => {
   const n = points.length;
+  const labelW = LABEL_W * Math.max(1, Math.min(useWindowDimensions().fontScale, TICK_SCALE));
   // Past a year, a sampled month needs its year: "Sep" alone could be any of several.
   const labelAt = (k: number) => {
     const p = points[k];
@@ -86,11 +92,11 @@ const MonthAxis = ({ points }: { points: Pick<MonthPoint, "month" | "label">[] }
   return (
     <View style={[styles.months, { marginRight: AXIS_W }]}>
       {/* Gives the row a label's height at any text size; the labels themselves are placed. */}
-      <AppText size="xs" numberOfLines={1} style={styles.sizer} accessible={false}>{" "}</AppText>
+      <AppText size="xs" numberOfLines={1} maxFontSizeMultiplier={TICK_SCALE} style={styles.sizer} accessible={false}>{" "}</AppText>
       {shown.map((k) => {
-        const edge = n > 1 && k === 0 ? styles.first : n > 1 && k === n - 1 ? styles.last : { left: `${((k + 0.5) / n) * 100}%` as const, marginLeft: -LABEL_W / 2 };
+        const edge = n > 1 && k === 0 ? styles.first : n > 1 && k === n - 1 ? styles.last : { left: `${((k + 0.5) / n) * 100}%` as const, marginLeft: -labelW / 2 };
         return (
-          <AppText key={k} size="xs" color="inkDim" numberOfLines={1} style={[styles.tick, edge]}>{labelAt(k)}</AppText>
+          <AppText key={k} size="xs" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={TICK_SCALE} style={[styles.tick, { width: labelW }, edge]}>{labelAt(k)}</AppText>
         );
       })}
     </View>
