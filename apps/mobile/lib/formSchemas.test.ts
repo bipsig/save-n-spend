@@ -101,6 +101,11 @@ test("a failed Save always shows the message, even when the field is taller than
   const y = errorScrollY(category, 71);
   assert.ok(category.y + category.height - y <= 71, "the message's bottom is in the window");
   assert.equal(y, 265);
+  // AX5 on an SE, from the trees: a 255 pt window; the category (133 + 6 + 31) and the title
+  // (67 + 6 + 31, then chips 8 + 47) both fit, so each ends at the window's bottom, whole.
+  assert.equal(errorScrollY({ y: 500, height: 133 + 6 + 31 }, 255), 500 + 170 - 255);
+  assert.equal(errorScrollY({ y: 0, height: 67 + 6 + 31 + 8 + 47, messageBottom: 104 }, 255), 0);
+  assert.equal(errorScrollY({ y: 300, height: 159, messageBottom: 104 }, 255), 300 + 159 - 255);
   // The title with its suggestion chips under the message: the message, not the chips, ends the view.
   assert.equal(errorScrollY({ y: 10, height: 45 + 6 + 16 + 8 + 38, messageBottom: 45 + 6 + 16 }, 50), 10 + 67 - 50);
 });
