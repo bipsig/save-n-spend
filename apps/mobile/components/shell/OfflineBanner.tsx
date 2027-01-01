@@ -23,7 +23,8 @@ const OfflineBanner = ({ fetchedAt }: Props) => {
   return (
     <Card padded={false} style={styles.card}>
       <Icon name="cloudOff" size={14} color="inkDim" />
-      <AppText size="xs" color="inkDim" weight="semibold" style={styles.text}>
+      {/* Held at 2x: uncapped at AX5 the strip was 277 pt tall and left Add transaction no room for a field. */}
+      <AppText size="xs" color="inkDim" weight="semibold" style={styles.text} maxFontSizeMultiplier={2}>
         {offlineBannerText(fetchedAt, lastOnlineAt, zone)}
       </AppText>
     </Card>
