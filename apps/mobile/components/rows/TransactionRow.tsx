@@ -204,7 +204,8 @@ const EverydayRow = ({ transaction, onPress, pending = false, failed = false }: 
             // otherwise look like the same category.
             <CategoryName categoryId={transaction.category} size="sm" weight="regular" color="inkDim" maxFontSizeMultiplier={ROW_MAX_SCALE} />
           )}
-          <View style={styles.metaRow}>
+          {/* From AX1 the line wraps: at AX5 "Pending" beside the date ran off the card as "Pen". */}
+          <View style={[styles.metaRow, large && styles.metaRowWrap]}>
             <MetaItem icon="date" label={formatTxnDate(transaction.occurredAt)} />
             {transaction.location && (
               <MetaItem icon="location" label={transaction.location} shrink />
@@ -230,9 +231,9 @@ const EverydayRow = ({ transaction, onPress, pending = false, failed = false }: 
             {/* Same shape as the Split/Receipt chips above — a synthetic row from the
                 outbox is otherwise indistinguishable from a synced one. */}
             {failed ? (
-              <MetaItem icon="cloudOff" label="Couldn't sync — tap to fix" color="danger" />
+              <MetaItem icon="cloudOff" label="Couldn't sync — tap to fix" color="danger" shrink={large} />
             ) : pending ? (
-              <MetaItem icon="cloudSync" label="Pending" />
+              <MetaItem icon="cloudSync" label="Pending" shrink={large} />
             ) : null}
           </View>
           {/* A note earns its own line rather than a spot in the meta row — unlike a
@@ -269,6 +270,10 @@ const styles = StyleSheet.create({
     // always settles on one line instead.
     gap: 12,
     marginTop: spacing.xs,
+  },
+  metaRowWrap: {
+    flexWrap: "wrap",
+    rowGap: 2,
   },
   metaItem: {
     flexDirection: "row",
