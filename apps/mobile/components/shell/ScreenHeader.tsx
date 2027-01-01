@@ -5,6 +5,7 @@ import IconButton from "../ui/IconButton";
 import BackButton from "./BackButton";
 import PeekButton from "./PeekButton";
 import {
+  BADGE_INK,
   BADGE_MAX_FONT_SCALE,
   TITLE_MAX_FONT_SCALE,
   badgeText,
@@ -70,7 +71,7 @@ const ScreenHeader = ({ title, subtitle, back = false, onBack, actions = [], pee
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              <AppText size="xs" weight="black" color="surface" maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE} style={styles.badgeText}>
+              <AppText size="xs" weight="black" color={BADGE_INK} maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE} style={styles.badgeText}>
                 {text}
               </AppText>
             </View>
@@ -123,14 +124,17 @@ const styles = StyleSheet.create({
   title: { flex: 1, minWidth: 0 },
   measure: { position: "absolute", left: 0, top: 0, width: 4000, height: 0, overflow: "hidden", opacity: 0 },
   // On the circle's top-right edge, over the header's gap, so it never widens the row.
+  // 18 pt inside a 2 pt ring of the ground, as the mockup's dot.
   badge: {
     position: "absolute",
-    top: -5,
-    right: -5,
-    minWidth: 18,
-    minHeight: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
+    top: -6,
+    right: -6,
+    minWidth: 22,
+    minHeight: 22,
+    paddingHorizontal: 5,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: colors[BADGE_INK],
     alignItems: "center",
     justifyContent: "center",
   },

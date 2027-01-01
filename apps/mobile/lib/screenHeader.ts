@@ -74,6 +74,10 @@ export const hitSlopFor = (size: number, target = MIN_TARGET): number =>
 /** The most a badge's digits grow with the text size: past it they no longer fit the badge. */
 export const BADGE_MAX_FONT_SCALE = 1.3;
 
+/** The badge's digits and its ring: the screen's ground. White is under 3:1 on every severity
+ *  colour; this is over 4.5:1 on each, and the ring parts the badge from the circle under it. */
+export const BADGE_INK: ColorToken = "bg";
+
 /** What a badge reads: nothing at 0, "9+" past 9. */
 export const badgeText = (count: number): string | null =>
   count <= 0 ? null : count > 9 ? "9+" : String(count);
