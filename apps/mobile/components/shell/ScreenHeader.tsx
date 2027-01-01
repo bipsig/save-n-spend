@@ -1,17 +1,17 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText } from "../ui/AppText";
 import IconButton from "../ui/IconButton";
 import BackButton from "./BackButton";
 import PeekButton from "./PeekButton";
-import { headerActionIcon, orderHeaderActions, titleFontSize, type HeaderAction } from "@/lib/screenHeader";
+import { TITLE_MAX_FONT_SCALE, headerActionIcon, orderHeaderActions, titleFontSize, type HeaderAction } from "@/lib/screenHeader";
 import { fontSize, spacing } from "@/theme";
 
 export type { HeaderAction } from "@/lib/screenHeader";
 
 // Held at twice its size: past that the title is cut to a few letters and the header fills half
 // an iPhone SE.
-const MAX_SCALE = 2;
+const MAX_SCALE = TITLE_MAX_FONT_SCALE;
 
 export type ScreenHeaderProps = {
   title?: string;
@@ -62,7 +62,7 @@ const ScreenHeader = ({ title, subtitle, back = false, onBack, actions = [], pee
 const HeaderTitle = ({ title }: { title: string }) => {
   const [box, setBox] = useState(0);
   const [natural, setNatural] = useState(0);
-  const size = titleFontSize(natural, box, fontSize.xl);
+  const size = titleFontSize(natural, box, fontSize.xl, useWindowDimensions().fontScale);
   return (
     <View onLayout={(e) => setBox(e.nativeEvent.layout.width)}>
       <AppText
