@@ -15,6 +15,7 @@ import { formatPct } from "@/lib/format/pct";
 import { goalPace } from "@/lib/goalPace";
 import { appZone } from "@/lib/zone";
 import { stacksAction } from "@/lib/screenStates";
+import { textToneFor } from "@/theme/gradients";
 
 const GOAL_MAX_SCALE = 2;
 
@@ -46,7 +47,7 @@ const GoalCard = ({ goal, onPress, onEdit, onDelete }: Props) => {
 
   const right = (
     <View style={large ? undefined : styles.right}>
-      <AppText size="md" weight="black" color={achieved ? "success" : color} maxFontSizeMultiplier={GOAL_MAX_SCALE}>
+      <AppText size="md" weight="black" color={achieved ? "success" : textToneFor(goal.color)} maxFontSizeMultiplier={GOAL_MAX_SCALE}>
         {formatPct(percent)}
       </AppText>
       {achieved ? (
