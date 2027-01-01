@@ -34,6 +34,69 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2.10.0",
+    build: 30,
+    date: "2027-01-02",
+    headline: "Every screen at the largest text size, and taps that land where they should",
+    notes: [
+      {
+        kind: "improved",
+        title: "Every screen fits the largest text size.",
+        detail: "Titles, figures, rows, sheets and forms wrap or stack instead of cutting a word or a number, and a screen that's already open takes a new text size straight away.",
+        highlight: true,
+      },
+      {
+        kind: "improved",
+        title: "A tap opens what it's about.",
+        detail: "A bill or goal notification opens its list at that item, a recent transaction on Home opens that transaction, and a Home tile opens Activity without filters left over from before.",
+        highlight: true,
+      },
+      {
+        kind: "improved",
+        title: "VoiceOver reads sheets and form errors.",
+        detail: "Each part of a sheet can be reached on its own, and a failed Save scrolls to the field and says what's wrong.",
+        highlight: true,
+      },
+      {
+        kind: "fixed",
+        title: "Every field has a Done button above the keyboard.",
+        detail: "Close the keyboard from any text or amount field without leaving the form.",
+      },
+      {
+        kind: "fixed",
+        title: "Deleting a bill payment makes the bill due again.",
+        detail: "And editing a payment or any entry with no category saves without making you pick one.",
+        link: "/bills",
+      },
+      {
+        kind: "fixed",
+        title: "New trips, goals and bills can be dated into January.",
+        detail: "The date pickers no longer stop at the end of the year.",
+      },
+      {
+        kind: "fixed",
+        title: "A sheet closed with a swipe opens again.",
+        detail: "Before, a sheet closed by a swipe or a tap outside it could stay shut until the app restarted.",
+      },
+      {
+        kind: "fixed",
+        title: "A notification waits for App Lock.",
+        detail: "Tapping one while the app is locked opens its screen only after you unlock, and never opens the same screen twice.",
+      },
+      {
+        kind: "fixed",
+        title: "Restoring a backup refreshes every screen.",
+        detail: "Lists and totals reload after a restore, and a large restore gets the time it needs to finish.",
+      },
+      {
+        kind: "fixed",
+        title: "Entries waiting to send stay in Activity.",
+        detail: "They show even when Activity can't load the rest of its list offline.",
+        link: "/activity",
+      },
+    ],
+  },
+  {
     version: "2.9.1",
     build: 29,
     date: "2026-12-29",
