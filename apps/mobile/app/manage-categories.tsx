@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -10,6 +10,7 @@ import ManageRow from "@/components/rows/ManageRow";
 import ConfirmSheet from "@/components/sheets/ConfirmSheet";
 import EditCategorySheet from "@/components/sheets/EditCategorySheet";
 import { AppText } from "@/components/ui/AppText";
+import { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import Caps from "@/components/ui/Caps";
 import DragList from "@/components/ui/DragList";
 import EmptyState from "@/components/states/EmptyState";
@@ -20,6 +21,7 @@ import { reorderCategories, useCategoryTree, type CategoryGroup } from "@/lib/ca
 import { countTransactionsIn } from "@/lib/transactions";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { useStoreLoad } from "@/lib/useStoreLoad";
+import { stacksAction } from "@/lib/screenStates";
 import { useCategoryStore } from "@/store/categories";
 import { toast } from "@/store/toast";
 import { deleteTarget, deleteWithUndo } from "@/lib/undo";
@@ -36,6 +38,7 @@ const ManageCategoriesScreen = () => {
   // The category the sheets are currently about. One state, two sheets: `editing`
   // is what the editor shows, `pendingDelete` is what the confirm names.
   const [editing, setEditing] = useState<ICategory | null>(null);
+  const large = stacksAction(useWindowDimensions().fontScale);
   // The parent a *new* category is filed under, set only by the "Sub-category" row inside
   // a group. Separate from `editing`, since both describe the sheet at once.
   const [newParent, setNewParent] = useState<ICategory | null>(null);
@@ -169,13 +172,13 @@ const ManageCategoriesScreen = () => {
 
             Hidden while reordering: nothing in that mode creates anything. */}
         {!reordering && (
-          <PressableScale style={styles.addChild} onPress={() => openNewChild(parent)} scaleTo={0.98} accessibilityLabel={`New under ${parent.name}`}>
+          <PressableScale style={[styles.addChild, large && styles.addChildLarge]} onPress={() => openNewChild(parent)} scaleTo={0.98} accessibilityLabel={`New under ${parent.name}`}>
             <Icon name="add" size={15} color="primary" />
             {/* Same words as the picker's equivalent row, and it names the heading in both.
                 Redundant here, where the parent is the first row of this very card — but a
                 user who learns the phrase in one place should not have to learn a second
                 one for the identical action somewhere else. */}
-            <AppText size="xs" weight="bold" color="primary" numberOfLines={1}>
+            <AppText size="xs" weight="bold" color="primary" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={BUTTON_MAX_SCALE} style={styles.addChildText}>
               {`New under ${parent.name}`}
             </AppText>
           </PressableScale>
@@ -305,6 +308,14 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   // Aligned with the nested rows' rail, so it reads as the last item in the group.
+  // The nested rows' AX1 rail (ManageRow rowNestedLarge).
+  addChildLarge: {
+    marginLeft: 12,
+    paddingLeft: 14,
+  },
+  addChildText: {
+    flexShrink: 1,
+  },
   addChild: {
     flexDirection: "row",
     alignItems: "center",
