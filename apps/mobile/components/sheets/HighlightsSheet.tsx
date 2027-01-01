@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef } from "react";
+import { StyleSheet } from "react-native";
 import { router } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { IHighlight } from "@save-n-spend/types";
@@ -6,9 +7,11 @@ import AppSheet from "./AppSheet";
 import SheetHeader from "./SheetHeader";
 import BackButton from "@/components/shell/BackButton";
 import HighlightCard from "@/components/data/HighlightCard";
-import Button from "@/components/ui/Button";
+import { AppText } from "@/components/ui/AppText";
+import PressableScale from "@/components/ui/PressableScale";
 import EmptyState from "@/components/states/EmptyState";
 import { highlightsEmpty } from "@/lib/highlights";
+import { spacing, touchTarget } from "@/theme";
 
 type Props = {
   highlights: IHighlight[];
@@ -37,18 +40,29 @@ const HighlightsSheet = forwardRef<BottomSheetModal, Props>(({ highlights, allDi
       {/* Always this month, whatever period the charts behind the sheet show. */}
       <SheetHeader title="Highlights · this month" action={<BackButton variant="close" onPress={dismiss} />} />
       {body()}
-      <Button
-        label="History"
-        variant="ghost"
+      {/* A centred text link, as mockup B2. */}
+      <PressableScale
         onPress={() => {
           dismiss();
           router.push("/assistant");
         }}
-      />
+        scaleTo={0.9}
+        style={styles.history}
+        accessibilityRole="link"
+        accessibilityLabel="History"
+      >
+        <AppText size="sm" weight="bold" color="primary">
+          History ›
+        </AppText>
+      </PressableScale>
     </AppSheet>
   );
 });
 
 HighlightsSheet.displayName = "HighlightsSheet";
+
+const styles = StyleSheet.create({
+  history: { alignSelf: "center", minHeight: touchTarget, paddingHorizontal: spacing.md, justifyContent: "center" },
+});
 
 export default HighlightsSheet;
