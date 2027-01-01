@@ -9,7 +9,7 @@ import PressableScale from "@/components/ui/PressableScale";
 import { SCREEN_LABEL, SCREEN_ROUTE, SEVERITY_COLOR, SEVERITY_ICON, SEVERITY_LABEL } from "@/lib/highlights";
 import { haptics } from "@/lib/haptics";
 import { hitSlopFor } from "@/lib/screenHeader";
-import { spacing } from "@/theme";
+import { colors, spacing, withAlpha } from "@/theme";
 
 // Shared by /assistant, Home's carousel and Insights (its sheet and the inline Act now card),
 // so no two screens render a highlight differently.
@@ -32,12 +32,18 @@ type Props = {
   minHeight?: number;
   /** Runs just before the card opens its screen: the Insights sheet closes itself here. */
   onOpen?: () => void;
+  /** The Act now card Insights keeps above its charts: a red-tinted border (mockup B3). */
+  inline?: boolean;
 };
 
 // The × glyph's size; its padding grows it to the 44 pt touch target.
 const CLOSE_GLYPH = 16;
 
-const HighlightCard = ({ highlight, onDismiss, minHeight, onOpen }: Props) => {
+// Text is held at twice its size, as on Snack n Sweat's Today card: past that one card fills an
+// iPhone SE and pushes Insights' period picker off the first screen.
+const MAX_SCALE = 2;
+
+const HighlightCard = ({ highlight, onDismiss, minHeight, onOpen, inline = false }: Props) => {
   const open = () => {
     if (!highlight.screen) return;
     haptics.tap();
@@ -62,7 +68,7 @@ const HighlightCard = ({ highlight, onDismiss, minHeight, onOpen }: Props) => {
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Card style={[styles.card, minHeight !== undefined && { minHeight }]}>
+      <Card style={[styles.card, minHeight !== undefined && { minHeight }, inline && styles.inline]}>
         <View style={styles.cardHead}>
           <Icon
             name={SEVERITY_ICON[highlight.severity]}
@@ -73,7 +79,7 @@ const HighlightCard = ({ highlight, onDismiss, minHeight, onOpen }: Props) => {
             containerColor="surface2"
             color={SEVERITY_COLOR[highlight.severity]}
           />
-          <Badge label={SEVERITY_LABEL[highlight.severity]} tone={SEVERITY_BADGE[highlight.severity]} size="sm" />
+          <Badge label={SEVERITY_LABEL[highlight.severity]} tone={SEVERITY_BADGE[highlight.severity]} size="sm" maxFontSizeMultiplier={MAX_SCALE} />
           <View style={styles.spacer} />
           {/* Wave it away for a week. Device-local: the server never learns, and a
               card that still fires next week has earned its second look. */}
@@ -92,10 +98,10 @@ const HighlightCard = ({ highlight, onDismiss, minHeight, onOpen }: Props) => {
           </PressableScale>
         </View>
 
-        <MaskedText size="sm" weight="bold" style={styles.title}>
+        <MaskedText size="sm" weight="bold" maxFontSizeMultiplier={MAX_SCALE} style={styles.title}>
           {highlight.title}
         </MaskedText>
-        <MaskedText size="xs" color="inkDim" style={styles.body}>
+        <MaskedText size="xs" color="inkDim" maxFontSizeMultiplier={MAX_SCALE} style={styles.body}>
           {highlight.body}
         </MaskedText>
       </Card>
@@ -106,6 +112,9 @@ const HighlightCard = ({ highlight, onDismiss, minHeight, onOpen }: Props) => {
 const styles = StyleSheet.create({
   card: {
     gap: spacing.sm,
+  },
+  inline: {
+    borderColor: withAlpha(colors.danger, 0.45),
   },
   cardHead: {
     flexDirection: "row",

@@ -16,6 +16,8 @@ type Props = {
   status?: Status
   size?: Size
   invert?: boolean // solid fill + white text, instead of soft tint
+  /** Caps the label's growth with the text size, for a card that caps its own text. */
+  maxFontSizeMultiplier?: number
 }
 
 type Look = { soft: ColorToken; solid: ColorToken; ink: ColorToken }
@@ -39,7 +41,7 @@ const toneColors: Record<Exclude<BadgeTone, 'onGradient'>, Look> = {
 const ON_GRADIENT_FILL = 'rgba(0,0,0,0.25)'
 
 // Capitals come from the style, so pass sentence case and VoiceOver reads words.
-const Badge = ({ label, tone, status = 'onTrack', size = 'md', invert = false }: Props) => {
+const Badge = ({ label, tone, status = 'onTrack', size = 'md', invert = false, maxFontSizeMultiplier }: Props) => {
   const c = tone === 'onGradient' ? null : tone ? toneColors[tone] : statusColors[status]
   const fill = c ? colors[invert ? c.solid : c.soft] : ON_GRADIENT_FILL
   const fg: ColorToken = !c || invert ? 'surface' : c.ink
@@ -54,7 +56,7 @@ const Badge = ({ label, tone, status = 'onTrack', size = 'md', invert = false }:
       ]}
     >
       {/* The label in its own case: VoiceOver would get the upper-cased text otherwise. */}
-      <AppText weight="black" size="xs" color={fg} style={styles.label} accessibilityLabel={label}>
+      <AppText weight="black" size="xs" color={fg} style={styles.label} accessibilityLabel={label} maxFontSizeMultiplier={maxFontSizeMultiplier}>
         {label}
       </AppText>
     </View>

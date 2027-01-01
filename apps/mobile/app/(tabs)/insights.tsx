@@ -561,7 +561,7 @@ const InsightsScreen = () => {
       <Pressable style={styles.body} onPress={clearTips} accessible={false}>
         {/* A bill the balance can't cover is news on any period, so it doesn't wait behind
             the button. It is in the sheet too. */}
-        {urgent && <HighlightCard key={urgent.key} highlight={urgent} onDismiss={dismiss} />}
+        {urgent && <HighlightCard key={urgent.key} highlight={urgent} onDismiss={dismiss} inline />}
         <SegmentedControl segments={SEGMENTS} value={period} onChange={changePeriod} accessibilityLabel="Period" />
         <PeriodNav
           label={windowLabel(period, offset)}
