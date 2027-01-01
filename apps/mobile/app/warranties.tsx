@@ -100,7 +100,8 @@ const WarrantiesScreen = () => {
             <View style={[styles.tiles, large && styles.tilesStacked]}>
               {groups.map((g) => (
                 <Card key={g.key} style={[styles.tile, large && styles.tileStacked]}>
-                  <Caps>{g.key === "soon" ? "Soon" : g.label}</Caps>
+                  {/* Small three across: at the default size on an SE "Covered" broke as "Covere / d". */}
+                  <Caps size={large ? "md" : "sm"}>{g.key === "soon" ? "Soon" : g.label}</Caps>
                   <AppText size="lg" weight="black" color={g.key === "soon" && g.items.length > 0 ? "warning" : g.key === "expired" ? "inkDim" : "ink"} maxFontSizeMultiplier={ROW_MAX_SCALE}>{String(g.items.length)}</AppText>
                 </Card>
               ))}
