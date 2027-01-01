@@ -26,7 +26,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Input from "@/components/ui/Input";
 import GhostTitleInput from "@/components/ui/GhostTitleInput";
-import Button from "@/components/ui/Button";
+import Button, { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import { useCategories, useCategoryById, useCategoryLabel } from "@/lib/categories";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import CategoryPickerSheet from "@/components/sheets/CategoryPickerSheet";
@@ -143,7 +143,8 @@ const SuggestionChip = ({
   // Labelled by hand: left to itself VoiceOver joins the icon's empty part in (", Big Basket").
   <PressableScale style={styles.suggestionChip} onPress={onPress} scaleTo={0.95} accessibilityLabel={label} accessibilityHint="Fills in this title and its category.">
     <Icon name={icon} size={11} containerSize={20} containerRadius={7} container="square" gradient={color} />
-    <AppText size="sm" weight="semibold" numberOfLines={1}>
+    {/* At the chip cap, as the shared Chip: uncapped, a chip was 82 pt tall at AX5 (gaps row 372). */}
+    <AppText size="sm" weight="semibold" numberOfLines={1} maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
       {label}
     </AppText>
   </PressableScale>
