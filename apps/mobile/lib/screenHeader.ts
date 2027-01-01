@@ -1,7 +1,11 @@
 import { fitFontSize } from "./fitText";
 import type { IconName } from "./icons";
+import type { ColorToken } from "@/theme";
 
-export type HeaderActionKind = "reorder" | "markAllRead" | "export" | "edit" | "list" | "new";
+export type HeaderActionKind = "reorder" | "markAllRead" | "highlights" | "export" | "edit" | "list" | "new";
+
+/** A count on the circle's corner, in the colour of what it counts. */
+export type HeaderBadge = { count: number; tone: ColorToken };
 
 export type HeaderAction = {
   kind: HeaderActionKind;
@@ -12,6 +16,8 @@ export type HeaderAction = {
   disabled?: boolean;
   /** Reorder only: the screen is in reorder mode, so the circle shows a filled tick. */
   selected?: boolean;
+  /** Off by default. Drawn only while the count is above 0; say the count in `label` too. */
+  badge?: HeaderBadge;
 };
 
 /** Every header action is one circle this size (mockup 01, D1 C). */
@@ -40,7 +46,7 @@ export const titleFontSize = (naturalWidth: number, boxWidth: number, base: numb
 };
 
 // New is last so it always sits at the right edge, whatever else the screen has.
-const ORDER: HeaderActionKind[] = ["reorder", "markAllRead", "export", "edit", "list", "new"];
+const ORDER: HeaderActionKind[] = ["reorder", "markAllRead", "highlights", "export", "edit", "list", "new"];
 
 export const orderHeaderActions = (actions: readonly HeaderAction[]): HeaderAction[] =>
   actions
@@ -51,6 +57,7 @@ export const orderHeaderActions = (actions: readonly HeaderAction[]): HeaderActi
 const ICONS: Record<HeaderActionKind, IconName> = {
   reorder: "reorder",
   markAllRead: "doneAll",
+  highlights: "sparkles",
   export: "download",
   edit: "edit",
   list: "list",
@@ -63,3 +70,14 @@ export const headerActionIcon = (action: Pick<HeaderAction, "kind" | "selected">
 /** Padding that grows a control of `size` to at least the minimum touch target. */
 export const hitSlopFor = (size: number, target = MIN_TARGET): number =>
   Math.max(0, Math.ceil((target - size) / 2));
+
+/** The most a badge's digits grow with the text size: past it they no longer fit the badge. */
+export const BADGE_MAX_FONT_SCALE = 1.3;
+
+/** The badge's digits and its ring: the screen's ground. White is under 3:1 on every severity
+ *  colour; this is over 4.5:1 on each, and the ring parts the badge from the circle under it. */
+export const BADGE_INK: ColorToken = "bg";
+
+/** What a badge reads: nothing at 0, "9+" past 9. */
+export const badgeText = (count: number): string | null =>
+  count <= 0 ? null : count > 9 ? "9+" : String(count);

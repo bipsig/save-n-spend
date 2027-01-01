@@ -9,7 +9,7 @@ import EmptyState from "@/components/states/EmptyState";
 import ErrorState from "@/components/states/ErrorState";
 import SkeletonState from "@/components/states/SkeletonState";
 import ScreenStates from "@/components/states/ScreenStates";
-import { useHighlights } from "@/lib/highlights";
+import { highlightsEmpty, useHighlights } from "@/lib/highlights";
 import { useHighlightHistory } from "@/lib/highlightHistory";
 import { groupIndian } from "@/lib/format/money";
 import { mergeScreenStates } from "@/lib/screenStates";
@@ -22,7 +22,7 @@ import { radius, spacing } from "@/theme";
 // hot. Deterministic rules, ranked by the rupees at stake, at most four — see
 // docs/insights-engine.md for the rule set and why there is no model behind this.
 // The screen renders and routes; it never judges. The card itself lives in
-// components/data/HighlightCard.tsx, shared with the preview embedded on Insights.
+// components/data/HighlightCard.tsx, shared with Insights' Highlights sheet.
 
 const AssistantScreen = () => {
   const live = useHighlights();
@@ -55,21 +55,7 @@ const AssistantScreen = () => {
   const liveBody = () => {
     // Too new to compare against — an honest wait beats a verdict on two weeks.
     if (warmingUp) return <EmptyState icon="clock" title="Warming up" subtitle={warmingUp} />;
-    if (highlights.length === 0) {
-      return (
-        <EmptyState
-          icon="budgetOk"
-          title={allDismissed ? "All caught up" : "All clear"}
-          subtitle={
-            allDismissed
-              ? "You've waved away everything current. Anything still true resurfaces in a week."
-              // Saying nothing is a valid good answer — padding this screen with weak
-              // observations is how it would teach you to stop reading it.
-              : "Nothing needs your attention — spending is tracking where it usually does. New highlights appear as the month develops."
-          }
-        />
-      );
-    }
+    if (highlights.length === 0) return <EmptyState icon="budgetOk" {...highlightsEmpty(allDismissed)} />;
     return (
       <>
         <AppText size="xs" color="inkDim">

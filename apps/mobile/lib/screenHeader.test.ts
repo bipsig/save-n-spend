@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  BADGE_MAX_FONT_SCALE,
+  badgeText,
   HEADER_ACTION_SIZE,
   MIN_TARGET,
   TITLE_MIN_SCALE,
@@ -96,4 +98,22 @@ test("menu rows use the screens' own short names (D3)", () => {
   assert.equal(screenTitles.activity, "Activity");
   assert.equal(screenTitles.accounts, "Accounts");
   assert.equal(screenTitles.categories, "Categories");
+});
+
+test("Highlights sits just left of Export, with the sparkles glyph (SNS-376)", () => {
+  const kinds = (list: HeaderAction[]) => orderHeaderActions(list).map((a) => a.kind);
+  assert.deepEqual(kinds([act("export"), act("highlights")]), ["highlights", "export"]);
+  assert.deepEqual(kinds([act("new"), act("export"), act("highlights")]), ["highlights", "export", "new"]);
+  assert.equal(headerActionIcon({ kind: "highlights" }), "sparkles");
+});
+
+test("a header badge reads nothing at 0 and stops at 9+ (SNS-376)", () => {
+  assert.equal(badgeText(0), null);
+  assert.equal(badgeText(-1), null);
+  assert.equal(badgeText(1), "1");
+  assert.equal(badgeText(4), "4");
+  assert.equal(badgeText(9), "9");
+  assert.equal(badgeText(10), "9+");
+  // Capped so the badge's digits still fit its 18 pt circle at the largest text size.
+  assert.equal(11 * BADGE_MAX_FONT_SCALE <= 15, true);
 });
