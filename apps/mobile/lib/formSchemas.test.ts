@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  accountFormSchema, categoryFormSchema, fieldProblems, firstFormError, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
+  accountFormSchema, categoryFormSchema, errorScrollY, fieldProblems, firstFormError, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
 } from "./formSchemas";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/formSchemas.test.ts
@@ -85,3 +85,28 @@ test("a failed save goes to the first field in screen order that has a problem (
   assert.equal(firstFormError(order, { note: { message: "x" }, title: {} }), null);
   assert.equal(firstFormError(order, {}), null);
 });
+
+test("a failed Save shows a field that fits whole, and a taller one up to its message (SNS-369, SNS-370)", () => {
+  // Fits: its bottom, where the message is, at the window's bottom.
+  assert.equal(errorScrollY({ y: 300, height: 80 }, 100), 280);
+  assert.equal(errorScrollY({ y: 10, height: 50 }, 100), 0);
+  // Taller than the window: its message's bottom at the window's bottom.
+  assert.equal(errorScrollY({ y: 300, height: 110 }, 97), 313);
+});
+
+test("a failed Save always shows the message, even when the field is taller than the window", () => {
+  // Category at the default size on an SE, opened from the Home add button: FieldRow 64 + gap 6 +
+  // "Select a category" 16 in a 71 pt window. The message ends at the window's bottom (PR #56 check B1).
+  const category = { y: 250, height: 64 + 6 + 16 };
+  const y = errorScrollY(category, 71);
+  assert.ok(category.y + category.height - y <= 71, "the message's bottom is in the window");
+  assert.equal(y, 265);
+  // AX5 on an SE, from the trees: a 255 pt window; the category (133 + 6 + 31) and the title
+  // (67 + 6 + 31, then chips 8 + 47) both fit, so each ends at the window's bottom, whole.
+  assert.equal(errorScrollY({ y: 500, height: 133 + 6 + 31 }, 255), 500 + 170 - 255);
+  assert.equal(errorScrollY({ y: 0, height: 67 + 6 + 31 + 8 + 47, messageBottom: 104 }, 255), 0);
+  assert.equal(errorScrollY({ y: 300, height: 159, messageBottom: 104 }, 255), 300 + 159 - 255);
+  // The title with its suggestion chips under the message: the message, not the chips, ends the view.
+  assert.equal(errorScrollY({ y: 10, height: 45 + 6 + 16 + 8 + 38, messageBottom: 45 + 6 + 16 }, 50), 10 + 67 - 50);
+});
+

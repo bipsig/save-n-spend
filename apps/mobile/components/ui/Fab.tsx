@@ -11,6 +11,11 @@ import { gradients, spacing, colors } from "@/theme";
 const PRESSED_SCALE = 0.9;
 const SPRING = { damping: 14, stiffness: 300, mass: 0.4 } as const;
 
+const SIZE = 58;
+const LIFT = spacing.lg;
+/** Bottom padding for content under the FAB, so its last line can scroll out from under it. */
+export const FAB_CLEARANCE = SIZE + LIFT + 22;
+
 // Spec .fab — the one global action: glowing violet +, → Add Transaction.
 // Self-positioning (bottom-right, above the safe area); drop into a scaffold's
 // `floating` slot.
@@ -25,7 +30,7 @@ const Fab = ({ onPress }: { onPress: () => void }) => {
         // floating over the content, so it should arrive a beat after it.
         <Animated.View
             entering={FadeIn.delay(120).duration(220)}
-            style={[styles.wrap, { bottom: bottom + spacing.lg }]}
+            style={[styles.wrap, { bottom: bottom + LIFT }]}
         >
             {/* Glow on an unclipped, opaque layer — the Pressable clips the
                 gradient (overflow:hidden) so it can't also cast the halo.
@@ -72,8 +77,8 @@ const styles = StyleSheet.create({
         elevation: 10,
     },
     fab: {
-        width: 58,
-        height: 58,
+        width: SIZE,
+        height: SIZE,
         borderRadius: 29,
         alignItems: "center",
         justifyContent: "center",

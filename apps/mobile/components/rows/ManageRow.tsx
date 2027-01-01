@@ -1,7 +1,8 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
+import { stacksAction } from "@/lib/screenStates";
 import type { IconName } from "@/lib/icons";
 import type { ColorToken } from "@/theme";
 import { spacing, colors } from "@/theme";
@@ -33,6 +34,11 @@ type Props = {
   dragging?: boolean;
 };
 
+// Held at 2x; from AX1 the name and its line wrap instead of ending in "…" ("Groc…" at AX5),
+// and the pencil goes (the whole row still edits) and the indent halves, so a nested
+// "Restaurants" or "Subscriptions" fits on its line.
+const ROW_MAX_SCALE = 2;
+
 // A row on Manage categories / Manage accounts. The whole row edits; delete is a
 // separate, smaller target at the end — so the destructive action can't be hit by
 // a tap aimed at opening the editor.
@@ -47,12 +53,16 @@ const ManageRow = ({
   nested = false,
   reordering = false,
   dragging = false,
-}: Props) => (
+}: Props) => {
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const lines = large ? undefined : 1;
+  return (
   <View
     style={[
       styles.row,
       !first && styles.divider,
       nested && styles.rowNested,
+      nested && large && styles.rowNestedLarge,
       dragging && styles.rowHeld,
     ]}
   >
@@ -77,16 +87,16 @@ const ManageRow = ({
       <View style={styles.text}>
         {/* Semibold, not bold: the weight difference is the second cue after the
             indent, so a group reads as one heading with items under it. */}
-        <AppText size="sm" weight={nested ? "semibold" : "bold"} numberOfLines={1}>
+        <AppText size="sm" weight={nested ? "semibold" : "bold"} numberOfLines={lines} maxFontSizeMultiplier={ROW_MAX_SCALE}>
           {label}
         </AppText>
         {sub && (
-          <AppText size="xs" color="inkDim" numberOfLines={1}>
+          <AppText size="xs" color="inkDim" numberOfLines={lines} maxFontSizeMultiplier={ROW_MAX_SCALE}>
             {sub}
           </AppText>
         )}
       </View>
-      {!reordering && <Icon name="edit" size={17} color="inkDim" />}
+      {!reordering && !large && <Icon name="edit" size={17} color="inkDim" />}
     </PressableScale>
 
     {reordering ? (
@@ -108,7 +118,8 @@ const ManageRow = ({
       </PressableScale>
     )}
   </View>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   row: {
@@ -130,6 +141,10 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: colors.glassBorder,
     marginLeft: 24,
+  },
+  rowNestedLarge: {
+    paddingLeft: 14,
+    marginLeft: 12,
   },
   body: {
     flex: 1,

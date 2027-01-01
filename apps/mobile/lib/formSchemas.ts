@@ -92,3 +92,10 @@ export const firstFormError = <K extends string>(
   }
   return null;
 };
+
+/** Where a form's scroll goes to show a field after a failed Save: the whole field when it fits
+ *  its window, else the bottom of its message at the window's bottom, so the message always shows.
+ *  `messageBottom` is where the message ends inside the field, for a field with more under it (the
+ *  title's suggestion chips); without it the message is the field's last line (gaps rows 369, 370). */
+export const errorScrollY = (field: { y: number; height: number; messageBottom?: number }, window: number): number =>
+  Math.max(0, field.y + (field.height <= window ? field.height : field.messageBottom ?? field.height) - window);

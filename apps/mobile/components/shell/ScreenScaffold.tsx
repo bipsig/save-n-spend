@@ -7,6 +7,7 @@ import GlowBackground from "./GlowBackground";
 import ScreenStrip, { type ScreenStripInput } from "./ScreenStrip";
 import { useScreenRefresh } from "./ScreenRefresh";
 import ScreenHeader, { type HeaderAction } from "./ScreenHeader";
+import { FAB_CLEARANCE } from "@/components/ui/Fab";
 import { spacing, colors } from "@/theme";
 
 type Props = {
@@ -28,6 +29,8 @@ type Props = {
   /** The screen's fetch state: picks the strip under the header (offline with this data's
    *  age, the server starting up, or "Couldn't refresh"), and `refetch` becomes pull-to-refresh. */
   states?: ScreenStripInput;
+  /** False on a screen that draws `ScreenStrip` itself, inside its own scroll (Add transaction). */
+  pinStrip?: boolean;
   /** Pull-to-refresh, defaulting to `states.refetch`; the spinner runs until its promise settles.
    *  Only on the scaffold's own scroll view: a screen with its own list uses `useScreenRefresh`. */
   onRefresh?: () => unknown;
@@ -55,6 +58,7 @@ const ScreenScaffold = ({
   scroll = true,
   scrollEnabled = true,
   states,
+  pinStrip = true,
   onRefresh = states?.refetch,
   refreshing = false,
   floating,
@@ -83,13 +87,15 @@ const ScreenScaffold = ({
           </ScreenHeader>
         )}
         {/* One strip at most, nothing while all is well. Every scaffold screen gets it. */}
-        <ScreenStrip states={states} />
+        {pinStrip && <ScreenStrip states={states} />}
         {scroll ? (
           <ScrollView
             ref={scrollRef}
             style={styles.scroll}
             scrollEnabled={scrollEnabled}
-            contentContainerStyle={styles.content}
+            // With a FAB the end clears it, as Activity's list does: on Home the last card
+            // stayed under the button even at the end of the scroll.
+            contentContainerStyle={[styles.content, !!floating && { paddingBottom: FAB_CLEARANCE }]}
             showsVerticalScrollIndicator={false}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"

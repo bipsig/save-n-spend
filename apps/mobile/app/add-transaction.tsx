@@ -6,6 +6,7 @@ import { goBackOrHome } from "@/lib/navigation";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
+import ScreenStrip from "@/components/shell/ScreenStrip";
 import { stacksAction } from "@/lib/screenStates";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
@@ -25,7 +26,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Input from "@/components/ui/Input";
 import GhostTitleInput from "@/components/ui/GhostTitleInput";
-import Button from "@/components/ui/Button";
+import Button, { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import { useCategories, useCategoryById, useCategoryLabel } from "@/lib/categories";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import CategoryPickerSheet from "@/components/sheets/CategoryPickerSheet";
@@ -51,7 +52,7 @@ import FormError from "@/components/ui/FormError";
 import FieldRow from "@/components/ui/FieldRow";
 import CoverDatesFields, { emptyCover, type CoverDraft } from "@/components/ui/CoverDatesFields";
 import { dateProblem, followPurchase } from "@/lib/cover";
-import { firstFormError } from "@/lib/formSchemas";
+import { errorScrollY, firstFormError } from "@/lib/formSchemas";
 import { dayKey } from "@/lib/zone";
 
 
@@ -142,7 +143,8 @@ const SuggestionChip = ({
   // Labelled by hand: left to itself VoiceOver joins the icon's empty part in (", Big Basket").
   <PressableScale style={styles.suggestionChip} onPress={onPress} scaleTo={0.95} accessibilityLabel={label} accessibilityHint="Fills in this title and its category.">
     <Icon name={icon} size={11} containerSize={20} containerRadius={7} container="square" gradient={color} />
-    <AppText size="sm" weight="semibold" numberOfLines={1}>
+    {/* At the chip cap, as the shared Chip: uncapped, a chip was 82 pt tall at AX5 (gaps row 372). */}
+    <AppText size="sm" weight="semibold" numberOfLines={1} maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
       {label}
     </AppText>
   </PressableScale>
@@ -178,7 +180,9 @@ const AddTransaction = () => {
   const coverY = useRef(0);
   // Where the checked fields sit in the scroll, and the scroll's height, so a failed Save can bring
   // the first problem into view.
-  const fieldBox = useRef<{ title?: { y: number; height: number }; category?: { y: number; height: number } }>({});
+  const fieldBox = useRef<{ title?: { y: number; height: number; messageBottom?: number }; category?: { y: number; height: number } }>({});
+  // Where the title's message ends inside its box: its suggestion chips sit under it.
+  const titleMessageBottom = useRef<number | undefined>(undefined);
   const midHeight = useRef(0);
   const revealCover = useRef(false);
   const [cover, setCover] = useState<CoverDraft>(emptyCover());
@@ -532,7 +536,7 @@ const AddTransaction = () => {
     // After the message has been laid out, so the field's height includes it.
     setTimeout(() => {
       const box = fieldBox.current[name];
-      if (box) midScrollRef.current?.scrollTo({ y: Math.max(0, box.y + box.height - midHeight.current), animated: true });
+      if (box) midScrollRef.current?.scrollTo({ y: errorScrollY(name === "title" ? { ...box, messageBottom: titleMessageBottom.current } : box, midHeight.current), animated: true });
     }, 100);
   };
 
@@ -768,7 +772,7 @@ const AddTransaction = () => {
     // A native modal route hosts its own portal — without this, gorhom sheets render
     // behind the modal and read as unclickable.
     <BottomSheetModalProvider>
-    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} states={strip}>
+    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} pinStrip={false}>
       <View style={styles.body}>
         {!large && top}
 
@@ -787,6 +791,9 @@ const AddTransaction = () => {
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
+          {/* In the scroll, not pinned: pinned on an SE it left the form about 10 pt between it and
+              the keypad, so a failed Save showed a sliver of its message (gaps row 369). */}
+          <ScreenStrip states={strip} />
           {large && top}
           {/* Switching type rebuilds this list — a transfer has no title or category, and
               gains a destination. The fades keep that from reading as a glitch. */}
@@ -796,15 +803,17 @@ const AddTransaction = () => {
                 control={control}
                 name="title"
                 render={({ field: { value, onChange, onBlur } }) => (
-                  <GhostTitleInput
-                    placeholder="e.g. Groceries at BigBasket"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    error={errors.title?.message}
-                    ghostSuffix={ghostSuffix}
-                    onAcceptGhost={() => ghostMatch && acceptTitleSuggestion(ghostMatch)}
-                  />
+                  <View onLayout={(e) => { titleMessageBottom.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}>
+                    <GhostTitleInput
+                      placeholder="e.g. Groceries at BigBasket"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      error={errors.title?.message}
+                      ghostSuffix={ghostSuffix}
+                      onAcceptGhost={() => ghostMatch && acceptTitleSuggestion(ghostMatch)}
+                    />
+                  </View>
                 )}
               />
               {titleMatches.length > 0 && (

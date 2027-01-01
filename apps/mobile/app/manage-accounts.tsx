@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -24,6 +24,7 @@ import { screenTitles } from "@/data/menu";
 import { updatePrefs } from "@/lib/profile";
 import { useOnlineGate } from "@/lib/onlineGate";
 import { useStoreLoad } from "@/lib/useStoreLoad";
+import { stacksAction } from "@/lib/screenStates";
 import { useAccountStore } from "@/store/accounts";
 import { useSession } from "@/store/session";
 import { toast } from "@/store/toast";
@@ -34,6 +35,9 @@ import { spacing } from "@/theme";
 
 const ManageAccountsScreen = () => {
   const masked = usePrivacyMask(); // a peek has to re-render the amounts computed below
+  // From AX1 a group's caption, count and total go one under another, the total at 2x: beside the
+  // caption at AX5 the total broke inside the figure ("₹2,06,2 / 48.50", gaps row 371).
+  const large = stacksAction(useWindowDimensions().fontScale);
   const accounts = useAccounts();
   const { items: bills } = useBills();
   const defaultAccountId = useSession((s) => s.user?.prefs.defaultAccount);
@@ -134,9 +138,9 @@ const ManageAccountsScreen = () => {
           <Animated.View layout={LinearTransition.duration(220)} style={styles.groups}>
             {groups.map((group) => (
               <View key={group.label} style={styles.section}>
-                <View style={styles.sectionHead}>
+                <View style={[styles.sectionHead, large && styles.sectionHeadStacked]}>
                   <Caps header style={styles.caps}>{group.label}</Caps>
-                  <AppText size="xs" color="inkDim" style={styles.note}>{group.note}</AppText>
+                  <AppText size="xs" color="inkDim" style={!large && styles.note} maxFontSizeMultiplier={large ? 2 : undefined}>{group.note}</AppText>
                   {group.hidden > 0 && !reordering && (
                     <PressableScale onPress={() => setShowSettled((on) => !on)} scaleTo={0.95} hitSlop={8} accessibilityState={{ expanded: showSettled }}>
                       <AppText size="xs" weight="black" color="primary">
@@ -227,6 +231,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
     paddingHorizontal: spacing.xs,
+  },
+  sectionHeadStacked: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 2,
   },
   caps: {
     flexShrink: 0,

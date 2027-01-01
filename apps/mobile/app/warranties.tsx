@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { CoverItem, ITransaction } from "@save-n-spend/types";
@@ -19,6 +19,7 @@ import { listLine } from "@/lib/cover";
 import { fetchTransaction, useCover } from "@/lib/coverApi";
 import { formatCalendar } from "@/lib/format/date";
 import { usePrivacyMask } from "@/lib/money";
+import { stacksAction } from "@/lib/screenStates";
 import type { IconName } from "@/lib/icons";
 import { screenTitles } from "@/data/menu";
 import { toast } from "@/store/toast";
@@ -27,18 +28,24 @@ import { radius, spacing } from "@/theme";
 
 const fmt = { weekday: (d: string) => formatCalendar(d, "weekday"), dayYear: (d: string) => formatCalendar(d, "dayYear") };
 
+// Held at 2x, as a transaction row is: past it the title and date shrank to nothing beside the amount.
+const ROW_MAX_SCALE = 2;
+
 const Row = ({ item, today, onPress }: { item: CoverItem; today: string; onPress: () => void }) => {
   const category = useCategoryById(item.transaction.category);
   const line = listLine(item, today, fmt);
   const expired = line.tone === "dim" || item.focus.kind === "returned";
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const amount = <Money value={item.transaction.amount} size="sm" weight="black" align={large ? "left" : "right"} color={expired ? "inkDim" : "ink"} numberOfLines={large ? 1 : undefined} adjustsFontSizeToFit={large} maxFontSizeMultiplier={ROW_MAX_SCALE} />;
   return (
     <PressableScale onPress={onPress} scaleTo={0.98} style={styles.row} accessibilityRole="button" accessibilityHint="Opens the purchase">
       <Icon name={(category?.icon ?? "receipt") as IconName} size={16} containerSize={34} containerRadius={11} container="square" gradient={(category?.color ?? "accent") as ColorToken} />
       <View style={styles.rowText}>
-        <AppText size="sm" weight="bold" numberOfLines={1}>{item.transaction.title ?? "Purchase"}</AppText>
-        <AppText size="xs" weight={line.tone === "dim" ? "regular" : "semibold"} color={line.tone === "dim" ? "inkDim" : line.tone} numberOfLines={1}>{line.text}</AppText>
+        <AppText size="sm" weight="bold" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={ROW_MAX_SCALE}>{item.transaction.title ?? "Purchase"}</AppText>
+        <AppText size="xs" weight={line.tone === "dim" ? "regular" : "semibold"} color={line.tone === "dim" ? "inkDim" : line.tone} numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={ROW_MAX_SCALE}>{line.text}</AppText>
+        {large && amount}
       </View>
-      <Money value={item.transaction.amount} size="sm" weight="black" align="right" color={expired ? "inkDim" : "ink"} />
+      {!large && amount}
     </PressableScale>
   );
 };
@@ -55,6 +62,9 @@ const WarrantiesScreen = () => {
   const detailRef = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState<ITransaction | null>(null);
   const { txn } = useLocalSearchParams<{ txn?: string }>();
+  // From AX1 the three counts go one under another, caption beside its count: three across,
+  // "Covered" broke inside the word.
+  const large = stacksAction(useWindowDimensions().fontScale);
 
   const show = async (id: string) => {
     try {
@@ -87,11 +97,12 @@ const WarrantiesScreen = () => {
           />
         ) : (
           <>
-            <View style={styles.tiles}>
+            <View style={[styles.tiles, large && styles.tilesStacked]}>
               {groups.map((g) => (
-                <Card key={g.key} style={styles.tile}>
-                  <Caps>{g.key === "soon" ? "Soon" : g.label}</Caps>
-                  <AppText size="lg" weight="black" color={g.key === "soon" && g.items.length > 0 ? "warning" : g.key === "expired" ? "inkDim" : "ink"}>{String(g.items.length)}</AppText>
+                <Card key={g.key} style={[styles.tile, large && styles.tileStacked]}>
+                  {/* Small three across: at the default size on an SE "Covered" broke as "Covere / d". */}
+                  <Caps size={large ? "md" : "sm"}>{g.key === "soon" ? "Soon" : g.label}</Caps>
+                  <AppText size="lg" weight="black" color={g.key === "soon" && g.items.length > 0 ? "warning" : g.key === "expired" ? "inkDim" : "ink"} maxFontSizeMultiplier={ROW_MAX_SCALE}>{String(g.items.length)}</AppText>
                 </Card>
               ))}
             </View>
@@ -115,7 +126,9 @@ const WarrantiesScreen = () => {
 const styles = StyleSheet.create({
   stack: { gap: spacing.sm },
   tiles: { flexDirection: "row", gap: spacing.sm },
+  tilesStacked: { flexDirection: "column" },
   tile: { flex: 1, gap: 2 },
+  tileStacked: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
   list: { paddingVertical: spacing.xs },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 10 },
   rowText: { flex: 1, gap: 2 },

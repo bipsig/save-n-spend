@@ -19,7 +19,7 @@ import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import PeriodNav from "@/components/ui/PeriodNav";
-import Fab from "@/components/ui/Fab";
+import Fab, { FAB_CLEARANCE } from "@/components/ui/Fab";
 import ListEnd from "@/components/ui/ListEnd";
 import EmptyState from "@/components/states/EmptyState";
 import ErrorState from "@/components/states/ErrorState";
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     gap: spacing.lg, // the scaffold's rhythm, which the controls had while pinned
   },
   content: {
-    paddingBottom: 96, // clear the floating FAB so the last row stays tappable
+    paddingBottom: FAB_CLEARANCE,
     gap: spacing.md, // rhythm between rows and their day/month headers
   },
   dayHeader: {
