@@ -7,6 +7,11 @@ import PressableScale from "../ui/PressableScale";
 import ProgressBar from "./ProgressBar";
 import type { OnboardingProgress, OnboardingStep } from "@/lib/onboarding";
 import { radius, spacing, colors, withAlpha } from "@/theme";
+import { BUTTON_MAX_SCALE } from "../ui/Button";
+
+// The card's text holds at 2x: uncapped at AX5, the struck-through steps broke mid-word and the
+// card ran on under the add button.
+const CARD_MAX_SCALE = 2;
 
 type Props = {
   progress: OnboardingProgress
@@ -50,13 +55,14 @@ const StepRow = ({
           weight={step.done ? "medium" : "bold"}
           color={step.done ? "inkDim" : "ink"}
           style={step.done ? styles.struck : undefined}
+          maxFontSizeMultiplier={CARD_MAX_SCALE}
         >
           {step.label}
         </AppText>
         {/* Only the next open step explains itself. Five hints at once is a wall of
             text on the first screen the user ever sees; one is a suggestion. */}
         {expanded && (
-          <AppText size="xs" color="inkDim" style={styles.hint}>
+          <AppText size="xs" color="inkDim" style={styles.hint} maxFontSizeMultiplier={CARD_MAX_SCALE}>
             {step.hint}
           </AppText>
         )}
@@ -100,10 +106,10 @@ const GetStartedCard = ({ progress, onStepPress, onDismiss }: Props) => {
       <View style={styles.head}>
         <Icon name="star" size={20} containerSize={40} container="square" gradient="violet" />
         <View style={styles.headText}>
-          <AppText size="sm" weight="black">
+          <AppText size="sm" weight="black" maxFontSizeMultiplier={CARD_MAX_SCALE}>
             Get started
           </AppText>
-          <AppText size="xs" color="inkDim">
+          <AppText size="xs" color="inkDim" maxFontSizeMultiplier={CARD_MAX_SCALE}>
             {/* The count is the reassurance: it says the list is short and it is
                 already moving, which is what gets someone to finish it. */}
             {progress.completed} of {progress.total} done · about 2 minutes
@@ -130,7 +136,7 @@ const GetStartedCard = ({ progress, onStepPress, onDismiss }: Props) => {
       {/* The slop takes the 24 pt row to the 44 pt minimum target without moving the card. */}
       <PressableScale onPress={onDismiss} scaleTo={0.97} hitSlop={{ top: 10, bottom: 10 }} accessibilityRole="button">
         <View style={styles.dismiss}>
-          <AppText size="xs" weight="semibold" color="inkDim">
+          <AppText size="xs" weight="semibold" color="inkDim" maxFontSizeMultiplier={BUTTON_MAX_SCALE}>
             Hide this
           </AppText>
         </View>
