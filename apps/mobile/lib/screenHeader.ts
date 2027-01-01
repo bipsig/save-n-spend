@@ -23,6 +23,7 @@ export const TITLE_MIN_SCALE = 0.8;
 
 /** The most a title grows with the text size (ScreenHeader's cap). */
 export const TITLE_MAX_FONT_SCALE = 2;
+const TITLE_FIT_SLACK = 0.98;
 
 /**
  * A title's size before the text size multiplies it: 30 pt when it fits, else just small enough,
@@ -32,7 +33,10 @@ export const TITLE_MAX_FONT_SCALE = 2;
  */
 export const titleFontSize = (naturalWidth: number, boxWidth: number, base: number, fontScale = 1): number => {
   const grown = Math.min(Math.max(fontScale, 1), TITLE_MAX_FONT_SCALE);
-  return fitFontSize(naturalWidth, boxWidth, base, TITLE_MIN_SCALE / grown);
+  // Above the default size, fit into 98% of the box: a title's width isn't exactly linear in its
+  // size, and at AX5 "Add transaction" at 19.5 pt drew 295.4 pt in a 295 pt box and got its "…".
+  const box = fontScale > 1 ? boxWidth * TITLE_FIT_SLACK : boxWidth;
+  return fitFontSize(naturalWidth, box, base, TITLE_MIN_SCALE / grown);
 };
 
 // New is last so it always sits at the right edge, whatever else the screen has.
