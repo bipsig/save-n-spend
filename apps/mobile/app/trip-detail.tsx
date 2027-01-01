@@ -334,18 +334,30 @@ const TripDetailScreen = () => {
               // Splitwise routes this person's debt through others: nothing for them to pay you,
               // but not "settled" either — said so, so nobody wonders where it went.
               const routedAway = !!plan && m.balance === 0 && m.exact !== 0;
+              const amountText = (
+                <AppText size="sm" weight="bold" color={m.balance > 0 ? "success" : "warning"} style={large ? styles.personAmountLarge : undefined} maxFontSizeMultiplier={large ? 2 : undefined}>
+                  {m.balance > 0 ? `owes ${formatMoney(m.balance)}` : `you owe ${formatMoney(-m.balance)}`}
+                </AppText>
+              );
               return (
                 <View key={m.account} style={[styles.personBlock, routedAway && styles.dim]}>
                   <View style={[styles.personLine, large && styles.personLineWrap]}>
                     <Icon name="person" size={14} containerSize={30} containerRadius={15} container="square" gradient="violet" />
-                    <AppText size="sm" weight="bold" style={large ? styles.personNameLarge : styles.grow} maxFontSizeMultiplier={large ? 2 : undefined}>{m.name}</AppText>
+                    {/* Below AX1 the amount sits under the name, not beside it: there the name column
+                        was left 43 pt wide and broke "Meer / a" at the default size. */}
+                    {large ? (
+                      <AppText size="sm" weight="bold" style={styles.personNameLarge} maxFontSizeMultiplier={2}>{m.name}</AppText>
+                    ) : (
+                      <View style={styles.grow}>
+                        <AppText size="sm" weight="bold">{m.name}</AppText>
+                        {m.balance !== 0 && amountText}
+                      </View>
+                    )}
                     {m.balance === 0 ? (
                       <AppText size="xs" color="inkDim">{routedAway ? formatMoney(0) : "settled"}</AppText>
                     ) : (
                       <>
-                        <AppText size="sm" weight="bold" color={m.balance > 0 ? "success" : "warning"} style={large ? styles.personAmountLarge : undefined} maxFontSizeMultiplier={large ? 2 : undefined}>
-                          {m.balance > 0 ? `owes ${formatMoney(m.balance)}` : `you owe ${formatMoney(-m.balance)}`}
-                        </AppText>
+                        {large && amountText}
                         <PressableScale onPress={() => { setSettling(m); settleRef.current?.present(); }} scaleTo={0.95} style={styles.settleBtn} accessibilityLabel={`Settle with ${m.name}`}>
                           <AppText size="xs" weight="bold" maxFontSizeMultiplier={BUTTON_MAX_SCALE}>Settle</AppText>
                         </PressableScale>
