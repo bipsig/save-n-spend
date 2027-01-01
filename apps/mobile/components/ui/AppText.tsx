@@ -1,5 +1,5 @@
 import { ColorToken, FontSizeToken, FontWeightToken, theme } from '@/theme'
-import { Text } from 'react-native'
+import { Text, useWindowDimensions } from 'react-native'
 import type { TextProps } from 'react-native'
 import { spoken } from '@/lib/maskAmounts'
 
@@ -25,12 +25,16 @@ export const AppText = ({
   ...rest
 }: Props) => {
   const fontSize = theme.fontSize[size]
+  // Keyed by the text size: after a live change iOS re-measures only text whose props changed,
+  // so the rest kept the old size until the screen was reopened (gaps row 368).
+  const { fontScale } = useWindowDimensions()
   // A masked figure is read "a hidden amount", not as bullets (gaps row 181).
   const text = accessibilityLabel ?? plainText(children)
   const label = text !== null && text.includes('••••') ? spoken(text) : accessibilityLabel
 
   return (
     <Text
+      key={fontScale}
       style={[
         {
           fontSize,
