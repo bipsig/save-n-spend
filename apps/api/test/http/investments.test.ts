@@ -208,7 +208,11 @@ test("yearly return: SIP spread, too early, a heavy loss, nothing to annualise",
     const ref = await recordsOf(u.id);
     const refOf = (id: string) => ref.find((r) => r.record.id === id)!.cash;
     const instalments = refOf(sip)!.filter((f) => f.amount < 0);
-    const [since, created] = [new Date(daysAgo(365)), new Date()];
+    // From what the server stored, not from `daysAgo(365)`: the start is kept as that day's
+    // midnight in the account zone, which on 1 Jan is still December in UTC, so a count from the
+    // raw request time was one month short on that day only (13 !== 12).
+    const [stored] = await api.ro.col("accounts").find<Acc>({ _id: new ObjectId(sip) });
+    const [since, created] = [stored.investedSince!, stored.createdAt];
     assert.equal(instalments.length, Math.max(1, (created.getUTCFullYear() - since.getUTCFullYear()) * 12 + created.getUTCMonth() - since.getUTCMonth()), "the opening amount spread monthly");
     assert.ok(instalments.length >= 11);
     assert.equal(instalments.reduce((s, f) => s - f.amount, 0), 12_00_000);
