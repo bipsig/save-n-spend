@@ -66,3 +66,39 @@ test("a saved copy shows only on the day it was worked out, in its own zone (SNS
   assert.deepEqual(hl.visibleHighlights(payload("2026-12-30T12:00:00Z", ["a"]), {}, new Date("2026-12-30T18:25:00Z")).map((h) => h.key), ["a"]);
   assert.deepEqual(hl.visibleHighlights(null, {}), []);
 });
+
+const sev = (key: string, severity: IHighlight["severity"]): IHighlight => ({ ...card(key), severity });
+
+test("Insights keeps only the top-ranked Act now card inline (SNS-376)", () => {
+  assert.equal(hl.inlineHighlight([]), null);
+  assert.equal(hl.inlineHighlight([sev("a", "warning"), sev("b", "win"), sev("c", "notice")]), null, "no urgent card, nothing inline");
+  // Server order is the ranking, so the first urgent one wins, wherever it sits.
+  assert.equal(hl.inlineHighlight([sev("a", "warning"), sev("b", "urgent"), sev("c", "urgent")])?.key, "b");
+});
+
+test("the Highlights badge counts every live card in the colour of the worst (SNS-376)", () => {
+  assert.equal(hl.highlightsBadge([]), null, "nothing live: no badge");
+  assert.deepEqual(hl.highlightsBadge([sev("a", "win"), sev("b", "notice")]), { count: 2, tone: "info" });
+  assert.deepEqual(hl.highlightsBadge([sev("a", "win"), sev("b", "warning"), sev("c", "notice"), sev("d", "notice")]), { count: 4, tone: "warning" });
+  assert.deepEqual(hl.highlightsBadge([sev("a", "warning"), sev("b", "urgent")]), { count: 2, tone: "danger" });
+  assert.deepEqual(hl.highlightsBadge([sev("a", "win")]), { count: 1, tone: "success" });
+});
+
+test("the badge counts what is left after dismissals (SNS-376)", () => {
+  const now = new Date("2026-12-31T06:00:00Z");
+  const p = payload("2026-12-31T05:00:00Z", ["a", "b", "c"]);
+  assert.equal(hl.highlightsBadge(hl.visibleHighlights(p, { b: now.getTime() - DAY }, now))?.count, 2);
+  const all = { a: now.getTime(), b: now.getTime(), c: now.getTime() };
+  assert.equal(hl.highlightsBadge(hl.visibleHighlights(p, all, now)), null, "every card waved away: no badge");
+});
+
+test("the Highlights button says how many cards are live, and that they are this month's", () => {
+  assert.equal(hl.highlightsButtonLabel(4), "Highlights, 4 this month");
+  assert.equal(hl.highlightsButtonLabel(1), "Highlights, 1 this month");
+  assert.equal(hl.highlightsButtonLabel(0), "Highlights");
+});
+
+test("/assistant and the Insights sheet share one empty state", () => {
+  assert.equal(hl.highlightsEmpty(true).title, "All caught up");
+  assert.equal(hl.highlightsEmpty(false).title, "All clear");
+});

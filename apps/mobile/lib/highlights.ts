@@ -122,6 +122,35 @@ export const visibleHighlights = (payload: HighlightsPayload | null, dismissed: 
     ? payload.highlights.filter((h) => !(now.getTime() - (dismissed[h.key] ?? -Infinity) < DISMISS_FOR_MS))
     : [];
 
+// Most serious first: the badge wears the colour of the worst card behind it.
+const SEVERITY_ORDER: HighlightSeverity[] = ["urgent", "warning", "notice", "win"];
+
+/** The one card Insights keeps in its body: the top-ranked Act now card, since it predicts a
+ *  payment failing (SNS-376). Every other card waits behind the header button. */
+export const inlineHighlight = (highlights: readonly IHighlight[]): IHighlight | null =>
+  highlights.find((h) => h.severity === "urgent") ?? null;
+
+/** The Highlights button's badge: every live card, the inline one included, in the colour of
+ *  the most serious. None while nothing is live. */
+export const highlightsBadge = (highlights: readonly IHighlight[]): { count: number; tone: ColorToken } | null => {
+  if (highlights.length === 0) return null;
+  const worst = SEVERITY_ORDER.find((s) => highlights.some((h) => h.severity === s)) ?? "notice";
+  return { count: highlights.length, tone: SEVERITY_COLOR[worst] };
+};
+
+/** What VoiceOver says for the Highlights button. */
+export const highlightsButtonLabel = (count: number): string =>
+  count > 0 ? `Highlights, ${count} this month` : "Highlights";
+
+/** The empty state when no card is live: waved away, or nothing to say. Shared by /assistant
+ *  and the Insights sheet. */
+export const highlightsEmpty = (allDismissed: boolean): { title: string; subtitle: string } =>
+  allDismissed
+    ? { title: "All caught up", subtitle: "You've waved away everything current. Anything still true resurfaces in a week." }
+    // Saying nothing is a valid good answer: padding this with weak observations is how it
+    // would teach you to stop reading it.
+    : { title: "All clear", subtitle: "Nothing needs your attention — spending is tracking where it usually does. New highlights appear as the month develops." };
+
 export const useHighlights = () => {
   const { data, loading, refreshing, error, errorStatus, refetch, fetchedAt } = useApiQuery<HighlightsPayload>("/highlights?trips=entries");
   // Null until read; until then no card shows, so a freshly opened screen never flashes one
