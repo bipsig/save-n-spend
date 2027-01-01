@@ -326,10 +326,11 @@ const InvestmentsScreen = () => {
             const gain = rows.reduce((s, h) => s + h.gain, 0);
             return (
               <View key={group.kind}>
-                <View style={styles.groupHead}>
+                {/* From AX1 the total goes under the name and its gain under the total: beside a long name it shrank to about 9 pt. */}
+                <View style={large ? styles.groupHeadStacked : styles.groupHead}>
                   <Caps style={styles.groupLabel}>{group.kind}</Caps>
-                  <AppText size="xs" weight="bold" color={gain !== 0 ? gainColor(gain) : "inkDim"} style={styles.groupTotal} {...fit}>
-                    {formatMoney(subtotal)}{gain !== 0 ? ` · ${gainStr(gain)}` : ""}
+                  <AppText size="xs" weight="bold" color={gain !== 0 ? gainColor(gain) : "inkDim"} style={[styles.groupTotal, large && styles.groupLabel]} maxFontSizeMultiplier={large ? 2 : undefined}>
+                    {formatMoney(subtotal)}{gain !== 0 ? `${large ? "\n" : " · "}${gainStr(gain)}` : ""}
                   </AppText>
                 </View>
                 <Card style={styles.card}>
@@ -407,6 +408,7 @@ const styles = StyleSheet.create({
   legendStacked: { alignSelf: "stretch" },
   perfCard: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   groupHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: spacing.sm },
+  groupHeadStacked: { gap: 2, marginBottom: spacing.sm },
   groupLabel: { paddingHorizontal: 2 },
   groupTotal: { flexShrink: 1 },
   holdRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
