@@ -6,6 +6,7 @@ import { goBackOrHome } from "@/lib/navigation";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
+import ScreenStrip from "@/components/shell/ScreenStrip";
 import { stacksAction } from "@/lib/screenStates";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
@@ -51,7 +52,7 @@ import FormError from "@/components/ui/FormError";
 import FieldRow from "@/components/ui/FieldRow";
 import CoverDatesFields, { emptyCover, type CoverDraft } from "@/components/ui/CoverDatesFields";
 import { dateProblem, followPurchase } from "@/lib/cover";
-import { firstFormError } from "@/lib/formSchemas";
+import { errorScrollY, firstFormError } from "@/lib/formSchemas";
 import { dayKey } from "@/lib/zone";
 
 
@@ -532,7 +533,7 @@ const AddTransaction = () => {
     // After the message has been laid out, so the field's height includes it.
     setTimeout(() => {
       const box = fieldBox.current[name];
-      if (box) midScrollRef.current?.scrollTo({ y: Math.max(0, box.y + box.height - midHeight.current), animated: true });
+      if (box) midScrollRef.current?.scrollTo({ y: errorScrollY(box, midHeight.current), animated: true });
     }, 100);
   };
 
@@ -768,7 +769,7 @@ const AddTransaction = () => {
     // A native modal route hosts its own portal — without this, gorhom sheets render
     // behind the modal and read as unclickable.
     <BottomSheetModalProvider>
-    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} states={strip}>
+    <ScreenScaffold title={isEdit ? "Edit transaction" : "Add transaction"} back="close" scroll={false} pinStrip={false}>
       <View style={styles.body}>
         {!large && top}
 
@@ -787,6 +788,9 @@ const AddTransaction = () => {
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
+          {/* In the scroll, not pinned: pinned on an SE it left the form about 10 pt between it and
+              the keypad, so a failed Save showed a sliver of its message (gaps row 369). */}
+          <ScreenStrip states={strip} />
           {large && top}
           {/* Switching type rebuilds this list — a transfer has no title or category, and
               gains a destination. The fades keep that from reading as a glitch. */}

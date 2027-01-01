@@ -92,3 +92,10 @@ export const firstFormError = <K extends string>(
   }
   return null;
 };
+
+/** Where a form's scroll goes to show a field after a failed Save. A field that fits its window
+ *  ends at the window's bottom, where its message sits. A taller one starts at the window's top:
+ *  aligning its bottom put the field's start, and the title's message just under it, out of view
+ *  (gaps rows 369, 370). */
+export const errorScrollY = (field: { y: number; height: number }, window: number): number =>
+  Math.max(0, field.height > window ? field.y : field.y + field.height - window);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  accountFormSchema, categoryFormSchema, fieldProblems, firstFormError, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
+  accountFormSchema, categoryFormSchema, errorScrollY, fieldProblems, firstFormError, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
 } from "./formSchemas";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/formSchemas.test.ts
@@ -84,4 +84,12 @@ test("a failed save goes to the first field in screen order that has a problem (
   // A field the screen doesn't list, or one with no message, is passed over.
   assert.equal(firstFormError(order, { note: { message: "x" }, title: {} }), null);
   assert.equal(firstFormError(order, {}), null);
+});
+
+test("a failed Save shows a field that fits whole, and a taller one from its top (SNS-369, SNS-370)", () => {
+  // Fits: its bottom, where the message is, at the window's bottom.
+  assert.equal(errorScrollY({ y: 300, height: 80 }, 100), 280);
+  assert.equal(errorScrollY({ y: 10, height: 50 }, 100), 0);
+  // Taller than the window: its top at the window's top, never its bottom.
+  assert.equal(errorScrollY({ y: 300, height: 110 }, 97), 300);
 });

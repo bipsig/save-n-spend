@@ -29,6 +29,8 @@ type Props = {
   /** The screen's fetch state: picks the strip under the header (offline with this data's
    *  age, the server starting up, or "Couldn't refresh"), and `refetch` becomes pull-to-refresh. */
   states?: ScreenStripInput;
+  /** False on a screen that draws `ScreenStrip` itself, inside its own scroll (Add transaction). */
+  pinStrip?: boolean;
   /** Pull-to-refresh, defaulting to `states.refetch`; the spinner runs until its promise settles.
    *  Only on the scaffold's own scroll view: a screen with its own list uses `useScreenRefresh`. */
   onRefresh?: () => unknown;
@@ -56,6 +58,7 @@ const ScreenScaffold = ({
   scroll = true,
   scrollEnabled = true,
   states,
+  pinStrip = true,
   onRefresh = states?.refetch,
   refreshing = false,
   floating,
@@ -84,7 +87,7 @@ const ScreenScaffold = ({
           </ScreenHeader>
         )}
         {/* One strip at most, nothing while all is well. Every scaffold screen gets it. */}
-        <ScreenStrip states={states} />
+        {pinStrip && <ScreenStrip states={states} />}
         {scroll ? (
           <ScrollView
             ref={scrollRef}
