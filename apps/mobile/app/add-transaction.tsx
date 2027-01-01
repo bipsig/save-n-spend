@@ -179,7 +179,9 @@ const AddTransaction = () => {
   const coverY = useRef(0);
   // Where the checked fields sit in the scroll, and the scroll's height, so a failed Save can bring
   // the first problem into view.
-  const fieldBox = useRef<{ title?: { y: number; height: number }; category?: { y: number; height: number } }>({});
+  const fieldBox = useRef<{ title?: { y: number; height: number; messageBottom?: number }; category?: { y: number; height: number } }>({});
+  // Where the title's message ends inside its box: its suggestion chips sit under it.
+  const titleMessageBottom = useRef<number | undefined>(undefined);
   const midHeight = useRef(0);
   const revealCover = useRef(false);
   const [cover, setCover] = useState<CoverDraft>(emptyCover());
@@ -533,7 +535,7 @@ const AddTransaction = () => {
     // After the message has been laid out, so the field's height includes it.
     setTimeout(() => {
       const box = fieldBox.current[name];
-      if (box) midScrollRef.current?.scrollTo({ y: errorScrollY(box, midHeight.current), animated: true });
+      if (box) midScrollRef.current?.scrollTo({ y: errorScrollY(name === "title" ? { ...box, messageBottom: titleMessageBottom.current } : box, midHeight.current), animated: true });
     }, 100);
   };
 
@@ -800,15 +802,17 @@ const AddTransaction = () => {
                 control={control}
                 name="title"
                 render={({ field: { value, onChange, onBlur } }) => (
-                  <GhostTitleInput
-                    placeholder="e.g. Groceries at BigBasket"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    error={errors.title?.message}
-                    ghostSuffix={ghostSuffix}
-                    onAcceptGhost={() => ghostMatch && acceptTitleSuggestion(ghostMatch)}
-                  />
+                  <View onLayout={(e) => { titleMessageBottom.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height; }}>
+                    <GhostTitleInput
+                      placeholder="e.g. Groceries at BigBasket"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      error={errors.title?.message}
+                      ghostSuffix={ghostSuffix}
+                      onAcceptGhost={() => ghostMatch && acceptTitleSuggestion(ghostMatch)}
+                    />
+                  </View>
                 )}
               />
               {titleMatches.length > 0 && (
