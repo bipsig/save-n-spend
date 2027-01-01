@@ -1,7 +1,10 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { AppText } from "./AppText";
 import { chartLegend as L } from "@/theme";
+import { stacksAction } from "@/lib/screenStates";
+
+const LEGEND_MAX_SCALE = 2;
 
 export type LegendItem = {
   label: string;
@@ -35,13 +38,16 @@ const spoken = (i: LegendItem) => (i.value ? `${i.label} ${i.value}` : i.label);
 // The one chart legend. VoiceOver reads it as one element ("Legend: Value, Invested").
 const ChartLegend = ({ items, layout = "row", style }: Props) => {
   const column = layout === "column";
+  // From AX1 a column label holds at 2x and wraps: at AX5 "Mutual fund" was cut to "Mu…".
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const cap = large ? { maxFontSizeMultiplier: LEGEND_MAX_SCALE } : {};
   return (
     <View style={[column ? styles.column : styles.row, style]} accessible accessibilityLabel={`Legend: ${items.map(spoken).join(", ")}`}>
       {items.map((item) => (
         <View key={item.label} style={[styles.item, column && styles.columnItem]}>
           <Mark color={item.color} mark={item.mark} />
           {column ? (
-            <AppText size="sm" weight="semibold" numberOfLines={1} style={styles.grow}>
+            <AppText size="sm" weight="semibold" numberOfLines={large ? undefined : 1} style={styles.grow} {...cap}>
               {item.label}
             </AppText>
           ) : (
@@ -50,7 +56,7 @@ const ChartLegend = ({ items, layout = "row", style }: Props) => {
             </AppText>
           )}
           {item.value !== undefined && (
-            <AppText size="xs" weight="bold" color="inkDim">
+            <AppText size="xs" weight="bold" color="inkDim" {...(column ? cap : {})}>
               {item.value}
             </AppText>
           )}

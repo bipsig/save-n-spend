@@ -4,6 +4,7 @@ import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import AppSheet from "./AppSheet";
 import SheetHeader from "@/components/sheets/SheetHeader";
 import { AppText } from "@/components/ui/AppText";
+import { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import { haptics } from "@/lib/haptics";
 import { colors, spacing } from "@/theme";
 import { errorText } from "@/lib/apiError";
@@ -70,7 +71,8 @@ const DayOfMonthSheet = forwardRef<BottomSheetModal, Props>(({ value, onPick, ti
               accessibilityLabel={`Day ${day}`}
               accessibilityState={{ selected, disabled: pending !== null && pending !== day }}
             >
-              <AppText size="sm" weight="bold" color={selected ? "ink" : "inkSecondary"}>{day}</AppText>
+              {/* Held like a chip's label: past it two digits no longer fit the 40 pt cell. */}
+              <AppText size="sm" weight="bold" color={selected ? "ink" : "inkSecondary"} maxFontSizeMultiplier={BUTTON_MAX_SCALE}>{day}</AppText>
             </Pressable>
           );
         })}

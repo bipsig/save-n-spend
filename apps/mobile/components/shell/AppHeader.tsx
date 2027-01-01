@@ -1,4 +1,5 @@
-import { StyleSheet, View } from "react-native"
+import { StyleSheet, View, useWindowDimensions } from "react-native"
+import { stacksAction } from "@/lib/screenStates"
 import Avatar from "../ui/Avatar"
 import { AppText } from "../ui/AppText"
 import Icon from "../ui/Icon"
@@ -41,6 +42,8 @@ const AppHeader = ({
   // The hook, not a bare `greetingFor()`: it re-derives when the time of day rolls over and
   // when the app is reopened, which a value computed at mount never does.
   const derived = useGreeting();
+  // From AX1 both lines shrink to fit rather than end in "…": at AX5 the greeting read "Happy…".
+  const fit = stacksAction(useWindowDimensions().fontScale) ? { adjustsFontSizeToFit: true, minimumFontScale: 0.5 } : {};
   const label = greeting ?? derived;
 
   // Derive up to two initials, tolerating an empty/whitespace name (e.g. the
@@ -65,10 +68,10 @@ const AppHeader = ({
       <View style={styles.leftContainer}>
         <Avatar initials={displayInitials} size="md" gradient />
         <View style={styles.who}>
-          <AppText weight="black" size="md" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+          <AppText weight="black" size="md" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} {...fit}>
             {label}
           </AppText>
-          <AppText size="sm" weight="semibold" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+          <AppText size="sm" weight="semibold" color="inkDim" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} {...fit}>
             {name}
           </AppText>
         </View>

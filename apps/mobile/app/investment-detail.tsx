@@ -9,7 +9,7 @@ import Card from "@/components/data/Card";
 import Sparkline from "@/components/charts/Sparkline";
 import Money from "@/components/ui/Money";
 import Icon from "@/components/ui/Icon";
-import Button from "@/components/ui/Button";
+import Button, { BUTTON_MAX_SCALE } from "@/components/ui/Button";
 import PressableScale from "@/components/ui/PressableScale";
 import { AppText } from "@/components/ui/AppText";
 import Caps from "@/components/ui/Caps";
@@ -219,7 +219,7 @@ const InvestmentDetailScreen = () => {
       {/* Why the yearly figure is what it is — or how to get one. */}
       {holding?.annualReturnStatus === "noStartDate" ? (
         <PressableScale onPress={() => editRef.current?.present()} scaleTo={0.98} accessibilityRole="button">
-          <AppText size="xs" weight="semibold" color="primary">Add when it started to see the yearly return ›</AppText>
+          <AppText size="xs" weight="semibold" color="primary" maxFontSizeMultiplier={BUTTON_MAX_SCALE}>Add when it started to see the yearly return ›</AppText>
         </PressableScale>
       ) : (
         <AppText size="xs" color="inkDim">

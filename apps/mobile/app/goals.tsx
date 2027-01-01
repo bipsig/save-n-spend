@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -25,9 +25,12 @@ import { useGoals, goalsSummary, sortGoals } from "@/lib/goals";
 import { deleteTarget, deleteWithUndo, useVisible } from "@/lib/undo";
 import { radius, spacing } from "@/theme";
 import Money from "@/components/ui/Money";
+import { stacksAction } from "@/lib/screenStates";
 
 const GoalsScreen = () => {
   usePrivacyMask(); // subscribe: a peek has to re-render the amounts computed below
+  // From AX1 the percent goes under the total: side by side they overlapped.
+  const large = stacksAction(useWindowDimensions().fontScale);
   const router = useRouter();
   const goals = useGoals();
   const state = { ...goals, hasData: goals.data !== null };
@@ -94,13 +97,13 @@ const GoalsScreen = () => {
         <>
           <GradientCard style={styles.hero}>
             <Caps color="onGradientDim">{`Total saved · ${count(summary.count, "goal")}`}</Caps>
-            <View style={styles.heroRow}>
+            <View style={large ? styles.heroStack : styles.heroRow}>
               <Money value={summary.totalSaved} size="2xl" weight="black" color="surface" />
-              <AppText size="lg" weight="black" color="surface">
+              <AppText size="lg" weight="black" color="surface" maxFontSizeMultiplier={large ? 2 : undefined}>
                 {formatPct(summary.percent)}
               </AppText>
             </View>
-            <AppText size="sm" color="surface" style={styles.heroSub}>
+            <AppText size="sm" color="surface" style={styles.heroSub} {...(large ? { numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 2 } : {})}>
               {`of ${formatMoney(summary.totalTarget)}`}
             </AppText>
             <ProgressBar value={summary.percent} color="surface" trackColor="primaryInk" />
@@ -155,6 +158,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-end",
+  },
+  heroStack: {
+    gap: spacing.xs,
   },
   heroSub: {
     opacity: 0.85,

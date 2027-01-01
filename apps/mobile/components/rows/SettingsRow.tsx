@@ -1,4 +1,4 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText } from "@/components/ui/AppText";
 import Icon from "@/components/ui/Icon";
 import PressableScale from "@/components/ui/PressableScale";
@@ -7,6 +7,10 @@ import type { IconName } from "@/lib/icons";
 import type { ColorToken } from "@/theme";
 import type { ChipTint } from "@/theme/gradients";
 import { spacing, colors } from "@/theme";
+import { stacksAction } from "@/lib/screenStates";
+
+// Row text holds at 2x: past it, beside the toggle, a sub broke inside the word ("investm / ents").
+const ROW_MAX_SCALE = 2;
 
 type Base = {
   label: string;
@@ -52,6 +56,14 @@ const SettingsRow = (props: SettingsRowProps) => {
   // VoiceOver reads the row as one element: "Time zone, India (IST)". A toggle row stays
   // apart, so its switch is the element that says on or off.
   const a11yLabel = [label, props.kind === "value" ? props.value : null, sub].filter(Boolean).join(", ");
+  // From AX1 a value goes under the label, free to wrap: beside it, it was cut to "1st of the mo".
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const cap = large ? ROW_MAX_SCALE : undefined;
+  const value = props.kind === "value" && (
+    <AppText size="xs" weight="semibold" color="inkDim" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={cap}>
+      {props.value}
+    </AppText>
+  );
 
   const body = (
     <View style={[styles.row, !first && styles.divider, faded && styles.faded]}>
@@ -77,11 +89,12 @@ const SettingsRow = (props: SettingsRowProps) => {
       )}
 
       <View style={styles.text}>
-        <AppText size="sm" weight="bold" color={danger ? "danger" : "ink"}>
+        <AppText size="sm" weight="bold" color={danger ? "danger" : "ink"} maxFontSizeMultiplier={cap}>
           {label}
         </AppText>
+        {large && value}
         {sub && (
-          <AppText size="xs" color="inkDim">
+          <AppText size="xs" color="inkDim" maxFontSizeMultiplier={cap}>
             {sub}
           </AppText>
         )}
@@ -93,11 +106,7 @@ const SettingsRow = (props: SettingsRowProps) => {
         <Toggle label={label} value={props.on} onValueChange={props.onToggle} disabled={locked} />
       )}
 
-      {props.kind === "value" && (
-        <AppText size="xs" weight="semibold" color="inkDim" numberOfLines={1}>
-          {props.value}
-        </AppText>
-      )}
+      {!large && value}
 
       {/* A chevron promises somewhere to go: only where a tap actually leads. */}
       {onPress && <Icon name="chevronRight" size={18} color="inkDim" />}

@@ -2,7 +2,7 @@
 // Vivid on the dark ground — these are the "colored glass" hero surfaces.
 // Each value is the array of stop colors passed to <LinearGradient colors={...} />.
 
-import type { ColorToken } from './colors'
+import { colors, type ColorToken } from './colors'
 
 export const gradients = {
   brand: ['#8B7BFF', '#6D5CF6'],  // violet — pill buttons, CTAs, FAB, month summary
@@ -94,6 +94,24 @@ const TINT_BY_TOKEN: Partial<Record<ColorToken, ChipTint>> = {
 
 export const chipTintFor = (token?: string): ChipTint =>
   TINT_BY_TOKEN[(token ?? '') as ColorToken] ?? 'violet'
+
+// Chip tint → the colour token text in that hue uses.
+const TOKEN_BY_TINT: Record<ChipTint, ColorToken> = {
+  blue: 'info', green: 'success', violet: 'accent', amber: 'warning', red: 'danger',
+  teal: 'teal', pink: 'pink', lime: 'lime', orange: 'orange', indigo: 'indigo',
+}
+
+/**
+ * A stored goal or category colour as a text colour token. The API keeps any string, and a tint
+ * name such as "green" is not a colour token: as text it drew in the default black on the dark
+ * card, while the chip (which takes tints) showed green. Anything unknown reads as the chip's
+ * own fallback, violet (the accent token, as before).
+ */
+export const textToneFor = (stored: string | undefined): ColorToken => {
+  if (stored && Object.prototype.hasOwnProperty.call(colors, stored)) return stored as ColorToken
+  if (stored && Object.prototype.hasOwnProperty.call(TOKEN_BY_TINT, stored)) return TOKEN_BY_TINT[stored as ChipTint]
+  return 'accent'
+}
 
 // A trip card's band, by the colour key stored on the trip.
 export const tripGradients: Record<string, [string, string]> = {

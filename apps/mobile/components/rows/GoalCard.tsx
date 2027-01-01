@@ -1,5 +1,5 @@
 import type { IGoal } from "@save-n-spend/types";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import ProgressBar from "../data/ProgressBar";
 import PressableScale from "../ui/PressableScale";
 import RowActions from "./RowActions";
@@ -14,6 +14,10 @@ import { formatInstant } from "@/lib/format/date";
 import { formatPct } from "@/lib/format/pct";
 import { goalPace } from "@/lib/goalPace";
 import { appZone } from "@/lib/zone";
+import { stacksAction } from "@/lib/screenStates";
+import { textToneFor } from "@/theme/gradients";
+
+const GOAL_MAX_SCALE = 2;
 
 type Props = {
   goal: IGoal
@@ -36,6 +40,27 @@ const GoalCard = ({ goal, onPress, onEdit, onDelete }: Props) => {
   const achieved = goal.saved >= goal.target;
   const pace = achieved ? null : goalPace(goal, new Date(), appZone());
   const paceLabel = pace?.projectedDate ? formatInstant(pace.projectedDate, "monthLong") : null;
+  // From AX1 the percent and deadline go under the name, as beside it they took the row
+  // and ran off the card; the text holds at 2x and the saved / target line shrinks to fit.
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const fit = large ? { numberOfLines: 1, adjustsFontSizeToFit: true } : {};
+
+  const right = (
+    <View style={large ? undefined : styles.right}>
+      <AppText size="md" weight="black" color={achieved ? "success" : textToneFor(goal.color)} maxFontSizeMultiplier={GOAL_MAX_SCALE}>
+        {formatPct(percent)}
+      </AppText>
+      {achieved ? (
+        <AppText size="xs" weight="bold" color="success" maxFontSizeMultiplier={GOAL_MAX_SCALE}>
+          Achieved ✦
+        </AppText>
+      ) : (
+        <AppText size="xs" weight="semibold" color="inkDim" maxFontSizeMultiplier={GOAL_MAX_SCALE}>
+          {deadlineLabel(goal.deadline)}
+        </AppText>
+      )}
+    </View>
+  );
 
   return (
     <PressableScale onPress={onPress} disabled={!onPress} scaleTo={0.98}>
@@ -49,27 +74,15 @@ const GoalCard = ({ goal, onPress, onEdit, onDelete }: Props) => {
             gradient={color}
           />
           <View style={styles.info}>
-            <AppText size="md" weight="bold" numberOfLines={1}>
+            <AppText size="md" weight="bold" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={GOAL_MAX_SCALE}>
               {goal.name}
             </AppText>
-            <AppText size="sm" color="inkDim">
+            <AppText size="sm" color="inkDim" maxFontSizeMultiplier={GOAL_MAX_SCALE} {...fit}>
               {`${formatMoney(goal.saved)} / ${formatMoney(goal.target)}`}
             </AppText>
+            {large && right}
           </View>
-          <View style={styles.right}>
-            <AppText size="md" weight="black" color={achieved ? "success" : color}>
-              {formatPct(percent)}
-            </AppText>
-            {achieved ? (
-              <AppText size="xs" weight="bold" color="success">
-                Achieved ✦
-              </AppText>
-            ) : (
-              <AppText size="xs" weight="semibold" color="inkDim">
-                {deadlineLabel(goal.deadline)}
-              </AppText>
-            )}
-          </View>
+          {!large && right}
 
           {onEdit && onDelete && <RowActions label={goal.name} onEdit={onEdit} onDelete={onDelete} />}
         </View>

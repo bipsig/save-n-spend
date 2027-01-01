@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { RecurringPattern } from "@save-n-spend/types";
 import AppSheet from "./AppSheet";
@@ -15,6 +15,9 @@ import type { ColorToken } from "@/theme";
 import { count } from "@/lib/format/count";
 import { spacing, colors } from "@/theme";
 import { useOnlineGate } from "@/lib/onlineGate";
+import { stacksAction } from "@/lib/screenStates";
+
+const TEXT_MAX_SCALE = 2;
 
 type Props = {
   suggestions: RecurringPattern[];
@@ -32,6 +35,10 @@ const SuggestionRow = ({ pattern, busy, onAdd, onDismiss }: {
 }) => {
   const category = useCategoryById(pattern.category);
   const dismissGate = useOnlineGate("Not recurring");
+  // From AX1 the amount goes under the name: beside it, it squeezed the name to a sliver.
+  const large = stacksAction(useWindowDimensions().fontScale);
+  // The name and cadence wrap and hold at 2x rather than end in "…".
+  const amount = <Money value={pattern.amount} size="sm" weight="black" align={large ? "left" : "right"} maxFontSizeMultiplier={TEXT_MAX_SCALE} />;
   return (
     <View style={styles.row}>
       <View style={styles.top}>
@@ -44,15 +51,16 @@ const SuggestionRow = ({ pattern, busy, onAdd, onDismiss }: {
           gradient={pattern.looksLikeSip ? "green" : ((category?.color ?? "accent") as ColorToken)}
         />
         <View style={styles.text}>
-          <AppText size="sm" weight="bold" numberOfLines={1}>{pattern.title}</AppText>
-          <AppText size="xs" color="inkDim" numberOfLines={1}>
+          <AppText size="sm" weight="bold" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={TEXT_MAX_SCALE}>{pattern.title}</AppText>
+          <AppText size="xs" color="inkDim" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={TEXT_MAX_SCALE}>
             {pattern.looksLikeSip ? "Looks like a SIP · " : ""}Every month · seen {count(pattern.occurrences, "month")}
           </AppText>
+          {large && amount}
         </View>
-        <Money value={pattern.amount} size="sm" weight="black" align="right" />
+        {!large && amount}
       </View>
-      <View style={styles.actions}>
-        <View style={styles.action}>
+      <View style={large ? styles.actionsStacked : styles.actions}>
+        <View style={large ? undefined : styles.action}>
           <Button
             label={pattern.looksLikeSip ? "Set up SIP" : "Add as bill"}
             size="sm"
@@ -60,7 +68,7 @@ const SuggestionRow = ({ pattern, busy, onAdd, onDismiss }: {
             disabled={busy}
           />
         </View>
-        <View style={styles.action}>
+        <View style={large ? undefined : styles.action}>
           <Button label={dismissGate.label} hint={dismissGate.hint} size="sm" variant="ghost" onPress={onDismiss} loading={busy} disabled={busy || !dismissGate.allowed} />
         </View>
       </View>
@@ -138,6 +146,9 @@ const styles = StyleSheet.create({
   },
   action: {
     flex: 1,
+  },
+  actionsStacked: {
+    gap: spacing.sm,
   },
 });
 

@@ -12,7 +12,8 @@ import { ArchivedBadgeSegment, ArchivedChip } from "../ui/ArchivedMark";
 import type { IconName } from "@/lib/icons";
 import type { ColorToken } from "@/theme";
 import { colors, spacing, withAlpha } from "@/theme";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { stacksAction } from "@/lib/screenStates";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { AppText } from "../ui/AppText";
 import Caps from "../ui/Caps";
@@ -100,6 +101,8 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
   // Subscribes this sheet to the mask so the delete-confirm's inline amount reveals with
   // everything else. `<Money>` handles its own; a `formatMoney` in a template string can't.
   usePrivacyMask();
+  // From AX1 a cover line's aside ("5 days left") goes under its title: beside it, the title got one letter a line.
+  const large = stacksAction(useWindowDimensions().fontScale);
 
   const [confirmView, setConfirmView] = useState(false);
 
@@ -319,8 +322,8 @@ const TransactionDetailSheet = forwardRef<BottomSheetModal, Props>(({
                   <View key={l.key} style={styles.coverLine}>
                     <Icon name={l.icon} size={18} color={l.tone === "dim" ? "inkDim" : l.tone} />
                     <View style={styles.coverText}>
-                      <View style={styles.coverHead}>
-                        <AppText size="sm" weight={l.tone === "dim" ? "semibold" : "black"} color={l.tone === "dim" ? "inkDim" : "ink"} style={styles.coverTitle}>{l.title}</AppText>
+                      <View style={[styles.coverHead, large && styles.coverHeadStacked]}>
+                        <AppText size="sm" weight={l.tone === "dim" ? "semibold" : "black"} color={l.tone === "dim" ? "inkDim" : "ink"} style={large ? undefined : styles.coverTitle}>{l.title}</AppText>
                         {l.aside && l.key !== "returned" && <AppText size="xs" weight="bold" color={l.tone === "success" ? "inkDim" : l.tone === "dim" ? "inkDim" : l.tone}>{l.aside}</AppText>}
                       </View>
                       {l.key === "returned" && l.aside && <AppText size="xs" color="inkDim">{l.aside}</AppText>}
@@ -507,6 +510,7 @@ const styles = StyleSheet.create({
   coverLine: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   coverText: { flex: 1, gap: 4 },
   coverHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  coverHeadStacked: { flexDirection: "column", alignItems: "flex-start", gap: 2 },
   coverTitle: { flex: 1 },
   coverTrack: { height: 4, borderRadius: 2, backgroundColor: withAlpha(colors.ink, 0.08), overflow: "hidden", marginTop: 2 },
   coverBar: { height: 4, borderRadius: 2 },

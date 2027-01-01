@@ -32,6 +32,15 @@ export const screenView = (s: Pick<ScreenState, "hasData" | "error" | "notFound"
   return "skeleton";
 };
 
+/** A list that also draws entries queued on this phone (Activity). They don't come from the fetch, so a
+ *  failed first load draws them above the error instead of hiding them behind it (gaps row 343). */
+export type ListView = ScreenView | "pendingAndError";
+
+export const listView = (s: Pick<ScreenState, "hasData" | "error" | "notFound"> & { pendingCount: number }): ListView => {
+  const view = screenView(s);
+  return view === "error" && s.pendingCount > 0 ? "pendingAndError" : view;
+};
+
 export type StripKind = "offline" | "waking" | "refreshFailed";
 
 /** One strip at a time under the header. Offline explains a waking server and a failed

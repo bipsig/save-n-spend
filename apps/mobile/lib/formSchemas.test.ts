@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  accountFormSchema, categoryFormSchema, fieldProblems, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
+  accountFormSchema, categoryFormSchema, fieldProblems, firstFormError, settleFormSchema, tripExpenseFormSchema, tripFormSchema,
 } from "./formSchemas";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/formSchemas.test.ts
@@ -72,4 +72,16 @@ test("account: amounts are read like every other money field", () => {
   for (const text of ["1.2.3", "1e3", "12.345", "0x10", "-5", "abc"]) {
     assert.deepEqual(Object.keys(fieldProblems(accountFormSchema, { ...blank, opening: text, actual: text, worth: text, invested: text })), ["opening", "actual", "worth", "invested"], JSON.stringify(text));
   }
+});
+
+test("a failed save goes to the first field in screen order that has a problem (SNS-351)", () => {
+  const order = ["amount", "title", "category"] as const;
+  assert.deepEqual(firstFormError(order, { category: { message: "Select a category" } }), { name: "category", message: "Select a category" });
+  assert.deepEqual(
+    firstFormError(order, { category: { message: "Select a category" }, title: { message: "Title is required" } }),
+    { name: "title", message: "Title is required" },
+  );
+  // A field the screen doesn't list, or one with no message, is passed over.
+  assert.equal(firstFormError(order, { note: { message: "x" }, title: {} }), null);
+  assert.equal(firstFormError(order, {}), null);
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
@@ -34,14 +34,29 @@ import type { IconName } from "@/lib/icons";
 import { chartPalette, chartOthers, colors, radius, spacing } from "@/theme";
 import { chipTintFor } from "@/theme/gradients";
 import { signTone } from "@/lib/signTone";
-import { mergeScreenStates } from "@/lib/screenStates";
+import { mergeScreenStates, stacksAction } from "@/lib/screenStates";
 
 const gainColor = (n: number) => signTone(n);
 const gainStr = (n: number) => formatMoney(n, { sign: "always" });
 const returnStr = (pct: number | null) => (pct !== null ? formatPct(pct, { kind: "return" }) : null);
 
+const HOLD_MAX_SCALE = 2;
+
 const HoldingRow = ({ h, onPress }: { h: InvestmentHolding; onPress: () => void }) => {
   const pct = returnPct(h.invested, h.gain);
+  // From AX1 the value goes under the name, as beside it the name was squeezed out.
+  // Its text holds at 2x, as transaction rows do, and the figures shrink rather than break
+  // inside "₹2,50,000.00".
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const fit = large ? { numberOfLines: 1, adjustsFontSizeToFit: true } : {};
+  const value = (
+    <View style={large ? undefined : styles.holdRight}>
+      <Money value={h.current} weight="bold" size="sm" align={large ? "left" : "right"} maxFontSizeMultiplier={HOLD_MAX_SCALE} {...fit} />
+      <AppText size="xs" weight="bold" color={gainColor(h.gain)} maxFontSizeMultiplier={HOLD_MAX_SCALE} {...fit}>
+        {[gainStr(h.gain), returnStr(pct)].filter(Boolean).join(" · ")}
+      </AppText>
+    </View>
+  );
   return (
     <PressableScale onPress={onPress} scaleTo={0.98}>
       <View style={styles.holdRow}>
@@ -54,28 +69,28 @@ const HoldingRow = ({ h, onPress }: { h: InvestmentHolding; onPress: () => void 
           gradient={chipTintFor(h.color)}
         />
         <View style={styles.holdInfo}>
-          <AppText size="sm" weight="bold" numberOfLines={1}>{h.name}</AppText>
-          <AppText size="xs" color="inkDim" numberOfLines={1}>Invested {formatMoney(h.invested)}</AppText>
+          <AppText size="sm" weight="bold" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={HOLD_MAX_SCALE}>{h.name}</AppText>
+          <AppText size="xs" color="inkDim" numberOfLines={1} adjustsFontSizeToFit={large} maxFontSizeMultiplier={HOLD_MAX_SCALE}>Invested {formatMoney(h.invested)}</AppText>
           {!!h.realisedGain && (
-            <AppText size="xs" color="inkDim" numberOfLines={1}>Realised {gainStr(h.realisedGain)}</AppText>
+            <AppText size="xs" color="inkDim" numberOfLines={1} adjustsFontSizeToFit={large} maxFontSizeMultiplier={HOLD_MAX_SCALE}>Realised {gainStr(h.realisedGain)}</AppText>
           )}
           {/* Its own line — sharing one with "Invested ₹2,50,000" truncated it to "·…" on a phone. */}
           {h.annualReturnStatus === "ok" && h.annualReturn !== null && (
-            <AppText size="xs" weight="bold" color={gainColor(h.annualReturn)} numberOfLines={1}>{formatAnnual(h.annualReturn)}</AppText>
+            <AppText size="xs" weight="bold" color={gainColor(h.annualReturn)} numberOfLines={1} adjustsFontSizeToFit={large} maxFontSizeMultiplier={HOLD_MAX_SCALE}>{formatAnnual(h.annualReturn)}</AppText>
           )}
+          {large && value}
         </View>
-        <View style={styles.holdRight}>
-          <Money value={h.current} weight="bold" size="sm" align="right" />
-          <AppText size="xs" weight="bold" color={gainColor(h.gain)}>
-            {[gainStr(h.gain), returnStr(pct)].filter(Boolean).join(" · ")}
-          </AppText>
-        </View>
+        {!large && value}
       </View>
     </PressableScale>
   );
 };
 
 const InvestmentsScreen = () => {
+  // From AX1 the two halves of a split stack, as half a card can't hold "Portfolio" whole.
+  const large = stacksAction(useWindowDimensions().fontScale);
+  // A stacked figure is one line that shrinks: "₹2,50,000.00" otherwise broke before its paise.
+  const fit = large ? { numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 2 } : {};
   usePrivacyMask();
   const router = useRouter();
   const { revalue, tab: tabParam, export: exportParam } = useLocalSearchParams<{ revalue?: string; tab?: string; export?: string }>();
@@ -139,6 +154,11 @@ const InvestmentsScreen = () => {
     .filter((x): x is { h: InvestmentHolding; value: number } => x.value !== null && x.value > 0)
     .sort((a, b) => b.value - a.value)[0];
   const bestLook = holdingLook(best?.h);
+  const bestReturn = best && (
+    <AppText size="sm" weight="black" color="success" maxFontSizeMultiplier={large ? HOLD_MAX_SCALE : undefined} {...fit}>
+      {byYear ? `${returnStr(best.value)} a year` : returnStr(best.value)}
+    </AppText>
+  );
 
   // Allocation donut: by kind when there's more than one kind, otherwise by holding — so a
   // portfolio that's all one kind (e.g. two SIPs, both Mutual Fund) still gets a useful
@@ -197,7 +217,8 @@ const InvestmentsScreen = () => {
             {(() => {
               const pct = returnPct(data.totals.invested, data.totals.gain);
               return (
-                <AppText size="sm" weight="bold" color={gainColor(data.totals.gain)} style={styles.heroDelta}>
+                // Held at 2x from AX1: at AX5 the line broke after the sign, "+ / ₹34,867.50".
+                <AppText size="sm" weight="bold" color={gainColor(data.totals.gain)} style={styles.heroDelta} maxFontSizeMultiplier={large ? 2 : undefined}>
                   {gainStr(data.totals.gain)}{pct !== null ? ` (${returnStr(pct)})` : ""} all time
                 </AppText>
               );
@@ -210,10 +231,10 @@ const InvestmentsScreen = () => {
                 {formatAnnual(data.totals.annualReturn)} across your portfolio
               </AppText>
             )}
-            <View style={styles.split}>
-              <View style={styles.splitCell}><Caps>Invested</Caps><Money value={data.totals.invested} weight="black" size="sm" /></View>
-              <View style={styles.splitDivider} />
-              <View style={styles.splitCell}><Caps>Current</Caps><Money value={data.totals.current} weight="black" size="sm" /></View>
+            <View style={[styles.split, large && styles.splitStacked]}>
+              <View style={large ? styles.splitCellStacked : styles.splitCell}><Caps>Invested</Caps><Money value={data.totals.invested} weight="black" size="sm" {...fit} /></View>
+              {!large && <View style={styles.splitDivider} />}
+              <View style={large ? styles.splitCellStacked : styles.splitCell}><Caps>Current</Caps><Money value={data.totals.current} weight="black" size="sm" {...fit} /></View>
             </View>
           </Card>
 
@@ -226,10 +247,10 @@ const InvestmentsScreen = () => {
               <Card style={styles.perfCard}>
                 <Icon name="date" size={16} containerSize={38} containerRadius={12} container="square" gradient="blue" />
                 <View style={styles.holdInfo}>
-                  <AppText size="sm" weight="bold" numberOfLines={1}>
+                  <AppText size="sm" weight="bold" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={2}>
                     {undated.length === 1 ? `Add when ${undated[0].name} started` : `Add start dates to ${count(undated.length, "holding")}`}
                   </AppText>
-                  <AppText size="xs" color="inkDim">To see yearly returns</AppText>
+                  <AppText size="xs" color="inkDim" maxFontSizeMultiplier={2}>To see yearly returns</AppText>
                 </View>
                 <Icon name="chevronRight" size={20} color="inkDim" />
               </Card>
@@ -239,7 +260,8 @@ const InvestmentsScreen = () => {
           {donutSlices.length > 1 && (
             <Card style={styles.card}>
               <Caps>Allocation</Caps>
-              <View style={styles.allocRow}>
+              {/* From AX1 the legend goes under the donut: beside it "67.9%" broke as "67.9 / %". */}
+              <View style={large ? styles.allocStacked : styles.allocRow}>
                 <DonutChart
                   data={donutSlices}
                   centerLabel="Total"
@@ -250,7 +272,7 @@ const InvestmentsScreen = () => {
                 />
                 <ChartLegend
                   layout="column"
-                  style={styles.legend}
+                  style={large ? styles.legendStacked : styles.legend}
                   items={donutSlices.map((s) => ({ label: s.name, color: s.color, value: formatPct(s.pct) }))}
                 />
               </View>
@@ -258,15 +280,15 @@ const InvestmentsScreen = () => {
           )}
 
           <Card style={styles.card}>
-            <View style={styles.split}>
-              <View style={styles.splitCell}>
+            <View style={[styles.split, large && styles.splitStacked]}>
+              <View style={large ? styles.splitCellStacked : styles.splitCell}>
                 <Caps>Invested this month</Caps>
-                <Money value={data.thisMonth.contributed} weight="black" size="sm" />
+                <Money value={data.thisMonth.contributed} weight="black" size="sm" {...fit} />
               </View>
-              <View style={styles.splitDivider} />
-              <View style={styles.splitCell}>
+              {!large && <View style={styles.splitDivider} />}
+              <View style={large ? styles.splitCellStacked : styles.splitCell}>
                 <Caps>Portfolio this month</Caps>
-                <AppText size="sm" weight="black" color={gainColor(data.thisMonth.portfolioChange)}>
+                <AppText size="sm" weight="black" color={gainColor(data.thisMonth.portfolioChange)} {...fit}>
                   {gainStr(data.thisMonth.portfolioChange)}
                 </AppText>
               </View>
@@ -286,13 +308,14 @@ const InvestmentsScreen = () => {
             >
               <Card style={styles.perfCard}>
                 <Icon name={bestLook.icon} size={16} containerSize={38} containerRadius={12} container="square" gradient={bestLook.tint} />
+                {/* From AX1 the return goes under the name, as in HoldingRow: beside it, the
+                    caption broke a letter or two a line. */}
                 <View style={styles.holdInfo}>
-                  <AppText size="sm" weight="bold" numberOfLines={1}>{best.h.name}</AppText>
-                  <AppText size="xs" color="inkDim">{byYear ? "Your strongest holding, per year" : "Your strongest holding"}</AppText>
+                  <AppText size="sm" weight="bold" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={large ? HOLD_MAX_SCALE : undefined}>{best.h.name}</AppText>
+                  <AppText size="xs" color="inkDim" maxFontSizeMultiplier={large ? HOLD_MAX_SCALE : undefined}>{byYear ? "Your strongest holding, per year" : "Your strongest holding"}</AppText>
+                  {large && bestReturn}
                 </View>
-                <AppText size="sm" weight="black" color="success">
-                  {byYear ? `${returnStr(best.value)} a year` : returnStr(best.value)}
-                </AppText>
+                {!large && bestReturn}
               </Card>
             </PressableScale>
           )}
@@ -303,10 +326,11 @@ const InvestmentsScreen = () => {
             const gain = rows.reduce((s, h) => s + h.gain, 0);
             return (
               <View key={group.kind}>
-                <View style={styles.groupHead}>
+                {/* From AX1 the total goes under the name and its gain under the total: beside a long name it shrank to about 9 pt. */}
+                <View style={large ? styles.groupHeadStacked : styles.groupHead}>
                   <Caps style={styles.groupLabel}>{group.kind}</Caps>
-                  <AppText size="xs" weight="bold" color={gain !== 0 ? gainColor(gain) : "inkDim"}>
-                    {formatMoney(subtotal)}{gain !== 0 ? ` · ${gainStr(gain)}` : ""}
+                  <AppText size="xs" weight="bold" color={gain !== 0 ? gainColor(gain) : "inkDim"} style={[styles.groupTotal, large && styles.groupLabel]} maxFontSizeMultiplier={large ? 2 : undefined}>
+                    {formatMoney(subtotal)}{gain !== 0 ? `${large ? "\n" : " · "}${gainStr(gain)}` : ""}
                   </AppText>
                 </View>
                 <Card style={styles.card}>
@@ -375,12 +399,18 @@ const styles = StyleSheet.create({
   heroDelta: { marginTop: 2 },
   split: { flexDirection: "row", marginTop: spacing.xs },
   splitCell: { flex: 1, gap: 3 },
+  splitStacked: { flexDirection: "column", gap: spacing.sm },
+  splitCellStacked: { gap: 3 },
   splitDivider: { width: 1, backgroundColor: colors.line, marginHorizontal: spacing.md },
   allocRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   legend: { flex: 1 },
+  allocStacked: { alignItems: "center", gap: spacing.md },
+  legendStacked: { alignSelf: "stretch" },
   perfCard: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   groupHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: spacing.sm },
+  groupHeadStacked: { gap: 2, marginBottom: spacing.sm },
   groupLabel: { paddingHorizontal: 2 },
+  groupTotal: { flexShrink: 1 },
   holdRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
   holdInfo: { flex: 1, gap: 2 },
   holdRight: { alignItems: "flex-end", gap: 2 },

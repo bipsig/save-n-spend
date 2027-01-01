@@ -35,6 +35,10 @@ type Props = {
  * source, because a TextInput and a Text do not center a line of text identically on
  * every platform — worth a look on a real device if the two ever drift.
  */
+// Both layers and the message hold at 2x: at AX5 the field and "Title is required" were
+// taller than the window a failed Save scrolls them into.
+const TITLE_MAX_SCALE = 2;
+
 const GhostTitleInput = ({ value, onChangeText, onBlur, placeholder, error, ghostSuffix, onAcceptGhost }: Props) => {
   const doneId = useKeyboardDoneId();
   const accept = () => {
@@ -62,9 +66,9 @@ const GhostTitleInput = ({ value, onChangeText, onBlur, placeholder, error, ghos
       <GestureDetector gesture={swipe}>
         <View style={[styles.field, { borderColor }]}>
           <View style={styles.ghostLayer} pointerEvents="none">
-            <AppText numberOfLines={1} style={styles.ghostText}>
-              <AppText style={styles.typed}>{value}</AppText>
-              {ghostSuffix ? <AppText color="inkDim">{ghostSuffix}</AppText> : null}
+            <AppText numberOfLines={1} style={styles.ghostText} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+              <AppText style={styles.typed} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{value}</AppText>
+              {ghostSuffix ? <AppText color="inkDim" maxFontSizeMultiplier={TITLE_MAX_SCALE}>{ghostSuffix}</AppText> : null}
             </AppText>
           </View>
           <TextInput
@@ -73,6 +77,7 @@ const GhostTitleInput = ({ value, onChangeText, onBlur, placeholder, error, ghos
             onBlur={onBlur}
             placeholder={placeholder}
             placeholderTextColor={colors.gray400}
+            maxFontSizeMultiplier={TITLE_MAX_SCALE}
             style={[styles.input, ghostSuffix ? styles.inputWithAccept : null]}
             inputAccessoryViewID={doneId}
           />
@@ -93,7 +98,7 @@ const GhostTitleInput = ({ value, onChangeText, onBlur, placeholder, error, ghos
         </View>
       </GestureDetector>
       {error && (
-        <AppText size="xs" weight="bold" color="danger">
+        <AppText size="xs" weight="bold" color="danger" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {error}
         </AppText>
       )}

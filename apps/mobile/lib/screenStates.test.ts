@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorMessage, homeCardView, mergeScreenStates, screenView, stacksAction, stripFor, type ScreenState } from "./screenStates";
+import { errorMessage, homeCardView, listView, mergeScreenStates, screenView, stacksAction, stripFor, type ScreenState } from "./screenStates";
 
 // Run from apps/api: TS_NODE_TRANSPILE_ONLY=true node --require ts-node/register --test ../mobile/lib/screenStates.test.ts
 
@@ -19,6 +19,15 @@ test("screen view: skeleton before the first answer, error only with nothing to 
   for (const [state, view] of cases) {
     assert.equal(screenView(state as ScreenState), view, JSON.stringify(state));
   }
+});
+
+test("a list with queued entries draws them above the error when its first load fails (SNS-343)", () => {
+  const failed = { hasData: false, error: "Couldn't reach the server" };
+  assert.equal(listView({ ...failed, pendingCount: 1 }), "pendingAndError");
+  assert.equal(listView({ ...failed, pendingCount: 0 }), "error");
+  // With data the queued entries are merged into the list as before.
+  assert.equal(listView({ hasData: true, error: "x", pendingCount: 1 }), "content");
+  assert.equal(listView({ hasData: false, error: null, pendingCount: 1 }), "skeleton");
 });
 
 test("one strip: offline, then the server starting up, then couldn't refresh", () => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
 import { goBackOrHome } from "@/lib/navigation";
@@ -51,6 +51,7 @@ import FormError from "@/components/ui/FormError";
 import FieldRow from "@/components/ui/FieldRow";
 import CoverDatesFields, { emptyCover, type CoverDraft } from "@/components/ui/CoverDatesFields";
 import { dateProblem, followPurchase } from "@/lib/cover";
+import { firstFormError } from "@/lib/formSchemas";
 import { dayKey } from "@/lib/zone";
 
 
@@ -175,6 +176,10 @@ const AddTransaction = () => {
   // it to the top of that room once it has rendered.
   const midScrollRef = useRef<ScrollView>(null);
   const coverY = useRef(0);
+  // Where the checked fields sit in the scroll, and the scroll's height, so a failed Save can bring
+  // the first problem into view.
+  const fieldBox = useRef<{ title?: { y: number; height: number }; category?: { y: number; height: number } }>({});
+  const midHeight = useRef(0);
   const revealCover = useRef(false);
   const [cover, setCover] = useState<CoverDraft>(emptyCover());
   const purchaseDay = dayKey(occurredAt, zone);
@@ -512,6 +517,25 @@ const AddTransaction = () => {
     setSubmitError(message);
   };
 
+  // The message under the field a failed check is about can sit below the scroll's window (on an
+  // SE even at the default size), and the tap then looks like nothing happened: bring the field's
+  // bottom, where the message is, into view and say it.
+  const onInvalid = (errs: typeof errors) => {
+    const first = firstFormError(["amount", "title", "category"] as const, errs);
+    if (!first) return;
+    AccessibilityInfo.announceForAccessibility(first.message);
+    if (first.name === "amount") {
+      if (large) midScrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+    const name = first.name;
+    // After the message has been laid out, so the field's height includes it.
+    setTimeout(() => {
+      const box = fieldBox.current[name];
+      if (box) midScrollRef.current?.scrollTo({ y: Math.max(0, box.y + box.height - midHeight.current), animated: true });
+    }, 100);
+  };
+
   const onSubmit = async (data: FormValues) => {
     if (!account) {
       reject("Account is missing");
@@ -751,6 +775,7 @@ const AddTransaction = () => {
         {/* Scrollable middle — title, category, account, date, note */}
         <ScrollView
           ref={midScrollRef}
+          onLayout={(e) => { midHeight.current = e.nativeEvent.layout.height; }}
           style={styles.midScroll}
           contentContainerStyle={styles.midContent}
           onContentSizeChange={() => {
@@ -766,7 +791,7 @@ const AddTransaction = () => {
           {/* Switching type rebuilds this list — a transfer has no title or category, and
               gains a destination. The fades keep that from reading as a glitch. */}
           {!isMoveType && (
-            <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={styles.field}>
+            <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={styles.field} onLayout={(e) => { fieldBox.current.title = e.nativeEvent.layout; }}>
               <Controller
                 control={control}
                 name="title"
@@ -812,12 +837,14 @@ const AddTransaction = () => {
               entering={FadeIn.duration(180)}
               exiting={FadeOut.duration(120)}
               style={styles.field}
+              onLayout={(e) => { fieldBox.current.category = e.nativeEvent.layout; }}
             >
               <FieldRow
                 label="Category"
                 // Inline breadcrumb: the row already has a label, so the parent shares the
                 // value line — "Fuel" has to show it lands in Transportation.
-                value={<CategoryName categoryId={watch("category")} size="sm" weight="semibold" inline placeholder="Choose a category" />}
+                // Wraps at 2x from AX1 like a field row's own value: one line read "Choose…".
+                value={<CategoryName categoryId={watch("category")} size="sm" weight="semibold" inline placeholder="Choose a category" lines={large ? 3 : 1} maxFontSizeMultiplier={2} />}
                 valueText={selectedCategory ? selectedCategoryLabel.path : "Choose a category"}
                 chip={{ icon: (selectedCategory?.icon ?? "add") as IconName, gradient: (selectedCategory?.color ?? "accent") as ColorToken }}
                 onPress={() => categoryRef.current?.present()}
@@ -1051,7 +1078,7 @@ const AddTransaction = () => {
         </View>
 
         <Button
-          onPress={handleSubmit(onSubmit)}
+          onPress={handleSubmit(onSubmit, onInvalid)}
           maxFontSizeMultiplier={SAVE_MAX_SCALE}
           loading={submitting}
           disabled={isEdit && !editGate.allowed}
