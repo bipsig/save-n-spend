@@ -154,6 +154,11 @@ const InvestmentsScreen = () => {
     .filter((x): x is { h: InvestmentHolding; value: number } => x.value !== null && x.value > 0)
     .sort((a, b) => b.value - a.value)[0];
   const bestLook = holdingLook(best?.h);
+  const bestReturn = best && (
+    <AppText size="sm" weight="black" color="success" maxFontSizeMultiplier={large ? HOLD_MAX_SCALE : undefined} {...fit}>
+      {byYear ? `${returnStr(best.value)} a year` : returnStr(best.value)}
+    </AppText>
+  );
 
   // Allocation donut: by kind when there's more than one kind, otherwise by holding — so a
   // portfolio that's all one kind (e.g. two SIPs, both Mutual Fund) still gets a useful
@@ -212,7 +217,8 @@ const InvestmentsScreen = () => {
             {(() => {
               const pct = returnPct(data.totals.invested, data.totals.gain);
               return (
-                <AppText size="sm" weight="bold" color={gainColor(data.totals.gain)} style={styles.heroDelta}>
+                // Held at 2x from AX1: at AX5 the line broke after the sign, "+ / ₹34,867.50".
+                <AppText size="sm" weight="bold" color={gainColor(data.totals.gain)} style={styles.heroDelta} maxFontSizeMultiplier={large ? 2 : undefined}>
                   {gainStr(data.totals.gain)}{pct !== null ? ` (${returnStr(pct)})` : ""} all time
                 </AppText>
               );
@@ -254,7 +260,8 @@ const InvestmentsScreen = () => {
           {donutSlices.length > 1 && (
             <Card style={styles.card}>
               <Caps>Allocation</Caps>
-              <View style={styles.allocRow}>
+              {/* From AX1 the legend goes under the donut: beside it "67.9%" broke as "67.9 / %". */}
+              <View style={large ? styles.allocStacked : styles.allocRow}>
                 <DonutChart
                   data={donutSlices}
                   centerLabel="Total"
@@ -265,7 +272,7 @@ const InvestmentsScreen = () => {
                 />
                 <ChartLegend
                   layout="column"
-                  style={styles.legend}
+                  style={large ? styles.legendStacked : styles.legend}
                   items={donutSlices.map((s) => ({ label: s.name, color: s.color, value: formatPct(s.pct) }))}
                 />
               </View>
@@ -301,13 +308,14 @@ const InvestmentsScreen = () => {
             >
               <Card style={styles.perfCard}>
                 <Icon name={bestLook.icon} size={16} containerSize={38} containerRadius={12} container="square" gradient={bestLook.tint} />
+                {/* From AX1 the return goes under the name, as in HoldingRow: beside it, the
+                    caption broke a letter or two a line. */}
                 <View style={styles.holdInfo}>
-                  <AppText size="sm" weight="bold" numberOfLines={1}>{best.h.name}</AppText>
-                  <AppText size="xs" color="inkDim">{byYear ? "Your strongest holding, per year" : "Your strongest holding"}</AppText>
+                  <AppText size="sm" weight="bold" numberOfLines={large ? undefined : 1} maxFontSizeMultiplier={large ? HOLD_MAX_SCALE : undefined}>{best.h.name}</AppText>
+                  <AppText size="xs" color="inkDim" maxFontSizeMultiplier={large ? HOLD_MAX_SCALE : undefined}>{byYear ? "Your strongest holding, per year" : "Your strongest holding"}</AppText>
+                  {large && bestReturn}
                 </View>
-                <AppText size="sm" weight="black" color="success">
-                  {byYear ? `${returnStr(best.value)} a year` : returnStr(best.value)}
-                </AppText>
+                {!large && bestReturn}
               </Card>
             </PressableScale>
           )}
@@ -395,6 +403,8 @@ const styles = StyleSheet.create({
   splitDivider: { width: 1, backgroundColor: colors.line, marginHorizontal: spacing.md },
   allocRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   legend: { flex: 1 },
+  allocStacked: { alignItems: "center", gap: spacing.md },
+  legendStacked: { alignSelf: "stretch" },
   perfCard: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   groupHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: spacing.sm },
   groupLabel: { paddingHorizontal: 2 },

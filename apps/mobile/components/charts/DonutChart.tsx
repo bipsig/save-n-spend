@@ -1,4 +1,4 @@
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { AppText } from "@/components/ui/AppText";
 import formatMoney, { usePrivacyMask } from "@/lib/money";
@@ -7,6 +7,7 @@ import { chartA11y } from "@/lib/chartSummary";
 import { donutSummary } from "@/lib/chartSummaries";
 import { useScrubTick } from "@/lib/useScrubTick";
 import { colors } from "@/theme";
+import { stacksAction } from "@/lib/screenStates";
 
 export type DonutSlice = { id: string; name: string; total: number; pct: number; color: string };
 type Props = {
@@ -70,6 +71,9 @@ const DonutChart = ({
   summaryTitle,
 }: Props) => {
   const masked = usePrivacyMask(); // also subscribes: a peek has to re-render the amounts below
+  // From AX1 the hole's text shrinks to fit at up to 2x: at AX5 it read "Tot…" over "₹…".
+  const large = stacksAction(useWindowDimensions().fontScale);
+  const fit = large ? { adjustsFontSizeToFit: true, maxFontSizeMultiplier: 2 } : {};
   const active = activeIndex ?? null;
   const cx = size / 2;
   const cy = size / 2;
@@ -142,14 +146,14 @@ const DonutChart = ({
         {/* Centred over the whole square and inset by the ring, so a long category name wraps
             inside the hole instead of running out over the slices. */}
         <View style={[StyleSheet.absoluteFill, styles.hole, { paddingHorizontal: thickness + 8 }]}>
-          <AppText size="xs" color="inkDim" numberOfLines={1} style={styles.holeLabel}>
+          <AppText size="xs" color="inkDim" numberOfLines={1} style={styles.holeLabel} {...fit}>
             {shown ? shown.name : centerLabel}
           </AppText>
-          <AppText size="md" weight="black" numberOfLines={1} style={styles.holeValue}>
+          <AppText size="md" weight="black" numberOfLines={1} style={styles.holeValue} {...fit}>
             {formatMoney(shown ? shown.total : centerValue)}
           </AppText>
           {shown && (
-            <AppText size="xs" color="inkDim">
+            <AppText size="xs" color="inkDim" {...fit} numberOfLines={large ? 1 : undefined}>
               {formatPct(shown.pct)}
             </AppText>
           )}
