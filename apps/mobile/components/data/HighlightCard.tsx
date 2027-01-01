@@ -8,10 +8,11 @@ import MaskedText, { useMaskedLabel } from "@/components/ui/MaskedText";
 import PressableScale from "@/components/ui/PressableScale";
 import { SCREEN_LABEL, SCREEN_ROUTE, SEVERITY_COLOR, SEVERITY_ICON, SEVERITY_LABEL } from "@/lib/highlights";
 import { haptics } from "@/lib/haptics";
+import { hitSlopFor } from "@/lib/screenHeader";
 import { spacing } from "@/theme";
 
-// Shared by /assistant (its dedicated screen) and Insights (an embedded preview of the same
-// list) — one card, so the two never render a highlight differently from each other.
+// Shared by /assistant, Home's carousel and Insights (its sheet and the inline Act now card),
+// so no two screens render a highlight differently.
 
 /** Severity → Badge tone, so the chip wears the palette Badge already owns. */
 const SEVERITY_BADGE = {
@@ -26,15 +27,21 @@ type Props = {
   onDismiss: (key: string) => void;
   /** Set only by the dashboard's "For You" carousel, where several unrelated cards sit
    *  side by side and need to read as one consistent shelf. Unset everywhere else
-   *  (/assistant, Insights' own preview), where this card sizes to its own content
+   *  (/assistant, Insights), where this card sizes to its own content
    *  same as always. */
   minHeight?: number;
+  /** Runs just before the card opens its screen: the Insights sheet closes itself here. */
+  onOpen?: () => void;
 };
 
-const HighlightCard = ({ highlight, onDismiss, minHeight }: Props) => {
+// The × glyph's size; its padding grows it to the 44 pt touch target.
+const CLOSE_GLYPH = 16;
+
+const HighlightCard = ({ highlight, onDismiss, minHeight, onOpen }: Props) => {
   const open = () => {
     if (!highlight.screen) return;
     haptics.tap();
+    onOpen?.();
     // The recurring-payments card opens its review list directly, not just the Bills screen.
     router.push((highlight.ruleId === "recurring_found" ? "/bills?suggestions=1" : SCREEN_ROUTE[highlight.screen]) as never);
   };
@@ -77,11 +84,11 @@ const HighlightCard = ({ highlight, onDismiss, minHeight }: Props) => {
             }}
             scaleTo={0.9}
             haptic={false}
-            hitSlop={10}
+            hitSlop={hitSlopFor(CLOSE_GLYPH)}
             accessibilityRole="button"
             accessibilityLabel="Dismiss for a week"
           >
-            <Icon name="close" size={16} color="inkDim" />
+            <Icon name="close" size={CLOSE_GLYPH} color="inkDim" />
           </PressableScale>
         </View>
 

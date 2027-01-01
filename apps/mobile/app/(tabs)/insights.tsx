@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import type { InsightsPeriod } from "@save-n-spend/types";
 import ExportSheet from "@/components/sheets/ExportSheet";
+import HighlightsSheet from "@/components/sheets/HighlightsSheet";
 import type { ExportSheetHandle } from "@/components/sheets/ReportExportSheet";
 import ScreenScaffold from "@/components/shell/ScreenScaffold";
 import { screenTitles } from "@/data/menu";
@@ -52,7 +53,7 @@ import {
   windowLabel,
   prevLabel,
 } from "@/lib/insights";
-import { useHighlights } from "@/lib/highlights";
+import { highlightsBadge, highlightsButtonLabel, inlineHighlight, useHighlights } from "@/lib/highlights";
 import { categoryShares, insightsSpend, isTrips, OTHERS_ID, UNCATEGORISED_ID } from "@/lib/everydaySpend";
 import { useAppZone } from "@/lib/zone";
 import { colors, radius, spacing, incomeColor, expenseColor, chartValueColor } from "@/theme";
@@ -117,7 +118,10 @@ const InsightsScreen = () => {
   // `warmingUp` doubles as this screen's own "too new to say anything real" signal —
   // account-wide, unlike the entry count, which is scoped to whichever window is on
   // screen (see the empty-state branch below).
-  const { highlights, dismiss, warmingUp } = useHighlights();
+  const { highlights, dismiss, warmingUp, allDismissed } = useHighlights();
+  // The cards live behind the header's ✦ button (SNS-376); only an Act now card stays inline.
+  const urgent = inlineHighlight(highlights);
+  const highlightsRef = useRef<BottomSheetModal>(null);
 
   // Switching period type always re-anchors to the current week/month/year.
   const clearTips = () => {
@@ -538,7 +542,16 @@ const InsightsScreen = () => {
       title={screenTitles.insights}
       states={state}
       // Never disabled: the sheet exports any window, and says so when the one picked is empty.
-      actions={[{ kind: "export", label: "Export insights", onPress: () => exportRef.current?.present() }]}
+      actions={[
+        // Stays with nothing live, without a badge: its sheet says "All clear" or "All caught up".
+        {
+          kind: "highlights",
+          label: highlightsButtonLabel(highlights.length),
+          onPress: () => highlightsRef.current?.present(),
+          badge: highlightsBadge(highlights) ?? undefined,
+        },
+        { kind: "export", label: "Export insights", onPress: () => exportRef.current?.present() },
+      ]}
     >
       {/* Tapping anywhere that isn't a chart clears the open tooltip. Deliberately a
           plain Pressable, not PressableScale: this covers the whole page, so a squeeze
@@ -546,17 +559,9 @@ const InsightsScreen = () => {
           `accessible={false}`: a Pressable is one VoiceOver element by default, which
           would read the whole page as a single button. */}
       <Pressable style={styles.body} onPress={clearTips} accessible={false}>
-        {/* Always about THIS month, whatever period/offset the charts below are showing —
-            see docs/insights-engine.md. Absent entirely when there's nothing to say, the
-            same as the daily digest staying quiet on an empty day: no header, no "all
-            clear" copy here — those belong to the dedicated Assistant screen. */}
-        {highlights.length > 0 && (
-          <View style={styles.highlights}>
-            {highlights.map((highlight) => (
-              <HighlightCard key={highlight.key} highlight={highlight} onDismiss={dismiss} />
-            ))}
-          </View>
-        )}
+        {/* A bill the balance can't cover is news on any period, so it doesn't wait behind
+            the button. It is in the sheet too. */}
+        {urgent && <HighlightCard key={urgent.key} highlight={urgent} onDismiss={dismiss} />}
         <SegmentedControl segments={SEGMENTS} value={period} onChange={changePeriod} accessibilityLabel="Period" />
         <PeriodNav
           label={windowLabel(period, offset)}
@@ -578,6 +583,7 @@ const InsightsScreen = () => {
         </ScreenStates>
       </Pressable>
       <ExportSheet ref={exportRef} kind="insights" defaultRange={period} defaultOffset={offset} insightsData={data} insightsFromCache={insightsQuery.fromCache} />
+      <HighlightsSheet ref={highlightsRef} highlights={highlights} allDismissed={allDismissed} warmingUp={warmingUp} onDismiss={dismiss} />
     </ScreenScaffold>
   );
 };
@@ -585,9 +591,6 @@ const InsightsScreen = () => {
 const styles = StyleSheet.create({
   body: {
     gap: spacing.lg,
-  },
-  highlights: {
-    gap: spacing.sm,
   },
   stack: {
     gap: 12,
