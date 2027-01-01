@@ -7,6 +7,7 @@ import GlowBackground from "./GlowBackground";
 import ScreenStrip, { type ScreenStripInput } from "./ScreenStrip";
 import { useScreenRefresh } from "./ScreenRefresh";
 import ScreenHeader, { type HeaderAction } from "./ScreenHeader";
+import { FAB_CLEARANCE } from "@/components/ui/Fab";
 import { spacing, colors } from "@/theme";
 
 type Props = {
@@ -89,7 +90,9 @@ const ScreenScaffold = ({
             ref={scrollRef}
             style={styles.scroll}
             scrollEnabled={scrollEnabled}
-            contentContainerStyle={styles.content}
+            // With a FAB the end clears it, as Activity's list does: on Home the last card
+            // stayed under the button even at the end of the scroll.
+            contentContainerStyle={[styles.content, !!floating && { paddingBottom: FAB_CLEARANCE }]}
             showsVerticalScrollIndicator={false}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
