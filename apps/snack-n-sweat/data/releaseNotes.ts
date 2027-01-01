@@ -33,10 +33,9 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
-    // Written ahead of the bump: the version, build and date are set when it is built.
     version: '0.3.0',
     build: 4,
-    date: '2026-12-31',
+    date: '2027-01-02',
     headline: 'Exercises in workouts, and your week in review',
     notes: [
       { kind: 'new', icon: 'workout', highlight: true, title: 'Exercises and sets in a workout.', detail: "Add push-ups, a plank or a bench press to a Gym, Yoga or Other workout, with each set. Last time's sets come filled in, Repeat fills a whole session, and a routine starts one from a saved list. Sets don't change the calorie estimate." },
