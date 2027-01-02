@@ -35,6 +35,9 @@ const MEASURES: Record<string, { unit: 'g' | 'ml'; times: number }> = Object.fro
   ...['l', 'ltr', 'ltrs', 'litre', 'litres', 'liter', 'liters'].map((w) => [w, { unit: 'ml', times: 1000 }]),
 ])
 
+/** Foods named after gram, the pulse: "gram flour" (besan), "gram dal". */
+const GRAM_FOODS = new Set(['flour', 'dal', 'daal'])
+
 // Words between foods eaten separately. "rajma chawal" has none, so it stays one item; the
 // food table's alias splits a combined dish where it should.
 const SEPARATORS = /\s*(?:,|;|\n|\+|&|\band\b|\bwith\b|\baur\b|\bplus\b|\bthen\b)\s*/
@@ -65,8 +68,10 @@ export const parsePiece = (piece: string): ParsedItem | null => {
     qty = lead
     words.shift()
   }
-  // A weight or volume only after a number: "gram flour" and "black gram" are foods.
-  const leadMeasure = qty !== null && words.length > 1 ? MEASURES[words[0]] : undefined
+  // A weight or volume only after a number: "gram flour" and "black gram" are foods, and so is
+  // "2 gram flour chilla" (two of them); "100 gram flour" is too many to be a count, so it's 100 g.
+  const gramFood = qty !== null && qty <= 10 && words[0] === 'gram' && GRAM_FOODS.has(words[1] ?? '')
+  const leadMeasure = qty !== null && words.length > 1 && !gramFood ? MEASURES[words[0]] : undefined
   if (leadMeasure && qty !== null) {
     words.shift()
     if (words[0] === 'of' && words.length > 1) words.shift()
