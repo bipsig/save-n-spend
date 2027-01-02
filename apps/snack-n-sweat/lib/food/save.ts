@@ -5,11 +5,14 @@ import type { MealPatchBody, MealReply } from '@snack-n-sweat/types'
 import { sendKeyed } from '@/lib/idempotency'
 import { replanReminders } from '@/lib/reminderSchedule'
 import { writeOrQueue } from '@/store/outbox'
-import { mealBody, type MealDraft } from './draft'
+import { draftProblem, mealBody, type MealDraft } from './draft'
 
 export type SaveResult = { saved: true } | { saved: false; queued: true }
 
 export const saveMeal = async (draft: MealDraft): Promise<SaveResult> => {
+  // Never send or queue what the server refuses: a queued meal would fail later, out of sight.
+  const problem = draftProblem(draft)
+  if (problem) throw new Error(problem)
   const body = mealBody(draft)
   if (draft.mealId) {
     const { clientId: _c, ...patch } = body

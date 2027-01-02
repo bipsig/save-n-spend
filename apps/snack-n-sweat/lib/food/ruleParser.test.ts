@@ -47,6 +47,35 @@ test("quantities and units, leading or trailing, digits or words", () => {
   assert.deepEqual(parsePiece("2roti"), { name: "roti", qty: 2, unit: null });
 });
 
+test("SNW-226: the report's text gives two rows, 150 g and 150 ml, with the unit out of the name", () => {
+  assert.deepEqual(parseMeal("150gm of high protein museli with 150ml milk"), [
+    { name: "high protein museli", qty: 150, unit: "g" },
+    { name: "milk", qty: 150, unit: "ml" },
+  ]);
+});
+
+test("SNW-226: every spelling of grams, kilos, ml and litres, leading or trailing", () => {
+  const cases: [string, number, string][] = [
+    ["150 g oats", 150, "g"], ["150g oats", 150, "g"], ["150 gm oats", 150, "g"], ["150 gms oats", 150, "g"],
+    ["150 gr oats", 150, "g"], ["150 gram oats", 150, "g"], ["150 grams of oats", 150, "g"],
+    ["1.5kg oats", 1500, "g"], ["2 kgs oats", 2000, "g"], ["1 kilo oats", 1000, "g"], ["half kg oats", 500, "g"], ["0.3 kg oats", 300, "g"],
+    ["200ml oats", 200, "ml"], ["200 mls oats", 200, "ml"], ["200 millilitre oats", 200, "ml"], ["200 milliliters oats", 200, "ml"],
+    ["1 l oats", 1000, "ml"], ["1 ltr oats", 1000, "ml"], ["1 litre oats", 1000, "ml"], ["1.5 liters oats", 1500, "ml"],
+    ["oats 150 g", 150, "g"], ["oats 200ml", 200, "ml"], ["ek kilo oats", 1000, "g"],
+  ];
+  for (const [text, qty, unit] of cases) assert.deepEqual(parsePiece(text), { name: "oats", qty, unit }, text);
+});
+
+test("SNW-226: a weight needs a number, so gram the pulse stays a food; mixes keep their own units", () => {
+  assert.deepEqual(parseMeal("gram flour chilla"), [{ name: "gram flour chilla", qty: 1, unit: null }]);
+  assert.deepEqual(parseMeal("black gram dal"), [{ name: "black gram dal", qty: 1, unit: null }]);
+  assert.deepEqual(parseMeal("2 cups chai and 150g poha"), [{ name: "chai", qty: 2, unit: "cup" }, { name: "poha", qty: 150, unit: "g" }]);
+  assert.deepEqual(parseMeal("2 roti aur 100 gms dahi"), [{ name: "roti", qty: 2, unit: null }, { name: "dahi", qty: 100, unit: "g" }]);
+  assert.deepEqual(parseMeal("3 pieces paneer tikka, 1 litre chaas"), [{ name: "paneer tikka", qty: 3, unit: "piece" }, { name: "chaas", qty: 1000, unit: "ml" }]);
+  assert.equal(parsePiece("150 g"), null);
+  assert.equal(parsePiece("ml"), null);
+});
+
 test("no item without a food name; nothing past 300 characters or 20 items", () => {
   assert.equal(parsePiece("2"), null);
   assert.equal(parsePiece("plate"), null);

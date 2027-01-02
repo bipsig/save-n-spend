@@ -37,6 +37,10 @@ export const draftProblem = (d: Pick<MealDraft, 'items'>): string | null => {
   if (d.items.some((i) => i.unmatched)) return 'Pick a dish for each row, or remove it'
   if (d.items.length > 20) return 'A meal can have up to 20 items'
   if (d.items.some((i) => i.kcal > 5000)) return 'An item can be at most 5,000 kcal'
+  // The server takes 1 g at least, so a row without grams is never saved or queued offline.
+  const weightless = d.items.find((i) => !(i.grams >= 1))
+  if (weightless) return `Type the grams for ${weightless.name}`
+  if (d.items.some((i) => i.grams > 5000)) return 'An item can be at most 5,000 g'
   if (totalKcal(d.items) > 10000) return 'A meal can be at most 10,000 kcal'
   return null
 }

@@ -9,11 +9,10 @@ import { AppText } from '@/components/ui/AppText'
 import Icon from '@/components/ui/Icon'
 import Input from '@/components/ui/Input'
 import PressableScale from '@/components/ui/PressableScale'
-import { searchFoods } from '@/lib/api/data/findFood'
 import type { Food } from '@snack-n-sweat/types'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { defaultUnit, itemForFood, portionLine, shortName, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
-import { usePick } from '@/lib/food/pick'
+import { portionLine, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
+import { pickedFor, searchDishes, usePick } from '@/lib/food/pick'
 import { useFoodTable } from '@/lib/tables'
 import { colors, spacing } from '@/theme'
 
@@ -22,14 +21,16 @@ import { colors, spacing } from '@/theme'
 export default function DishPicker() {
   usePrivacyMask()
   const { value: index, load, error: tableError } = useFoodTable()
-  const [query, setQuery] = useState('')
+  // Opened for a row, it searches the row's name and offers each dish at the row's weight.
+  const row = usePick((p) => p.row)
+  const [query, setQuery] = useState(() => usePick.getState().row?.name ?? '')
   const [chosen, setChosen] = useState<DraftItem | null>(null)
   useEffect(() => {
     void load()
   }, [])
 
-  const results = useMemo(() => (index && query.trim() ? searchFoods(query, index) : []), [index, query])
-  const usual = (food: Food): DraftItem => itemForFood(food, shortName(food), 1, defaultUnit(food), index?.table.portions ?? {})
+  const { foods: results, byWord } = useMemo(() => (index && query.trim() ? searchDishes(query, index) : { foods: [], byWord: false }), [index, query])
+  const usual = (food: Food): DraftItem => pickedFor(food, row, index!)
 
   const add = (item: DraftItem) => {
     usePick.getState().deliver(item)
@@ -61,7 +62,11 @@ export default function DishPicker() {
           />
           {index && (
             <AppText size="xs" color="inkDim">
-              {query.trim() && results.length === 0 ? 'Not in the list. Try another name for it.' : 'Searches the food list on this phone, so it works offline.'}
+              {query.trim() && results.length === 0
+                ? 'Not in the list. Try another name for it.'
+                : byWord
+                  ? 'Nothing for the whole name, so these match its words.'
+                  : 'Searches the food list on this phone, so it works offline.'}
             </AppText>
           )}
         </View>

@@ -14,11 +14,12 @@ export const mealItem = z.object({
     name: z.string().trim().min(1, "An item's name is required").max(80, "An item's name can be at most 80 characters"),
     foodId: z.string().regex(/^(fdc|recipe|mine):[A-Za-z0-9 _.-]{1,80}$/).nullable(),
     source: z.enum(["usda", "recipe", "guess", "mine"]),
-    qty: z.number().positive().max(100),
+    // In g or ml the quantity is the amount itself ("150 g"), so it may go up to the grams cap.
+    qty: z.number().positive().max(5_000),
     unit: z.string().trim().min(1).max(20),
     grams: z.number().int().min(1).max(5_000),
     kcal: z.number().int().min(0).max(CAPS.itemKcal, "An item can be at most 5,000 kcal"),
-}).strict();
+}).strict().refine((i) => i.qty <= 100 || i.unit === "g" || i.unit === "ml", { path: ["qty"], message: "An item's quantity can be at most 100" });
 
 export const mealItems = z.array(mealItem)
     .min(1, "Add at least one item")

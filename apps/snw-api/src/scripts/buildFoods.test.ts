@@ -204,6 +204,18 @@ describe("checkTable", () => {
         assert.deepEqual(table.aliases.salt, ["fdc:173468"]);
     });
 
+    it("finds muesli and its common misspellings, and the breakfast cereals typed in India (SNW-227)", () => {
+        const table = JSON.parse(fs.readFileSync(TABLE_FILE, "utf8")) as FoodsFile;
+        const food = (id: string) => table.foods.find((f) => f.id === id)!;
+        // USDA SR Legacy "Cereals ready-to-eat, ALPEN", a Swiss-style muesli: 352 kcal per 100 g, 55 g a bowl (its NLEA serving).
+        for (const key of ["muesli", "museli", "musli"]) assert.deepEqual(table.aliases[key], ["fdc:169075"], key);
+        assert.deepEqual([food("fdc:169075").kcal100, food("fdc:169075").portions], [352, [{ unit: "bowl", grams: 55 }]]);
+        assert.deepEqual(["cornflakes", "corn flakes", "chocos", "granola", "rolled oats", "oats", "poha"].map((k) => table.aliases[k].map((id) => food(id).name)), [
+            ["Cereal, corn flakes, plain"], ["Cereal, corn flakes, plain"], ["Cereal, other, chocolate"], ["Cereal, granola"], ["Oats, raw"],
+            ["Oatmeal, regular or quick, made with water, no added fat"], ["poha"],
+        ]);
+    });
+
     it("salts the savoury recipes, so their sodium is near USDA's own cooked dishes, and leaves the sweet ones unsalted", () => {
         const table = JSON.parse(fs.readFileSync(TABLE_FILE, "utf8")) as FoodsFile;
         const na = NUTRIENTS.findIndex((x) => x.key === "na");

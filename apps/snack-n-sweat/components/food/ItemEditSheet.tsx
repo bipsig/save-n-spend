@@ -14,8 +14,8 @@ import Stepper from '@/components/ui/Stepper'
 import Toggle from '@/components/ui/Toggle'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { APP_UNITS, qtyUnit, sourceLine, SOURCE_TAG, withGrams, withQty, type DraftItem } from '@/lib/food/items'
-import { ownFigureKey, ownFigureLine } from '@/lib/food/usual'
+import { APP_UNITS, isMeasured, qtyUnit, sourceLine, SOURCE_TAG, typedFigure, withGrams, withQty, withUnit, type DraftItem } from '@/lib/food/items'
+import { offersOwnFigure, ownFigureLine } from '@/lib/food/usual'
 import { NUTRIENT } from '@/lib/nutrients/list'
 import { OWN_KEYS, ownFieldsProblem, ownNutrientsPerUnit, type OwnFields } from '@/lib/nutrients/targets'
 import { stacks } from '@/lib/nutrients/view'
@@ -23,6 +23,7 @@ import type { OwnNutrients } from '@snack-n-sweat/types'
 import { spacing } from '@/theme'
 
 const QTY_STEP = 0.5
+const MEASURED_STEP = 10
 
 type Props = {
   item: DraftItem | null
@@ -49,6 +50,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
   const [draft, setDraft] = useState<DraftItem | null>(item)
   // kcal typed by hand, which a change of quantity, unit or grams replaces with the food's figure.
   const [handKcal, setHandKcal] = useState(false)
+  // Grams typed by hand: a guessed own figure can then keep them.
+  const [handGrams, setHandGrams] = useState(false)
   const [remember, setRemember] = useState(false)
   // "Add nutrients (optional)": the eight label fields, each blank until typed (design 7.1).
   const [nutrientsOpen, setNutrientsOpen] = useState(false)
@@ -59,22 +62,29 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
     if (!item) return
     setDraft(item)
     setHandKcal(false)
-    setRemember(false)
+    setHandGrams(false)
+    // A dish the list lacks, or grams for a guessed own figure, are kept unless switched off.
+    setRemember(!!item.unmatched || (item.source === 'mine' && !!item.portionGuessed))
     setNutrientsOpen(false)
     setFields({})
   }, [item])
   const sheet = usePresented(!!item)
 
   const units = draft ? [...new Set([draft.unit, ...APP_UNITS])] : []
+  // 150 g steps by 10 g, not by half a gram.
+  const step = draft && isMeasured(draft.unit) ? MEASURED_STEP : QTY_STEP
   const follow = (next: DraftItem) => {
     setHandKcal(false)
     setDraft(next)
   }
-  const canRemember = !!draft && offerOwnFigure && handKcal && !draft.unmatched && draft.kcal > 0 && draft.kcal !== item?.kcal && ownFigureKey(draft.name) !== null
+  // Any row can become Your figure once its kcal is typed: a table food, a Rough guess, or a dish
+  // the list doesn't have yet; an own figure with guessed grams once its grams are typed.
+  const canRemember = !!draft && !!item && offerOwnFigure && offersOwnFigure(item, draft, { kcal: handKcal, grams: handGrams })
   const keep = canRemember && remember
   const typing = keep && nutrientsOpen
   const fieldProblem = typing ? ownFieldsProblem(fields) : null
-  const nutrients = typing && draft ? ownNutrientsPerUnit(fields, draft.qty) : null
+  // A weight is saved as one serving of it (ownFigureBody), so its nutrients aren't split.
+  const nutrients = typing && draft ? ownNutrientsPerUnit(fields, isMeasured(draft.unit) ? 1 : draft.qty) : null
   const tag = draft ? SOURCE_TAG[draft.source] : null
   // A saved meal's items carry no food name; the table has it.
   const usda = draft?.source === 'usda' ? sourceLine({ source: 'usda', foodName: draft.foodName ?? (draft.foodId ? index?.byId.get(draft.foodId)?.name : undefined) }) : null
@@ -88,7 +98,9 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
       footer={
         draft && (
           <SheetFooter>
-            {!draft.unmatched && <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} disabled={!!fieldProblem} onPress={() => onDone(draft, keep, nutrients)} />}
+            {(!draft.unmatched || draft.kcal > 0) && (
+              <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} disabled={!!fieldProblem} onPress={() => onDone(typedFigure(draft, index?.table.portions ?? {}), keep, nutrients)} />
+            )}
             {adding ? (
               <Button label="Cancel" variant="secondary" size="sm" onPress={onClose} />
             ) : (
@@ -105,20 +117,21 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
             {tag && !draft.unmatched && <Caps color="primary">{tag}</Caps>}
             {usda && !draft.unmatched && <AppText size="xs" weight="bold" color="inkDim" numberOfLines={1} style={styles.caption}>{usda}</AppText>}
           </View>
-          {draft.unmatched ? (
-            <AppText size="sm" color="inkDim">This dish isn't in the food list yet. Pick a dish from the list, or remove the row.</AppText>
-          ) : (
+          {draft.unmatched && (
+            <AppText size="sm" color="inkDim">This dish isn't in the food list yet. Pick a dish from the list, or type its calories below.</AppText>
+          )}
             <>
-              <View style={styles.qtyRow}>
+              {/* At large text a 3 to 4 digit weight leaves the chips no room beside it, so they go under. */}
+              <View style={[styles.qtyRow, stacked && styles.qtyRowStacked]}>
                 <Stepper
                   label="Quantity"
                   value={String(draft.qty)}
-                  canDecrease={draft.qty > QTY_STEP}
-                  onStep={(dir) => follow(withQty(draft, Math.max(QTY_STEP, draft.qty + dir * QTY_STEP), draft.unit, index))}
+                  canDecrease={draft.qty > step}
+                  onStep={(dir) => follow(withQty(draft, Math.max(step, draft.qty + dir * step), draft.unit, index))}
                 />
-                <View style={styles.units}>
+                <View style={[styles.units, stacked && styles.unitsStacked]}>
                   {units.map((u) => (
-                    <Chip key={u} label={u} size="sm" selected={u === draft.unit} onPress={() => follow(withQty(draft, draft.qty, u, index))} />
+                    <Chip key={u} label={u} size="sm" selected={u === draft.unit} onPress={() => follow(withUnit(draft, u, index))} />
                   ))}
                 </View>
               </View>
@@ -127,7 +140,10 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
                   <Input
                     label="Grams"
                     value={String(draft.grams)}
-                    onChangeText={(v) => follow(withGrams(draft, digits(v, 10000), index))}
+                    onChangeText={(v) => {
+                      follow(withGrams(draft, digits(v, 10000), index))
+                      setHandGrams(true)
+                    }}
                     keyboardType="number-pad"
                     selectTextOnFocus
                     InputComponent={BottomSheetTextInput}
@@ -183,7 +199,6 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
                 </View>
               )}
             </>
-          )}
           {onPickDish && (
             <Button label={draft.unmatched ? 'Pick a dish' : 'Pick a different dish'} variant="secondary" size="sm" icon="search" onPress={() => onPickDish(draft.key)} />
           )}
@@ -198,7 +213,9 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
   caption: { flexShrink: 1, maxWidth: '62%' },
   qtyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  qtyRowStacked: { flexDirection: 'column', alignItems: 'stretch' },
   units: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  unitsStacked: { flex: 0 },
   fields: { flexDirection: 'row', gap: spacing.md },
   remember: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
   nutrients: { gap: spacing.sm },
