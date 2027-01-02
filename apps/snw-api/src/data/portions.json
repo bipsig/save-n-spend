@@ -14,6 +14,7 @@
     "teaspoon": 5
   },
   "foods": {
+    "fdc:169075": { "bowl": 55 },
     "fdc:2705385": { "glass": 250, "cup": 150 },
     "fdc:2705418": { "katori": 150, "bowl": 150 },
     "fdc:2706538": { "plate": 300 },
