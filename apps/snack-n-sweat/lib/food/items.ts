@@ -48,6 +48,14 @@ export const unitGrams = (food: Food, unit: string, defaults: Record<string, num
   return { grams: defaults[unit] ?? 100, guessed: true }
 }
 
+// shortcut: one food so far; move this into the food table (an alias for a weight) when a
+// second food needs it.
+/** A weight of these means the dry food: "150 g oats" is raw oats, "a bowl of oats" is cooked. */
+const BY_WEIGHT: Record<string, string> = { 'fdc:2708381': 'fdc:2708489' }
+
+/** The food a typed weight of `food` means. */
+export const forWeight = (food: Food, index: FoodIndex): Food => index.byId.get(BY_WEIGHT[food.id] ?? '') ?? food
+
 /** Grams for a row with none, such as "ek bowl thukpa" with its kcal typed: the table's default
  *  for its unit, flagged "Portion guessed", so the server (grams at least 1) takes it. */
 export const withPortion = <T extends DraftItem>(item: T, defaults: Record<string, number>): T =>
@@ -106,7 +114,7 @@ export const itemsFromParsed = (parsed: ParsedItem[], index: FoodIndex, mine: My
       const row: DraftItem = { key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: m.unit, grams: Math.round((m.grams ?? 0) * p.qty), kcal: Math.round(m.kcalPerUnit * p.qty) }
       return [withPortion(row, index.table.portions)]
     }
-    if (hit.foods.length === 1) return [itemForFood(hit.foods[0], typed, p.qty, p.unit, index.table.portions)]
+    if (hit.foods.length === 1) return [itemForFood(measured ? forWeight(hit.foods[0], index) : hit.foods[0], typed, p.qty, p.unit, index.table.portions)]
     // "300 g rajma chawal": the weight is shared in the ratio of the parts' usual portions.
     if (measured) {
       const usual = hit.foods.map((food) => unitGrams(food, defaultUnit(food), index.table.portions).grams)

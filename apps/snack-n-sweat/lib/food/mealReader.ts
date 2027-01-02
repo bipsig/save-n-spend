@@ -6,7 +6,7 @@
 // model comes in as a MealModel, so tests run it with a fake.
 import { findFood, normalizeName, singularName, type FoodIndex } from '@/lib/api/data/findFood'
 import type { Food, MyFood } from '@snack-n-sweat/types'
-import { APP_UNITS, defaultUnit, gramsPerMl, isMeasured, itemsFromParsed, kcalFor, unitGrams, type DraftItem } from './items'
+import { APP_UNITS, defaultUnit, forWeight, gramsPerMl, isMeasured, itemsFromParsed, kcalFor, unitGrams, type DraftItem } from './items'
 import { MAX_TEXT, parseMeal } from './ruleParser'
 
 /** One item as the model returns it (the schema below). */
@@ -180,8 +180,9 @@ export const itemsFromModel = (items: ReaderItem[], index: FoodIndex, mine: MyFo
     }
     const base = { key: newKey(), name, foodId: food.id, source: food.source, foodName: food.name }
     if (measured) {
-      const grams = Math.max(1, Math.round(quantity * (unit === 'ml' ? gramsPerMl(food.name) : 1)))
-      return [{ ...base, qty: quantity, unit, grams, kcal: kcalFor(food.kcal100, grams) }]
+      const f = forWeight(food, index)
+      const grams = Math.max(1, Math.round(quantity * (unit === 'ml' ? gramsPerMl(f.name) : 1)))
+      return [{ ...base, foodId: f.id, source: f.source, foodName: f.name, qty: quantity, unit, grams, kcal: kcalFor(f.kcal100, grams) }]
     }
     const c = checkedGrams(food, quantity, named, m.grams, index)
     return [{ ...base, qty: quantity, unit: c.unit, grams: c.value, kcal: kcalFor(food.kcal100, c.value), ...(c.checked ? { portionChecked: true } : {}) }]
