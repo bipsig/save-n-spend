@@ -11,6 +11,9 @@ export type DraftItem = MealItem & {
   unmatched?: boolean
   /** Grams came from a unit default, not the food's own portion: "Portion guessed, check the grams". */
   portionGuessed?: boolean
+  /** The model's grams were under half or over double the food's usual portion, so the usual
+   *  portion was used: "Portion checked, check the grams" (design 5.6). */
+  portionChecked?: boolean
   /** A combined dish's part has no portion in the unit typed ("plate"): the row uses the
    *  food's usual unit and says so, so the meal doesn't quietly save smaller than typed. */
   unitNotUsed?: string
@@ -115,7 +118,7 @@ export const withQty = (item: DraftItem, qty: number, unit: string, index: FoodI
   }
   const { grams, guessed } = unitGrams(food, unit, index?.table.portions ?? {})
   const total = Math.max(1, Math.round(qty * grams))
-  return { ...item, qty, unit, grams: total, kcal: kcalFor(food.kcal100, total), portionGuessed: guessed || undefined, unitNotUsed: undefined }
+  return { ...item, qty, unit, grams: total, kcal: kcalFor(food.kcal100, total), portionGuessed: guessed || undefined, portionChecked: undefined, unitNotUsed: undefined }
 }
 
 /** A new unit from the chips. Into or out of g and ml the amount is kept (1 bowl of 150 g is
@@ -128,7 +131,7 @@ export const withUnit = (item: DraftItem, unit: string, index: FoodIndex | null)
   if (isMeasured(unit)) {
     const amount = item.grams > 0 ? Math.max(1, Math.round(unit === 'ml' ? item.grams / perMl : item.grams)) : 100
     if (food) return withQty(item, amount, unit, index)
-    return { ...item, qty: amount, unit, grams: Math.round(unit === 'ml' ? amount * perMl : amount), portionGuessed: undefined, unitNotUsed: undefined }
+    return { ...item, qty: amount, unit, grams: Math.round(unit === 'ml' ? amount * perMl : amount), portionGuessed: undefined, portionChecked: undefined, unitNotUsed: undefined }
   }
   const per = food ? unitGrams(food, unit, index?.table.portions ?? {}).grams : 0
   const qty = per > 0 && item.grams > 0 ? Math.max(0.5, Math.round((item.grams / per) * 2) / 2) : 1
@@ -141,7 +144,7 @@ export const withGrams = (item: DraftItem, grams: number, index: FoodIndex | nul
   const food = item.foodId ? index?.byId.get(item.foodId) : undefined
   // In g or ml the quantity is the amount, so it follows the grams.
   const qty = item.unit === 'g' ? grams : item.unit === 'ml' ? Math.round(grams / gramsPerMl(food?.name ?? item.name)) : item.qty
-  return { ...item, grams, qty: qty > 0 ? qty : item.qty, portionGuessed: undefined, unitNotUsed: undefined, ...(food ? { kcal: kcalFor(food.kcal100, grams) } : {}) }
+  return { ...item, grams, qty: qty > 0 ? qty : item.qty, portionGuessed: undefined, portionChecked: undefined, unitNotUsed: undefined, ...(food ? { kcal: kcalFor(food.kcal100, grams) } : {}) }
 }
 
 export const totalKcal = (items: Pick<MealItem, 'kcal'>[]): number => items.reduce((sum, i) => sum + i.kcal, 0)

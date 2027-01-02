@@ -4,6 +4,7 @@ import Caps from '@/components/ui/Caps'
 import PressableScale from '@/components/ui/PressableScale'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { portionLine, sourceLine, SOURCE_TAG, type DraftItem } from '@/lib/food/items'
+import { guessCheck, guessCheckLine } from '@/lib/food/mealReader'
 import { colors, radius, spacing } from '@/theme'
 
 type Props = { item: DraftItem; onPress: () => void; first?: boolean }
@@ -14,6 +15,7 @@ export default function ItemRow({ item, onPress, first = false }: Props) {
   usePrivacyMask()
   const tag = SOURCE_TAG[item.source]
   const from = sourceLine(item)
+  const off = item.unmatched ? null : guessCheck(item)
   return (
     <PressableScale
       onPress={onPress}
@@ -37,6 +39,8 @@ export default function ItemRow({ item, onPress, first = false }: Props) {
             <AppText size="xs" color="inkDim">{portionLine(item)}</AppText>
             {from && <AppText size="xs" color="inkDim" numberOfLines={1}>{from}</AppText>}
             {item.portionGuessed && <AppText size="xs" color="warning">Portion guessed, check the grams</AppText>}
+            {item.portionChecked && <AppText size="xs" color="warning">Portion checked, check the grams</AppText>}
+            {off && <AppText size="xs" color="warning">{guessCheckLine(off)}</AppText>}
             {item.unitNotUsed && <AppText size="xs" color="warning">No {item.unitNotUsed} portion for {item.name}, check the amount</AppText>}
           </>
         )}

@@ -61,7 +61,7 @@ export const ownFigureLine = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'g
 
 /** The row once its figure is the person's own. */
 export const asOwnFigure = (item: DraftItem, key: string): DraftItem => ({
-  ...item, source: 'mine', foodId: `mine:${key}`, portionGuessed: undefined, unitNotUsed: undefined,
+  ...item, source: 'mine', foodId: `mine:${key}`, portionGuessed: undefined, portionChecked: undefined, unitNotUsed: undefined,
 })
 
 /** The rows once the own figure is saved: only `item` is tagged, and only if it hasn't been
