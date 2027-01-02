@@ -187,7 +187,8 @@ export default function FoodEntry() {
   }, [picked])
   const pickDish = (forKey: string) => {
     setEditing(null)
-    usePick.getState().open(forKey)
+    const row = draft.items.find((i) => i.key === forKey)
+    usePick.getState().open(forKey, row ? { name: row.name, qty: row.qty, unit: row.unit } : null)
     router.push('/dish-picker')
   }
 
