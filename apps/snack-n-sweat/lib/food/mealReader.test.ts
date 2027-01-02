@@ -170,3 +170,20 @@ test("Hinglish and mixes: units the model names are kept, odd ones become a serv
   ], index);
   assert.deepEqual(out.map((r) => [r.name, r.qty, r.unit, r.grams]), [["maggi", 1, "bowl", 250], ["chai", 200, "ml", 200], ["roti", 2, "piece", 80]]);
 });
+
+test("one 5 s budget covers asking the model and reading with it", async () => {
+  const after = <T>(ms: number, v: T) => new Promise<T>((resolve) => setTimeout(() => resolve(v), ms));
+  let aborted = false;
+  const model: MealModel = {
+    available: () => after(60, true),
+    read: (_t, _l, signal) => {
+      signal.addEventListener("abort", () => { aborted = true; });
+      return after(60, [{ name: "roti", quantity: 2, unit: "piece", grams: 80, foodId: "", guessKcal: 0 }]);
+    },
+  };
+  const slow = await readMeal("2 roti", { model, enabled: true, index, timeoutMs: 100 });
+  assert.deepEqual([slow.parser, slow.fallback], ["rules", "timeout"], "60 ms + 60 ms is over the 100 ms budget");
+  assert.equal(aborted, true);
+  const quick = await readMeal("2 roti", { model: { ...model, available: () => after(5, true) }, enabled: true, index, timeoutMs: 100 });
+  assert.equal(quick.parser, "model");
+});

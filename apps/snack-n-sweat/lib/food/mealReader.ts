@@ -229,11 +229,13 @@ export const readMeal = async (
   if (!model) return rules('unavailable')
   if (!enabled) return rules('off')
   const controller = new AbortController()
+  // One budget for asking and reading, so the wait is never longer than the design's 5 s.
+  const deadline = Date.now() + timeoutMs
   try {
     const ready = await within(model.available(), timeoutMs, controller)
     if (ready === TIMEOUT) return rules('timeout')
     if (!ready) return rules('unavailable')
-    const items = await within(model.read(meal, lookupFood(index, mine), controller.signal), timeoutMs, controller)
+    const items = await within(model.read(meal, lookupFood(index, mine), controller.signal), Math.max(0, deadline - Date.now()), controller)
     if (items === TIMEOUT) return rules('timeout')
     const rows = itemsFromModel(items, index, mine)
     return rows.length ? { parser: 'model', items: rows } : rules('empty')
