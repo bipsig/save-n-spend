@@ -46,6 +46,8 @@ describe("meals", () => {
             [meal({ text: "x".repeat(301) }), "What you ate can be at most 300 characters"],
             [meal({ items: [{ ...roti, userId: "x" }] }), "This request had something the server didn't expect. Please update the app"],
             [meal({ items: [{ ...roti, grams: 0 }] }), "An item's grams is too small"],
+            [meal({ items: [{ ...roti, qty: 150 }] }), "An item's quantity can be at most 100"],
+            [meal({ items: [{ ...roti, qty: 5001, unit: "g", grams: 5000 }] }), "An item's quantity is too big"],
             [meal({ slot: "brunch" }), "Meal isn't one of the options"],
             [meal({ eatenAt: "yesterday" }), "When you ate isn't valid"],
             [meal({ eatenAt: new Date(Date.now() + 3 * 86_400_000).toISOString() }), "That's more than a day ahead"],
@@ -56,6 +58,18 @@ describe("meals", () => {
             const r = await post(u, body);
             assert.deepEqual([r.status, r.json.message], [400, message], message);
         }
+        resetUserLimits(u.id);
+    });
+
+    it("takes a weight or volume as the quantity: 150 g muesli with 150 ml milk (SNW-226)", async () => {
+        const u = await api.user("grams");
+        const items = [
+            { name: "muesli", foodId: "fdc:169075", source: "usda", qty: 150, unit: "g", grams: 150, kcal: 528 },
+            { name: "milk", foodId: "fdc:2705385", source: "usda", qty: 1000, unit: "ml", grams: 1000, kcal: 610 },
+        ];
+        const r = await post(u, meal({ text: "150gm of high protein museli with 1 litre milk", items }));
+        assert.equal(r.status, 201, r.text);
+        assert.deepEqual(r.json.data.meal.items.map((i: { qty: number; unit: string }) => [i.qty, i.unit]), [[150, "g"], [1000, "ml"]]);
         resetUserLimits(u.id);
     });
 
