@@ -19,9 +19,9 @@ export const autoLockLabel = (seconds: AutoLockSeconds): string =>
 
 export type ProgressView = 'days' | 'weight' | 'nutrients' | 'exercises'
 
-type Saved = { privacyMode: boolean; diagnostics: boolean; appLock: boolean; autoLockSeconds: AutoLockSeconds; progressView: ProgressView }
+type Saved = { privacyMode: boolean; diagnostics: boolean; appLock: boolean; autoLockSeconds: AutoLockSeconds; progressView: ProgressView; readMeals: boolean }
 
-const DEFAULTS: Saved = { privacyMode: false, diagnostics: false, appLock: false, autoLockSeconds: 60, progressView: 'days' }
+const DEFAULTS: Saved = { privacyMode: false, diagnostics: false, appLock: false, autoLockSeconds: 60, progressView: 'days', readMeals: true }
 
 interface SettingsState extends Saved {
   /** Not saved: a relaunch during a peek must come back masked. */
@@ -34,6 +34,8 @@ interface SettingsState extends Saved {
   setAppLock: (on: boolean) => void
   setAutoLockSeconds: (seconds: AutoLockSeconds) => void
   setProgressView: (view: ProgressView) => void
+  /** "Read meals with Apple Intelligence" (design 2.8): on by default where the model runs. */
+  setReadMeals: (on: boolean) => void
   peek: () => void
   hide: () => void
 }
@@ -43,8 +45,8 @@ let peekTimer: ReturnType<typeof setTimeout> | null = null
 export const useSettings = create<SettingsState>((set, get) => {
   const change = (next: Partial<Saved>): void => {
     set(next)
-    const { privacyMode, diagnostics, appLock, autoLockSeconds, progressView } = get()
-    const saved: Saved = { privacyMode, diagnostics, appLock, autoLockSeconds, progressView }
+    const { privacyMode, diagnostics, appLock, autoLockSeconds, progressView, readMeals } = get()
+    const saved: Saved = { privacyMode, diagnostics, appLock, autoLockSeconds, progressView, readMeals }
     void SecureStore.setItemAsync(KEY, JSON.stringify(saved)).catch(() => {})
   }
   return {
@@ -58,6 +60,7 @@ export const useSettings = create<SettingsState>((set, get) => {
         if (typeof saved.privacyMode === 'boolean') set({ privacyMode: saved.privacyMode })
         if (typeof saved.diagnostics === 'boolean') set({ diagnostics: saved.diagnostics })
         if (typeof saved.appLock === 'boolean') set({ appLock: saved.appLock })
+        if (typeof saved.readMeals === 'boolean') set({ readMeals: saved.readMeals })
         const delay = AUTO_LOCK_DELAYS.find((d) => d === saved.autoLockSeconds)
         if (delay !== undefined) set({ autoLockSeconds: delay })
         if (saved.progressView === 'days' || saved.progressView === 'weight' || saved.progressView === 'nutrients' || saved.progressView === 'exercises') set({ progressView: saved.progressView })
@@ -76,6 +79,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     setAppLock: (on) => change({ appLock: on }),
     setAutoLockSeconds: (seconds) => change({ autoLockSeconds: seconds }),
     setProgressView: (view) => change({ progressView: view }),
+    setReadMeals: (on) => change({ readMeals: on }),
 
     peek: () => {
       if (peekTimer) clearTimeout(peekTimer)

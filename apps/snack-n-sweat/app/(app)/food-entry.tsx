@@ -26,9 +26,11 @@ import { takeEditing } from '@/lib/food/editing'
 import { todayIn } from '@/lib/days'
 import { deleteMeal, deleteUsualMeal, mealKey, usualKey } from '@/lib/deletes'
 import { applyPick, usePick } from '@/lib/food/pick'
-import { itemsFromParsed, toMealItem, totalKcal, type DraftItem } from '@/lib/food/items'
+import { toMealItem, totalKcal, type DraftItem } from '@/lib/food/items'
+import { appleMealModel } from '@/lib/food/appleReader'
+import { readMeal as readWithModel } from '@/lib/food/mealReader'
 import { draftWithRecent, recentLabel, recentMeals, recentMealsPath, recentWhen } from '@/lib/food/recent'
-import { MAX_TEXT, parseMeal } from '@/lib/food/ruleParser'
+import { MAX_TEXT } from '@/lib/food/ruleParser'
 import { saveMeal } from '@/lib/food/save'
 import { slotFor } from '@/lib/food/slot'
 import { draftWithUsual, MAX_USUAL_NAME, ownFigureBody, ownFigureKey, usualChipLabel, usualNameFor, withOwnFigure } from '@/lib/food/usual'
@@ -42,6 +44,7 @@ import { dayHeading, itemsLine, SLOT_LABEL, SLOTS, timeIn } from '@/lib/today'
 import { useConnectivity } from '@/store/connectivity'
 import { QUEUED_MESSAGE, useOutbox } from '@/store/outbox'
 import { usePendingDeletes } from '@/store/pendingDeletes'
+import { useSettings } from '@/store/settings'
 import { toast } from '@/store/toast'
 import { useSession } from '@/store/session'
 import { colors, spacing } from '@/theme'
@@ -64,6 +67,8 @@ export default function FoodEntry() {
   const [read, setRead] = useState(draft.items.length > 0)
   const [editing, setEditing] = useState<DraftItem | null>(null)
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState(false)
+  const readMeals = useSettings((s) => s.readMeals)
   const [error, setError] = useState<string | null>(null)
   const { data: usualReply } = useApiQuery<ListReply<UsualMeal>>('/usual-meals')
   const { data: mineReply } = useApiQuery<ListReply<MyFood>>('/my-foods')
@@ -82,6 +87,8 @@ export default function FoodEntry() {
 
   useEffect(() => {
     void load()
+    // Loads the on-device model while the meal is typed, so the first read answers sooner.
+    if (readMeals) void appleMealModel.prepare?.()
   }, [])
 
   const readMeal = async () => {
@@ -92,7 +99,12 @@ export default function FoodEntry() {
       return
     }
     haptics.press()
-    setDraft({ ...draft, parser: 'rules', usualMealId: undefined, items: itemsFromParsed(parseMeal(draft.text), table, mineReply?.items ?? []) })
+    // The on-device model where it runs and the setting is on, else (or on a failure or a 5 s
+    // wait) the rule parser; either way the figures come from the food table (design 5.5).
+    setReading(true)
+    const result = await readWithModel(draft.text, { model: appleMealModel, enabled: readMeals, index: table, mine: mineReply?.items ?? [] })
+    setReading(false)
+    setDraft((d) => ({ ...d, parser: result.parser, usualMealId: undefined, items: result.items }))
     setRead(true)
   }
 
@@ -206,7 +218,7 @@ export default function FoodEntry() {
             <FormError message={error} />
             {!read ? (
               <>
-                <Button label="Read meal" icon="search" onPress={() => void readMeal()} disabled={!draft.text.trim()} loading={tableLoading && !index} />
+                <Button label="Read meal" icon="search" onPress={() => void readMeal()} disabled={!draft.text.trim()} loading={(tableLoading && !index) || reading} />
                 <Button label="or pick dishes yourself" variant="ghost" size="sm" onPress={() => pickDish('new')} />
               </>
             ) : (

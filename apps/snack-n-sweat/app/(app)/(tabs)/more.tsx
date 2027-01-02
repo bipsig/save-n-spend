@@ -16,6 +16,7 @@ import Caps from '@/components/ui/Caps'
 import Icon from '@/components/ui/Icon'
 import PressableScale from '@/components/ui/PressableScale'
 import { signOut } from '@/lib/account'
+import { appleMealModel } from '@/lib/food/appleReader'
 import { HIDDEN_LABEL, usePrivacyMask } from '@/lib/format/health'
 import { fieldFor, goalText } from '@/lib/goals'
 import { initialsOf } from '@/lib/initials'
@@ -59,7 +60,8 @@ const toggleAppLock = async (on: boolean) => {
 }
 
 // More is Snack n Sweat's settings page (m3-design Q1, mockup more.html): the profile card
-// (opens Account), Goals, then This phone (privacy mode, App lock, Lock after, Reminders), Your
+// (opens Account), Goals, then This phone (privacy mode, App lock, Lock after, Reminders, and where
+// the on-device model runs, Read meals with Apple Intelligence), Your
 // data and App, then Sign out alone. Privacy mode is switched only here; the header eye only peeks. Diagnostics shows once seven taps in
 // What's new switch it on.
 export default function More() {
@@ -69,6 +71,9 @@ export default function More() {
   const diagnostics = useSettings((s) => s.diagnostics)
   const appLock = useSettings((s) => s.appLock)
   const autoLockSeconds = useSettings((s) => s.autoLockSeconds)
+  const readMeals = useSettings((s) => s.readMeals)
+  // Apple Intelligence can be turned on in iOS Settings while the app waits, so it is read on focus.
+  const [modelHere, setModelHere] = useState(false)
   const reminders = useReminders((s) => s.prefs)
   const [capability, setCapability] = useState<LockCapability | null>(null)
   const [lockAfterOpen, setLockAfterOpen] = useState(false)
@@ -84,6 +89,7 @@ export default function More() {
   useFocusEffect(useCallback(() => {
     void lockCapability().then(setCapability)
     void readPermission().then(setNotifications)
+    void appleMealModel.available().then(setModelHere)
     void refetchReports()
     if (canTriage) void refetchTriage()
   }, [refetchReports, refetchTriage, canTriage]))
@@ -165,6 +171,17 @@ export default function More() {
           onPress={() => setLockAfterOpen(true)}
         />
         <SettingsRow kind="value" icon="bell" tint="amber" label="Reminders" value={notifications === 'granted' ? remindersValue(reminders) : 'Off'} onPress={() => router.push('/reminders')} />
+        {modelHere && (
+          <SettingsRow
+            kind="toggle"
+            icon="sparkles"
+            tint="pink"
+            label="Read meals with Apple Intelligence"
+            sub="Read on this iPhone, never sent anywhere. Off reads meals with the built-in rules."
+            on={readMeals}
+            onToggle={(on) => useSettings.getState().setReadMeals(on)}
+          />
+        )}
       </Card>
 
       <Caps header style={styles.groupLabel}>Your data</Caps>

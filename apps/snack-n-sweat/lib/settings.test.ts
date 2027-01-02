@@ -18,7 +18,7 @@ test("Diagnostics is off on a new phone, and saved beside privacy mode", async (
   settings.getState().setDiagnostics(true);
   settings.getState().setPrivacyMode(true);
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(JSON.parse(keychain.get("snw.settings") ?? "{}"), { privacyMode: true, diagnostics: true, appLock: false, autoLockSeconds: 60, progressView: "days" });
+  assert.deepEqual(JSON.parse(keychain.get("snw.settings") ?? "{}"), { privacyMode: true, diagnostics: true, appLock: false, autoLockSeconds: 60, progressView: "days", readMeals: true });
 
   relaunch();
   const again = load();
@@ -36,7 +36,21 @@ test("a setting saved before Diagnostics existed still reads", async () => {
   assert.equal(settings.getState().diagnostics, false);
   assert.equal(settings.getState().appLock, false);
   assert.equal(settings.getState().autoLockSeconds, 60);
+  assert.equal(settings.getState().readMeals, true, "the meal reader is on by default (SNW-20)");
   assert.equal(settings.getState().hydrated, true);
+});
+
+test("Read meals with Apple Intelligence is kept on this phone when switched off (SNW-20)", async () => {
+  keychain.delete("snw.settings");
+  relaunch();
+  const settings = load();
+  await settings.getState().hydrate();
+  settings.getState().setReadMeals(false);
+  await new Promise((r) => setTimeout(r, 0));
+  relaunch();
+  const again = load();
+  await again.getState().hydrate();
+  assert.equal(again.getState().readMeals, false);
 });
 
 test("App lock and its delay are saved; a delay the app doesn't offer reads as the default", async () => {
