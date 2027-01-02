@@ -114,7 +114,10 @@ export const itemsFromParsed = (parsed: ParsedItem[], index: FoodIndex, mine: My
       const row: DraftItem = { key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: m.unit, grams: Math.round((m.grams ?? 0) * p.qty), kcal: Math.round(m.kcalPerUnit * p.qty) }
       return [withPortion(row, index.table.portions)]
     }
-    if (hit.foods.length === 1) return [itemForFood(measured ? forWeight(hit.foods[0], index) : hit.foods[0], typed, p.qty, p.unit, index.table.portions)]
+    if (hit.foods.length === 1) {
+      const row = itemForFood(measured ? forWeight(hit.foods[0], index) : hit.foods[0], typed, p.qty, p.unit, index.table.portions)
+      return [p.guessed ? { ...row, portionGuessed: true } : row]
+    }
     // "300 g rajma chawal": the weight is shared in the ratio of the parts' usual portions.
     if (measured) {
       const usual = hit.foods.map((food) => unitGrams(food, defaultUnit(food), index.table.portions).grams)

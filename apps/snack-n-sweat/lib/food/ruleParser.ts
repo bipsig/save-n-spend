@@ -1,7 +1,8 @@
 // The rule parser (design 5.5): a typed meal → items with a quantity and a unit, for phones
 // without the on-device model. Words only; figures come from the food table afterwards. Pure.
 
-export type ParsedItem = { name: string; qty: number; unit: string | null }
+/** `guessed`: the count may have meant grams ("10 gram dal"), so the row says "Portion guessed". */
+export type ParsedItem = { name: string; qty: number; unit: string | null; guessed?: true }
 
 /** The longest meal text the app reads (design 2.4). */
 export const MAX_TEXT = 300
@@ -72,6 +73,11 @@ export const parsePiece = (piece: string): ParsedItem | null => {
   // "2 gram flour chilla" (two of them); "100 gram flour" is too many to be a count, so it's 100 g.
   const gramFood = qty !== null && qty <= 10 && words[0] === 'gram' && GRAM_FOODS.has(words[1] ?? '')
   const leadMeasure = qty !== null && words.length > 1 && !gramFood ? MEASURES[words[0]] : undefined
+  // With no dish word after it, gram flour is eaten by weight ("5 gram flour" is 5 g of besan), and
+  // a count of gram dal may be grams too, so that row is flagged.
+  const bare = gramFood && words.length === 2
+  if (bare && words[1] === 'flour') unit = 'g'
+  const guessed = bare && words[1] !== 'flour'
   if (leadMeasure && qty !== null) {
     words.shift()
     if (words[0] === 'of' && words.length > 1) words.shift()
@@ -109,7 +115,7 @@ export const parsePiece = (piece: string): ParsedItem | null => {
 
   const name = words.join(' ').trim()
   if (!name || UNITS[name] || MEASURES[name] || quantity(name) !== null) return null
-  return { name, qty: qty !== null && qty > 0 ? qty : 1, unit }
+  return { name, qty: qty !== null && qty > 0 ? qty : 1, unit, ...(guessed ? { guessed: true as const } : {}) }
 }
 
 /** The whole meal, at most 20 items (the server's cap), in the order typed. */
