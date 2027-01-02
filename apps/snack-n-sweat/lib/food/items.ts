@@ -48,6 +48,19 @@ export const unitGrams = (food: Food, unit: string, defaults: Record<string, num
   return { grams: defaults[unit] ?? 100, guessed: true }
 }
 
+/** Grams for a row with none, such as "ek bowl thukpa" with its kcal typed: the table's default
+ *  for its unit, flagged "Portion guessed", so the server (grams at least 1) takes it. */
+export const withPortion = <T extends DraftItem>(item: T, defaults: Record<string, number>): T =>
+  item.grams >= 1
+    ? item
+    : { ...item, grams: Math.max(1, Math.round((item.qty > 0 ? item.qty : 1) * (isMeasured(item.unit) ? 1 : defaults[item.unit] ?? 100))), portionGuessed: true }
+
+/** A dish the list lacks, with its kcal typed: a one-off figure of the person's (source `guess`,
+ *  no food) until "Use this next time" saves it as Your figure. With no weight typed ("ek bowl
+ *  thukpa") it takes its unit's default grams, flagged, so the meal and the figure can be saved. */
+export const typedFigure = (d: DraftItem, defaults: Record<string, number>): DraftItem =>
+  d.unmatched ? withPortion({ ...d, unmatched: undefined, source: 'guess', foodId: null }, defaults) : d
+
 /** The units the app offers, in the order it prefers them when the text named none. Foods have no
  *  g or ml portion, so those two are never a food's default unit. */
 export const APP_UNITS = ['piece', 'katori', 'bowl', 'plate', 'cup', 'glass', 'slice', 'spoon', 'serving', 'g', 'ml']
@@ -89,7 +102,9 @@ export const itemsFromParsed = (parsed: ParsedItem[], index: FoodIndex, mine: My
         const grams = Math.round(p.qty * (p.unit === 'ml' ? gramsPerMl(m.label) : 1))
         return [{ key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: p.unit as string, grams, kcal: Math.round((m.kcalPerUnit * grams) / m.grams) }]
       }
-      return [{ key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: m.unit, grams: Math.round((m.grams ?? 0) * p.qty), kcal: Math.round(m.kcalPerUnit * p.qty) }]
+      // A figure kept without grams (kcal only) takes its unit's default grams.
+      const row: DraftItem = { key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: m.unit, grams: Math.round((m.grams ?? 0) * p.qty), kcal: Math.round(m.kcalPerUnit * p.qty) }
+      return [withPortion(row, index.table.portions)]
     }
     if (hit.foods.length === 1) return [itemForFood(hit.foods[0], typed, p.qty, p.unit, index.table.portions)]
     // "300 g rajma chawal": the weight is shared in the ratio of the parts' usual portions.

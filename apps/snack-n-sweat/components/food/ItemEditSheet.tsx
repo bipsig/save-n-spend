@@ -14,7 +14,7 @@ import Stepper from '@/components/ui/Stepper'
 import Toggle from '@/components/ui/Toggle'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { APP_UNITS, isMeasured, qtyUnit, sourceLine, SOURCE_TAG, withGrams, withQty, withUnit, type DraftItem } from '@/lib/food/items'
+import { APP_UNITS, isMeasured, qtyUnit, sourceLine, SOURCE_TAG, typedFigure, withGrams, withQty, withUnit, type DraftItem } from '@/lib/food/items'
 import { ownFigureKey, ownFigureLine } from '@/lib/food/usual'
 import { NUTRIENT } from '@/lib/nutrients/list'
 import { OWN_KEYS, ownFieldsProblem, ownNutrientsPerUnit, type OwnFields } from '@/lib/nutrients/targets'
@@ -42,10 +42,6 @@ type Props = {
 }
 
 const digits = (v: string, max: number) => Math.min(max, Number(v.replace(/\D/g, '')) || 0)
-
-/** A dish the list lacks, with its kcal typed: a one-off figure of the person's (source `guess`,
- *  no food) until "Use this next time" saves it as Your figure. */
-const typedFigure = (d: DraftItem): DraftItem => (d.unmatched ? { ...d, unmatched: undefined, source: 'guess', foodId: null } : d)
 
 // Fix one item (mockup 03, state 3) in an AppSheet: quantity, unit, grams and kcal; kcal follows
 // the food's figure until it is typed by hand. Done and Remove are pinned in the footer.
@@ -100,7 +96,7 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
         draft && (
           <SheetFooter>
             {(!draft.unmatched || draft.kcal > 0) && (
-              <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} disabled={!!fieldProblem} onPress={() => onDone(typedFigure(draft), keep, nutrients)} />
+              <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} disabled={!!fieldProblem} onPress={() => onDone(typedFigure(draft, index?.table.portions ?? {}), keep, nutrients)} />
             )}
             {adding ? (
               <Button label="Cancel" variant="secondary" size="sm" onPress={onClose} />
