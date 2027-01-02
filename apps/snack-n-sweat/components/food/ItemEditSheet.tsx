@@ -43,6 +43,10 @@ type Props = {
 
 const digits = (v: string, max: number) => Math.min(max, Number(v.replace(/\D/g, '')) || 0)
 
+/** A dish the list lacks, with its kcal typed: a one-off figure of the person's (source `guess`,
+ *  no food) until "Use this next time" saves it as Your figure. */
+const typedFigure = (d: DraftItem): DraftItem => (d.unmatched ? { ...d, unmatched: undefined, source: 'guess', foodId: null } : d)
+
 // Fix one item (mockup 03, state 3) in an AppSheet: quantity, unit, grams and kcal; kcal follows
 // the food's figure until it is typed by hand. Done and Remove are pinned in the footer.
 export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, onPickDish, adding = false, offerOwnFigure = false }: Props) {
@@ -60,7 +64,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
     if (!item) return
     setDraft(item)
     setHandKcal(false)
-    setRemember(false)
+    // A dish the list lacks is kept for next time unless switched off.
+    setRemember(!!item.unmatched)
     setNutrientsOpen(false)
     setFields({})
   }, [item])
@@ -73,7 +78,9 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
     setHandKcal(false)
     setDraft(next)
   }
-  const canRemember = !!draft && offerOwnFigure && handKcal && !draft.unmatched && draft.kcal > 0 && draft.kcal !== item?.kcal && ownFigureKey(draft.name) !== null
+  // Any row can become Your figure once its kcal is typed: a table food, a Rough guess, or a dish
+  // the list doesn't have yet.
+  const canRemember = !!draft && offerOwnFigure && handKcal && draft.kcal > 0 && draft.kcal !== item?.kcal && ownFigureKey(draft.name) !== null
   const keep = canRemember && remember
   const typing = keep && nutrientsOpen
   const fieldProblem = typing ? ownFieldsProblem(fields) : null
@@ -92,7 +99,9 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
       footer={
         draft && (
           <SheetFooter>
-            {!draft.unmatched && <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} disabled={!!fieldProblem} onPress={() => onDone(draft, keep, nutrients)} />}
+            {(!draft.unmatched || draft.kcal > 0) && (
+              <Button label={`${adding ? 'Add' : 'Done'} · ${formatHealth(draft.kcal, 'kcal')}`} disabled={!!fieldProblem} onPress={() => onDone(typedFigure(draft), keep, nutrients)} />
+            )}
             {adding ? (
               <Button label="Cancel" variant="secondary" size="sm" onPress={onClose} />
             ) : (
@@ -109,9 +118,9 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
             {tag && !draft.unmatched && <Caps color="primary">{tag}</Caps>}
             {usda && !draft.unmatched && <AppText size="xs" weight="bold" color="inkDim" numberOfLines={1} style={styles.caption}>{usda}</AppText>}
           </View>
-          {draft.unmatched ? (
-            <AppText size="sm" color="inkDim">This dish isn't in the food list yet. Pick a dish from the list, or remove the row.</AppText>
-          ) : (
+          {draft.unmatched && (
+            <AppText size="sm" color="inkDim">This dish isn't in the food list yet. Pick a dish from the list, or type its calories below.</AppText>
+          )}
             <>
               <View style={styles.qtyRow}>
                 <Stepper
@@ -187,7 +196,6 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
                 </View>
               )}
             </>
-          )}
           {onPickDish && (
             <Button label={draft.unmatched ? 'Pick a dish' : 'Pick a different dish'} variant="secondary" size="sm" icon="search" onPress={() => onPickDish(draft.key)} />
           )}
