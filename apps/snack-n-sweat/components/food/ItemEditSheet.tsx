@@ -14,7 +14,7 @@ import Stepper from '@/components/ui/Stepper'
 import Toggle from '@/components/ui/Toggle'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
-import { APP_UNITS, qtyUnit, sourceLine, SOURCE_TAG, withGrams, withQty, type DraftItem } from '@/lib/food/items'
+import { APP_UNITS, isMeasured, qtyUnit, sourceLine, SOURCE_TAG, withGrams, withQty, withUnit, type DraftItem } from '@/lib/food/items'
 import { ownFigureKey, ownFigureLine } from '@/lib/food/usual'
 import { NUTRIENT } from '@/lib/nutrients/list'
 import { OWN_KEYS, ownFieldsProblem, ownNutrientsPerUnit, type OwnFields } from '@/lib/nutrients/targets'
@@ -23,6 +23,7 @@ import type { OwnNutrients } from '@snack-n-sweat/types'
 import { spacing } from '@/theme'
 
 const QTY_STEP = 0.5
+const MEASURED_STEP = 10
 
 type Props = {
   item: DraftItem | null
@@ -66,6 +67,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
   const sheet = usePresented(!!item)
 
   const units = draft ? [...new Set([draft.unit, ...APP_UNITS])] : []
+  // 150 g steps by 10 g, not by half a gram.
+  const step = draft && isMeasured(draft.unit) ? MEASURED_STEP : QTY_STEP
   const follow = (next: DraftItem) => {
     setHandKcal(false)
     setDraft(next)
@@ -74,7 +77,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
   const keep = canRemember && remember
   const typing = keep && nutrientsOpen
   const fieldProblem = typing ? ownFieldsProblem(fields) : null
-  const nutrients = typing && draft ? ownNutrientsPerUnit(fields, draft.qty) : null
+  // A weight is saved as one serving of it (ownFigureBody), so its nutrients aren't split.
+  const nutrients = typing && draft ? ownNutrientsPerUnit(fields, isMeasured(draft.unit) ? 1 : draft.qty) : null
   const tag = draft ? SOURCE_TAG[draft.source] : null
   // A saved meal's items carry no food name; the table has it.
   const usda = draft?.source === 'usda' ? sourceLine({ source: 'usda', foodName: draft.foodName ?? (draft.foodId ? index?.byId.get(draft.foodId)?.name : undefined) }) : null
@@ -113,12 +117,12 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
                 <Stepper
                   label="Quantity"
                   value={String(draft.qty)}
-                  canDecrease={draft.qty > QTY_STEP}
-                  onStep={(dir) => follow(withQty(draft, Math.max(QTY_STEP, draft.qty + dir * QTY_STEP), draft.unit, index))}
+                  canDecrease={draft.qty > step}
+                  onStep={(dir) => follow(withQty(draft, Math.max(step, draft.qty + dir * step), draft.unit, index))}
                 />
                 <View style={styles.units}>
                   {units.map((u) => (
-                    <Chip key={u} label={u} size="sm" selected={u === draft.unit} onPress={() => follow(withQty(draft, draft.qty, u, index))} />
+                    <Chip key={u} label={u} size="sm" selected={u === draft.unit} onPress={() => follow(withUnit(draft, u, index))} />
                   ))}
                 </View>
               </View>

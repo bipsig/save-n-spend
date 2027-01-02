@@ -23,15 +23,31 @@ const newKey = () => `i${Date.now().toString(36)}${(next++).toString(36)}`
 
 export const kcalFor = (kcal100: number, grams: number): number => Math.round((kcal100 * grams) / 100)
 
+/** Grams and millilitres: the quantity is the amount itself ("150 g"), never a count. */
+export const isMeasured = (unit: string): boolean => unit === 'g' || unit === 'ml'
+
+// shortcut: a few fats and honey, 1 g per ml for everything else (milk is 1.03); add a food
+// here when a ml figure for it is found to be off.
+const DENSITY: [RegExp, number][] = [[/^(?:[a-z ]+ )?oil$|^oil\b|^ghee$/, 0.92], [/^honey$/, 1.4]]
+
+/** Grams in one millilitre of a food, by its name (a USDA name's first part: "Ghee, clarified butter"). */
+export const gramsPerMl = (name: string): number => {
+  const first = name.split(',')[0].trim().toLowerCase()
+  return DENSITY.find(([re]) => re.test(first))?.[1] ?? 1
+}
+
 /** Grams for one unit of a food: its own portion, else the table's unit default (guessed). */
 export const unitGrams = (food: Food, unit: string, defaults: Record<string, number>): { grams: number; guessed: boolean } => {
+  if (unit === 'g') return { grams: 1, guessed: false }
+  if (unit === 'ml') return { grams: gramsPerMl(food.name), guessed: false }
   const own = food.portions.find((p) => p.unit === unit)
   if (own) return { grams: own.grams, guessed: false }
   return { grams: defaults[unit] ?? 100, guessed: true }
 }
 
-/** The units the app offers, in the order it prefers them when the text named none. */
-export const APP_UNITS = ['piece', 'katori', 'bowl', 'plate', 'cup', 'glass', 'slice', 'spoon', 'serving']
+/** The units the app offers, in the order it prefers them when the text named none. Foods have no
+ *  g or ml portion, so those two are never a food's default unit. */
+export const APP_UNITS = ['piece', 'katori', 'bowl', 'plate', 'cup', 'glass', 'slice', 'spoon', 'serving', 'g', 'ml']
 
 /** The unit a food is usually eaten in when the text named none: the first of the app's units
  *  the food has a portion for ("2 rotis" is 2 pieces, not 2 USDA servings), else its first. */
@@ -57,12 +73,28 @@ export const itemsFromParsed = (parsed: ParsedItem[], index: FoodIndex, mine: My
   parsed.flatMap((p): DraftItem[] => {
     const typed = singularName(normalizeName(p.name))
     const hit = findFood(p.name, index, mine)
-    if (!hit) return [{ key: newKey(), name: typed, foodId: null, source: 'guess', qty: p.qty, unit: p.unit ?? 'serving', grams: 0, kcal: 0, unmatched: true }]
+    const measured = p.unit !== null && isMeasured(p.unit)
+    if (!hit) {
+      // A typed weight is known even before a dish is picked.
+      const grams = measured ? Math.round(p.qty * (p.unit === 'ml' ? gramsPerMl(typed) : 1)) : 0
+      return [{ key: newKey(), name: typed, foodId: null, source: 'guess', qty: p.qty, unit: p.unit ?? 'serving', grams, kcal: 0, unmatched: true }]
+    }
     if (hit.via === 'mine') {
       const m = hit.myFood
+      // "150 g museli" against a figure kept per serving of known grams scales by weight.
+      if (measured && m.grams) {
+        const grams = Math.round(p.qty * (p.unit === 'ml' ? gramsPerMl(m.label) : 1))
+        return [{ key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: p.unit as string, grams, kcal: Math.round((m.kcalPerUnit * grams) / m.grams) }]
+      }
       return [{ key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: m.unit, grams: Math.round((m.grams ?? 0) * p.qty), kcal: Math.round(m.kcalPerUnit * p.qty) }]
     }
     if (hit.foods.length === 1) return [itemForFood(hit.foods[0], typed, p.qty, p.unit, index.table.portions)]
+    // "300 g rajma chawal": the weight is shared in the ratio of the parts' usual portions.
+    if (measured) {
+      const usual = hit.foods.map((food) => unitGrams(food, defaultUnit(food), index.table.portions).grams)
+      const sum = usual.reduce((a, b) => a + b, 0) || 1
+      return hit.foods.map((food, i) => itemForFood(food, shortName(food), Math.max(1, Math.round((p.qty * usual[i]) / sum)), p.unit, index.table.portions))
+    }
     // A combined dish (rajma chawal): each part takes the typed unit when it has a portion in
     // that unit, else its usual unit, flagged.
     return hit.foods.map((food) => {
@@ -86,10 +118,30 @@ export const withQty = (item: DraftItem, qty: number, unit: string, index: FoodI
   return { ...item, qty, unit, grams: total, kcal: kcalFor(food.kcal100, total), portionGuessed: guessed || undefined, unitNotUsed: undefined }
 }
 
+/** A new unit from the chips. Into or out of g and ml the amount is kept (1 bowl of 150 g is
+ *  150 g, 150 g is 1 bowl); between counted units the quantity stays, as before. */
+export const withUnit = (item: DraftItem, unit: string, index: FoodIndex | null): DraftItem => {
+  if (unit === item.unit) return item
+  if (!isMeasured(unit) && !isMeasured(item.unit)) return withQty(item, item.qty, unit, index)
+  const food = item.foodId ? index?.byId.get(item.foodId) : undefined
+  const perMl = gramsPerMl(food?.name ?? item.name)
+  if (isMeasured(unit)) {
+    const amount = item.grams > 0 ? Math.max(1, Math.round(unit === 'ml' ? item.grams / perMl : item.grams)) : 100
+    if (food) return withQty(item, amount, unit, index)
+    return { ...item, qty: amount, unit, grams: Math.round(unit === 'ml' ? amount * perMl : amount), portionGuessed: undefined, unitNotUsed: undefined }
+  }
+  const per = food ? unitGrams(food, unit, index?.table.portions ?? {}).grams : 0
+  const qty = per > 0 && item.grams > 0 ? Math.max(0.5, Math.round((item.grams / per) * 2) / 2) : 1
+  if (food) return withQty(item, qty, unit, index)
+  return { ...item, qty, unit }
+}
+
 /** Grams typed by hand: kcal follows when the row has a table food. */
 export const withGrams = (item: DraftItem, grams: number, index: FoodIndex | null): DraftItem => {
   const food = item.foodId ? index?.byId.get(item.foodId) : undefined
-  return { ...item, grams, portionGuessed: undefined, unitNotUsed: undefined, ...(food ? { kcal: kcalFor(food.kcal100, grams) } : {}) }
+  // In g or ml the quantity is the amount, so it follows the grams.
+  const qty = item.unit === 'g' ? grams : item.unit === 'ml' ? Math.round(grams / gramsPerMl(food?.name ?? item.name)) : item.qty
+  return { ...item, grams, qty: qty > 0 ? qty : item.qty, portionGuessed: undefined, unitNotUsed: undefined, ...(food ? { kcal: kcalFor(food.kcal100, grams) } : {}) }
 }
 
 export const totalKcal = (items: Pick<MealItem, 'kcal'>[]): number => items.reduce((sum, i) => sum + i.kcal, 0)
@@ -99,12 +151,14 @@ export const toMealItem = ({ name, foodId, source, qty, unit, grams, kcal }: Dra
 
 /** "2 pieces", "½ plate", "1.5 plates". */
 export const qtyUnit = ({ qty, unit }: Pick<MealItem, 'qty' | 'unit'>): string => {
+  if (isMeasured(unit)) return `${qty} ${unit}`
   const q = qty === 0.5 ? '½' : String(qty)
   return `${q} ${qty <= 1 ? unit : unit === 'glass' ? 'glasses' : `${unit}s`}`
 }
 
-/** "2 pieces · 80 g", "½ plate · 90 g". */
-export const portionLine = (item: Pick<MealItem, 'qty' | 'unit' | 'grams'>): string => `${qtyUnit(item)} · ${item.grams} g`
+/** "2 pieces · 80 g", "½ plate · 90 g", "150 g", "150 ml · 150 g". */
+export const portionLine = (item: Pick<MealItem, 'qty' | 'unit' | 'grams'>): string =>
+  item.unit === 'g' ? qtyUnit(item) : `${qtyUnit(item)} · ${item.grams} g`
 
 export const SOURCE_TAG: Record<MealItem['source'], string | null> = { usda: null, recipe: 'Recipe estimate', guess: 'Rough guess', mine: 'Your figure' }
 

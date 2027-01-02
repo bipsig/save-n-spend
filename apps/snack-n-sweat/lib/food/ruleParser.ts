@@ -27,9 +27,20 @@ const UNITS: Record<string, string> = {
   handful: 'handful', handfuls: 'handful',
 }
 
+/** Weights and volumes: the typed number is the amount, in grams or millilitres. */
+const MEASURES: Record<string, { unit: 'g' | 'ml'; times: number }> = Object.fromEntries([
+  ...['g', 'gm', 'gms', 'gr', 'gram', 'grams', 'gramme', 'grammes'].map((w) => [w, { unit: 'g', times: 1 }]),
+  ...['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms'].map((w) => [w, { unit: 'g', times: 1000 }]),
+  ...['ml', 'mls', 'millilitre', 'millilitres', 'milliliter', 'milliliters'].map((w) => [w, { unit: 'ml', times: 1 }]),
+  ...['l', 'ltr', 'ltrs', 'litre', 'litres', 'liter', 'liters'].map((w) => [w, { unit: 'ml', times: 1000 }]),
+])
+
 // Words between foods eaten separately. "rajma chawal" has none, so it stays one item; the
 // food table's alias splits a combined dish where it should.
 const SEPARATORS = /\s*(?:,|;|\n|\+|&|\band\b|\bwith\b|\baur\b|\bplus\b|\bthen\b)\s*/
+
+/** 0.3 kg is 300 g, not 300.00000000000006. */
+const inUnits = (n: number, times: number): number => Math.round(n * times * 10) / 10
 
 const quantity = (word: string | undefined): number | null => {
   if (!word) return null
@@ -54,15 +65,30 @@ export const parsePiece = (piece: string): ParsedItem | null => {
     qty = lead
     words.shift()
   }
-  if (words.length > 1 && UNITS[words[0]]) {
+  // A weight or volume only after a number: "gram flour" and "black gram" are foods.
+  const leadMeasure = qty !== null && words.length > 1 ? MEASURES[words[0]] : undefined
+  if (leadMeasure && qty !== null) {
+    words.shift()
+    if (words[0] === 'of' && words.length > 1) words.shift()
+    qty = inUnits(qty, leadMeasure.times)
+    unit = leadMeasure.unit
+  }
+  else if (words.length > 1 && UNITS[words[0]]) {
     unit = UNITS[words.shift() as string]
     if (words[0] === 'of' && words.length > 1) words.shift()
   }
   // Trailing: name [qty] [unit], when nothing led.
   if (qty === null && words.length > 1) {
-    const lastUnit = UNITS[words[words.length - 1]]
+    const last = words[words.length - 1]
+    const lastUnit = UNITS[last]
+    const lastMeasure = MEASURES[last]
     const beforeUnit = quantity(words[words.length - 2])
-    if (lastUnit && beforeUnit !== null && words.length > 2) {
+    if (lastMeasure && beforeUnit !== null && words.length > 2) {
+      unit = lastMeasure.unit
+      qty = inUnits(beforeUnit, lastMeasure.times)
+      words.splice(-2)
+    }
+    else if (lastUnit && beforeUnit !== null && words.length > 2) {
       unit ??= lastUnit
       qty = beforeUnit
       words.splice(-2)
@@ -77,7 +103,7 @@ export const parsePiece = (piece: string): ParsedItem | null => {
   }
 
   const name = words.join(' ').trim()
-  if (!name || UNITS[name] || quantity(name) !== null) return null
+  if (!name || UNITS[name] || MEASURES[name] || quantity(name) !== null) return null
   return { name, qty: qty !== null && qty > 0 ? qty : 1, unit }
 }
 
