@@ -15,7 +15,7 @@ import Toggle from '@/components/ui/Toggle'
 import type { FoodIndex } from '@/lib/api/data/findFood'
 import { formatHealth, usePrivacyMask } from '@/lib/format/health'
 import { APP_UNITS, isMeasured, qtyUnit, sourceLine, SOURCE_TAG, typedFigure, withGrams, withQty, withUnit, type DraftItem } from '@/lib/food/items'
-import { ownFigureKey, ownFigureLine } from '@/lib/food/usual'
+import { offersOwnFigure, ownFigureLine } from '@/lib/food/usual'
 import { NUTRIENT } from '@/lib/nutrients/list'
 import { OWN_KEYS, ownFieldsProblem, ownNutrientsPerUnit, type OwnFields } from '@/lib/nutrients/targets'
 import { stacks } from '@/lib/nutrients/view'
@@ -50,6 +50,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
   const [draft, setDraft] = useState<DraftItem | null>(item)
   // kcal typed by hand, which a change of quantity, unit or grams replaces with the food's figure.
   const [handKcal, setHandKcal] = useState(false)
+  // Grams typed by hand: a guessed own figure can then keep them.
+  const [handGrams, setHandGrams] = useState(false)
   const [remember, setRemember] = useState(false)
   // "Add nutrients (optional)": the eight label fields, each blank until typed (design 7.1).
   const [nutrientsOpen, setNutrientsOpen] = useState(false)
@@ -60,8 +62,9 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
     if (!item) return
     setDraft(item)
     setHandKcal(false)
-    // A dish the list lacks is kept for next time unless switched off.
-    setRemember(!!item.unmatched)
+    setHandGrams(false)
+    // A dish the list lacks, or grams for a guessed own figure, are kept unless switched off.
+    setRemember(!!item.unmatched || (item.source === 'mine' && !!item.portionGuessed))
     setNutrientsOpen(false)
     setFields({})
   }, [item])
@@ -75,8 +78,8 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
     setDraft(next)
   }
   // Any row can become Your figure once its kcal is typed: a table food, a Rough guess, or a dish
-  // the list doesn't have yet.
-  const canRemember = !!draft && offerOwnFigure && handKcal && draft.kcal > 0 && draft.kcal !== item?.kcal && ownFigureKey(draft.name) !== null
+  // the list doesn't have yet; an own figure with guessed grams once its grams are typed.
+  const canRemember = !!draft && !!item && offerOwnFigure && offersOwnFigure(item, draft, { kcal: handKcal, grams: handGrams })
   const keep = canRemember && remember
   const typing = keep && nutrientsOpen
   const fieldProblem = typing ? ownFieldsProblem(fields) : null
@@ -137,7 +140,10 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
                   <Input
                     label="Grams"
                     value={String(draft.grams)}
-                    onChangeText={(v) => follow(withGrams(draft, digits(v, 10000), index))}
+                    onChangeText={(v) => {
+                      follow(withGrams(draft, digits(v, 10000), index))
+                      setHandGrams(true)
+                    }}
                     keyboardType="number-pad"
                     selectTextOnFocus
                     InputComponent={BottomSheetTextInput}

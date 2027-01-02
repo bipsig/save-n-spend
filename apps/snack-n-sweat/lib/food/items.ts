@@ -110,7 +110,13 @@ export const itemsFromParsed = (parsed: ParsedItem[], index: FoodIndex, mine: My
         const grams = Math.round(p.qty * (p.unit === 'ml' ? gramsPerMl(m.label) : 1))
         return [{ key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: p.unit as string, grams, kcal: Math.round((m.kcalPerUnit * grams) / m.grams) }]
       }
-      // A figure kept without grams (kcal only) takes its unit's default grams.
+      // A figure kept without grams (kcal only): a weight of it is scaled by its unit's default
+      // grams, and either way the row says "Portion guessed".
+      if (measured) {
+        const grams = Math.max(1, Math.round(p.qty * (p.unit === 'ml' ? gramsPerMl(m.label) : 1)))
+        const per = index.table.portions[m.unit] ?? 100
+        return [{ key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: p.unit as string, grams, kcal: Math.round((m.kcalPerUnit * grams) / per), portionGuessed: true }]
+      }
       const row: DraftItem = { key: newKey(), name: m.label, foodId: `mine:${m.key}`, source: 'mine', qty: p.qty, unit: m.unit, grams: Math.round((m.grams ?? 0) * p.qty), kcal: Math.round(m.kcalPerUnit * p.qty) }
       return [withPortion(row, index.table.portions)]
     }

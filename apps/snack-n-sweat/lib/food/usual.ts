@@ -38,7 +38,7 @@ export const ownFigureKey = (name: string): string | null => {
 
 /** What "Use this next time" saves: the row's kcal and grams for one of its unit, and the
  *  nutrients typed for it, if any (already per unit). Sent whole: none typed clears saved ones. */
-export const ownFigureBody = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'grams' | 'kcal'>, nutrientsPerUnit: OwnNutrients | null = null): MyFoodBody => {
+export const ownFigureBody = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'grams' | 'kcal' | 'portionGuessed'>, nutrientsPerUnit: OwnNutrients | null = null): MyFoodBody => {
   // A weight or volume is kept as one serving of that many grams: whole kcal per gram would
   // round 3.7 to 4. Reading "200 g" of it later scales by the grams.
   if (isMeasured(item.unit)) return { label: item.name, unit: 'serving', grams: item.grams > 0 ? item.grams : null, kcalPerUnit: item.kcal, nutrientsPerUnit }
@@ -46,7 +46,8 @@ export const ownFigureBody = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'g
   return {
     label: item.name,
     unit: item.unit,
-    grams: item.grams > 0 ? Math.round(item.grams / qty) : null,
+    // Guessed grams aren't kept as if typed: the figure is kcal only until grams are typed.
+    grams: item.grams > 0 && !item.portionGuessed ? Math.round(item.grams / qty) : null,
     kcalPerUnit: Math.round(item.kcal / qty),
     nutrientsPerUnit,
   }
@@ -61,10 +62,20 @@ export const ownFigureLine = (item: Pick<DraftItem, 'name' | 'qty' | 'unit' | 'g
 
 /** The row once its figure is the person's own. */
 export const asOwnFigure = (item: DraftItem, key: string): DraftItem => ({
-  ...item, source: 'mine', foodId: `mine:${key}`, portionGuessed: undefined, portionChecked: undefined, unitNotUsed: undefined,
+  ...item, source: 'mine', foodId: `mine:${key}`, portionChecked: undefined, unitNotUsed: undefined,
 })
 
 /** The rows once the own figure is saved: only `item` is tagged, and only if it hasn't been
  *  edited or removed since Done was tapped (edits replace the row object). */
 export const withOwnFigure = (items: DraftItem[], item: DraftItem, key: string): DraftItem[] =>
   items.map((i) => (i === item ? asOwnFigure(i, key) : i))
+
+/** Whether the sheet offers "Use this for … next time": once kcal is typed by hand (any row), or
+ *  once grams are typed for an own figure whose grams were a guess, so the figure stops guessing. */
+export const offersOwnFigure = (
+  before: Pick<DraftItem, 'kcal' | 'source' | 'portionGuessed'>,
+  after: Pick<DraftItem, 'name' | 'kcal' | 'portionGuessed'>,
+  typed: { kcal: boolean; grams: boolean },
+): boolean =>
+  after.kcal > 0 && ownFigureKey(after.name) !== null
+  && ((typed.kcal && after.kcal !== before.kcal) || (typed.grams && before.source === 'mine' && !!before.portionGuessed && !after.portionGuessed))
