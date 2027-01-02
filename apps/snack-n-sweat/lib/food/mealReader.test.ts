@@ -117,6 +117,7 @@ test("a dish the table lacks keeps the model's estimate as a Rough guess, flagge
   ]);
   assert.equal(guessCheck(read.items[0]), null);
   assert.deepEqual(guessCheck({ ...read.items[1], name: "kahwa tea" }), { kind: "a drink", way: "high" });
+  assert.deepEqual(guessCheck({ source: "guess", name: "kashmiri kahwa", unit: "cup", grams: 150, kcal: 450 }), { kind: "a drink", way: "high" });
   assert.equal(guessCheckLine({ kind: "a drink", way: "high" }), "Rough guess looks high for a drink, check the kcal");
   assert.deepEqual(guessCheck({ source: "guess", name: "gajar halwa", unit: "katori", grams: 150, kcal: 40 }), { kind: "a sweet", way: "low" });
   assert.deepEqual(guessCheck({ source: "guess", name: "thali", unit: "plate", grams: 100, kcal: 2000 }), { kind: "a dish", way: "high" });

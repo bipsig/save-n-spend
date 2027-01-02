@@ -132,7 +132,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 // Kcal per 100 g a rough guess should land in, by the kind of food its name says it is. Outside
 // it the row asks to check the figure; the guess is still shown and editable.
 const KINDS: { kind: string; words: RegExp; low: number; high: number }[] = [
-  { kind: 'a drink', words: /\b(tea|chai|coffee|juice|lassi|shake|milkshake|smoothie|water|soda|cola|sherbet|sharbat|nimbu pani|lemonade|buttermilk|chaas|beer|wine|kadha|drink)\b/, low: 0, high: 200 },
+  { kind: 'a drink', words: /\b(tea|chai|coffee|juice|lassi|shake|milkshake|smoothie|water|soda|cola|sherbet|sharbat|nimbu pani|lemonade|buttermilk|chaas|beer|wine|kadha|kahwa|drink)\b/, low: 0, high: 200 },
   { kind: 'a sweet', words: /\b(halwa|ladoo|laddu|laddoo|barfi|burfi|jalebi|gulab jamun|rasgulla|rasmalai|kheer|payasam|mithai|cake|pastry|chocolate|ice cream|peda|sandesh|sweet|dessert)\b/, low: 100, high: 650 },
   { kind: 'a fried snack', words: /\b(pakora|pakoda|bhajia|bhaji|samosa|kachori|chips|namkeen|bhujia|vada|puri|poori|bhatura|mathri|fries)\b/, low: 150, high: 650 },
 ]
