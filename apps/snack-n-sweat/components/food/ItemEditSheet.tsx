@@ -118,14 +118,15 @@ export default function ItemEditSheet({ item, index, onDone, onRemove, onClose, 
             <AppText size="sm" color="inkDim">This dish isn't in the food list yet. Pick a dish from the list, or type its calories below.</AppText>
           )}
             <>
-              <View style={styles.qtyRow}>
+              {/* At large text a 3 to 4 digit weight leaves the chips no room beside it, so they go under. */}
+              <View style={[styles.qtyRow, stacked && styles.qtyRowStacked]}>
                 <Stepper
                   label="Quantity"
                   value={String(draft.qty)}
                   canDecrease={draft.qty > step}
                   onStep={(dir) => follow(withQty(draft, Math.max(step, draft.qty + dir * step), draft.unit, index))}
                 />
-                <View style={styles.units}>
+                <View style={[styles.units, stacked && styles.unitsStacked]}>
                   {units.map((u) => (
                     <Chip key={u} label={u} size="sm" selected={u === draft.unit} onPress={() => follow(withUnit(draft, u, index))} />
                   ))}
@@ -206,7 +207,9 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
   caption: { flexShrink: 1, maxWidth: '62%' },
   qtyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  qtyRowStacked: { flexDirection: 'column', alignItems: 'stretch' },
   units: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  unitsStacked: { flex: 0 },
   fields: { flexDirection: 'row', gap: spacing.md },
   remember: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
   nutrients: { gap: spacing.sm },
