@@ -116,6 +116,8 @@ export const parsePiece = (piece: string): ParsedItem | null => {
 export const parseMeal = (text: string): ParsedItem[] =>
   text
     .slice(0, MAX_TEXT)
+    // "1,000 g rice" is one number, not "1" and "000 g rice"; "2 roti, 1 dal" still splits.
+    .replace(/\b\d{1,3}(?:,\d{3})+\b/g, (n) => n.replace(/,/g, ''))
     .split(SEPARATORS)
     .map(parsePiece)
     .filter((item): item is ParsedItem => item !== null)

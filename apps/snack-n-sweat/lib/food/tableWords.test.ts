@@ -32,3 +32,10 @@ test("a weight of oats is dry oats; a bowl of oats is still cooked oatmeal", () 
   const [row] = itemsFromModel([{ name: "oats", quantity: 150, unit: "g", grams: 150, foodId: "fdc:2708381", guessKcal: 0 }], index);
   assert.deepEqual([row.foodId, row.grams, row.kcal], ["fdc:2708489", 150, 569]);
 });
+
+test("a thousands comma is part of the number; a comma between foods still splits them", () => {
+  assert.deepEqual(read("1,000 g rice").map((r) => r.slice(2)), [["1000 g", 1290]]);
+  assert.deepEqual(read("1,500 ml milk").map((r) => r.slice(0, 3)), [["milk", "fdc:2705385", "1500 ml · 1500 g"]]);
+  assert.deepEqual(parseMeal("2 roti, 1 dal"), [{ name: "roti", qty: 2, unit: null }, { name: "dal", qty: 1, unit: null }]);
+  assert.deepEqual(parseMeal("2 roti,1 dal,200 g dahi"), [{ name: "roti", qty: 2, unit: null }, { name: "dal", qty: 1, unit: null }, { name: "dahi", qty: 200, unit: "g" }]);
+});
